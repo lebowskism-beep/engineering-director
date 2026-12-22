@@ -216,6 +216,15 @@ describe("createNpmInstallPlan", () => {
     expect(missingIntegrity.status).toBe("blocked");
   });
 
+  it("blocks peer dependencies omitted from the npm lockfile root metadata", () => {
+    const report = createNpmInstallPlan(
+      manifest({ peerDependencies: { react: "^18.0.0" } }),
+      lockfile(),
+    );
+    expect(report.status).toBe("blocked");
+    expect(report.reason).toContain("peerDependencies declarations do not match");
+  });
+
   it("blocks malformed dependency declarations and invalid JSON", () => {
     const malformedDependencies = createNpmInstallPlan(
       manifest({ dependencies: "not-an-object" }),
