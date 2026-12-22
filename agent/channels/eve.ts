@@ -17,11 +17,11 @@ const localDevUser: EveAuthFn = async (request) => {
 };
 
 // CI-only bearer auth lets the restart harness address a separately running
-// Eve dev process. It is disabled unless CI, mock models, and a per-run random
-// token are all present. It is not a production auth mechanism.
+// Eve dev process. It is disabled unless GitHub Actions, mock models, and a
+// per-run random token are all present. It is not a production auth mechanism.
 const ciRestartAuth: EveAuthFn = async (request) => {
   if (
-    process.env.CI !== "true" ||
+    process.env.GITHUB_ACTIONS !== "true" ||
     process.env.EVE_MOCK_MODEL !== "1"
   ) {
     return null;
