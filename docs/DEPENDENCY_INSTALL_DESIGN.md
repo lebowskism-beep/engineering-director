@@ -19,7 +19,7 @@ The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The ada
 
 ## Approval contract
 
-The future installation tool must use Eve's native human approval policy, not a model-generated boolean. The approval prompt must identify the repository, immutable commit, exact plan identifier, package count, package manager/runtime, and resource budget. The tool must re-fetch and recompute the plan after approval and reject any mismatch before downloading artifacts.
+The acquisition and installation tools use Eve's native every-call human approval policy, not a model-generated boolean. The acquisition prompt identifies the repository, immutable commit, exact plan identifier, package list, package manager/runtime, and resource budget. The installation prompt identifies the verified bundle, project target, package count, skipped scripts, and fixed commands. The tool re-fetches and recomputes the plan after approval and rejects any mismatch before acquisition; the installer revalidates the bundle and workspace after approval.
 
 Approval is bound to the exact tool input. It is not a substitute for authorization, source revalidation, idempotency, resource limits, or recovery checks. Use an every-call approval policy for acquisition and installation; do not remember approval across different plans.
 
