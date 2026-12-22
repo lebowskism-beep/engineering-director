@@ -329,7 +329,15 @@ export async function beginVercelNpmBundleTransaction(
           content: Buffer.from(JSON.stringify(manifest)),
         }]);
 
+        // Cancellation can arrive while the manifest is written or while
+        // Vercel creates the snapshot. Check on both sides of that async work
+        // so a cancelled acquisition is never reported as a committed bundle.
+        throwIfAborted(input.signal);
         const snapshot = await sandbox.snapshot();
+        throwIfAborted(input.signal);
+        if (abortRequested) {
+          throw new Error("The npm dependency bundle transaction was cancelled.");
+        }
         finalized = true;
         cleanupListener();
         // The immutable snapshot is now the bundle. Stop the temporary builder
