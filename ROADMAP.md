@@ -96,7 +96,8 @@
 - [x] Add per-user model selection backed by a server-validated live AI Gateway allowlist (GPT-5.4 Mini, GPT-5.5, Claude Sonnet 5.5) and dynamic Eve model routing.
 - [x] Set an active $10 monthly project AI Gateway budget, including BYOK usage, with 50/75/100% alerts; current spend is $0.
 - [ ] Activate AI Gateway credits by adding a payment card or configure a provider credential, then verify a live model call. Vercel rejected the test call until a payment card is added.
-- [ ] Add named organization creation, invitations, membership management, and verify the complete browser-to-Eve flow on Preview.
+- [x] Add named organization creation with idempotent tenant provisioning and owner membership.
+- [ ] Add invitations and membership management, and verify the complete browser-to-Eve flow on Preview.
 - [ ] Extend tenant-scoped workspace/resource repositories and wire the transactional operation ledger into dependency operations and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
