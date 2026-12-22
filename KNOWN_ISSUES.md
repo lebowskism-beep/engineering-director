@@ -6,7 +6,7 @@
 - Automatic Git deployments are disabled in `vercel.json`. This prevents every repository push from consuming Vercel deployments. GitHub remains the source of truth; Preview deployments must be deliberately requested.
 - Preview deployments remain protected by Vercel SSO. A protected Preview browser test has not yet verified real sign-up/sign-in, cookie/JWT transport, tenant switching, workspace creation, Eve session startup/resume, approval prompts, or hosted sandbox execution.
 - No feature-code merge or production deployment has occurred. The initial project-creation action produced a production-target deployment from the empty `main` baseline; it is not the Engineering Director application.
-- Neon migrations `0001_application_foundation.sql` and `0002_user_model_preferences.sql` are applied and checksum-verified on the isolated `engineering-director-preview` branch only. The Neon primary/production branch remains unchanged. Vercel Preview environment variables are branch-scoped to this Neon branch; secret values were not read.
+- Neon migrations `0001_application_foundation.sql`, `0002_user_model_preferences.sql`, and `0003_workspace_snapshots.sql` are applied and checksum-verified on the isolated `engineering-director-preview` branch only. The Neon primary/production branch remains unchanged. Vercel Preview environment variables are branch-scoped to this Neon branch; secret values were not read.
 - Vercel's AI Gateway project budget is $10/month, includes BYOK spend, and has 50/75/100% alerts. Current spend is $0. A live generation test returned HTTP 403 because Vercel requires a payment card on file to activate its free AI Gateway credits. No charge was incurred; no payment card was added.
 
 ## Identity, organizations, and application data
@@ -50,9 +50,11 @@
 
 ## Verification snapshot
 
-- Latest complete CI run: **#51174384354** on commit `8eda1f59419c61ed64ad5b8d9d2d0f09d979ed6a`. PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, **424 tests across 55 files**, and the production Next.js/Eve build all passed.
-- A protected Vercel Preview was built successfully from that exact commit. Homepage and auth session endpoints respond; unauthenticated tenant/workspace/model APIs return 401. This is only an unauthenticated smoke test, not a successful browser sign-in or authenticated agent session.
-
-
-- Latest completed full CI run: `#51165430808`, commit `9f87a43`. It passed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typechecking, 389 tests across 50 files, and the production Next.js/Eve build.
+- Latest branch head: `140040dde7d82ca3986c134432c0e024724f9622` (`140040d`) on `feat/product-app`, in open draft PR #26.
+- GitHub Actions run #1940 on the latest head completed successfully. Run #1941 also completed successfully on the same commit. The workflow completed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, unit tests, Next.js production build, and Eve/Nitro production build.
+- The code change correcting the Neon S3 SigV4 canonical-header newline is in commit `b8ddfb9`. CI run #1938 on that code commit passed all 437 tests across 56 files plus both production builds. The latest head adds documentation only.
+- The latest Vercel READY deployment is still from older commit `1fbc05c3b640a7ea73287255b2937f53205ef3e7`. It does not contain the current branch head or the SigV4 correction.
+- A fresh Preview deployment was rejected with HTTP 402 because the Hobby team exceeded its 100-deployments-per-day quota. The CLI, Git integration, and API all create deployments and do not provide a legitimate quota bypass. No billing or plan change was made.
+- Existing Preview unauthenticated smoke checks returned HTTP 200 for the homepage and auth session endpoint, and HTTP 401 for tenant, workspace, and model-preference APIs. These checks were against an older deployment and do not prove current-code behavior.
+- Real browser sign-up/sign-in, JWT/cookie transport, tenant switching, workspace creation, Eve session startup/recovery, approval interactions, model invocation, hosted sandbox execution, and live Neon Object Storage upload/download remain unverified.
 - The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred. The isolated Preview Neon branch is separate from production; it is persistent but not deletion-protected on the Free plan.
