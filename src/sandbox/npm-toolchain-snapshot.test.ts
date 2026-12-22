@@ -6,6 +6,23 @@ import {
 } from "./npm-toolchain-snapshot.js";
 
 const sourceBundleId = "artifact-bundle-snapshot-001";
+const repository = "example-owner/example-repo";
+const commitSha = "a".repeat(40);
+const planId = "b".repeat(64);
+const packageManager = "npm@10.8.2";
+const nodeEngine = ">=24.0.0";
+const bundleManifest = {
+  schemaVersion: 1,
+  repository,
+  commitSha,
+  planId,
+  packageManager,
+  nodeEngine,
+  artifactCount: 1,
+  compressedBytes: 128,
+  expandedBytes: 512,
+  artifacts: [],
+};
 const toolchainLockfile = JSON.stringify({
   name: "engineering-director-npm-toolchain",
   lockfileVersion: 3,
@@ -18,6 +35,7 @@ function setup(options: {
   installExitCode?: number;
   snapshotId?: string;
   lockfile?: string;
+  bundleManifestOverride?: Record<string, unknown>;
 } = {}) {
   const writes: Array<{ path: string; content: Buffer }> = [];
   const commands: Array<{
@@ -33,11 +51,15 @@ function setup(options: {
 
   const sandbox: NpmToolchainSandbox = {
     writeFiles: vi.fn(async (files) => { writes.push(...files); }),
-    readFileToBuffer: vi.fn(async ({ path }) =>
-      path.endsWith("/package-lock.json")
-        ? Buffer.from(options.lockfile ?? toolchainLockfile)
-        : null
-    ),
+    readFileToBuffer: vi.fn(async ({ path }) => {
+      if (path.endsWith("/bundle-manifest.json")) {
+        return Buffer.from(JSON.stringify({ ...bundleManifest, ...options.bundleManifestOverride }));
+      }
+      if (path.endsWith("/package-lock.json")) {
+        return Buffer.from(options.lockfile ?? toolchainLockfile);
+      }
+      return null;
+    }),
     runCommand: vi.fn(async (command) => {
       commands.push(command);
       const output = (value: string) => {
@@ -73,11 +95,7 @@ describe("prepareNpmToolchainSnapshot", () => {
   it("provisions the exact npm CLI in an isolated registry-only toolchain sandbox and snapshots it", async () => {
     const fixture = setup();
     const result = await prepareNpmToolchainSnapshot(
-      {
-        sourceBundleId,
-        packageManager: "npm@10.8.2",
-        nodeEngine: ">=24.0.0",
-      },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
       fixture.dependencies,
     );
 
@@ -114,7 +132,7 @@ describe("prepareNpmToolchainSnapshot", () => {
   it("blocks non-exact npm packageManager declarations before creating a sandbox", async () => {
     const fixture = setup();
     const result = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@^10.8.2", nodeEngine: ">=20" },
+      { sourceBundleId, repository, commitSha, planId, packageManager: "npm@^10.8.2", nodeEngine: ">=20" },
       fixture.dependencies,
     );
     expect(result.status).toBe("blocked");
@@ -124,7 +142,7 @@ describe("prepareNpmToolchainSnapshot", () => {
   it("blocks when the fixed Node 24 image does not satisfy the project's engine range", async () => {
     const fixture = setup({ nodeVersion: "v24.11.1\n" });
     const result = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@10.8.2", nodeEngine: ">=26" },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine: ">=26" },
       fixture.dependencies,
     );
     expect(result.status).toBe("blocked");
@@ -133,10 +151,24 @@ describe("prepareNpmToolchainSnapshot", () => {
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
+  it("blocks when the source bundle manifest belongs to another commit", async () => {
+    const fixture = setup({
+      bundleManifestOverride: { commitSha: "c".repeat(40) },
+    });
+    const result = await prepareNpmToolchainSnapshot(
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
+      fixture.dependencies,
+    );
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("does not match the immutable npm plan");
+    expect(fixture.commands).toHaveLength(1);
+    expect(fixture.snapshot).not.toHaveBeenCalled();
+  });
+
   it("fails closed when the toolchain install command fails", async () => {
     const fixture = setup({ installExitCode: 1 });
     const result = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@10.8.2", nodeEngine: ">=24" },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
       fixture.dependencies,
     );
     expect(result.status).toBe("failed");
@@ -189,12 +221,7 @@ describe("prepareNpmToolchainSnapshot", () => {
     });
 
     const result = await prepareNpmToolchainSnapshot(
-      {
-        sourceBundleId,
-        packageManager: "npm@10.8.2",
-        nodeEngine: ">=24",
-        signal: controller.signal,
-      },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine, signal: controller.signal },
       fixture.dependencies,
     );
     expect(result.status).toBe("failed");
