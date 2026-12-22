@@ -85,13 +85,14 @@ Before any installer is exposed:
 
 1. [x] Inspect npm lockfile metadata without network access.
 2. [x] Implement SRI verification for already-supplied bytes.
-3. [ ] Add an independently reviewed, streaming trusted downloader with fixed-origin and no-redirect policy.
-4. [ ] Verify downloader behavior for redirects, malformed responses, timeouts, cancellation, and byte-limit enforcement.
-5. [ ] Establish hard sandbox disk and concurrency quotas or a separate bounded artifact volume.
-6. [ ] Add tool-owned binary transfer of verified artifacts into the isolated sandbox.
-7. [ ] Design and test safe offline package-manager cache population and installation.
-8. [ ] Add malicious archive and lifecycle-script security fixtures.
-9. [ ] Complete independent security review and live hosted sandbox verification.
+3. [x] Add an internal single-artifact downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification. It is not exposed as an agent tool.
+4. [ ] Add a trusted immutable-lockfile broker that derives package URLs and hashes itself, then integrates the downloader after independent review.
+5. [ ] Verify downloader behavior against live registry responses and additional network-failure fixtures.
+6. [ ] Establish hard sandbox disk and concurrency quotas or a separate bounded artifact volume.
+7. [ ] Add tool-owned binary transfer of verified artifacts into the isolated sandbox.
+8. [ ] Design and test safe offline package-manager cache population and installation.
+9. [ ] Add malicious archive and lifecycle-script security fixtures.
+10. [ ] Complete independent security review and live hosted sandbox verification.
 
 ## Explicit non-goals
 
