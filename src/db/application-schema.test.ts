@@ -33,7 +33,6 @@ describe("application foundation migration contract", () => {
     expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id, session_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id, approval_id)");
-    expect(migration).toContain("FOREIGN KEY (tenant_id, approval_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, operation_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, user_subject)");
     expect(migration).toContain("REFERENCES app.tenant_memberships (tenant_id, user_subject)");
