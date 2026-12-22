@@ -5,7 +5,9 @@ import writeWorkspaceFile from "../../agent/tools/write_workspace_file.js";
 describe("sandbox workspace tools", () => {
   it("writes only the validated repository-scoped path", async () => {
     const writeTextFile = vi.fn(async () => undefined);
-    const ctx = { getSandbox: async () => ({ writeTextFile }) } as never;
+    const readTextFile = vi.fn(async () => null);
+    const run = vi.fn(async () => ({ exitCode: 0, stdout: "0\\tprojects/acme/app\\n0\\n", stderr: "" }));
+    const ctx = { getSandbox: async () => ({ writeTextFile, readTextFile, run }) } as never;
     const result = await writeWorkspaceFile.execute(
       { repository: "acme/app", path: "src/index.ts", content: "export {};" },
       ctx,
