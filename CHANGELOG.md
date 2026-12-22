@@ -1,5 +1,13 @@
 # Changelog
 
+# Changelog
+
+## 2026-12-22: Android-first and Vercel-independent architecture proposal
+- Added ADR-0003 proposing an Expo + React Native Android client with native UI, secure JWT-based API access, GitHub Actions APK builds, and a Vercel-independent backend/runtime.
+- Recorded compatibility gates for Neon Managed Better Auth mobile token retrieval, refresh, and deep links; the existing app APIs currently authenticate with Bearer JWTs.
+- Identified Render as a backend-hosting candidate and Daytona as an alternate execution-provider candidate. Neither has been provisioned or approved.
+- No application code, infrastructure, database, credentials, signing keys, deployment, or production state changed.
+
 ## Unreleased
 - Added a deterministic bounded gzip snapshot envelope with canonical manifest, per-file digests, trusted baseline provenance, case-collision/path validation, and bounded decompression. Added a Postgres-backed snapshot intent/commit lifecycle and an idempotent storage saga that checks existing content-addressed objects, verifies downloaded bytes, and marks uncertain side effects for reconciliation.
 - Added the always-approval-gated `checkpoint_workspace` tool. It snapshots only registered UTF-8 text files for the authenticated repository, refuses sensitive paths and high-confidence credential patterns, verifies source provenance, and commits the latest-checkpoint pointer only after remote archive verification. Restore and automatic crash recovery are not implemented yet. CI passed 424 tests across 55 files, SQL migration checks, typecheck, and the application build; the live Preview migration and S3 upload test remain pending.
