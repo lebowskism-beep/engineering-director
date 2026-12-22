@@ -13,7 +13,7 @@ import { withDatabaseTransaction } from "../../src/db/transaction.js";
 import { getNeonObjectStorageConfig, createNeonObjectStorage } from "../../src/storage/neon-object-storage.js";
 import { createWorkspaceSnapshotArchive, decodeWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
-import { isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
+import { containsHighConfidenceSecret, isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
 import { validateWorkspaceText, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import type { SnapshotFileInput } from "../../src/sandbox/workspace-snapshot-archive.js";
 
@@ -84,7 +84,7 @@ function approvalPrompt(input: CheckpointInput): string {
     "The checkpoint contains the current registered UTF-8 text files and trusted source-baseline metadata.",
     "The archive is compressed, content-addressed, and stored in the private workspace object bucket.",
     "The server verifies the uploaded bytes and SHA-256 before committing the checkpoint in Postgres.",
-    "Sensitive file paths are excluded. No source code is published to GitHub.",
+    "Sensitive file paths and high-confidence credential patterns are refused. No source code is published to GitHub.",
     "This action writes to persistent storage and creates an auditable workspace checkpoint.",
   ].join("\n");
 }
@@ -161,6 +161,9 @@ export default defineTool({
         totalBytes += validateWorkspaceText(content);
         if (totalBytes > 20_000_000) {
           throw new Error("The workspace exceeds the 20 MB checkpoint limit.");
+        }
+        if (containsHighConfidenceSecret(content)) {
+          throw new Error("A workspace file contains a high-confidence credential pattern. Remove it before creating a durable checkpoint.");
         }
         const fileRecord = getWorkspaceFileRecord(repository, path);
         const baseline = getWorkspaceBaseline(repository, path);
