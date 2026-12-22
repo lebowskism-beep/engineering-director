@@ -48,7 +48,9 @@ function findInstallContext(input: InstallInput) {
     plan.planId !== planId ||
     !bundle ||
     bundle.bundleId !== input.bundleId ||
-    bundle.packageCount !== plan.packageCount
+    bundle.packageCount !== plan.packageCount ||
+    bundle.npmCliVersion !== plan.packageManager?.split("@")[1]?.split("+")[0] ||
+    !/^[a-f0-9]{64}$/.test(bundle.npmCliSha256)
   ) {
     return null;
   }
@@ -101,6 +103,7 @@ function approvalPrompt(input: InstallInput): string {
     "",
     `Bundle size: ${bundle.compressedBytes} compressed bytes; ${bundle.expandedBytes} expanded bytes`,
     `Package manager: ${plan.packageManager}`,
+    `Verified npm CLI: ${bundle.npmCliVersion} (SHA-256 ${bundle.npmCliSha256})`,
     `Node engine: ${plan.nodeEngine ?? "not specified"}`,
     `Dependency packages declaring install scripts: ${plan.installScriptPackageCount}`,
     `Root lifecycle scripts to skip: ${plan.rootLifecycleScripts.join(", ") || "none"}`,
@@ -145,7 +148,7 @@ function blockedReport(
 }
 
 export default defineTool({
-  description: "Install dependencies from a previously verified npm bundle and run the project's fixed Node test suite. This action always requires human approval. It reads only files registered in the selected repository's Eve session workspace, transfers no original baselines or sibling workspaces, restores a verified bundle snapshot into a fresh deny-network microVM, checks every artifact hash and the exact Node/npm toolchain, runs npm ci --offline --ignore-scripts, then runs node --test. Project test code is untrusted and executes only inside the disposable microVM.",
+  description: "Install dependencies from a previously verified npm bundle and run the project's fixed Node test suite. This action always requires human approval. It reads only files registered in the selected repository's Eve session workspace, transfers no original baselines or sibling workspaces, restores a verified bundle snapshot into a fresh deny-network microVM, checks every dependency artifact and the exact npm CLI archive, extracts that pinned npm version in isolation, verifies the Node/npm versions, runs npm ci --offline --ignore-scripts through the extracted CLI, then runs node --test. Project test code is untrusted and executes only inside the disposable microVM.",
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
