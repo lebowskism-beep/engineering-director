@@ -43,7 +43,7 @@ Before any side-effecting tools are introduced:
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
 - Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
-- Vercel and Docker providers are configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
+- the Vercel provider are configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
 - Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide a real package-install/build environment.
 - GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
 - Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, and invalid segments.
