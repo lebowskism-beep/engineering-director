@@ -95,7 +95,9 @@ The broker returns bytes only to trusted server-side callers. It is not exposed 
 
 The read-only `plan_npm_dependencies` tool fetches root package.json and package-lock.json at the same immutable commit and creates a plan bound to the repository, commit, and both file digests. It supports npm lockfile v2/v3 and exact npm major.minor.patch package-manager pins. It caps the graph at 100 package entries, rejects linked packages, missing/malformed/SHA-1-only integrity, non-default registry origins, and unresolved tarballs, and reports lifecycle-script flags. It does not download artifacts or install anything; integrity metadata is syntax/algorithm/length checked only, and no artifact bytes are verified. The plan identifier is intended to be the future approval binding.
 
-Do not expose installation until artifact storage, aggregate transfer budgets, workspace-vs-baseline checks, explicit approval binding, lifecycle-script suppression, and concurrency/spend controls are implemented and reviewed.
+Do not expose installation until artifact storage, aggregate transfer budgets, workspace-vs-baseline checks, explicit approval binding, lifecycle-script suppression, and concurrency/spend controls are implemented and reviewed.Do not expose installation until artifact storage, aggregate transfer budgets, workspace-vs-baseline checks, explicit approval binding, lifecycle-script suppression, and concurrency/spend controls are implemented and reviewed.
+
+The v3 offline-lockfile transformer has a CI integration test proving that a locally staged tarball can be installed with `npm ci --offline --ignore-scripts` and that a package postinstall script does not run. This validates one installation mechanism only; it does not enable dependency installation. See `docs/DEPENDENCY_INSTALL_DESIGN.md` for the proposed end-to-end controls and remaining blockers.
 
 Before dependency provisioning, the system must separately validate the transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Untrusted project code must never receive registry credentials or unrestricted network access.
 
