@@ -68,10 +68,16 @@ function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
   } catch {
     throw new Error("Neon Managed Better Auth base URL is invalid.");
   }
-  if (url.protocol !== "https:") {
-    throw new Error("Neon Managed Better Auth base URL must use HTTPS.");
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("Neon Managed Better Auth base URL must be a clean HTTPS URL.");
   }
-  return url.origin;
+  return url.toString().replace(/\\/$/, "");
 }
 
 function readBearerToken(request: Request): string | null {
@@ -86,11 +92,13 @@ export async function verifyNeonAccessToken(
   token: string,
   jwks: JWTVerifyGetKey,
   issuer: string,
+  audience: string = issuer,
 ): Promise<{ userSubject: string }> {
   const { payload } = await jwtVerify(token, jwks, {
     algorithms: ["EdDSA"],
     issuer,
-    requiredClaims: ["iss", "sub", "exp"],
+    audience,
+    requiredClaims: ["iss", "aud", "sub", "exp"],
   });
 
   if (
@@ -112,8 +120,9 @@ export async function verifyNeonAccessToken(
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
   jwks?: JWTVerifyGetKey;
-  /** Test seam for the expected Neon Auth issuer origin. */
+  /** Test seam for the expected Neon Auth issuer and audience. */
   issuer?: string;
+  audience?: string;
   /** Skip workspace selection for tenant-level APIs such as workspace listing. */
   workspaceSelection?: "enforce" | "skip";
   /** Test seam for explicit tenant membership lookup. */
@@ -171,6 +180,7 @@ export async function authenticateNeonUser(
   request: Request,
   jwksOverride?: JWTVerifyGetKey,
   issuerOverride?: string,
+  audienceOverride?: string,
 ): Promise<{ userSubject: string } | null> {
   const token = readBearerToken(request);
   if (!token) return null;
@@ -196,7 +206,7 @@ export async function authenticateNeonUser(
   }
 
   try {
-    return await verifyNeonAccessToken(token, jwks, issuer);
+    return await verifyNeonAccessToken(token, jwks, issuer, audienceOverride ?? issuer);
   } catch {
     throw new UnauthenticatedError({
       code: "invalid_bearer_token",
@@ -207,7 +217,7 @@ export async function authenticateNeonUser(
 
 export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
   return async (request) => {
-    const identity = await authenticateNeonUser(request, options.jwks, options.issuer);
+    const identity = await authenticateNeonUser(request, options.jwks, options.issuer, options.audience);
     if (!identity) return null;
     const userSubject = identity.userSubject;
 
