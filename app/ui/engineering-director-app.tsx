@@ -445,7 +445,7 @@ function AgentConversation({
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
             <div className="message-role">{message.role === "user" ? "YOU" : "ENGINEERING DIRECTOR"}</div>
             {message.parts.map((part, index) => part.type === "text"
-              ? <p className="message-text" key={part.id ?? index}>{part.text}</p>
+              ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={part.id ?? index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
           </article>
         ))}
