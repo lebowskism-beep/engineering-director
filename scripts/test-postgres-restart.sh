@@ -23,7 +23,7 @@ trap cleanup EXIT
 
 start_server() {
   local log_file="$1"
-  setsid pnpm exec eve dev --no-ui --port 3000 >"$log_file" 2>&1 &
+  setsid pnpm exec eve dev --no-ui --host 127.0.0.1 --port 3000 >"$log_file" 2>&1 &
   server_pid=$!
 
   for attempt in $(seq 1 90); do
