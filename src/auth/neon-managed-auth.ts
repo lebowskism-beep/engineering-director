@@ -92,6 +92,8 @@ export async function verifyNeonAccessToken(
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
   jwks?: JWTVerifyGetKey;
+  /** Skip workspace selection for tenant-level APIs such as workspace listing. */
+  workspaceSelection?: "enforce" | "skip";
   /** Test seam for explicit tenant membership lookup. */
   resolveMembership?: (
     tenantId: string,
@@ -138,10 +140,43 @@ async function resolveDefaultTenantMembership(
   });
 }
 
+/**
+ * Verifies a Neon Managed Better Auth bearer token without selecting a tenant.
+ * Tenant-level APIs use this identity, then resolve membership in the same
+ * database transaction as their protected operation.
+ */
+export async function authenticateNeonUser(
+  request: Request,
+  jwksOverride?: JWTVerifyGetKey,
+): Promise<{ userSubject: string } | null> {
+  const token = readBearerToken(request);
+  if (!token) return null;
+
+  let jwks: JWTVerifyGetKey;
+  try {
+    jwks = jwksOverride ?? getJwks();
+  } catch {
+    throw new HttpError(503, {
+      code: "authentication_unavailable",
+      message: "Sign-in verification is temporarily unavailable. Try again shortly.",
+    });
+  }
+
+  try {
+    return await verifyNeonAccessToken(token, jwks);
+  } catch {
+    throw new UnauthenticatedError({
+      code: "invalid_bearer_token",
+      message: "Your sign-in token is invalid or expired. Sign in again.",
+    });
+  }
+}
+
 export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
   return async (request) => {
-    const token = readBearerToken(request);
-    if (!token) return null;
+    const identity = await authenticateNeonUser(request);
+    if (!identity) return null;
+    const userSubject = identity.userSubject;
 
     const selectedTenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
     const selectedWorkspaceId = request.headers.get(WORKSPACE_HEADER)?.trim() ?? "";
@@ -156,27 +191,6 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
     ) {
       throw new ForbiddenError({
         message: "Select a valid organization before selecting a workspace.",
-      });
-    }
-
-    let jwks: JWTVerifyGetKey;
-    try {
-      jwks = options.jwks ?? getJwks();
-    } catch {
-      throw new HttpError(503, {
-        code: "authentication_unavailable",
-        message: "Sign-in verification is temporarily unavailable. Try again shortly.",
-      });
-    }
-
-    let userSubject: string;
-    try {
-      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, jwks);
-      userSubject = verifiedSubject;
-    } catch {
-      throw new UnauthenticatedError({
-        code: "invalid_bearer_token",
-        message: "Your sign-in token is invalid or expired. Sign in again.",
       });
     }
 
@@ -224,57 +238,59 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
     }
 
     let workspaceId: string | undefined;
-    if (selectedWorkspaceId) {
-      let workspace: ActiveWorkspaceAccess | null;
-      try {
-        workspace = options.resolveWorkspace
-          ? await options.resolveWorkspace(
-              membership.tenantId,
-              selectedWorkspaceId,
-              userSubject,
-            )
-          : await withDatabaseTransaction((client) =>
-              findWorkspaceAccess(
-                client,
-                membership!.tenantId,
+    if (options.workspaceSelection !== "skip") {
+      if (selectedWorkspaceId) {
+        let workspace: ActiveWorkspaceAccess | null;
+        try {
+          workspace = options.resolveWorkspace
+            ? await options.resolveWorkspace(
+                membership.tenantId,
                 selectedWorkspaceId,
                 userSubject,
-              ),
-            );
-      } catch {
-        throw new HttpError(503, {
-          code: "authorization_unavailable",
-          message: "Workspace access could not be verified. Try again shortly.",
-        });
-      }
-      if (!workspace || workspace.status !== "active") {
-        throw new ForbiddenError({
-          message: "You do not have access to an active workspace in this organization.",
-        });
-      }
-      workspaceId = workspace.workspaceId;
-    } else {
-      let workspaces: ActiveWorkspaceAccess[];
-      try {
-        workspaces = options.resolveDefaultWorkspaces
-          ? await options.resolveDefaultWorkspaces(membership.tenantId, userSubject)
-          : await withDatabaseTransaction((client) =>
-              listActiveWorkspaces(client, membership!.tenantId, userSubject),
-            );
-      } catch {
-        throw new HttpError(503, {
-          code: "authorization_unavailable",
-          message: "Workspace access could not be verified. Try again shortly.",
-        });
-      }
-      if (workspaces.length > 1) {
-        throw new HttpError(409, {
-          code: "workspace_selection_required",
-          message: "Choose one of your workspaces before continuing.",
-        });
-      }
-      if (workspaces.length === 1) {
-        workspaceId = workspaces[0]!.workspaceId;
+              )
+            : await withDatabaseTransaction((client) =>
+                findWorkspaceAccess(
+                  client,
+                  membership!.tenantId,
+                  selectedWorkspaceId,
+                  userSubject,
+                ),
+              );
+        } catch {
+          throw new HttpError(503, {
+            code: "authorization_unavailable",
+            message: "Workspace access could not be verified. Try again shortly.",
+          });
+        }
+        if (!workspace || workspace.status !== "active") {
+          throw new ForbiddenError({
+            message: "You do not have access to an active workspace in this organization.",
+          });
+        }
+        workspaceId = workspace.workspaceId;
+      } else {
+        let workspaces: ActiveWorkspaceAccess[];
+        try {
+          workspaces = options.resolveDefaultWorkspaces
+            ? await options.resolveDefaultWorkspaces(membership.tenantId, userSubject)
+            : await withDatabaseTransaction((client) =>
+                listActiveWorkspaces(client, membership!.tenantId, userSubject),
+              );
+        } catch {
+          throw new HttpError(503, {
+            code: "authorization_unavailable",
+            message: "Workspace access could not be verified. Try again shortly.",
+          });
+        }
+        if (workspaces.length > 1) {
+          throw new HttpError(409, {
+            code: "workspace_selection_required",
+            message: "Choose one of your workspaces before continuing.",
+          });
+        }
+        if (workspaces.length === 1) {
+          workspaceId = workspaces[0]!.workspaceId;
+        }
       }
     }
 
