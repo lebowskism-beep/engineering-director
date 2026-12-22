@@ -133,28 +133,55 @@ export async function listActiveWorkspaces(
   });
 }
 
-/** Reads the durable workspace revision for an authorized active member. */
+/** Reads the durable revision and active-operation state for an authorized member. */
+export async function getWorkspaceDatabaseRevisionState(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  workspaceId: string,
+  userSubject: string,
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null }> {
+  const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
+  if (!access || access.status !== "active") {
+    throw new Error("An active workspace membership is required to read its revision.");
+  }
+  const result = await client.query(
+    `SELECT
+       revision::text AS revision,
+       active_operation_id AS "activeOperationId",
+       CASE WHEN active_operation_id IS NULL THEN NULL ELSE (lease_expires_at > now()) END AS "leaseValid"
+     FROM app.workspaces
+     WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
+     FOR SHARE`,
+    [tenantId, workspaceId],
+  );
+  const row = result.rows[0] as {
+    revision?: unknown;
+    activeOperationId?: unknown;
+    leaseValid?: unknown;
+  } | undefined;
+  const revision = typeof row?.revision === "string" ? Number(row.revision) : NaN;
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    throw new Error("The durable workspace revision is invalid.");
+  }
+  return {
+    revision,
+    stable: row?.activeOperationId === null,
+    leaseValid: typeof row?.leaseValid === "boolean" ? row.leaseValid : null,
+  };
+}
+
+/** Reads only the durable revision number for callers that do not need lock state. */
 export async function getWorkspaceDatabaseRevision(
   client: DatabaseTransactionClient,
   tenantId: string,
   workspaceId: string,
   userSubject: string,
 ): Promise<number> {
-  const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
-  if (!access || access.status !== "active") {
-    throw new Error("An active workspace membership is required to read its revision.");
-  }
-  const result = await client.query(
-    `SELECT revision::text AS revision
-     FROM app.workspaces
-     WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
-     FOR SHARE`,
-    [tenantId, workspaceId],
+  const state = await getWorkspaceDatabaseRevisionState(
+    client,
+    tenantId,
+    workspaceId,
+    userSubject,
   );
-  const row = result.rows[0] as { revision?: unknown } | undefined;
-  const revision = typeof row?.revision === "string" ? Number(row.revision) : NaN;
-  if (!Number.isSafeInteger(revision) || revision < 0) {
-    throw new Error("The durable workspace revision is invalid.");
-  }
-  return revision;
+  return state.revision;
 }
