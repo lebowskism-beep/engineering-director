@@ -50,5 +50,7 @@ const ciRestartAuth: EveAuthFn = async (request) => {
 
 // placeholderAuth keeps every other production request closed.
 export default eveChannel({
-  auth: [neonManagedAuth(), vercelOidc(), localDevUser, ciRestartAuth, placeholderAuth()],
+  // CI's tightly gated synthetic bearer must be checked before the Neon
+  // verifier, which correctly treats an unknown bearer as an auth failure.
+  auth: [ciRestartAuth, neonManagedAuth(), vercelOidc(), localDevUser, placeholderAuth()],
 });
