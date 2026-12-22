@@ -1,22 +1,44 @@
-# Changelog
+# Testing
 
-## Unreleased
-- Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.
-- Added Eve tools for read-only repository inspection, directory exploration, and file reading.
-- Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
-- Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
-- Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
-- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
-- Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
-- Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
-- Added a fixed hosted Node.js built-in test runner with a 30-second timeout, turn cancellation, and bounded model-visible output. It does not run package scripts or install dependencies.
+## Commands
+- `pnpm typecheck`: TypeScript static checks.
+- `pnpm test`: deterministic unit tests.
+- `pnpm build`: Eve agent compilation and sandbox template initialization.
+- `pnpm check`: all checks in sequence.
 
-## Phase 1
-- Established private repository baseline and recovery anchor.
-- Added Eve-based agent foundation with default tools disabled.
-- Added deterministic action classification with fail-closed validation.
-- Added GitHub repository target validation and structured project planning.
-- Added architect and independent QA reviewer agent definitions.
-- Added engineering workflow, approval policy, security model, and project documentation.
-- Added GitHub Actions CI for typecheck, unit tests, and Eve build.
-- Verified Phase 1 CI successfully on the feature branch.
+## Automated coverage
+- Action policy: routine reads, production approval, destructive recovery gate, external spending, missing targets, and invalid cost estimates.
+- Repository target parser: canonical GitHub identifiers, hostile hosts, nested paths, embedded credentials, and empty targets.
+- Project planning: phased plan generation, canonical repository normalization, invalid repository rejection, and required input validation.
+- GitHub adapter: public unauthenticated requests, optional bearer-token authentication, permission failures, traversal, response limits, base64, and UTF-8 handling.
+- Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
+- Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
+- Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
+- Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
+- Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
+- Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
+
+## Latest code CI evidence
+The latest code CI run for the previous increment completed successfully:
+- Dependency installation: passed.
+- TypeScript typecheck: passed.
+- Unit tests: **57 passed across 8 test files**.
+- Eve build: passed; all three sandbox templates initialized.
+
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51089830131
+
+## Not yet verified
+- Live public-repository inspection inside an Eve session.
+- Live Vercel Sandbox provisioning and workspace tool calls.
+- Private-repository staging with an optional fine-grained token.
+- Live hosted Node test execution against representative Node test fixtures.
+- General project build/test commands and dependency provisioning.
+- Browser-based end-to-end workflow.
+- Independent security review.
+
+## Required before release
+- Review the complete diff.
+- Verify no secrets or production credentials are present.
+- Verify the Vercel sandbox remains deny-all network and receives no trusted credentials.
+- Complete an independent security review.
+- Record checks not performed; never infer success from a successful build alone.
