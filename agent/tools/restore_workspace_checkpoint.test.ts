@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => {
   const snapshotId = "40000000-0000-4000-8000-000000000004";
@@ -136,6 +136,10 @@ function createContext() {
 }
 
 describe("restore_workspace_checkpoint", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("VERCEL", "1");
