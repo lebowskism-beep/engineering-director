@@ -131,8 +131,9 @@ describe("stageRepositoryFile", () => {
   });
   it("checks aggregate quota for both the baseline and working copy before writing", async () => {
     const source = "source";
-    const assertCapacity = vi.fn(async () => undefined);
-    const writeFile = vi.fn(async () => undefined);
+    const events: string[] = [];
+    const assertCapacity = vi.fn(async () => { events.push("quota"); });
+    const writeFile = vi.fn(async () => { events.push("write"); });
     await stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
       {
@@ -146,7 +147,7 @@ describe("stageRepositoryFile", () => {
       additionalBytes: Buffer.byteLength(source, "utf8") * 2,
       additionalFiles: 2,
     });
-    expect(assertCapacity).toHaveBeenCalledBefore(writeFile);
+    expect(events).toEqual(["quota", "write", "write"]);
   });
 
   it("does not write staged files when the aggregate quota rejects the stage", async () => {
