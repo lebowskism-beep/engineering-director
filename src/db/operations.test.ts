@@ -302,7 +302,7 @@ describe("operation lease lifecycle", () => {
   it("rejects stale fencing tokens without changing workspace state", async () => {
     const responses = activeFenceResponses();
     responses[2] = {
-      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId }],
+      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId, initiatedBySubject: userSubject }],
       rowCount: 1,
     };
     const client = createClient(responses);
@@ -368,7 +368,7 @@ describe("operation lease lifecycle", () => {
   it("returns an already-finalized result on a replay", async () => {
     const responses = activeFenceResponses();
     responses[2] = {
-      rows: [{ status: "succeeded", fencingToken: "1", sessionId: input.sessionId }],
+      rows: [{ status: "succeeded", fencingToken: "1", sessionId: input.sessionId, initiatedBySubject: userSubject }],
       rowCount: 1,
     };
     const client = createClient(responses);
@@ -405,7 +405,7 @@ describe("operation lease lifecycle", () => {
   it("does not complete an operation with a stale fence", async () => {
     const responses = activeFenceResponses();
     responses[2] = {
-      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId }],
+      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId, initiatedBySubject: userSubject }],
       rowCount: 1,
     };
     const client = createClient(responses);
