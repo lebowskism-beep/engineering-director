@@ -8,12 +8,14 @@
   },
   "packageManager": "pnpm@10.0.0",
   "scripts": {
-    "dev": "eve dev",
-    "build": "eve build",
+    "dev": "next dev",
+    "build": "next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm test && pnpm build",
-    "db:migrate": "node scripts/apply-migrations.mjs"
+    "db:migrate": "node scripts/apply-migrations.mjs",
+    "dev:eve": "eve dev",
+    "start": "next start"
   },
   "dependencies": {
     "eve": "1.24.0",
@@ -24,12 +26,18 @@
     "semver": "7.7.3",
     "@vercel/sandbox": "5.4.1",
     "@neondatabase/serverless": "1.2.2",
-    "jose": "6.2.3"
+    "jose": "6.2.3",
+    "@neon/auth": "0.9.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
     "@types/semver": "^7.7.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.15"
+    "vitest": "^4.0.15",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3"
   }
 }
