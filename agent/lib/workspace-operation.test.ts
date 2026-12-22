@@ -94,6 +94,18 @@ describe("workspace snapshot coordination", () => {
     expect(collect).toHaveBeenCalledOnce();
   });
 
+  it("rejects a workspace whose repository binding changed after authentication", async () => {
+    mock.findWorkspaceAccess.mockResolvedValue({
+      status: "active",
+      repositoryUrl: "https://github.com/another-owner/another-repo",
+    });
+    const collect = vi.fn();
+    await expect(
+      withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, collect),
+    ).rejects.toThrow("repository binding changed");
+    expect(collect).not.toHaveBeenCalled();
+  });
+
   it("rejects a stale durable revision before reading workspace files", async () => {
     mock.query.mockResolvedValue({
       rows: [{ revision: "6", activeOperationId: null, leaseValid: null }],
