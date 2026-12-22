@@ -7,7 +7,9 @@
 - The adapter does not yet enumerate branches, commit history, manifests automatically, or produce a complete architecture inventory.
 - The sandbox can stage individual files at immutable commit SHAs, preserve protected originals, read/write working copies, and return bounded unified diffs.
 - Workspace operations check a 20 MB / 400-file aggregate limit using fixed filesystem measurements. This is best-effort and not atomic under concurrent tool calls; hard per-tenant quotas and serialized mutations are required before public multi-user use.
-- Arbitrary shell and project build/test commands are not exposed. Static syntax validation supports JavaScript, TypeScript, and JSON without executing repository code; it is not a project build, semantic typecheck, or test run. The only sandbox commands are fixed read-only diff and workspace-usage operations.
+- A fixed hosted Node test tool runs `node --test --test-reporter=dot` with a 30-second abort timeout and 16 KB returned output caps. It is disabled in the local just-bash fallback, does not install dependencies, and does not run package scripts. It has not yet been tested in a live hosted Eve session.
+- Test files are untrusted executable code. The hosted sandbox uses deny-all network egress and receives no trusted credentials, but hard CPU/memory/process/output quotas and independent security review remain required before broader execution.
+- General project builds and third-party test frameworks are not yet supported because dependencies are not provisioned in the sandbox.
 - The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.
 - Persistent project memory and a durable task ledger are not implemented.
 - Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
