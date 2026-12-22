@@ -199,12 +199,12 @@ export default defineTool({
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
-  async execute({ repository, commitSha, planId, bundleId }, ctx) {
+  async execute({ repository, commitSha, planId, bundleId, workspaceRevision }, ctx) {
     if (process.env.VERCEL !== "1") {
       throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
     }
 
-    const request = { repository, commitSha, planId, bundleId, workspaceRevision: arguments[0]?.workspaceRevision };
+    const request = { repository, commitSha, planId, bundleId, workspaceRevision };
     const context = findInstallContext(request);
     if (!context) {
       throw new Error("The approved dependency plan or bundle no longer matches this request.");
