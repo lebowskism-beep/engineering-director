@@ -45,7 +45,7 @@
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [x] Reintroduce a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
-- [ ] Expose dependency-enabled execution only after exact toolchain provisioning, native every-call human approval, live hosted verification, workspace/baseline provenance integration, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
+- [ ] Enable dependency-bearing execution for general use after exact toolchain provisioning, end-to-end approval-flow verification, live hosted verification, workspace/baseline provenance integration, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
