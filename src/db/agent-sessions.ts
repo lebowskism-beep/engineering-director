@@ -162,6 +162,13 @@ export async function registerAgentSession(
     );
   }
 
+  if (created && session.id !== sessionId) {
+    throw new AgentSessionRegistryError(
+      "storage_invariant",
+      "The newly registered session ID did not match its database record.",
+    );
+  }
+
   if (
     session.workspaceId !== input.workspaceId ||
     session.createdBySubject !== input.userSubject ||
