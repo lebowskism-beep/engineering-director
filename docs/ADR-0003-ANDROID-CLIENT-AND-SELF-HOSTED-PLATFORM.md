@@ -45,7 +45,7 @@ Do not enable the Neon OAuth Provider beta, register a client, change trusted do
 
 Use `Client` from `eve/client`, not the browser-oriented `useEveAgent` React hook, as the initial native transport. The current Eve client supports a per-request asynchronous Bearer-token resolver, asynchronous tenant/workspace headers, and an injectable `fetch` used for both HTTP requests and event streams. The mobile adapter now lives in `src/mobile/eve-client.ts`; its tests verify fresh token resolution, tenant/workspace header propagation, fail-closed missing-token behavior, HTTPS enforcement, and URL validation. This adapter deliberately accepts the fetch implementation from the caller so the Expo app can pass `fetch` from `expo/fetch`.
 
-Expo SDK 55 documents `expo/fetch` as a streaming Fetch implementation and supplies Web Streams globals, while React Native's default fetch does not expose a streaming response body. The Android app must explicitly inject `expo/fetch` into Eve's client; relying on React Native's default fetch would break incremental event delivery. The Eve SDK handles NDJSON stream parsing, reconnects, and cursor progression. Persist the session ID, stream cursor, and opaque inbox handle as one versioned session-state record; never construct or edit the opaque handle. Do not report streaming as verified until an Android device test covers interruptions and reconnects.
+Target Expo SDK 58 with React Native 0.88 and React 19.3. SDK 58 documents `expo/fetch` as a WinterCG-compliant streaming Fetch implementation, installs it as the native global fetch by default, and provides Web Streams plus TextDecoder support. The Android app will still explicitly import and inject `expo/fetch` into Eve's client so streaming behavior is visible and testable rather than depending on a global implementation detail. Use `expo-secure-store` ~58.0.4 for secrets/session material; on Android it encrypts values using Android Keystore. The Eve SDK handles NDJSON stream parsing, reconnects, and cursor progression. Persist the session ID, stream cursor, and opaque inbox handle as one versioned session-state record; never construct or edit the opaque handle. Do not report streaming as verified until an Android device test covers interruptions and reconnects.
 
 ### 4. Backend hosting without Vercel
 
@@ -158,7 +158,8 @@ Each increment requires a recoverable Git checkpoint, independent tests, updated
 - Neon OAuth Provider / public PKCE clients: https://neon.com/docs/auth/guides/plugins/oauth-provider.md
 - Neon OAuth client registration: https://neon.com/docs/reference/api/auth/create-neon-auth-o-auth-client
 - Neon Auth SDK package: https://github.com/neondatabase/neon-pkgs/tree/main/packages/auth
-- Expo SDK 55 streaming fetch: https://docs.expo.dev/versions/v55.0.0/sdk/expo/#expofetch-api
+- Expo SDK 58 streaming fetch: https://docs.expo.dev/versions/v58.0.0/sdk/expo/#expofetch-api
+- Expo SDK 58 SecureStore: https://docs.expo.dev/versions/v58.0.0/sdk/securestore/
 - Eve Client SDK: https://github.com/vercel/eve/blob/main/docs/guides/client/index.mdx
 - Neon Managed Better Auth: https://neon.com/auth
 - Eve self-hosting: https://github.com/vercel/eve/blob/main/docs/guides/deployment/self-hosting/index.md
