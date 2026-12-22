@@ -6,6 +6,8 @@ import {
 import {
   MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES,
   MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES,
+  defaultNpmDependencyBundleDependencies,
+  type NpmDependencyBundleDependencies,
   type NpmDependencyBundleTransaction,
 } from "./npm-dependency-bundle.js";
 import type { NpmTarballPreflightReport } from "./npm-tarball-preflight.js";
@@ -343,4 +345,20 @@ export async function beginVercelNpmBundleTransaction(
     await sandbox.stop().catch(() => undefined);
     throw error;
   }
+}
+
+
+/**
+ * Wires the trusted GitHub reader, fixed-registry downloader, and isolated
+ * Vercel snapshot transaction into the internal coordinator. This factory
+ * does not expose an agent tool or grant approval.
+ */
+export function createVercelNpmDependencyBundleDependencies(): NpmDependencyBundleDependencies {
+  return {
+    ...defaultNpmDependencyBundleDependencies,
+    beginTransaction: async (input) => {
+      const handle = await beginVercelNpmBundleTransaction(input);
+      return handle.transaction;
+    },
+  };
 }
