@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation, and a read-only immutable-commit npm dependency planner. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation, immutable npm dependency planning, offline lockfile preparation, bounded archive preflight, and an internal transactional graph-acquisition coordinator. The coordinator has no production transaction adapter and is not exposed as an agent tool. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
