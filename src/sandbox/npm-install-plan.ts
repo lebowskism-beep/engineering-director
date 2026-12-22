@@ -179,9 +179,10 @@ export function createNpmInstallPlan(
   ) {
     return blocked("The package.json version does not match the npm lockfile root entry.", packageJsonSha256, packageLockSha256);
   }
-  for (const section of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+  for (const section of ["dependencies", "devDependencies", "optionalDependencies"]) {
     const manifestSection = manifest[section] ?? {};
-    const lockfileSection = rootPackage[section] ?? {};
+    const rawLockfileSection = rootPackage[section];
+    const lockfileSection = rawLockfileSection === undefined ? {} : rawLockfileSection;
     if (!isRecord(lockfileSection)) {
       return blocked(`The npm lockfile root ${section} entry is malformed.`, packageJsonSha256, packageLockSha256);
     }
@@ -191,6 +192,18 @@ export function createNpmInstallPlan(
       .sort(([left], [right]) => left.localeCompare(right));
     if (JSON.stringify(normalizedManifest) !== JSON.stringify(normalizedLockfile)) {
       return blocked(`The package.json ${section} declarations do not match the npm lockfile root entry.`, packageJsonSha256, packageLockSha256);
+    }
+  }
+  if (rootPackage.peerDependencies !== undefined) {
+    if (!isRecord(rootPackage.peerDependencies)) {
+      return blocked("The npm lockfile root peerDependencies entry is malformed.", packageJsonSha256, packageLockSha256);
+    }
+    const manifestPeers = Object.entries((manifest.peerDependencies ?? {}) as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right));
+    const lockfilePeers = Object.entries(rootPackage.peerDependencies)
+      .sort(([left], [right]) => left.localeCompare(right));
+    if (JSON.stringify(manifestPeers) !== JSON.stringify(lockfilePeers)) {
+      return blocked("The package.json peerDependencies declarations do not match the npm lockfile root entry.", packageJsonSha256, packageLockSha256);
     }
   }
 
