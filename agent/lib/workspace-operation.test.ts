@@ -149,6 +149,7 @@ describe("getCallerWorkspaceDatabaseRevisionState", () => {
       mock.tenantId,
       mock.workspaceId,
       mock.userSubject,
+      mock.caller.repositoryUrl,
     );
   });
 });
