@@ -33,9 +33,15 @@ Neon's current documentation describes the Managed Better Auth SDK token() metho
 - Support sign-out, expired sessions, refresh/re-authentication, and OAuth deep-link callbacks.
 - Call the existing authenticated application APIs. The server continues to verify the JWT, derive user identity from the verified session, resolve active tenant membership, and enforce workspace authorization.
 
-**Blocking compatibility check:** the generic Better Auth Expo guide requires a server-side Expo plugin and trusted-origin configuration, while Neon Managed Better Auth is operated by Neon and does not expose its server configuration to this application. The current app uses @neon/auth/next on the web and verifies Bearer JWTs server-side with Neon JWKS. First test whether @neon/auth 0.9.0 exposes token() and session refresh correctly in Expo/React Native, and whether Neon Managed Better Auth accepts the app's custom deep-link callback/trusted-origin flow. Do not assume the generic self-hosted Better Auth server plugin can be installed into Neon's managed service. If token retrieval works but OAuth/deep links do not, scope the first mobile release to email/password only rather than weakening auth. If no supported secure session flow exists, evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
+**Blocking compatibility check:** the generic Better Auth Expo integration requires the server-side `@better-auth/expo` plugin and a matching client plugin. Neon Managed Better Auth owns its server configuration, and the current `@neon/auth` 0.9.0 wrapper intentionally supplies a fixed plugin list rather than accepting arbitrary plugins. The Neon SDK does expose `auth.token()` and extracts the short-lived JWT into the session, but its documented runtime compatibility does not explicitly include React Native. Its adapter uses the global `fetch`, so Expo's `expo/fetch` can be installed as the native global transport before the client is initialized; this still does not prove that Neon auth cookies/session survive app restarts or refresh securely on Android. First verify email/password sign-in, `auth.token()`, session restoration, expiry/refresh, sign-out, and cookie persistence on a real Android runtime. Treat social OAuth and custom-scheme deep links as blocked until proven against the managed service. Do not assume the generic self-hosted Better Auth Expo server plugin can be installed into Neon's managed service. If no supported secure session flow exists, evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
 
-### 3. Backend hosting without Vercel
+### 3. Eve client transport for Android
+
+Use `Client` from `eve/client`, not the browser-oriented `useEveAgent` React hook, as the initial native transport. The current Eve client supports a per-request asynchronous Bearer-token resolver, asynchronous tenant/workspace headers, and an injectable `fetch` used for both HTTP requests and event streams. The mobile adapter now lives in `src/mobile/eve-client.ts`; its tests verify fresh token resolution, tenant/workspace header propagation, fail-closed missing-token behavior, HTTPS enforcement, and URL validation. This adapter deliberately accepts the fetch implementation from the caller so the Expo app can pass `fetch` from `expo/fetch`.
+
+Expo SDK 55 documents `expo/fetch` as a streaming Fetch implementation and supplies Web Streams globals, while React Native's default fetch does not expose a streaming response body. The Android app must explicitly inject `expo/fetch` into Eve's client; relying on React Native's default fetch would break incremental event delivery. The Eve SDK handles NDJSON stream parsing, reconnects, and cursor progression. Persist the session ID, stream cursor, and opaque inbox handle as one versioned session-state record; never construct or edit the opaque handle. Do not report streaming as verified until an Android device test covers interruptions and reconnects.
+
+### 4. Backend hosting without Vercel
 
 Keep the current backend responsibilities server-side:
 - Next.js application APIs for tenants, workspaces, model preferences, and app-specific operations.
@@ -55,7 +61,7 @@ Before selecting a Render topology, prove:
 
 No Render service, paid resource, domain, or production environment is to be created until the design is validated and the user approves the resource and expected cost. Free Render web services can spin down after inactivity and are not assumed suitable for production.
 
-### 4. Remove the Vercel execution dependency
+### 5. Remove the Vercel execution dependency
 
 The current execution-provider contract has only one enabled implementation: Vercel Sandbox. Moving the app server alone would therefore not complete the Vercel exit.
 
@@ -70,11 +76,11 @@ Evaluate and implement an alternate provider behind the existing ExecutionProvid
 
 Do not leave a hidden Vercel Sandbox dependency in production execution paths. Do not provision Daytona or another paid execution account until security, pricing, quotas, and user approval are complete.
 
-### 5. Replace Vercel AI Gateway
+### 6. Replace Vercel AI Gateway
 
 The current model catalog includes OpenAI and Anthropic model IDs routed through Vercel AI Gateway. A Vercel-independent release must not silently retain this as a required runtime service. Evaluate direct provider integrations (for example, the OpenAI and Anthropic AI SDK providers) or a separate provider-neutral gateway. Preserve the reviewed model allowlist, user preference resolution, usage attribution, budget enforcement, rate limits, and server-only credential handling. Verify model availability, streaming, tool-call compatibility, retries, and cost reporting before switching. Do not add provider credentials, activate paid credits, or create a paid gateway account without explicit approval.
 
-### 6. APK build and distribution
+### 7. APK build and distribution
 
 Use GitHub Actions to:
 - Install the pinned Node/pnpm and Expo dependencies.
@@ -108,7 +114,7 @@ Do not expose arbitrary shell execution, secrets, database access, Git writes, o
 
 ## Incremental implementation plan
 
-1. **Compatibility spike:** verify Neon Managed Better Auth mobile cookies/deep links, existing API session acceptance, Eve browser transport from a React Native client, and current stream/reconnect behavior. No product code changes until the protocol is understood.
+1. **Compatibility spike:** verify Neon Managed Better Auth mobile cookies/deep links and token refresh on Android; verify Eve's `Client` transport with Expo streaming fetch, session persistence, and reconnect behavior. A reusable authenticated Eve transport adapter and unit tests now exist in `src/mobile/`; CI must pass before proceeding.
 2. **Mobile foundation:** create Expo app, pinned toolchain, navigation, design tokens, error/loading/empty states, and CI typecheck/test/build.
 3. **Authentication:** implement secure sign-in/session storage/deep links and prove API authorization with a real test account.
 4. **Workspace shell:** tenant selection, workspace list/create, repository selection, and account settings.
@@ -134,6 +140,9 @@ Each increment requires a recoverable Git checkpoint, independent tests, updated
 ## External references
 
 - Better Auth Expo integration: https://better-auth.com/docs/integrations/expo
+- Neon Auth SDK package: https://github.com/neondatabase/neon-pkgs/tree/main/packages/auth
+- Expo SDK 55 streaming fetch: https://docs.expo.dev/versions/v55.0.0/sdk/expo/#expofetch-api
+- Eve Client SDK: https://github.com/vercel/eve/blob/main/docs/guides/client/index.mdx
 - Neon Managed Better Auth: https://neon.com/auth
 - Eve self-hosting: https://github.com/vercel/eve/blob/main/docs/guides/deployment/self-hosting.md
 - Eve deployment overview: https://github.com/vercel/eve/blob/main/docs/guides/deployment/index.md
