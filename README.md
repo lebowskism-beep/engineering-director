@@ -38,6 +38,16 @@ Directory results are capped at 100 entries, API responses at 1 MB, GitHub file 
 
 Arbitrary shell, general project builds, user-defined package-manager commands, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The only package installation command exposed is the separately approved fixed `npm ci --offline --ignore-scripts` workflow. The only project-code execution command exposed is the fixed Node test runner in a fresh disposable microVM. It is invoked either by the dependency-free test tool or, after a separate approval, by the offline npm install/test workflow. Both transfer only the selected repository's registered working files, with no baseline files, sibling workspaces, credentials, or network access. Exact npm CLI provisioning, live hosted verification, durable artifact lifecycle, and additional independent security review remain open.
 
+## Identity and database status
+
+Neon Postgres and Neon Managed Better Auth are connected through the Vercel Marketplace integration. The application has a tenant-scoped AuthFn, a request-scoped transactional database adapter, an initial application schema migration, and fenced operation claim/lease/finalization primitives.
+
+The initial schema migration is **not applied** to Neon. The guarded `pnpm db:migrate` command defaults to dry run, refuses Production and pooled endpoints, and requires an explicit non-production target plus a branch-verification acknowledgement before applying anything. CI tests the migration against disposable PostgreSQL 17 and tests the migration command's dry-run path; this is not a live Neon test.
+
+The customer-facing frontend, sign-in UI, tenant onboarding, and workspace creation flow are not implemented. Operation primitives are not yet wired into workspace mutation/snapshot tools, so concurrent project execution remains disabled.
+
+See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and `docs/CONCURRENCY_AND_IDEMPOTENCY.md` for the architecture and release gates.
+
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
 - Vercel Sandbox SDK for disposable per-invocation microVM execution.
