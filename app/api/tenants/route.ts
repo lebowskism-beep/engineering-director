@@ -1,6 +1,6 @@
-import { authenticateNeonUser } from "../src/auth/neon-managed-auth";
-import { createTenantForUser } from "../src/db/tenant-provisioning";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../src/db/transaction";
+import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
+import { createTenantForUser } from "../../../src/db/tenant-provisioning";
+import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
 
 const FIRST_PERSONAL_TENANT_REQUEST_KEY = "first-personal-tenant-v1";
 const FIRST_PERSONAL_TENANT_NAME = "Personal workspace";
