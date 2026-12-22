@@ -31,7 +31,7 @@ const mock = vi.hoisted(() => {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
     query, client, findWorkspaceAccess, findRegisteredAgentSession,
     getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
-    requireWorkspaceCaller, withDatabaseTransaction,
+    requireWorkspaceRepository, withDatabaseTransaction,
   };
 });
 
