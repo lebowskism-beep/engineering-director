@@ -139,6 +139,7 @@ Until these criteria pass, keep the current prototype behind its existing servic
 - Quarantines a workspace when a lease has expired instead of automatically assigning a new writer. An old worker may still be alive outside the database.
 - Records operation-claim, completion, and quarantine audit events.
 - Renews only a still-live lease without changing its fencing token; an expired lease cannot be revived.
+- Binds lease renewal and completion to the operation's initiating user, preventing another member of the same tenant from finalizing a guessed operation ID and fencing token.
 - Completes only the operation that still owns the workspace pointer with the exact fencing token; completion, workspace release, quota finalization, and audit insertion commit atomically.
 
 The primitive is unit-tested with a mocked transaction client and the migration is exercised against PostgreSQL 17 in CI. It is not yet wired into the workspace tools. The lifecycle primitives are unit-tested with a mocked transaction client, but are not yet wired into workspace tools. Stale-fence checks at every workspace mutation/snapshot sink, quota reservation before work begins, durable recovery/reconciliation, and live concurrency tests remain required before concurrent project execution is safe. No live Neon test has been performed and the migration remains unapplied to Neon.
