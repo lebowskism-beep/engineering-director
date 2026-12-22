@@ -28,6 +28,7 @@
 - Added fresh human approval to the dependency-free `run_node_tests` tool, so all project-code execution paths require per-call approval. Added explicit command timeouts for runtime checks, artifact hashing, archive preflight, npm installation, and Node tests.
 - Bound both project test execution tools to a trusted per-repository workspace revision. Workspace edits and GitHub staging mark mutations in progress; approval and execution reject stale/unstable revisions, and execution rechecks after collecting the complete in-memory file snapshot. Added a read-only revision inspection tool and unit tests for overlapping mutations and invalidation.
 - Stop the temporary deny-network npm bundle-builder microVM immediately after its immutable snapshot is committed, rather than leaving it running until the session timeout.
+- Reject npm bundle commits when cancellation arrives during snapshot creation; check cancellation immediately before and after the asynchronous snapshot operation, with a regression test for the race.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
