@@ -34,6 +34,7 @@ function blockedReport(
     repository,
     commitSha,
     packageManager: null,
+    nodeEngine: null,
     lockfileVersion: null,
     directDependencyCount: 0,
     packageCount: 0,
