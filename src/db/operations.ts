@@ -114,6 +114,7 @@ async function quarantineWorkspace(
   tenantId: string,
   workspaceId: string,
   operationId: string | null,
+  actorSubject: string,
 ): Promise<void> {
   if (operationId) {
     await client.query(
@@ -137,6 +138,16 @@ async function quarantineWorkspace(
      WHERE tenant_id = $1::uuid
        AND id = $2::uuid`,
     [tenantId, workspaceId],
+  );
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'workspace.quarantined',
+       jsonb_build_object('reason', 'expired_lease_requires_reconciliation',
+                          'operationId', $4)
+     )`,
+    [tenantId, actorSubject, workspaceId, operationId],
   );
 }
 
@@ -219,6 +230,7 @@ export async function claimOperation(
       input.tenantId,
       input.workspaceId,
       workspace.activeOperationId,
+      input.userSubject,
     );
     return {
       status: "needs_reconciliation",
@@ -252,7 +264,13 @@ export async function claimOperation(
   }
 
   if (existing?.status === "running") {
-    await quarantineWorkspace(client, input.tenantId, input.workspaceId, existing.id);
+    await quarantineWorkspace(
+      client,
+      input.tenantId,
+      input.workspaceId,
+      existing.id,
+      input.userSubject,
+    );
     return { status: "needs_reconciliation", operationId: existing.id };
   }
   if (existing && existing.status !== "pending") {
@@ -351,6 +369,27 @@ export async function claimOperation(
       ],
     );
   }
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, session_id, workspace_id, operation_id,
+       event_type, details
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+       'operation.claimed',
+       jsonb_build_object('kind', $6, 'payloadHash', $7, 'fencingToken', $8)
+     )`,
+    [
+      input.tenantId,
+      input.userSubject,
+      input.sessionId ?? null,
+      input.workspaceId,
+      operationId,
+      input.kind,
+      input.payloadHash,
+      lease.fencingToken,
+    ],
+  );
 
   return {
     status: "claimed",
