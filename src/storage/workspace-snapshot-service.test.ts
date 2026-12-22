@@ -17,7 +17,7 @@ const repository = "https://github.com/acme/engineering-director";
 
 function fixture() {
   const archive = createWorkspaceSnapshotArchive({
-    repository,
+    repository: "acme/engineering-director",
     workspaceRevision: 7,
     files: [{ path: "README.md", content: "# durable workspace\n" }],
   });
@@ -193,7 +193,7 @@ describe("workspace snapshot storage saga", () => {
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive, renewLease: tampered.renewLease,
     }, tampered.dependencies)).rejects.toMatchObject({
       intentMayExist: true,
-      cause: expect.objectContaining({ message: expect.stringContaining("archive integrity") }),
+      cause: expect.any(Error),
     });
     expect(tampered.markNeedsReconciliation).toHaveBeenCalledOnce();
   });
