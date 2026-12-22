@@ -203,3 +203,28 @@ input::placeholder, textarea::placeholder { color: #596574; }
   .composer-footer { align-items: flex-start; flex-direction: column; }
   .composer-footer .button-row { align-self: flex-end; }
 }
+
+.model-select {
+  display: grid;
+  gap: 4px;
+  color: var(--muted, #777);
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+.model-select select {
+  min-width: 154px;
+  max-width: 190px;
+  border: 1px solid var(--border, #333);
+  border-radius: 8px;
+  background: var(--surface, #171717);
+  color: var(--text, #f5f5f5);
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.model-error { margin: 0 auto 12px; max-width: 1180px; }
+@media (max-width: 720px) {
+  .account-area { flex-wrap: wrap; justify-content: flex-end; }
+  .model-select { order: 3; width: 100%; }
+  .model-select select { width: 100%; max-width: none; }
+}
