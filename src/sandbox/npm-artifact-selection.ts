@@ -23,7 +23,7 @@ function isValidPackageKey(value: string): boolean {
     value.includes("\\") ||
     value.split("").some((character) => {
       const code = character.charCodeAt(0);
-      return code < 32 || code === 127;
+      return code <= 32 || code === 127;
     })
   ) {
     return false;
