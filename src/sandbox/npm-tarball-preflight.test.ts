@@ -29,6 +29,8 @@ describe("inspectNpmTarball", () => {
     const bytes = await makeTarball(validEntries());
     const report = await inspectNpmTarball(bytes);
     expect(report).toMatchObject({
+      packageName: "fixture",
+      packageVersion: "1.0.0",
       compressedBytes: bytes.byteLength,
       entryCount: 3,
       fileCount: 2,
@@ -135,6 +137,20 @@ describe("inspectNpmTarball", () => {
     await expect(inspectNpmTarball(bytes, {
       maxExpandedBytes: MAX_NPM_TARBALL_EXPANDED_BYTES + 1,
     })).rejects.toThrow("no greater than");
+  });
+
+  it("rejects malformed or incomplete package identity metadata", async () => {
+    const invalidJson = await makeTarball([
+      new WriteEntry({ path: "package/package.json" }, "{"),
+    ]);
+    await expect(inspectNpmTarball(invalidJson))
+      .rejects.toThrow("not valid JSON");
+
+    const missingIdentity = await makeTarball([
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture"}'),
+    ]);
+    await expect(inspectNpmTarball(missingIdentity))
+      .rejects.toThrow("invalid name or version metadata");
   });
 
   it("rejects excessive gzip compression ratios before tar parsing", async () => {
