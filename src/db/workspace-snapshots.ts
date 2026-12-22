@@ -538,3 +538,95 @@ export async function markWorkspaceSnapshotNeedsReconciliation(
     [input.tenantId, input.userSubject, input.workspaceId, input.snapshotId, input.errorCode],
   );
 }
+
+
+export async function getLatestCommittedWorkspaceSnapshot(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    userSubject: string;
+    expectedOperationId?: string;
+  },
+): Promise<{
+  snapshot: WorkspaceSnapshotRecord;
+  repository: string;
+  currentWorkspaceRevision: number;
+}> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    (input.expectedOperationId !== undefined && !isValidTenantId(input.expectedOperationId)) ||
+    input.userSubject.length < 1 ||
+    input.userSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(input.userSubject)
+  ) {
+    throw new WorkspaceSnapshotError("invalid_input", "Workspace checkpoint lookup input is invalid.");
+  }
+
+  const result = await client.query(
+    `SELECT ${QUALIFIED_SNAPSHOT_COLUMNS},
+            workspace.repository_url AS repository,
+            workspace.revision::text AS "currentWorkspaceRevision",
+            workspace.active_operation_id AS "activeOperationId",
+            CASE WHEN workspace.active_operation_id IS NULL
+              THEN NULL ELSE (workspace.lease_expires_at > now()) END AS "leaseValid",
+            workspace.status AS "workspaceStatus",
+            membership.role AS "memberRole"
+     FROM app.workspaces AS workspace
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = workspace.tenant_id
+      AND membership.user_subject = $3
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = workspace.tenant_id
+     LEFT JOIN app.workspace_snapshots AS snapshot
+       ON snapshot.tenant_id = workspace.tenant_id
+      AND snapshot.workspace_id = workspace.id
+      AND snapshot.id = workspace.last_checkpoint_id
+      AND snapshot.status = 'committed'
+     WHERE workspace.tenant_id = $1::uuid
+       AND workspace.id = $2::uuid
+       AND workspace.status = 'active'
+       AND membership.status = 'active'
+       AND tenant.status = 'active'
+     FOR SHARE OF workspace, snapshot, membership, tenant`,
+    [input.tenantId, input.workspaceId, input.userSubject],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) {
+    throw new WorkspaceSnapshotError("workspace_not_found", "The selected workspace is not available.");
+  }
+  if (row.memberRole === "viewer") {
+    throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required to restore a checkpoint.");
+  }
+  const activeOperationId =
+    typeof row.activeOperationId === "string" ? row.activeOperationId : null;
+  if (input.expectedOperationId === undefined && activeOperationId !== null) {
+    throw new WorkspaceSnapshotError("snapshot_state_conflict", "Another workspace operation is active.");
+  }
+  if (
+    input.expectedOperationId !== undefined &&
+    (activeOperationId !== input.expectedOperationId || row.leaseValid !== true)
+  ) {
+    throw new WorkspaceSnapshotError("snapshot_state_conflict", "The restore operation no longer owns the workspace lease.");
+  }
+  if (typeof row.id !== "string") {
+    throw new WorkspaceSnapshotError("snapshot_not_found", "This workspace has no committed checkpoint.");
+  }
+
+  let repository: string;
+  try {
+    repository = parseRepositoryTarget(String(row.repository)).canonical;
+  } catch {
+    throw new WorkspaceSnapshotError("workspace_not_found", "The registered workspace repository is invalid.");
+  }
+  const snapshot = toRecord(row);
+  if (snapshot.workspaceId !== input.workspaceId || snapshot.tenantId !== input.tenantId) {
+    throw new Error("Workspace checkpoint ownership does not match its database scope.");
+  }
+  const currentWorkspaceRevision = Number(row.currentWorkspaceRevision);
+  if (!Number.isSafeInteger(currentWorkspaceRevision) || currentWorkspaceRevision < 0) {
+    throw new Error("The current workspace revision is invalid.");
+  }
+  return { snapshot, repository, currentWorkspaceRevision };
+}
