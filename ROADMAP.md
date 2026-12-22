@@ -46,7 +46,7 @@
 - [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build passed CI on the initial app integration, but Vercel's free API deployment quota currently blocks a fresh Preview deployment.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
 - [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
-- [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
+- [x] Apply and verify the initial tenant/workspace/session/approval/operation/quota/audit schema on the isolated Neon Preview branch only; the production branch remains unchanged.
 - [x] Add a guarded, checksum-aware migration runner with a session advisory lock, explicit non-production target, direct-connection requirement, and dry-run default; CI verifies the dry-run path.
 - [x] Applied `0001_application_foundation` to the isolated Neon Preview branch only; verified all 11 `app` tables and recorded the migration checksum. The primary `main`/production branch was not modified.
 - [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
@@ -68,7 +68,7 @@
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
 - [x] Integrate exact npm CLI metadata resolution, trusted archive acquisition, archive preflight, a separately hashed toolchain record in the immutable bundle manifest, manual safe extraction, exact CLI-version verification, and invocation of the pinned CLI during offline installation.
 - [ ] Complete CI for the integrated npm CLI workflow and verify it in a live hosted approval/microVM session.
-- [ ] Enable dependency-bearing execution for general use after toolchain integration, live approval-flow and microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
+- [ ] Enable dependency-bearing execution for general use after the integrated pinned npm CLI workflow passes current CI and live approval/microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
@@ -92,6 +92,7 @@
 - [x] Add `create_workspace` as an authenticated tenant-scoped Eve tool with a session/repository idempotency key.
 - [x] Automatically select a user's only active workspace; require explicit workspace selection when several exist.
 - [x] Build browser sign-up/sign-in, tenant selection, repository workspace picker, and agent chat shell.
+- [x] Add per-user model selection backed by a server-validated OpenAI/Anthropic allowlist and dynamic Eve model routing.
 - [ ] Add named organization creation, invitations, membership management, and verify the complete browser-to-Eve flow on Preview.
 - [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
