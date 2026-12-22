@@ -5,6 +5,7 @@ export interface NpmDependencyBundleRecord {
   repository: string;
   commitSha: string;
   planId: string;
+  npmCliVersion: string;
   bundleId: string;
   packageCount: number;
   compressedBytes: number;
