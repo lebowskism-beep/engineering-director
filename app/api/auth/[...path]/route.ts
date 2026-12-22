@@ -2,22 +2,10 @@ import { getNeonAuth } from "../../../../lib/auth/server";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
-  return getNeonAuth().handler().GET(request);
-}
+type AuthHandlers = ReturnType<ReturnType<typeof getNeonAuth>["handler"]>;
 
-export async function POST(request: Request) {
-  return getNeonAuth().handler().POST(request);
-}
-
-export async function PUT(request: Request) {
-  return getNeonAuth().handler().PUT(request);
-}
-
-export async function DELETE(request: Request) {
-  return getNeonAuth().handler().DELETE(request);
-}
-
-export async function PATCH(request: Request) {
-  return getNeonAuth().handler().PATCH(request);
-}
+export const GET: AuthHandlers["GET"] = (...args) => getNeonAuth().handler().GET(...args);
+export const POST: AuthHandlers["POST"] = (...args) => getNeonAuth().handler().POST(...args);
+export const PUT: AuthHandlers["PUT"] = (...args) => getNeonAuth().handler().PUT(...args);
+export const DELETE: AuthHandlers["DELETE"] = (...args) => getNeonAuth().handler().DELETE(...args);
+export const PATCH: AuthHandlers["PATCH"] = (...args) => getNeonAuth().handler().PATCH(...args);
