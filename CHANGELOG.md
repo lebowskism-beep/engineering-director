@@ -15,6 +15,7 @@
 - Added a pure npm artifact SRI verifier for supplied bytes, strongest-algorithm selection, constant-time digest comparison, weak SHA-1 reporting, and a 50 MiB secondary size guard.
 - Added an internal single-artifact npm downloader primitive. It pins the public npm registry origin, rejects redirects, streams under a 50 MiB cap, enforces a 30-second abortable timeout, and verifies SRI before returning bytes. It is not exposed as an agent tool and does not transfer or install packages.
 - Added a pure npm lockfile artifact selector for exact v2/v3 package entries. It validates package-key structure, package metadata, the fixed registry origin, and strong SRI metadata without performing network access.
+- Added an internal npm artifact broker that fetches package-lock.json at an immutable Git commit, derives package URL and SRI metadata from the selected entry, downloads through the fixed-origin verifier, checks source provenance and lockfile size, and independently verifies returned bytes. It is not exposed as an agent tool and does not write to the sandbox.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
