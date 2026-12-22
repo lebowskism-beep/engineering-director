@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a tenant-scoped workspace provisioning service with canonical GitHub repository normalization, viewer-role denial, idempotent request reservations, workspace audit events, and fail-closed incomplete-reservation handling. The service is not yet exposed through an authenticated API or UI.
+
 - Added idempotent first-tenant bootstrap to the Neon AuthFn: the first authenticated request creates a Personal workspace tenant and owner membership atomically; a single existing membership is auto-selected and multi-tenant users must select explicitly.
 
 - Confirmed the Neon Marketplace resource is connected to the Engineering Director Vercel project. Database and Managed Better Auth environment-variable names/targets are present for Preview and Production; secret values were not read.
