@@ -21,7 +21,7 @@ Public GitHub repositories can be inspected without credentials. For private rep
 
 Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, workspace text files at 100 KB, and unified diffs at 220 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
-Terminal execution, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled.
+Arbitrary shell and project build/test commands, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The only command exposed is a fixed, read-only unified-diff operation.
 
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
