@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   findWorkspaceAccess,
   getWorkspaceDatabaseRevision,
+  getWorkspaceDatabaseRevisionState,
   listActiveWorkspaces,
 } from "./workspaces.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -123,6 +124,20 @@ describe("getWorkspaceDatabaseRevision", () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0]?.[0]).toContain("membership.status = 'active'");
     expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE");
+  });
+
+
+  it("reports whether a durable workspace operation is active", async () => {
+    const query = vi.fn(async (queryText: string) => ({
+      rows: queryText.includes("SELECT")
+        ? [{ revision: "13", activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
+        : [{ workspaceId, status: "active", role: "owner" }],
+      rowCount: 1,
+    }));
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(
+      getWorkspaceDatabaseRevisionState(client, tenantId, workspaceId, userSubject),
+    ).resolves.toEqual({ revision: 13, stable: false, leaseValid: true });
   });
 
   it("rejects inactive workspace access and malformed revision values", async () => {
