@@ -3,6 +3,12 @@ import { validateWorkspaceText } from "./workspace-path.js";
 export const MAX_PACKAGE_DEPENDENCIES = 500;
 export const MAX_REPORTED_DEPENDENCIES = 100;
 export const MAX_REPORTED_SCRIPTS = 100;
+const MAX_WARNINGS = 20;
+const MAX_TEXT_FIELD_LENGTH = 200;
+
+function cleanText(value: string): string {
+  return value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, MAX_TEXT_FIELD_LENGTH);
+}
 
 const LOCKFILES = {
   npm: ["package-lock.json", "npm-shrinkwrap.json"],
@@ -51,6 +57,9 @@ export function analyzeNodeDependencyManifest(
 ): DependencyManifestReport {
   validateWorkspaceText(content);
   const warnings: string[] = [];
+  const addWarning = (message: string) => {
+    if (warnings.length < MAX_WARNINGS) warnings.push(cleanText(message));
+  };
   let manifest: unknown;
 
   try {
@@ -95,11 +104,11 @@ export function analyzeNodeDependencyManifest(
 
   const lockfiles = normalizeLockfiles(stagedLockfiles);
   const declaredManager = typeof manifest.packageManager === "string"
-    ? manifest.packageManager
+    ? cleanText(manifest.packageManager)
     : null;
   const parsedManager = parsePackageManager(manifest.packageManager);
   if (declaredManager && !parsedManager) {
-    warnings.push("The packageManager field is not a supported, version-pinned npm, pnpm, yarn, or bun declaration.");
+    addWarning("The packageManager field is not a supported, version-pinned npm, pnpm, yarn, or bun declaration.");
   }
 
   const candidates = (Object.entries(LOCKFILES) as Array<[PackageManager, readonly string[]]>)
@@ -117,13 +126,13 @@ export function analyzeNodeDependencyManifest(
           : "staged-without-declaration" as const;
 
   if (packageManagerLockfileStatus === "ambiguous") {
-    warnings.push("Multiple package-manager lockfiles are staged. Resolve the package-manager choice before dependency provisioning.");
+    addWarning("Multiple package-manager lockfiles are staged. Resolve the package-manager choice before dependency provisioning.");
   } else if (packageManagerLockfileStatus === "mismatch") {
-    warnings.push("The declared package manager does not match the staged lockfile.");
+    addWarning("The declared package manager does not match the staged lockfile.");
   } else if (packageManagerLockfileStatus === "no-staged-lockfile") {
-    warnings.push("No supported lockfile is staged. This does not prove the repository has no lockfile; stage the root lockfile before provisioning.");
+    addWarning("No supported lockfile is staged. This does not prove the repository has no lockfile; stage the root lockfile before provisioning.");
   } else if (packageManagerLockfileStatus === "staged-without-declaration") {
-    warnings.push("A lockfile is staged, but package.json does not declare a version-pinned packageManager field.");
+    addWarning("A lockfile is staged, but package.json does not declare a version-pinned packageManager field.");
   }
 
   const dependencySections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
@@ -134,13 +143,13 @@ export function analyzeNodeDependencyManifest(
     const value = manifest[section];
     if (value === undefined) continue;
     if (!isRecord(value)) {
-      warnings.push(`The ${section} field is not an object and was ignored.`);
+      addWarning(`The ${section} field is not an object and was ignored.`);
       continue;
     }
     for (const [name, requested] of Object.entries(value)) {
       dependencyCount += 1;
       if (typeof requested !== "string") {
-        warnings.push(`Dependency ${name} in ${section} has a non-string version request and was omitted.`);
+        addWarning("One or more dependency entries had non-string version requests and were omitted.");
         continue;
       }
       if (dependencies.length < MAX_REPORTED_DEPENDENCIES) {
@@ -154,37 +163,37 @@ export function analyzeNodeDependencyManifest(
   }
 
   if (dependencyCount > MAX_PACKAGE_DEPENDENCIES) {
-    warnings.push(`The manifest declares more than ${MAX_PACKAGE_DEPENDENCIES} dependencies; provisioning review is required.`);
+    addWarning(`The manifest declares more than ${MAX_PACKAGE_DEPENDENCIES} dependencies; provisioning review is required.`);
   }
   const scriptsRecord = isRecord(manifest.scripts) ? manifest.scripts : {};
-  const scriptNames = Object.keys(scriptsRecord).sort();
+  const scriptNames = Object.keys(scriptsRecord).map(cleanText).sort();
   const lifecycleNames = ["preinstall", "install", "postinstall", "prepare"];
   const lifecycleScripts = lifecycleNames.filter((name) => typeof scriptsRecord[name] === "string");
   if (lifecycleScripts.length > 0) {
-    warnings.push("Install lifecycle scripts are present. They must not run during dependency acquisition.");
+    addWarning("Install lifecycle scripts are present. They must not run during dependency acquisition.");
   }
   if (scriptNames.length > MAX_REPORTED_SCRIPTS) {
-    warnings.push(`Only the first ${MAX_REPORTED_SCRIPTS} script names are reported.`);
+    addWarning(`Only the first ${MAX_REPORTED_SCRIPTS} script names are reported.`);
   }
   if (dependencyCount > MAX_REPORTED_DEPENDENCIES) {
-    warnings.push(`Only the first ${MAX_REPORTED_DEPENDENCIES} dependency entries are reported.`);
+    addWarning(`Only the first ${MAX_REPORTED_DEPENDENCIES} dependency entries are reported.`);
   }
 
   const engines = isRecord(manifest.engines) ? manifest.engines : {};
   return {
     status: "analyzed",
-    packageName: typeof manifest.name === "string" ? manifest.name.slice(0, 200) : null,
+    packageName: typeof manifest.name === "string" ? cleanText(manifest.name) : null,
     packageManager: declaredManager,
     inferredPackageManager,
     packageManagerLockfileStatus,
     stagedLockfiles: lockfiles,
-    nodeEngine: typeof engines.node === "string" ? engines.node.slice(0, 200) : null,
+    nodeEngine: typeof engines.node === "string" ? cleanText(engines.node) : null,
     scripts: scriptNames.slice(0, MAX_REPORTED_SCRIPTS),
     lifecycleScripts,
     dependencyCount,
     dependencies,
     dependenciesTruncated: dependencyCount > dependencies.length,
     scriptsTruncated: scriptNames.length > MAX_REPORTED_SCRIPTS,
-    warnings,
+    warnings: warnings.length >= MAX_WARNINGS ? [...warnings, "Additional warnings omitted."] : warnings,
   };
 }
