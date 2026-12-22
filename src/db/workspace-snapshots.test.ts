@@ -14,7 +14,7 @@ const snapshotId = "40000000-0000-4000-8000-000000000004";
 const userSubject = "managed-auth-subject-a";
 const archiveSha256 = "a".repeat(64);
 const manifestSha256 = "b".repeat(64);
-const objectKey = `tenants/${tenantId}/workspaces/${workspaceId}/snapshots/${archiveSha256}.tar.gz`;
+const objectKey = `tenants/${tenantId}/workspaces/${workspaceId}/snapshots/${archiveSha256}.snapshot.gz`;
 
 const createInput: CreateWorkspaceSnapshotIntentInput = {
   tenantId,
@@ -51,7 +51,9 @@ function record(status: string = "pending") {
 
 function createClient(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
   const queue = [...responses];
-  const query = vi.fn(async (_queryText: string, _values?: unknown[]) => {
+  const query = vi.fn<
+    (_queryText: string, _values?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }>
+  >(async (_queryText, _values) => {
     const next = queue.shift();
     if (!next) throw new Error("Unexpected database query.");
     return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
