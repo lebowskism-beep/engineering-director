@@ -11,7 +11,7 @@ describe("stageRepositoryFile", () => {
 
     const result = await stageRepositoryFile(
       { repository: "acme/app", path: "src/index.ts", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     );
 
     expect(readFile).toHaveBeenCalledWith("acme/app", "src/index.ts", commitSha);
@@ -43,7 +43,7 @@ describe("stageRepositoryFile", () => {
 
     const result = await stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     );
 
     expect(writeFile).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("local edits");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -75,7 +75,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("different baseline");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("already exists");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha: "main" },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("40-character commit SHA");
     expect(readFile).not.toHaveBeenCalled();
     expect(readWorkspaceFile).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "../secrets", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow();
     expect(readFile).not.toHaveBeenCalled();
   });
@@ -124,7 +124,7 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "large.txt", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("100 KB");
     expect(readWorkspaceFile).not.toHaveBeenCalled();
     expect(writeFile).not.toHaveBeenCalled();
