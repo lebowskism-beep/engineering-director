@@ -51,12 +51,39 @@ export interface WorkspaceCaller extends TenantCaller {
   repositoryUrl: string;
 }
 
-/** Requires a workspace that the route AuthFn already verified for this user. */
+/** Requires a workspace and repository that the route AuthFn verified for this user. */
 export function requireWorkspaceCaller(ctx: SessionContext): WorkspaceCaller {
   const caller = requireTenantCaller(ctx);
-  const workspaceId = ctx.session.auth.current?.attributes.workspaceId;
-  if (typeof workspaceId !== "string" || !isValidTenantId(workspaceId)) {
+  const attributes = ctx.session.auth.current?.attributes;
+  const workspaceId = attributes?.workspaceId;
+  const workspaceRepositoryUrl = attributes?.workspaceRepositoryUrl;
+  if (
+    typeof workspaceId !== "string" ||
+    !isValidTenantId(workspaceId) ||
+    typeof workspaceRepositoryUrl !== "string" ||
+    workspaceRepositoryUrl.length < 1 ||
+    workspaceRepositoryUrl.length > 2048
+  ) {
     throw new Error("An authenticated workspace user is required.");
   }
-  return { ...caller, workspaceId };
+  let repositoryUrl: string;
+  try {
+    repositoryUrl = parseRepositoryTarget(workspaceRepositoryUrl).canonical;
+  } catch {
+    throw new Error("An authenticated workspace user is required.");
+  }
+  return { ...caller, workspaceId, repositoryUrl };
+}
+
+/** Rejects a repository target that differs from the verified workspace's repository. */
+export function requireWorkspaceRepository(
+  ctx: SessionContext,
+  requestedRepository: string,
+): WorkspaceCaller {
+  const caller = requireWorkspaceCaller(ctx);
+  const requested = parseRepositoryTarget(requestedRepository).canonical;
+  if (requested !== caller.repositoryUrl) {
+    throw new Error("The requested repository does not match the selected workspace.");
+  }
+  return caller;
 }
