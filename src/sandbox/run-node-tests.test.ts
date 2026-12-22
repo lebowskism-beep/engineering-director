@@ -1,6 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import runNodeTests from "../../agent/tools/run_node_tests.js";
 
+type ToolResult = Awaited<ReturnType<typeof runNodeTests.execute>>;
+
+function isAsyncIterable(value: ToolResult): value is AsyncIterable<unknown> {
+  return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
+}
+
+async function execute(input: { repository: string }, ctx: never) {
+  const result = await runNodeTests.execute(input, ctx);
+  if (isAsyncIterable(result)) throw new Error("Unexpected streamed tool result.");
+  return result;
+}
+
 function stream(text: string): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(controller) {
@@ -28,20 +40,20 @@ describe("run_node_tests tool", () => {
     const getSandbox = vi.fn();
     const ctx = { getSandbox } as never;
 
-    await expect(runNodeTests.execute({ repository: "acme/app" }, ctx))
+    await expect(execute({ repository: "acme/app" }, ctx))
       .rejects.toThrow("hosted Vercel Sandbox");
     expect(getSandbox).not.toHaveBeenCalled();
   });
 
   it("uses only the fixed Node test command in the repository workspace", async () => {
     vi.stubEnv("VERCEL", "1");
-    const spawn = vi.fn(async () => child(0, "tests passed"));
+    const spawn = vi.fn(async (_input: unknown) => child(0, "tests passed"));
     const ctx = {
       getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
-    const result = await runNodeTests.execute({ repository: "acme/app" }, ctx);
+    const result = await execute({ repository: "acme/app" }, ctx);
 
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
@@ -59,25 +71,25 @@ describe("run_node_tests tool", () => {
 
   it("reports non-zero exit codes as failures", async () => {
     vi.stubEnv("VERCEL", "1");
-    const spawn = vi.fn(async () => child(1, "failed", "assertion error"));
+    const spawn = vi.fn(async (_input: unknown) => child(1, "failed", "assertion error"));
     const ctx = {
       getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
-    const result = await runNodeTests.execute({ repository: "acme/app" }, ctx);
+    const result = await execute({ repository: "acme/app" }, ctx);
     expect(result).toMatchObject({ status: "failed", exitCode: 1 });
   });
 
   it("bounds stdout and stderr while streaming", async () => {
     vi.stubEnv("VERCEL", "1");
-    const spawn = vi.fn(async () => child(0, "x".repeat(20_000), "y".repeat(20_000)));
+    const spawn = vi.fn(async (_input: unknown) => child(0, "x".repeat(20_000), "y".repeat(20_000)));
     const ctx = {
       getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
-    const result = await runNodeTests.execute({ repository: "acme/app" }, ctx);
+    const result = await execute({ repository: "acme/app" }, ctx);
     expect(result.outputTruncated).toBe(true);
     expect(Buffer.byteLength(result.stdout, "utf8")).toBeLessThan(16_100);
     expect(Buffer.byteLength(result.stderr, "utf8")).toBeLessThan(16_100);
@@ -88,7 +100,7 @@ describe("run_node_tests tool", () => {
     const getSandbox = vi.fn();
     const ctx = { getSandbox } as never;
 
-    await expect(runNodeTests.execute({ repository: "https://evil.example/acme/app" }, ctx))
+    await expect(execute({ repository: "https://evil.example/acme/app" }, ctx))
       .rejects.toThrow();
     expect(getSandbox).not.toHaveBeenCalled();
   });
@@ -96,7 +108,7 @@ describe("run_node_tests tool", () => {
   it("reports turn cancellation without exposing sandbox errors", async () => {
     vi.stubEnv("VERCEL", "1");
     const controller = new AbortController();
-    const spawn = vi.fn(async () => {
+    const spawn = vi.fn(async (_input: unknown) => {
       controller.abort();
       throw new Error("sandbox internals");
     });
@@ -105,7 +117,7 @@ describe("run_node_tests tool", () => {
       abortSignal: controller.signal,
     } as never;
 
-    await expect(runNodeTests.execute({ repository: "acme/app" }, ctx))
+    await expect(execute({ repository: "acme/app" }, ctx))
       .rejects.toThrow("cancelled");
   });
 });
