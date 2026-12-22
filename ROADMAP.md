@@ -37,7 +37,9 @@
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
-- [ ] Add durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
+- [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
+- [ ] Implement durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
+- [ ] Select and provision an end-user identity provider and transactional datastore; enforce tenant ownership across session lifecycle and channel endpoints.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
 - [x] Build a disposable per-invocation Vercel microVM that receives only the selected repository's tracked working files and cannot access trusted baselines or sibling workspaces.

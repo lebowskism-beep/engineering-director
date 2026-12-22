@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added `docs/CONCURRENCY_AND_IDEMPOTENCY.md` defining the failure model and required durable architecture for tenant identity, transactional operation records, serialized workspace writers, fencing, immutable execution snapshots, idempotent sandbox/bundle operations, atomic quotas, audit events, and hosted fault-injection tests. This records a design and release gate; no database or identity provider was provisioned.
 - Pin Eve to 1.24.0 and its AI SDK peer to the published 7.1.15 release. This prevents pnpm from auto-resolving the peer range to an unavailable `ai@7.1.18` tarball observed in CI.
 - Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.
 - Added Eve tools for read-only repository inspection, directory exploration, and file reading.
