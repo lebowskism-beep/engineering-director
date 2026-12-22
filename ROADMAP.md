@@ -85,7 +85,9 @@
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
 - [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
 - [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
-- [ ] Expose authenticated tenant/workspace provisioning APIs; build browser sign-up/sign-in, tenant selection and organization creation UI, and wire a customer-facing workspace picker into session startup.
+- [x] Add `create_workspace` as an authenticated tenant-scoped Eve tool with a session/repository idempotency key.
+- [x] Automatically select a user's only active workspace; require explicit workspace selection when several exist.
+- [ ] Build browser sign-up/sign-in, tenant selection and organization creation UI, and wire a customer-facing workspace picker into session startup.
 - [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
