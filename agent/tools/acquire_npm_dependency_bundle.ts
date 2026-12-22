@@ -42,6 +42,7 @@ function approvalPrompt(input: AcquisitionInput): string {
   return [
     `Approve downloading and verifying ${plan.packageCount} npm packages for ${plan.repository}@${plan.commitSha}?`,
     `Package manager: ${plan.packageManager}`,
+    `The exact npm CLI archive is acquired and pinned into the same immutable bundle.`,
     `Node engine: ${plan.nodeEngine ?? "not specified"}`,
     `Plan ID: ${plan.planId}`,
     "",
