@@ -70,8 +70,8 @@ function boundedOutput(limit: number): BoundedOutput {
   const stream = new Writable({
     write(chunk: Buffer | string, encoding, callback) {
       const buffer = Buffer.isBuffer(chunk)
-        ? chunk
-        : Buffer.from(chunk, encoding === "buffer" ? undefined : encoding);
+        ? Buffer.from(chunk)
+        : Buffer.from(chunk, encoding);
       const remaining = Math.max(0, limit - bytes);
       if (remaining > 0) {
         const accepted = buffer.subarray(0, remaining);
