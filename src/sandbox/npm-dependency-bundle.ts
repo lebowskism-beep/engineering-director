@@ -235,9 +235,10 @@ async function rollbackPreservingCause(
 }
 
 /**
- * Acquires an entire immutable npm dependency graph sequentially. Each artifact
- * is downloaded and independently SRI-verified in trusted code, then transferred
- * to an injected isolated transaction for archive preflight and staging.
+ * Acquires the exact npm CLI selected by packageManager and the entire immutable
+ * npm dependency graph sequentially. Every archive is downloaded and independently
+ * SRI-verified in trusted code, then transferred to an isolated transaction for
+ * safe extraction preflight and immutable snapshot staging.
  *
  * This is an internal orchestration primitive, not an agent tool or approval
  * mechanism. A future model-facing tool must wrap it in Eve's every-call
