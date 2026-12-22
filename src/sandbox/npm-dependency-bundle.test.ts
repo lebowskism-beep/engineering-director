@@ -66,9 +66,10 @@ const plan = createNpmInstallPlanFromSources(
   { repository, commitSha },
   sources,
 );
-if (plan.status !== "ready" || !plan.planId) {
+if (plan.status !== "ready" || typeof plan.planId !== "string") {
   throw new Error("Bundle test fixture must produce a ready immutable npm plan.");
 }
+const planId = plan.planId;
 
 function preflight(
   input: { name: string; version: string; sha256: string; bytes: Uint8Array },
@@ -152,7 +153,7 @@ describe("acquireNpmDependencyBundle", () => {
     });
 
     const result = await acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       deps,
     );
 
@@ -160,7 +161,7 @@ describe("acquireNpmDependencyBundle", () => {
       status: "acquired",
       repository,
       commitSha,
-      planId: plan.planId,
+      planId,
       bundleId: "bundle-fixture-001",
       packageCount: 2,
       compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
@@ -184,7 +185,7 @@ describe("acquireNpmDependencyBundle", () => {
       { repository, commitSha, planId: "b".repeat(64) },
       deps,
     );
-    expect(result.status).toBe("blocked");
+    if (result.status !== "blocked") throw new Error("Expected plan mismatch to block acquisition.");
     expect(result.reason).toContain("does not match");
     expect(deps.beginTransaction).not.toHaveBeenCalled();
     expect(deps.download).not.toHaveBeenCalled();
@@ -202,16 +203,17 @@ describe("acquireNpmDependencyBundle", () => {
       lockfile: source("package-lock.json", v2Lock),
     };
     const v2Plan = createNpmInstallPlanFromSources({ repository, commitSha }, v2Sources);
-    if (v2Plan.status !== "ready" || !v2Plan.planId) throw new Error("Expected v2 planning fixture.");
+    if (v2Plan.status !== "ready" || typeof v2Plan.planId !== "string") throw new Error("Expected v2 planning fixture.");
+    const v2PlanId = v2Plan.planId;
     const { transaction } = makeTransaction();
     const deps = dependencies(transaction, {
       readFile: async (_repository, path) => path === "package.json" ? v2Sources.manifest : v2Sources.lockfile,
     });
     const result = await acquireNpmDependencyBundle(
-      { repository, commitSha, planId: v2Plan.planId },
+      { repository, commitSha, planId: v2PlanId },
       deps,
     );
-    expect(result.status).toBe("blocked");
+    if (result.status !== "blocked") throw new Error("Expected npm v2 to be blocked.");
     expect(result.reason).toContain("lockfile v3 only");
     expect(deps.download).not.toHaveBeenCalled();
     expect(deps.beginTransaction).not.toHaveBeenCalled();
@@ -257,7 +259,7 @@ describe("acquireNpmDependencyBundle", () => {
       }),
     });
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       deps,
     )).rejects.toThrow("registry unavailable");
     expect(staged).toHaveLength(1);
@@ -270,7 +272,7 @@ describe("acquireNpmDependencyBundle", () => {
       preflightOverride: () => ({ packageName: "attacker-package" }),
     });
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       dependencies(transaction),
     )).rejects.toThrow("invalid or mismatched artifact metadata");
     expect(staged).toHaveLength(1);
@@ -280,7 +282,7 @@ describe("acquireNpmDependencyBundle", () => {
   it("enforces aggregate compressed and expanded byte budgets transactionally", async () => {
     const compressed = makeTransaction();
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       dependencies(compressed.transaction),
       { maxCompressedBytes: alphaBytes.byteLength },
     )).rejects.toThrow("aggregate compressed-byte budget");
@@ -288,7 +290,7 @@ describe("acquireNpmDependencyBundle", () => {
 
     const expanded = makeTransaction();
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       dependencies(expanded.transaction),
       { maxExpandedBytes: 700 },
     )).rejects.toThrow("aggregate expanded-byte budget");
@@ -305,7 +307,7 @@ describe("acquireNpmDependencyBundle", () => {
       }),
     });
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       deps,
     )).rejects.toThrow("independent integrity verification");
     expect(staged).toHaveLength(0);
@@ -321,7 +323,7 @@ describe("acquireNpmDependencyBundle", () => {
       expandedBytes: 1_024,
     });
     await expect(acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       dependencies(transaction),
     )).rejects.toThrow("committed artifact transaction returned an inconsistent receipt");
     expect(transaction.commit).toHaveBeenCalledOnce();
@@ -337,10 +339,10 @@ describe("acquireNpmDependencyBundle", () => {
           : source(path, packageLock, { content: packageLock + " " }),
     });
     const result = await acquireNpmDependencyBundle(
-      { repository, commitSha, planId: plan.planId },
+      { repository, commitSha, planId },
       deps,
     );
-    expect(result.status).toBe("blocked");
+    if (result.status !== "blocked") throw new Error("Expected source mismatch to block acquisition.");
     expect(result.reason).toContain("file-size verification");
     expect(deps.beginTransaction).not.toHaveBeenCalled();
   });
