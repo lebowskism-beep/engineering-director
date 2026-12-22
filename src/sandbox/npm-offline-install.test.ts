@@ -108,6 +108,7 @@ function setup(options: {
     args: string[];
     cwd: string;
     env?: Record<string, string>;
+    timeoutMs: number;
   }> = [];
   const stop = vi.fn(async () => undefined);
 
@@ -191,6 +192,13 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       ["npm", ["--version"]],
       ["npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"]],
       ["node", ["--test", "--test-reporter=dot"]],
+    ]);
+    expect(fixture.commands.map((command) => command.timeoutMs)).toEqual([
+      5_000,
+      5_000,
+      5_000,
+      3 * 60 * 1000,
+      30_000,
     ]);
     const installCommand = fixture.commands.find((command) => command.args[0] === "ci");
     expect(installCommand?.env).toMatchObject({
