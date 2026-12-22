@@ -23,7 +23,7 @@ export default defineTool({
       { repository: target.repository, path, baseline },
       {
         readFile: readRepositoryFile,
-        readWorkspaceFile: (filePath) => sandbox.readTextFile({ path: filePath }),
+        readWorkspaceFile: async (filePath) => await sandbox.readTextFile({ path: filePath }),
         run: async (command) => sandbox.run({ command }),
       },
     );
