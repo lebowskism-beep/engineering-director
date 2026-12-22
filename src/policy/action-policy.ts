@@ -27,20 +27,29 @@ const APPROVAL_CATEGORIES = new Set<ActionCategory>([
   "external_spend", "sensitive_data_export", "credential_change",
 ]);
 
+function blocked(reason: string): ActionPolicyResult {
+  return { decision: "blocked", reasons: [reason], requiresHumanApproval: true };
+}
+
 export function classifyAction(request: ActionRequest): ActionPolicyResult {
-  const reasons: string[] = [];
+  if (!request.target.trim()) {
+    return blocked("A non-empty action target is required.");
+  }
+  if (
+    request.estimatedCostUsd !== undefined &&
+    (!Number.isFinite(request.estimatedCostUsd) || request.estimatedCostUsd < 0)
+  ) {
+    return blocked("Estimated cost must be a finite, non-negative number.");
+  }
   if (
     (request.irreversible || request.category === "destructive" ||
       request.category === "database_migration") &&
     request.recoveryPlanVerified !== true
   ) {
-    return {
-      decision: "blocked",
-      reasons: ["A verified recovery plan is required before irreversible or destructive work."],
-      requiresHumanApproval: true,
-    };
+    return blocked("A verified recovery plan is required before irreversible or destructive work.");
   }
 
+  const reasons: string[] = [];
   if (APPROVAL_CATEGORIES.has(request.category)) {
     reasons.push(`Action category "${request.category}" requires explicit human approval.`);
   }
