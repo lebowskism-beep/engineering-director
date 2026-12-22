@@ -1,4 +1,4 @@
-import { Sandbox } from "@vercel/sandbox";
+import { getExecutionProvider } from "./execution-provider.js";
 import { createHash, randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import type { NpmDependencyBundleTransaction } from "./npm-dependency-bundle.js";
@@ -308,20 +308,7 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
 }
 
 const defaultDependencies: VercelNpmTransactionDependencies = {
-  createSandbox: async (options) => {
-    const sandbox = await Sandbox.create({
-      persistent: options.persistent,
-      networkPolicy: options.networkPolicy,
-      timeout: options.timeout,
-      resources: options.resources,
-      signal: options.signal,
-    });
-    return {
-      writeFiles: (files) => sandbox.writeFiles(files),
-      runCommand: (command) => sandbox.runCommand(command),
-      delete: () => sandbox.delete(),
-    };
-  },
+  createSandbox: async (options) => getExecutionProvider().create(options),
   loadRuntimeFiles: loadNpmPreflightRuntimeFiles,
 };
 
