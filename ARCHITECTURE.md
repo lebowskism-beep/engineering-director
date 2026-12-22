@@ -13,7 +13,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
 - **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; Vercel and Docker providers use deny-all network policy.
-- **Workspace boundary:** fixed repository-scoped paths, regular UTF-8 text files only, bounded reads/writes, and traversal rejection.
+- **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
 - **Validation boundary (future):** fixed allow-listed commands with captured exit codes and bounded output.
 - **Change review boundary (future):** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
@@ -21,7 +21,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 ## Modules
 - `agent/`: Eve agent, instructions, tools, sandbox configuration, and specialist agents.
 - `src/policy/`: deterministic advisory classification of proposed actions.
-- `src/security/`: safe repository target parsing and workspace path validation.
+- `src/security/`: safe repository target parsing.
 - `src/planning/`: plan contracts and generation.
 - `src/github/`: bounded read-only GitHub API adapter and tests.
 - `src/sandbox/`: scoped workspace path and content validation.
