@@ -139,7 +139,7 @@ export async function getWorkspaceDatabaseRevisionState(
   tenantId: string,
   workspaceId: string,
   userSubject: string,
-): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null }> {
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null }> {
   const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
   if (!access || access.status !== "active") {
     throw new Error("An active workspace membership is required to read its revision.");
@@ -147,6 +147,7 @@ export async function getWorkspaceDatabaseRevisionState(
   const result = await client.query(
     `SELECT
        revision::text AS revision,
+       repository_commit AS "repositoryCommit",
        active_operation_id AS "activeOperationId",
        CASE WHEN active_operation_id IS NULL THEN NULL ELSE (lease_expires_at > now()) END AS "leaseValid"
      FROM app.workspaces
@@ -158,6 +159,7 @@ export async function getWorkspaceDatabaseRevisionState(
     revision?: unknown;
     activeOperationId?: unknown;
     leaseValid?: unknown;
+    repositoryCommit?: unknown;
   } | undefined;
   const revision = typeof row?.revision === "string" ? Number(row.revision) : NaN;
   if (!Number.isSafeInteger(revision) || revision < 0) {
@@ -167,6 +169,7 @@ export async function getWorkspaceDatabaseRevisionState(
     revision,
     stable: row?.activeOperationId === null,
     leaseValid: typeof row?.leaseValid === "boolean" ? row.leaseValid : null,
+    repositoryCommit: typeof row?.repositoryCommit === "string" ? row.repositoryCommit : null,
   };
 }
 
