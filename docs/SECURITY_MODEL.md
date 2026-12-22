@@ -9,8 +9,8 @@
 ## Controls
 - Least-privilege credentials scoped to repository and operation.
 - Separate read-only and write-capable tools.
-- Isolated sandbox for untrusted source code execution.
-- No production credentials in development sessions.
+- Isolated Eve session sandbox for untrusted source code and workspace files.
+- No production credentials in development sessions or sandbox environments.
 - Explicit approval for consequential actions.
 - Deterministic tool-argument and target validation.
 - Audit records for actions, approvals, and results.
@@ -19,6 +19,7 @@
 - GitHub adapter uses fixed `api.github.com` endpoints, HTTPS, GET-only requests, bounded response sizes, strict repository/path validation, and no caller-controlled hostnames.
 
 ## Critical enforcement rule
+
 The action classifier in Phase 1 is an advisory planning tool, not an authorization boundary. A model-facing result of `allow` must never authorize a side effect.
 
 Before any side-effecting tools are introduced:
@@ -39,23 +40,16 @@ Before any side-effecting tools are introduced:
 - Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
 - No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
 
+## Eve sandbox boundary
+- Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve app runtime.
+- Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
+- Vercel and Docker providers are configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
+- Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide network isolation primitives or a real package-install/build environment.
+- GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
+- Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, and invalid segments.
+- Only regular UTF-8 text files within the size limit are accepted. Symlinks, submodules, and binary content are not staged through the workspace file tools.
+- Terminal execution is not yet exposed. Any later command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
+
 ## Current boundary
-The agent exposes planning, validation, and read-only GitHub inspection tools only. It does not expose arbitrary shell, filesystem mutation, Git writes, secrets, database mutation, or deployment.
 
-
-## Planned sandbox boundary (design only)
-
-Phase 3 requires generated or repository-provided code to run in a separate Vercel Sandbox Firecracker microVM, never in the Eve application runtime.
-
-- Default to `networkPolicy: "deny-all"`; no broad outbound network access.
-- Use `persistent: false`, one vCPU, and a short execution timeout.
-- Never place GitHub, Vercel, model-provider, or production credentials in the VM.
-- Pin public repository input to a validated immutable commit SHA.
-- Enforce a server-side command allow-list, argument validation, wall-clock limits, and output caps.
-- Check every command's exit code; SDK resolution alone does not mean command success.
-- Stop the sandbox on success, failure, timeout, and cancellation.
-- Return bounded evidence and a reviewable diff. No automatic push, merge, or deploy.
-- If repository staging requires weakening deny-all network policy, stop until a safe transfer design exists.
-- Defer private repository execution until credential brokering keeps secrets outside the VM.
-
-Sandbox execution remains design-only. No sandbox tools or external write capabilities are enabled.
+The agent exposes planning, validation, read-only GitHub inspection, and scoped sandbox workspace file operations only. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
