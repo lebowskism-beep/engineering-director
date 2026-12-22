@@ -18,14 +18,17 @@ export function validateNpmTarballUrl(value: string): URL {
     throw new Error("The locked npm tarball URL is invalid.");
   }
 
+  const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
   if (
+    !authority ||
+    authority.includes("@") ||
+    /[\\u0000-\\u0020\\u007f\\\\?#]/.test(value) ||
     url.origin !== NPM_REGISTRY_ORIGIN ||
     url.username.length > 0 ||
     url.password.length > 0 ||
     url.search.length > 0 ||
     url.hash.length > 0 ||
-    !url.pathname.endsWith(".tgz") ||
-    url.pathname.includes("\\")
+    !url.pathname.endsWith(".tgz")
   ) {
     throw new Error("Only HTTPS tarballs on the default registry.npmjs.org origin are allowed.");
   }
