@@ -507,21 +507,32 @@ export async function installNpmDependenciesInIsolatedSandbox(
     if (!bundleBytes) {
       return blocked(input, repository, "The selected snapshot does not contain a dependency bundle manifest.", Date.now() - startedAt);
     }
-    const bundle = parseBundleManifest(bundleBytes);
-    validateBundleAgainstPlan(bundle, input, repository, commitSha, plan);
 
-    const offlineLockfile = createOfflineNpmLockfile(
-      lockfileFile.content,
-      bundle.artifacts.map((artifact) => ({
-        packageKey: artifact.packageKey,
-        sha256: artifact.sha256,
-      })),
-    );
-    if (
-      offlineLockfile.packageCount !== plan.packageCount ||
-      offlineLockfile.sourceLockfileSha256 !== plan.packageLockSha256
-    ) {
-      throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
+    let bundle: BundleManifest;
+    let offlineLockfile: ReturnType<typeof createOfflineNpmLockfile>;
+    try {
+      bundle = parseBundleManifest(bundleBytes);
+      validateBundleAgainstPlan(bundle, input, repository, commitSha, plan);
+      offlineLockfile = createOfflineNpmLockfile(
+        lockfileFile.content,
+        bundle.artifacts.map((artifact) => ({
+          packageKey: artifact.packageKey,
+          sha256: artifact.sha256,
+        })),
+      );
+      if (
+        offlineLockfile.packageCount !== plan.packageCount ||
+        offlineLockfile.sourceLockfileSha256 !== plan.packageLockSha256
+      ) {
+        throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
+      }
+    } catch {
+      return blocked(
+        input,
+        repository,
+        "The stored dependency bundle is invalid or does not match the approved immutable source plan.",
+        Date.now() - startedAt,
+      );
     }
 
     const projectFiles = input.files.map((file) => ({
