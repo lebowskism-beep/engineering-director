@@ -30,7 +30,7 @@ Allow Engineering Director to stage and edit repository files in its Eve session
    - Create a fresh Vercel Sandbox with `persistent: false` for every test invocation.
    - Set `networkPolicy: "deny-all"`, one vCPU (2 GB provisioned memory), a 60-second sandbox session timeout, and a 30-second command timeout.
    - Transfer only registered working files from the selected repository. Never transfer original baselines, other repository workspaces, credentials, or environment secrets.
-   - Block known credential-bearing paths before reading their contents into the trusted tool runtime. This is a path-based safeguard, not a general-purpose secret scanner.
+   - Block known credential-bearing paths before reading their contents into the trusted tool runtime, and scan file contents for a small set of high-confidence private-key and token patterns before transfer. These safeguards are not a general-purpose secret scanner.
    - Run only the server-authored `node --test --test-reporter=dot` command. Do not accept a command, args, environment, working directory, or test filter from the model.
    - Refuse projects with non-empty dependency declarations, unsupported test layouts, invalid paths, oversized workspaces, or known credential-bearing paths. No package installation or package scripts are run.
    - Cap stdout and stderr at 16 KB each while continuing to drain both streams, forward cancellation, and delete the sandbox after every invocation.
