@@ -10,6 +10,7 @@ export default defineEval({
         input: {
           probeId: "ci-postgres-restart",
           sleepMs: 20_000,
+          signalFile: "/tmp/engineering-director-postgres-restart-probe.json",
         },
       }),
     );
