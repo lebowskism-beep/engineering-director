@@ -91,16 +91,20 @@ export function validateStaticWorkspaceFile(
     };
   }
 
-  const sourceFile = ts.createSourceFile(
-    path,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    selected.scriptKind,
+  const transpiled = ts.transpileModule(content, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: {
+      target: ts.ScriptTarget.Latest,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  const allDiagnostics = (transpiled.diagnostics ?? []).filter(
+    (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
-  const allDiagnostics = sourceFile.parseDiagnostics;
   const diagnostics = allDiagnostics.slice(0, MAX_DIAGNOSTICS).map((diagnostic) => {
-    const position = sourceFile.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
+    const position = diagnostic.file?.getLineAndCharacterOfPosition(diagnostic.start ?? 0)
+      ?? { line: 0, character: 0 };
     return {
       line: position.line + 1,
       column: position.character + 1,
