@@ -43,7 +43,11 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ jwks, resolveMembership });
+    const auth = neonManagedAuth({
+      jwks,
+      resolveMembership,
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+    });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: {
         authorization: `Bearer ${validToken}`,
@@ -76,7 +80,11 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ jwks, resolveDefaultMembership });
+    const auth = neonManagedAuth({
+      jwks,
+      resolveDefaultMembership,
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+    });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: { authorization: `Bearer ${validToken}` },
     });
