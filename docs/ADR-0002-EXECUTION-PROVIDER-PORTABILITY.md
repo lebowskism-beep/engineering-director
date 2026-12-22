@@ -75,6 +75,18 @@ An alternate provider must pass all of the following before it can receive produ
 - Concurrency and spend reservations are enforced before billable side effects.
 - Fault-injection tests cover retries, timeout, cancellation, network denial, cleanup failure, stale leases, and snapshot consistency.
 
+## Durable workspace storage
+
+Neon Object Storage is available on the existing Neon project region (`aws-us-east-1`) and is enabled on the isolated Preview branch. A private `engineering-workspaces` bucket has been created on that Preview branch only. The Neon Free plan includes 5 GB of object storage per project; paid-plan storage is published at $0.023/GB-month, with no per-operation charge. Egress shares the project's network-transfer allowance.
+
+This makes Neon Object Storage the preferred first durable file layer for workspace snapshots, immutable source bundles, and generated artifacts, while Postgres remains the metadata and authorization source of truth. The S3-compatible interface avoids coupling workspace persistence to Vercel or Daytona.
+
+**Not yet implemented:** no storage credential has been created or exposed, no S3 client is configured in the application, no workspace objects have been uploaded, and the production Neon branch has not been changed. Before wiring runtime access, provision a branch-scoped, least-privilege storage credential through a secure secret-injection path; never put S3 credentials in the browser or an execution sandbox. The current Preview branch expires after seven days, so it is a development environment, not durable production storage.
+
+Official references:
+- https://neon.com/docs/storage/overview
+- https://neon.com/docs/introduction/plans
+
 ## Consequences
 
 - The initial provider-neutral contract is useful but does not itself remove Vercel as a runtime dependency. Vercel remains the only enabled provider until an alternate adapter is implemented and proven.
