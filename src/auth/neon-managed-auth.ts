@@ -1,0 +1,130 @@
+import {
+  createRemoteJWKSet,
+  jwtVerify,
+} from "jose";
+import {
+  ForbiddenError,
+  HttpError,
+  UnauthenticatedError,
+  type AuthFn,
+} from "eve/channels/auth";
+import { findActiveTenantMembership, isValidTenantId } from "../db/tenant-memberships.js";
+import { withDatabaseTransaction } from "../db/transaction.js";
+
+const MAX_USER_SUBJECT_LENGTH = 255;
+const TENANT_HEADER = "x-engineering-director-tenant";
+
+let cachedJwksUrl: string | undefined;
+let cachedJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+
+function getJwks(): ReturnType<typeof createRemoteJWKSet> {
+  const configuredUrl = process.env.NEON_AUTH_JWKS_URL;
+  if (!configuredUrl) {
+    throw new Error("Neon Managed Better Auth JWKS URL is not configured.");
+  }
+
+  let url: URL;
+  try {
+    url = new URL(configuredUrl);
+  } catch {
+    throw new Error("Neon Managed Better Auth JWKS URL is invalid.");
+  }
+
+  if (url.protocol !== "https:") {
+    throw new Error("Neon Managed Better Auth JWKS URL must use HTTPS.");
+  }
+
+  if (!cachedJwks || cachedJwksUrl !== configuredUrl) {
+    cachedJwks = createRemoteJWKSet(url);
+    cachedJwksUrl = configuredUrl;
+  }
+
+  return cachedJwks;
+}
+
+function readBearerToken(request: Request): string | null {
+  const authorization = request.headers.get("authorization");
+  if (!authorization) return null;
+
+  const match = /^Bearer\s+([^\s]+)$/i.exec(authorization.trim());
+  return match?.[1] ?? null;
+}
+
+export async function verifyNeonAccessToken(
+  token: string,
+  jwks: ReturnType<typeof createRemoteJWKSet>,
+): Promise<{ userSubject: string }> {
+  const { payload } = await jwtVerify(token, jwks, {
+    requiredClaims: ["sub", "exp"],
+  });
+
+  if (
+    typeof payload.sub !== "string" ||
+    payload.sub.length < 1 ||
+    payload.sub.length > MAX_USER_SUBJECT_LENGTH
+  ) {
+    throw new Error("Neon access token has an invalid subject.");
+  }
+
+  return { userSubject: payload.sub };
+}
+
+/**
+ * Authenticates a Neon Managed Better Auth bearer token and binds it to one
+ * active application tenant membership. principalId includes tenant scope so
+ * the same user cannot reuse a session after switching organizations.
+ */
+export function neonManagedAuth(): AuthFn<Request> {
+  return async (request) => {
+    const token = readBearerToken(request);
+    if (!token) return null;
+
+    const tenantId = request.headers.get(TENANT_HEADER)?.trim();
+    if (!tenantId || !isValidTenantId(tenantId)) {
+      throw new ForbiddenError({
+        message: "Select an organization you belong to before continuing.",
+      });
+    }
+
+    let userSubject: string;
+    try {
+      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, getJwks());
+      userSubject = verifiedSubject;
+    } catch {
+      throw new UnauthenticatedError({
+        code: "invalid_bearer_token",
+        message: "Your sign-in token is invalid or expired. Sign in again.",
+      });
+    }
+
+    let membership;
+    try {
+      membership = await withDatabaseTransaction((client) =>
+        findActiveTenantMembership(client, tenantId, userSubject),
+      );
+    } catch {
+      throw new HttpError(503, {
+        code: "authorization_unavailable",
+        message: "Organization access could not be verified. Try again shortly.",
+      });
+    }
+
+    if (!membership) {
+      throw new ForbiddenError({
+        message: "You do not have access to this organization.",
+      });
+    }
+
+    return {
+      authenticator: "neon-managed-better-auth",
+      principalId: `${tenantId}:${userSubject}`,
+      principalType: "user",
+      subject: userSubject,
+      attributes: {
+        tenantId,
+        tenantRole: membership.role,
+        userSubject,
+      },
+    };
+  };
+}
