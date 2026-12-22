@@ -49,7 +49,7 @@ Reasons:
 - Avoids introducing a second hosted identity vendor before the product has a customer-facing frontend.
 - The Eve channel can call Better Auth's server-side session API using the incoming request headers and map only a verified session to a user principal.
 
-Mount Better Auth's standard Request/Response handler through a dedicated Eve custom channel route if the installed Eve version supports the required method/path routing. Keep the built-in eve channel for the agent session protocol. If the route composition or cookie/origin behavior cannot be proven with integration tests, stop and use a separate authenticated web/API service rather than replacing the built-in Eve channel or weakening its route guards.
+Keep Better Auth's standard Request/Response handler separate from the built-in Eve session protocol. Eve custom-channel routes must live under `/eve/v1/<namespace>/*`; the built-in `/eve/v1/session`, `/health`, `/info`, `/callback`, `/connections`, `/hooks`, and `/dev` namespaces are reserved. A custom channel route is not automatically a general-purpose `/api/auth/*` catch-all. Prefer a dedicated authenticated web/API route for Better Auth's configured base path, explicitly routed to its handler by the deployment configuration. If the installed Eve version's custom route matching can support Better Auth's complete method/path contract, an `/eve/v1/auth/*` namespace may be evaluated, but only after integration tests prove every required route, cookie, origin, and callback behavior. Do not replace the built-in Eve channel or weaken its route guards. On Vercel, routes outside `/eve/v1/*` must be explicitly directed to the intended service; do not assume they are published automatically.
 
 ### Eve principal and tenant mapping
 
