@@ -394,8 +394,15 @@ describe("acquireNpmDependencyBundle", () => {
     vi.spyOn(transaction, "commit").mockResolvedValue({
       bundleId: "",
       artifactCount: 2,
-      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
-      expandedBytes: 1_024,
+      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength + npmCliBytes.byteLength,
+      expandedBytes: 2_048,
+      npmCli: {
+        version: "10.8.2",
+        nodeEngine: npmCliArtifact.nodeEngine,
+        sha256: npmCliSha256,
+        compressedBytes: npmCliBytes.byteLength,
+        expandedBytes: 1_024,
+      },
     });
     await expect(acquireNpmDependencyBundle(
       { repository, commitSha, planId },
