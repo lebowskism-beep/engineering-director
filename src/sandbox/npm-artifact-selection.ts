@@ -97,6 +97,9 @@ export function selectLockedNpmArtifact(
   if (entry.link !== undefined && typeof entry.link !== "boolean") {
     throw new Error("The selected npm lockfile link flag is malformed.");
   }
+  if (entry.hasInstallScript !== undefined && typeof entry.hasInstallScript !== "boolean") {
+    throw new Error("The selected npm lockfile install-script flag is malformed.");
+  }
 
   const name = entry.name;
   const version = entry.version;
