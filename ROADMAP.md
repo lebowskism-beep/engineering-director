@@ -12,7 +12,7 @@
 - [x] Structured planning tool.
 - [x] Architect and QA reviewer subagents.
 - [x] Project documentation and CI workflow.
-- [ ] Verify CI, typecheck, tests, and eve build.
+- [x] Verify dependency installation, typecheck, unit tests, and eve build.
 
 ## Phase 2: read-only project inspection
 - [ ] Add least-privilege GitHub connection.
