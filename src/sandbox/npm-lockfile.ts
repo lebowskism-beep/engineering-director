@@ -49,10 +49,16 @@ function validIntegrity(value: string): { valid: boolean; weak: boolean } {
     sha384: 48,
     sha512: 64,
   };
+  const strength: Record<string, number> = {
+    sha1: 1,
+    sha256: 2,
+    sha384: 3,
+    sha512: 4,
+  };
   const tokens = value.trim().split(/\s+/);
   if (tokens.length === 0) return { valid: false, weak: false };
 
-  let weak = false;
+  let strongest = "sha1";
   for (const token of tokens) {
     const match = /^(sha512|sha384|sha256|sha1)-([A-Za-z0-9+/]+={0,2})$/.exec(token);
     if (!match) return { valid: false, weak: false };
@@ -61,9 +67,9 @@ function validIntegrity(value: string): { valid: boolean; weak: boolean } {
     if (digest.length !== expectedBytes[algorithm] || digest.toString("base64") !== encodedDigest) {
       return { valid: false, weak: false };
     }
-    if (algorithm === "sha1") weak = true;
+    if (strength[algorithm] > strength[strongest]) strongest = algorithm;
   }
-  return { valid: true, weak };
+  return { valid: true, weak: strongest === "sha1" };
 }
 function classifySource(value: unknown): {
   source: NpmLockfileReport["packages"][number]["source"];
@@ -82,7 +88,8 @@ function classifySource(value: unknown): {
     }
     const origin = url.origin;
     return {
-      source: url.hostname.toLowerCase() === DEFAULT_NPM_REGISTRY_HOST
+      source: url.hostname.toLowerCase() === DEFAULT_NPM_REGISTRY_HOST &&
+        (url.port === "" || url.port === "443")
         ? "npm-registry"
         : "external-https",
       origin,

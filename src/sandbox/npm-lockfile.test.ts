@@ -51,6 +51,17 @@ describe("analyzeNpmLockfile", () => {
     expect(result.warnings.join(" ")).toContain("explicit review is required");
   });
 
+  it("flags the npm registry hostname on a non-default port as external", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/custom-port": {
+        resolved: "https://registry.npmjs.org:4443/custom-port.tgz",
+        integrity: strongIntegrity,
+      },
+    }));
+    expect(result.packages[0].source).toBe("external-https");
+    expect(result.externalRegistryOrigins).toEqual(["https://registry.npmjs.org:4443"]);
+  });
+
   it("flags non-HTTPS, credentialed, and malformed source URLs", () => {
     const result = analyzeNpmLockfile(lockfile({
       "node_modules/http-pkg": {
@@ -101,6 +112,17 @@ describe("analyzeNpmLockfile", () => {
       },
     }));
     expect(result.malformedIntegrityCount).toBe(0);
+    expect(result.packages[0].integrity).toBe("strong");
+  });
+
+  it("does not classify SHA-1 as effective when a stronger digest is present", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/strongest-wins": {
+        resolved: "https://registry.npmjs.org/strongest-wins/-/strongest-wins.tgz",
+        integrity: "sha512-" + Buffer.alloc(64).toString("base64") + " sha1-" + Buffer.alloc(20).toString("base64"),
+      },
+    }));
+    expect(result.weakIntegrityCount).toBe(0);
     expect(result.packages[0].integrity).toBe("strong");
   });
 
