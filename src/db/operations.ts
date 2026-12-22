@@ -19,7 +19,7 @@ export type OperationClaimResult =
       leaseExpiresAt: string;
     }
   | { status: "already_running"; operationId: string }
-  | { status: "terminal"; operationId: string; terminalStatus: OperationTerminalStatus }
+  | { status: "terminal"; operationId: string; terminalStatus: OperationTerminalStatus; resultRef?: Record<string, unknown> | null }
   | { status: "needs_reconciliation"; operationId: string | null }
   | { status: "workspace_busy" }
   | { status: "workspace_quarantined" };
@@ -48,7 +48,7 @@ export interface ClaimOperationInput {
   operationKey: string;
   payloadHash: string;
   kind: string;
-  approvalId: string;
+  approvalId?: string | null;
   leaseDurationMs?: number;
 }
 
@@ -63,6 +63,7 @@ interface ExistingOperationRow {
   payloadHash: string;
   status: string;
   approvalId: string | null;
+  resultRef: Record<string, unknown> | null;
   kind: string;
   sessionId: string | null;
   initiatedBySubject: string;
@@ -82,7 +83,15 @@ function requireUuid(value: string, name: string): void {
 function validateInput(input: ClaimOperationInput): number {
   requireUuid(input.tenantId, "tenantId");
   requireUuid(input.workspaceId, "workspaceId");
-  requireUuid(input.approvalId, "approvalId");
+  const approvalRequired = input.approvalId !== undefined && input.approvalId !== null;
+  if (approvalRequired) {
+    requireUuid(input.approvalId!, "approvalId");
+  } else if (!["write_workspace_file", "stage_repository_file"].includes(input.kind)) {
+    throw new OperationClaimError(
+      "invalid_input",
+      "This operation kind requires an explicit human approval record.",
+    );
+  }
   if (input.sessionId) requireUuid(input.sessionId, "sessionId");
 
   if (input.userSubject.length < 1 || input.userSubject.length > 255) {
@@ -205,6 +214,7 @@ export async function claimOperation(
        payload_hash AS "payloadHash",
        status,
        approval_id AS "approvalId",
+       result_ref AS "resultRef",
        kind,
        session_id AS "sessionId",
        initiated_by_subject AS "initiatedBySubject"
@@ -223,7 +233,7 @@ export async function claimOperation(
       "This operation key is already bound to a different payload.",
     );
   }
-  if (existing && existing.approvalId !== input.approvalId) {
+  if (existing && existing.approvalId !== (input.approvalId ?? null)) {
     throw new OperationClaimError(
       "idempotency_conflict",
       "This operation key is already bound to a different approval.",
@@ -263,6 +273,7 @@ export async function claimOperation(
       status: "terminal",
       operationId: existing.id,
       terminalStatus: existing.status as OperationTerminalStatus,
+      resultRef: existing.resultRef ?? null,
     };
   }
   if (existing?.status === "needs_reconciliation") {
@@ -297,24 +308,26 @@ export async function claimOperation(
     );
   }
 
-  const approvalResult = await client.query(
-    `SELECT id
-     FROM app.approvals
-     WHERE tenant_id = $1::uuid
-       AND workspace_id = $2::uuid
-       AND id = $3::uuid
-       AND action_hash = $4
-       AND decision = 'approved'
-       AND expires_at > now()
-       AND requested_by_subject = $5
-     FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.approvalId, input.payloadHash, input.userSubject],
-  );
-  if (approvalResult.rows.length !== 1) {
-    throw new OperationClaimError(
-      "approval_not_valid",
-      "A current approval for this exact operation is required.",
+  if (input.approvalId) {
+    const approvalResult = await client.query(
+      `SELECT id
+       FROM app.approvals
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND id = $3::uuid
+         AND action_hash = $4
+         AND decision = 'approved'
+         AND expires_at > now()
+         AND requested_by_subject = $5
+       FOR UPDATE`,
+      [input.tenantId, input.workspaceId, input.approvalId, input.payloadHash, input.userSubject],
     );
+    if (approvalResult.rows.length !== 1) {
+      throw new OperationClaimError(
+        "approval_not_valid",
+        "A current approval for this exact operation is required.",
+      );
+    }
   }
 
   const operationId = existing?.id ?? randomUUID();
@@ -382,7 +395,7 @@ export async function claimOperation(
         input.operationKey,
         input.payloadHash,
         input.kind,
-        input.approvalId,
+        input.approvalId ?? null,
         lease.fencingToken,
       ],
     );
