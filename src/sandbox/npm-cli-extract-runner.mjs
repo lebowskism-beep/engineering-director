@@ -241,6 +241,7 @@ export async function extractVerifiedNpmCliArchive(input) {
   let entryCount = 0;
   let fileCount = 0;
   let directoryCount = 0;
+  let maxPathDepth = 0;
   let expandedFileBytes = 0;
   let packageJsonPath = null;
   let cliEntrypointSeen = false;
