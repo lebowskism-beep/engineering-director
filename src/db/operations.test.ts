@@ -66,6 +66,8 @@ describe("claimOperation", () => {
     expect(client.query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
     expect(client.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
     expect(client.query.mock.calls[3]?.[0]).toContain("decision = 'approved'");
+    expect(client.query.mock.calls[3]?.[0]).toContain("requested_by_subject = $5");
+    expect(client.query.mock.calls[3]?.[1]).toEqual([tenantId, workspaceId, approvalId, payloadHash, userSubject]);
     expect(client.query.mock.calls[4]?.[0]).toContain("next_fencing_token = next_fencing_token + 1");
     expect(client.query.mock.calls[5]?.[0]).toContain("INSERT INTO app.operations");
     expect(client.query.mock.calls[6]?.[0]).toContain("INSERT INTO app.audit_events");
@@ -104,6 +106,30 @@ describe("claimOperation", () => {
           payloadHash: "b".repeat(64),
           status: "pending",
           approvalId,
+        }],
+        rowCount: 1,
+      },
+    ]);
+
+    await expect(claimOperation(client, input)).rejects.toMatchObject({
+      code: "idempotency_conflict",
+    });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects an idempotency replay from a different actor or session", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      {
+        rows: [{
+          id: "70000000-0000-4000-8000-000000000007",
+          payloadHash,
+          status: "pending",
+          approvalId,
+          kind: input.kind,
+          sessionId: input.sessionId,
+          initiatedBySubject: "different-user",
         }],
         rowCount: 1,
       },
