@@ -249,9 +249,13 @@ export async function createVercelNpmDependencyBundleTransaction(
     expectedPackageCount: number;
     signal?: AbortSignal;
   },
-  dependencies: VercelNpmTransactionDependencies = defaultDependencies,
+  dependencies?: VercelNpmTransactionDependencies,
 ): Promise<VercelNpmDependencyBundleTransaction> {
-  const sandbox = await dependencies.createSandbox({
+  if (!dependencies && process.env.VERCEL !== "1") {
+    throw new Error("Vercel npm artifact sandbox creation is available only in the hosted Vercel runtime.");
+  }
+  const resolvedDependencies = dependencies ?? defaultDependencies;
+  const sandbox = await resolvedDependencies.createSandbox({
     persistent: false,
     networkPolicy: "deny-all",
     timeout: NPM_ARTIFACT_SANDBOX_TIMEOUT_MS,
@@ -260,7 +264,7 @@ export async function createVercelNpmDependencyBundleTransaction(
   });
 
   try {
-    const runtimeFiles = await dependencies.loadRuntimeFiles();
+    const runtimeFiles = await resolvedDependencies.loadRuntimeFiles();
     await sandbox.writeFiles(runtimeFiles);
     return new VercelNpmDependencyBundleTransaction(
       sandbox,
