@@ -32,11 +32,11 @@
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
-- [x] Add unit tests for path validation, staging, and mocked sandbox tool contracts.
-- [ ] Add fixed server-side validation command templates with timeout, cancellation, output caps, and exit-code checks.
-- [ ] Return bounded diffs and test evidence for human review; do not push or merge.
-- [x] CI typecheck, all 47 unit tests, and Eve build pass.
-- [ ] Complete independent security review.
+- [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
+- [x] Add bounded unified diff review using a fixed command and shell-quoted validated paths.
+- [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
+- [ ] Complete independent security review and CI verification.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
