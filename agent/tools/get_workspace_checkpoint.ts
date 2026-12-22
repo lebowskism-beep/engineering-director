@@ -18,7 +18,6 @@ export default defineTool({
     if (!repositoryState.stable || repositoryState.leaseValid !== null) {
       throw new Error("A workspace operation is active. Wait until it finishes before inspecting checkpoints.");
     }
-    const localState = getWorkspaceRevision(repositoryState.repositoryCommit ?? "");
     try {
       const latest = await withDatabaseTransaction((client) =>
         getLatestCommittedWorkspaceSnapshot(client, {
@@ -27,6 +26,7 @@ export default defineTool({
           userSubject: caller.userSubject,
         }),
       );
+      const localState = getWorkspaceRevision(latest.repository);
       return {
         hasCheckpoint: true,
         repository: latest.repository,
@@ -47,7 +47,7 @@ export default defineTool({
           hasCheckpoint: false,
           workspaceDatabaseRevision: repositoryState.revision,
           sourceCommit: repositoryState.repositoryCommit,
-          sessionWorkspaceRevision: localState.revision,
+          sessionWorkspaceRevision: null,
         };
       }
       throw error;
