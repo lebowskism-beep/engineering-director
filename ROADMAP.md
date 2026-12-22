@@ -43,12 +43,12 @@
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
-- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build passes CI, but Vercel's free API deployment quota blocked a fresh Preview deployment on the current commit.
+- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build passed CI on the initial app integration, but Vercel's free API deployment quota currently blocks a fresh Preview deployment.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
-- [ ] Confirm Neon region, selected Production branch, backup/retention settings, and Preview-to-branch mapping.
+- [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
 - [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
 - [x] Add a guarded, checksum-aware migration runner with a session advisory lock, explicit non-production target, direct-connection requirement, and dry-run default; CI verifies the dry-run path.
-- [ ] Verify Neon Preview branch identity, backup/retention settings, and connection mode, then apply the initial schema to Preview only.
+- [x] Applied `0001_application_foundation` to the isolated Neon Preview branch only; verified all 11 `app` tables and recorded the migration checksum. The primary `main`/production branch was not modified.
 - [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
 - [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
 - [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
@@ -66,8 +66,8 @@
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [x] Add a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
-- [x] Add bounded npm CLI metadata resolution, trusted archive acquisition, manual extraction runtime, and isolated extraction tests; these components are not yet wired into the bundle manifest or installer.
-- [ ] Integrate the verified npm CLI toolchain archive into bundle acquisition and offline installation, then verify it in a live hosted approval/microVM session.
+- [x] Integrate exact npm CLI metadata resolution, trusted archive acquisition, archive preflight, a separately hashed toolchain record in the immutable bundle manifest, manual safe extraction, exact CLI-version verification, and invocation of the pinned CLI during offline installation.
+- [ ] Complete CI for the integrated npm CLI workflow and verify it in a live hosted approval/microVM session.
 - [ ] Enable dependency-bearing execution for general use after toolchain integration, live approval-flow and microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
@@ -85,7 +85,7 @@
 
 ## Phase 5: customer-facing platform
 - [x] Implement the Next.js application shell, Neon Managed Better Auth sign-in/sign-up client and same-origin auth proxy, tenant/workspace APIs, repository workspace picker, and Eve chat interface.
-- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment.
+- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment. The Preview database branch, branch-specific Vercel environment variables, cookie-signing secret, and exact trusted origins are configured.
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
 - [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
 - [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
