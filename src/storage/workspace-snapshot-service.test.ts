@@ -1,0 +1,180 @@
+import { describe, expect, it, vi } from "vitest";
+import { createWorkspaceSnapshotArchive } from "../sandbox/workspace-snapshot-archive.js";
+import type { NeonObjectStorage } from "./neon-object-storage.js";
+import {
+  persistWorkspaceSnapshot,
+  type WorkspaceSnapshotServiceDependencies,
+} from "./workspace-snapshot-service.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const operationId = "30000000-0000-4000-8000-000000000003";
+const snapshotId = "40000000-0000-4000-8000-000000000004";
+const userSubject = "managed-auth-subject-a";
+const repository = "https://github.com/acme/engineering-director";
+
+function fixture() {
+  const archive = createWorkspaceSnapshotArchive({
+    repository,
+    workspaceRevision: 7,
+    files: [{ path: "README.md", content: "# durable workspace\n" }],
+  });
+  const intent = {
+    id: snapshotId,
+    tenantId,
+    workspaceId,
+    operationId,
+    createdBySubject: userSubject,
+    workspaceRevision: 7,
+    sourceCommit: null,
+    storageProvider: "neon_object_storage",
+    bucketName: "engineering-workspaces",
+    objectKey: `tenants/${tenantId}/workspaces/${workspaceId}/snapshots/${archive.archiveSha256}.snapshot.gz`,
+    archiveSha256: archive.archiveSha256,
+    manifestSha256: archive.manifestSha256,
+    byteCount: archive.byteCount,
+    fileCount: archive.fileCount,
+    status: "pending" as const,
+  };
+  const committed = { ...intent, status: "committed" as const };
+  const client = { query: vi.fn(), release: vi.fn() };
+  const withTransaction = vi.fn(async <T>(work: (db: typeof client) => Promise<T>) => work(client));
+  const createIntent = vi.fn(async () => intent);
+  const commit = vi.fn(async () => ({ snapshot: committed, isLatestCheckpoint: true }));
+  const markNeedsReconciliation = vi.fn(async () => undefined);
+  const putArchive = vi.fn(async () => undefined);
+  const getArchive = vi.fn(async () => ({
+    body: archive.body,
+    contentLength: archive.byteCount,
+    etag: '"etag"',
+  }));
+  const headArchive = vi.fn(async () => ({ contentLength: archive.byteCount, etag: '"etag"' }));
+  const deleteArchive = vi.fn(async () => undefined);
+  const storage: NeonObjectStorage = {
+    putArchive,
+    getArchive,
+    headArchive,
+    deleteArchive,
+  };
+  const dependencies: WorkspaceSnapshotServiceDependencies = {
+    withTransaction,
+    repository: { createIntent, commit, markNeedsReconciliation },
+    storage,
+  };
+  return {
+    archive,
+    intent,
+    committed,
+    dependencies,
+    withTransaction,
+    createIntent,
+    commit,
+    markNeedsReconciliation,
+    putArchive,
+    getArchive,
+  };
+}
+
+describe("workspace snapshot storage saga", () => {
+  it("reserves metadata, uploads, downloads for verification, then commits", async () => {
+    const f = fixture();
+    const result = await persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+    }, f.dependencies);
+
+    expect(result).toEqual({
+      snapshotId,
+      objectKey: f.intent.objectKey,
+      archiveSha256: f.archive.archiveSha256,
+      manifestSha256: f.archive.manifestSha256,
+      byteCount: f.archive.byteCount,
+      fileCount: f.archive.fileCount,
+      isLatestCheckpoint: true,
+    });
+    expect(f.withTransaction).toHaveBeenCalledTimes(2);
+    expect(f.createIntent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      tenantId, workspaceId, userSubject, operationId,
+      workspaceRevision: 7,
+      archiveSha256: f.archive.archiveSha256,
+      manifestSha256: f.archive.manifestSha256,
+    }));
+    expect(f.putArchive).toHaveBeenCalledWith({
+      objectKey: f.intent.objectKey,
+      body: f.archive.body,
+      sha256: f.archive.archiveSha256,
+      signal: undefined,
+    });
+    expect(f.getArchive).toHaveBeenCalledWith(f.intent.objectKey, undefined);
+    expect(f.commit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      snapshotId,
+      verifiedArchiveSha256: f.archive.archiveSha256,
+      verifiedByteCount: f.archive.byteCount,
+    }));
+    expect(f.markNeedsReconciliation).not.toHaveBeenCalled();
+  });
+
+  it("marks the durable intent for reconciliation when upload outcome is uncertain", async () => {
+    const f = fixture();
+    f.putArchive.mockRejectedValue(new Error("network timeout"));
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+    }, f.dependencies)).rejects.toThrow("network timeout");
+    expect(f.markNeedsReconciliation).toHaveBeenCalledWith(expect.anything(), {
+      tenantId, workspaceId, userSubject, snapshotId, errorCode: "snapshot_storage_uncertain",
+    });
+    expect(f.commit).not.toHaveBeenCalled();
+  });
+
+  it("marks reconciliation when the stored object is absent or fails verification", async () => {
+    const missing = fixture();
+    missing.getArchive.mockResolvedValue(null);
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: missing.archive,
+    }, missing.dependencies)).rejects.toThrow("could not be verified");
+    expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
+
+    const tampered = fixture();
+    tampered.getArchive.mockResolvedValue({
+      body: Buffer.from("tampered"),
+      contentLength: 8,
+      etag: null,
+    });
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: tampered.archive,
+    }, tampered.dependencies)).rejects.toThrow("archive integrity");
+    expect(tampered.markNeedsReconciliation).toHaveBeenCalledOnce();
+  });
+
+  it("does not reserve a row when cancellation arrives before the operation starts", async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      signal: controller.signal,
+    }, f.dependencies)).rejects.toThrow("cancelled before reservation");
+    expect(f.createIntent).not.toHaveBeenCalled();
+    expect(f.putArchive).not.toHaveBeenCalled();
+  });
+
+  it("marks reconciliation when the final database commit fails after upload", async () => {
+    const f = fixture();
+    f.commit.mockRejectedValue(new Error("database unavailable"));
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+    }, f.dependencies)).rejects.toThrow("database unavailable");
+    expect(f.markNeedsReconciliation).toHaveBeenCalledOnce();
+  });
+
+  it("rejects tampered archive metadata before creating a database intent", async () => {
+    const f = fixture();
+    const invalidArchive = {
+      ...f.archive,
+      byteCount: f.archive.byteCount + 1,
+    };
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: invalidArchive,
+    }, f.dependencies)).rejects.toThrow("metadata does not match");
+    expect(f.createIntent).not.toHaveBeenCalled();
+  });
+});
