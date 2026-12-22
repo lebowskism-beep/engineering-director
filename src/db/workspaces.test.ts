@@ -112,7 +112,7 @@ describe("listActiveWorkspaces", () => {
 describe("getWorkspaceDatabaseRevision", () => {
   it("reads the durable revision only after active membership is verified", async () => {
     const query = vi.fn(async (queryText: string) => ({
-      rows: queryText.includes("SELECT revision")
+      rows: queryText.includes("revision::text")
         ? [{ revision: "12" }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
