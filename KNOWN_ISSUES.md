@@ -20,6 +20,6 @@
 - General project builds and third-party test frameworks are not yet supported. The internal dependency-enabled runner provisions npm dependencies offline but only executes Node's built-in test command; arbitrary project scripts remain disabled.
 - Neither the Eve session sandbox nor the disposable test microVM has been exercised in a live deployment; no Vercel deployment or real sandbox creation has been performed.
 - Persistent project memory and a durable task ledger are not implemented.
-- Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
+- The npm acquisition and installation tools require fresh human approval on every call, but approval prompts have not been exercised in a live hosted session. No side-effecting GitHub write or deployment tools exist yet.
 - A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.
 - No browser-based end-to-end test has been implemented.
