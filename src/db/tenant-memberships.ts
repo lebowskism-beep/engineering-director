@@ -70,3 +70,58 @@ export async function findActiveTenantMembership(
     role: row.role as TenantMembershipRole,
   };
 }
+
+
+/**
+ * Lists the caller's active tenant memberships in stable order.
+ *
+ * Use this inside the same serializable transaction as tenant selection or
+ * first-tenant bootstrap. Membership and tenant rows are share-locked so a
+ * concurrent revocation or suspension cannot pass unnoticed mid-transaction.
+ */
+export async function listActiveTenantMemberships(
+  client: DatabaseTransactionClient,
+  userSubject: string,
+): Promise<ActiveTenantMembership[]> {
+  if (
+    userSubject.length < 1 ||
+    userSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(userSubject)
+  ) {
+    throw new Error("Tenant membership lookup requires a valid user subject.");
+  }
+
+  const result = await client.query(
+    `SELECT
+       membership.tenant_id AS "tenantId",
+       membership.user_subject AS "userSubject",
+       membership.role AS "role"
+     FROM app.tenant_memberships AS membership
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = membership.tenant_id
+     WHERE membership.user_subject = $1
+       AND membership.status = 'active'
+       AND tenant.status = 'active'
+     ORDER BY membership.created_at ASC, membership.tenant_id ASC
+     FOR SHARE OF membership, tenant`,
+    [userSubject],
+  );
+
+  return result.rows.map((value) => {
+    const row = value as Record<string, unknown>;
+    if (
+      typeof row.tenantId !== "string" ||
+      !isValidTenantId(row.tenantId) ||
+      row.userSubject !== userSubject ||
+      typeof row.role !== "string" ||
+      !MEMBERSHIP_ROLES.includes(row.role as TenantMembershipRole)
+    ) {
+      throw new Error("Tenant membership lookup returned an invalid record.");
+    }
+    return {
+      tenantId: row.tenantId,
+      userSubject,
+      role: row.role as TenantMembershipRole,
+    };
+  });
+}
