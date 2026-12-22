@@ -113,7 +113,7 @@ describe("getWorkspaceDatabaseRevision", () => {
   it("reads the durable revision only after active membership is verified", async () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("revision::text")
-        ? [{ revision: "12" }]
+        ? [{ revision: "12", repository: "https://github.com/acme/engineering-director" }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
     }));
