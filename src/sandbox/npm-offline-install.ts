@@ -350,6 +350,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   const compressedBytes = parsed.compressedBytes as number;
   const expandedBytes = parsed.expandedBytes as number;
   if (
+    artifacts.some((artifact) => artifact.sha256 === npmCli.sha256) ||
     parsed.artifactCount !== artifacts.length ||
     artifacts.length === 0 ||
     artifacts.length > MAX_NPM_BUNDLE_PACKAGES ||
