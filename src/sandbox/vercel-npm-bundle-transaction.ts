@@ -159,13 +159,18 @@ export async function beginVercelNpmBundleTransaction(
 
   let finalized = false;
   let abortRequested = false;
+  let stopPromise: Promise<unknown> | undefined;
+  const stopSandbox = () => {
+    stopPromise ??= sandbox.stop();
+    return stopPromise;
+  };
   const staged = new Map<string, StagedArtifact>();
   let totalCompressedBytes = 0;
   let totalExpandedBytes = 0;
 
   const onAbort = () => {
     abortRequested = true;
-    void sandbox.stop().catch(() => undefined);
+    void stopSandbox().catch(() => undefined);
   };
   input.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -342,7 +347,7 @@ export async function beginVercelNpmBundleTransaction(
         cleanupListener();
         // The immutable snapshot is now the bundle. Stop the temporary builder
         // VM immediately instead of leaving it alive until its session timeout.
-        await sandbox.stop().catch(() => undefined);
+        await stopSandbox().catch(() => undefined);
         return {
           bundleId: snapshot.snapshotId,
           artifactCount: staged.size,
@@ -355,7 +360,7 @@ export async function beginVercelNpmBundleTransaction(
         if (finalized) return;
         finalized = true;
         cleanupListener();
-        await sandbox.stop();
+        await stopSandbox();
       },
     };
 
@@ -364,7 +369,7 @@ export async function beginVercelNpmBundleTransaction(
     };
   } catch (error) {
     cleanupListener();
-    await sandbox.stop().catch(() => undefined);
+    await stopSandbox().catch(() => undefined);
     throw error;
   }
 }
