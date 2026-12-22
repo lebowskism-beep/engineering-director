@@ -22,6 +22,7 @@ export interface StageRepositoryFileDependencies {
   writeFile(input: { path: string; content: string }): Promise<void>;
   getBaseline(repository: string, path: string): WorkspaceBaselineRecord | undefined;
   setBaseline(repository: string, path: string, record: WorkspaceBaselineRecord): void;
+  registerWorkspaceFile(repository: string, path: string): void;
   assertCapacity(input: { additionalBytes: number; additionalFiles: number }): Promise<void>;
 }
 
@@ -117,6 +118,7 @@ export async function stageRepositoryFile(
     sha256: sha256(source.content),
     sizeBytes,
   });
+  dependencies.registerWorkspaceFile(target.repository, input.path);
   await dependencies.writeFile({ path: target.path, content: source.content });
 
   return {
