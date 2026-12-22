@@ -1,0 +1,145 @@
+import { verifyNpmArtifactIntegrity } from "./npm-integrity.js";
+import { MAX_NPM_ARTIFACT_BYTES } from "./npm-integrity.js";
+
+export const NPM_ARTIFACT_REQUEST_TIMEOUT_MS = 30_000;
+const NPM_REGISTRY_ORIGIN = "https://registry.npmjs.org";
+
+export interface AcquiredNpmArtifact {
+  bytes: Uint8Array;
+  byteLength: number;
+  integrityAlgorithm: "sha1" | "sha256" | "sha384" | "sha512";
+}
+
+export function validateNpmTarballUrl(value: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("The locked npm tarball URL is invalid.");
+  }
+
+  if (
+    url.origin !== NPM_REGISTRY_ORIGIN ||
+    url.username.length > 0 ||
+    url.password.length > 0 ||
+    url.search.length > 0 ||
+    url.hash.length > 0 ||
+    !url.pathname.endsWith(".tgz") ||
+    url.pathname.includes("\\")
+  ) {
+    throw new Error("Only HTTPS tarballs on the default registry.npmjs.org origin are allowed.");
+  }
+
+  return url;
+}
+
+function declaredContentLength(response: Response): number | null {
+  const raw = response.headers.get("content-length");
+  if (raw === null) return null;
+  if (!/^\d+$/.test(raw)) {
+    throw new Error("The package registry returned an invalid Content-Length header.");
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value)) {
+    throw new Error("The package registry returned an unsafe Content-Length value.");
+  }
+  if (value > MAX_NPM_ARTIFACT_BYTES) {
+    throw new Error("The package artifact exceeds the 50 MiB download limit.");
+  }
+  return value;
+}
+
+async function readBoundedBody(response: Response): Promise<Uint8Array> {
+  const expectedLength = declaredContentLength(response);
+  if (expectedLength === 0) {
+    throw new Error("The package registry returned an empty artifact.");
+  }
+  if (response.body === null) {
+    throw new Error("The package registry response has no artifact body.");
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  let completed = false;
+
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) {
+        completed = true;
+        break;
+      }
+      totalBytes += result.value.byteLength;
+      if (totalBytes > MAX_NPM_ARTIFACT_BYTES) {
+        throw new Error("The package artifact exceeded the 50 MiB streaming download limit.");
+      }
+      chunks.push(Buffer.from(result.value));
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    if (completed) reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    throw new Error("The package registry returned an empty artifact.");
+  }
+  if (expectedLength !== null && totalBytes !== expectedLength) {
+    throw new Error("The package artifact length did not match Content-Length.");
+  }
+  return Buffer.concat(chunks, totalBytes);
+}
+
+/**
+ * Fetches one npm tarball from the fixed public registry in the trusted runtime.
+ * It never follows redirects, sends credentials, or installs/extracts packages.
+ */
+export async function fetchVerifiedNpmArtifact(
+  resolvedUrl: string,
+  integrity: string | null | undefined,
+  options: {
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+  } = {},
+): Promise<AcquiredNpmArtifact> {
+  const url = validateNpmTarballUrl(resolvedUrl);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutSignal = AbortSignal.timeout(NPM_ARTIFACT_REQUEST_TIMEOUT_MS);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeoutSignal])
+    : timeoutSignal;
+
+  const response = await fetchImpl(url, {
+    method: "GET",
+    headers: { Accept: "application/octet-stream" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "manual",
+    referrerPolicy: "no-referrer",
+    signal,
+  });
+
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error("The package registry redirected the tarball request; redirects are not permitted.");
+  }
+  if (response.status !== 200) {
+    throw new Error(`The package registry returned HTTP ${response.status}; expected 200.`);
+  }
+
+  const bytes = await readBoundedBody(response);
+  const verification = verifyNpmArtifactIntegrity(integrity, bytes);
+  if (verification.status !== "verified") {
+    throw new Error(`Package artifact integrity verification failed: ${verification.message}`);
+  }
+  if (verification.weak) {
+    throw new Error("SHA-1-only package integrity is too weak for trusted acquisition.");
+  }
+
+  return {
+    bytes,
+    byteLength: bytes.byteLength,
+    integrityAlgorithm: verification.algorithm!,
+  };
+}
