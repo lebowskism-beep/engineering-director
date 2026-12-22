@@ -39,7 +39,7 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
 - [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. Wire durable operation claims, leases, fencing checks, and idempotent replay into workspace file writes and GitHub file staging.
-- [ ] Extend the operation ledger to dependency acquisition/install and all snapshot sinks; add durable reconciliation, pre-work quota reservation, artifact garbage collection, and live concurrency/fault-injection tests.
+- [ ] Complete live concurrency/fault-injection verification and extend durable operation recovery, quota reservation, and artifact garbage collection. Workspace file writes/staging now use exclusive fenced leases; approved test/install snapshot collection uses the matching durable revision and a shared row lock.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
