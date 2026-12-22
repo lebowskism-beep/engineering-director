@@ -59,7 +59,7 @@
 - [x] Add a v3-only disposable offline-lockfile rewrite and a no-network npm integration test proving local tarball installation works with lifecycle scripts disabled; graph-wide acquisition and the agent-facing installer remain blocked.
 - [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction; artifact acquisition and installation remain disabled.
 - [x] Add an internal transactional npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter: recompute the immutable plan, download sequentially, independently verify each artifact, preflight archives inside a deny-network microVM, preserve package identity, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures.
-- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact npm toolchain provisioning, workspace/baseline provenance review, durable artifact lifecycle, and account-level controls remain open.
+- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact npm toolchain provisioning, end-to-end workspace provenance verification, durable artifact lifecycle, and account-level controls remain open.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify the approval prompts end-to-end in a live hosted session.
