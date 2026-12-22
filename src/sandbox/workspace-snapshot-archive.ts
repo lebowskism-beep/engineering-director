@@ -124,8 +124,11 @@ export function createWorkspaceSnapshotArchive(input: {
     throw new WorkspaceSnapshotArchiveError("The snapshot revision or file count is outside the permitted limits.");
   }
 
-  const ordered = [...input.files].sort((a, b) => a.path.localeCompare(b.path));
+  const ordered = [...input.files].sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+  );
   const seen = new Set<string>();
+  const seenCaseFolded = new Set<string>();
   let totalBytes = 0;
   const sourceCommits = new Set<string>();
   const files: SnapshotFileInput[] = [];
@@ -144,6 +147,11 @@ export function createWorkspaceSnapshotArchive(input: {
       throw new WorkspaceSnapshotArchiveError("A snapshot contains duplicate file paths.");
     }
     seen.add(file.path);
+    const foldedPath = file.path.toLocaleLowerCase("en-US");
+    if (seenCaseFolded.has(foldedPath)) {
+      throw new WorkspaceSnapshotArchiveError("A snapshot contains paths that collide on case-insensitive filesystems.");
+    }
+    seenCaseFolded.add(foldedPath);
     if (typeof file.content !== "string") {
       throw new WorkspaceSnapshotArchiveError("Workspace snapshots support UTF-8 text files only.");
     }
@@ -264,7 +272,8 @@ export function decodeWorkspaceSnapshotArchive(input: {
       (typeof manifest.sourceCommit === "string" && COMMIT_SHA.test(manifest.sourceCommit))) ||
     !Array.isArray(manifest.files) ||
     manifest.files.length < 1 ||
-    manifest.files.length > MAX_SNAPSHOT_FILES
+    manifest.files.length > MAX_SNAPSHOT_FILES ||
+    envelope.files.length !== manifest.files.length
   ) {
     throw new WorkspaceSnapshotArchiveError("The stored workspace snapshot manifest is invalid.");
   }
@@ -277,6 +286,7 @@ export function decodeWorkspaceSnapshotArchive(input: {
     : null;
   const files: SnapshotFileInput[] = [];
   const seen = new Set<string>();
+  const seenCaseFolded = new Set<string>();
   let totalBytes = 0;
 
   for (let index = 0; index < envelope.files.length; index += 1) {
@@ -310,6 +320,11 @@ export function decodeWorkspaceSnapshotArchive(input: {
       throw new WorkspaceSnapshotArchiveError("A stored snapshot contains duplicate file paths.");
     }
     seen.add(file.path);
+    const foldedPath = file.path.toLocaleLowerCase("en-US");
+    if (seenCaseFolded.has(foldedPath)) {
+      throw new WorkspaceSnapshotArchiveError("A stored snapshot contains paths that collide on case-insensitive filesystems.");
+    }
+    seenCaseFolded.add(foldedPath);
 
     let sizeBytes: number;
     try {
@@ -339,7 +354,7 @@ export function decodeWorkspaceSnapshotArchive(input: {
 
   if (
     manifest.files.length !== files.length ||
-    files.some((file, index) => index > 0 && files[index - 1].path.localeCompare(file.path) >= 0)
+    files.some((file, index) => index > 0 && files[index - 1].path >= file.path)
   ) {
     throw new WorkspaceSnapshotArchiveError("The stored snapshot file manifest is not in canonical order.");
   }
