@@ -1,4 +1,5 @@
 # Known Issues
+- Original file baselines are now represented by SHA-256 metadata and immutable commit references in trusted Eve session state; diff review re-fetches and verifies the original GitHub file. This removes baseline contents from the executable workspace.
 
 - `package.json` pins `eve@1.24.0` and `ai@7.1.15` explicitly because a CI install resolved the Eve AI peer range to `ai@7.1.18`, whose tarball returned npm 404. A committed pnpm lockfile is still outstanding; CI currently uses `--no-frozen-lockfile`.
 
@@ -11,7 +12,7 @@
 - Workspace operations check a 20 MB / 400-file aggregate limit using fixed filesystem measurements. This is best-effort and not atomic under concurrent tool calls; hard per-tenant quotas and serialized mutations are required before public multi-user use.
 - A read-only Node dependency analyzer inventories a staged `package.json` and staged text lockfiles. It does not resolve transitive dependencies, verify package integrity, install packages, or execute lifecycle scripts.
 - The npm lockfile analyzer supports only staged npm lockfile v2/v3 JSON files. It inspects URL classes and integrity metadata shape but does not download artifacts or verify their hashes. The 100 KB workspace file limit excludes many real-world lockfiles; pnpm, Yarn, Bun, npm v1, and larger lockfiles remain unsupported for detailed lockfile inspection.
-- A fixed hosted Node test tool runs `node --test --test-reporter=dot` with a 30-second abort timeout and 16 KB returned output caps. It is disabled in the local just-bash fallback, does not install dependencies, and does not run package scripts. It has not yet been tested in a live hosted Eve session.
+- Project-code execution is disabled. A security audit found the former Node test runner could read sibling repository workspaces and modify baseline files because it shared the Eve session filesystem. The tool was removed. Re-enable only after a separate per-repository sandbox isolates project files from trusted state and sibling workspaces.
 - Test files are untrusted executable code. The hosted sandbox uses deny-all network egress and receives no trusted credentials, but hard CPU/memory/process/output quotas and independent security review remain required before broader execution.
 - General project builds and third-party test frameworks are not yet supported because dependencies are not provisioned in the sandbox.
 - The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.

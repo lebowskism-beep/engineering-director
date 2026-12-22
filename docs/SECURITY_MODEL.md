@@ -9,7 +9,7 @@
 ## Controls
 - Least-privilege credentials scoped to repository and operation.
 - Separate read-only and write-capable tools.
-- Isolated Eve session sandbox for untrusted source code and workspace files.
+- Eve session sandbox for scoped project workspace files; project-code execution is disabled until per-repository filesystem isolation is available.
 - No production credentials in development sessions or sandbox environments.
 - Explicit approval for consequential actions.
 - Deterministic tool-argument and target validation.
@@ -43,7 +43,9 @@ Before any side-effecting tools are introduced:
 - The npm lockfile analyzer supports npm lockfile v2/v3 only. It inspects staged tarball URL classes, non-default HTTPS origins and ports, integrity metadata base64 encoding and algorithm-specific digest length, linked packages, and install-script flags. It does not download artifacts or verify integrity hashes against package bytes. A default npm registry URL or syntactically valid integrity field is not a trust decision.
 - The npm artifact integrity verifier accepts already-supplied bytes and SRI metadata, computes the strongest supported digest, and compares digests using a constant-time comparison. SHA-1-only integrity is marked weak; a stronger supplied digest takes precedence. It rejects inputs above 50 MiB, but callers must enforce a streaming limit before buffering. It performs no network access, source authorization, package installation, or lifecycle execution.
 
-## Dependency acquisition implementation boundary- The internal broker reads package-lock.json itself through the fixed-host GitHub adapter at a full immutable commit SHA. It verifies the returned repository, path, ref, and content size before selecting the package entry.
+## Dependency acquisition implementation boundary
+
+- The internal broker reads package-lock.json itself through the fixed-host GitHub adapter at a full immutable commit SHA. It verifies the returned repository, path, ref, and content size before selecting the package entry.
 - It derives the tarball URL and SRI metadata from that lockfile, invokes the fixed-origin downloader, and independently verifies returned bytes. It returns artifact bytes only to trusted server-side callers; no model-facing tool or sandbox transfer is currently wired.
 - The lockfile artifact selector accepts lockfile text and an exact package key, then derives the URL and integrity metadata from that existing entry. The key cannot override either value. It validates npm lockfile v2/v3, package-key structure, the fixed registry origin, and strong integrity metadata.
 - The selector does not fetch the lockfile or prove its commit provenance. Only a future trusted broker that fetches the authoritative lockfile itself at an immutable SHA may call it for acquisition.
@@ -62,13 +64,12 @@ Before any side-effecting tools are introduced:
 - Workspace tools accept text only and cap writes and reads at 100 KB. The current tools do not stage symlinks, submodules, or binary files.
 - Workspace writes and staging check aggregate repository workspace usage against 20 MB and 400 files, failing closed when measurement fails. These checks are best-effort and can race under concurrent tool calls; they are not a hard multi-tenant resource-isolation boundary.
 - Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
-- Staging preserves the original content in a protected internal baseline path and refuses to overwrite existing local edits or a conflicting baseline.
+- Staging stores only a SHA-256 digest, size, and immutable commit SHA in trusted Eve session state. Original content is re-fetched from GitHub for diff review and verified against that metadata; no baseline file exists in the executable workspace.
 - Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
-- The only project-code execution tool is a fixed `node --test --test-reporter=dot` command, available only in hosted Vercel sessions. It runs test discovery from a validated repository workspace root, does not invoke package scripts, and does not install dependencies.
-- Node tests are untrusted code. They run inside the Vercel Sandbox with deny-all egress and no trusted credentials. The tool applies a 30-second abort timeout, forwards turn cancellation, and caps stdout/stderr returned to the model at 16 KB each.
-- The tool does not provide a hard CPU, memory, process-count, or output-capture quota. Provider-enforced resource limits and live hosted verification are required before broader use or public release.
+- No project-code execution tool is currently exposed. The previous fixed Node test runner was removed after an audit found that test code could access trusted baseline files and sibling repository workspaces in the shared session sandbox. Network denial alone did not prevent filesystem access.
+- Re-enable execution only in a separate per-repository sandbox that receives only the selected project's working files, cannot access trusted Eve session state or sibling workspaces, has no credentials and deny-all egress, and enforces provider-level CPU, memory, disk, process, and time limits.
 - No arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment is exposed.
 
 ## Current boundary
 
-The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, bounded diff review, static syntax validation, and the narrow hosted Node.js test runner. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, bounded diff review backed by trusted session state, and static syntax validation. Project-code execution is disabled pending per-repository sandbox isolation. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.

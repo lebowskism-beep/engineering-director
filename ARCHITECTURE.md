@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, protected baselines, and bounded diff review through Eve's native session sandbox. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, and bounded diff review through Eve's native session sandbox. Project-code execution is disabled pending per-repository sandbox isolation. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -14,8 +14,8 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
 - **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
-- **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, then writes a protected baseline and working copy into the sandbox without exposing credentials.
-- **Diff boundary:** fixed `diff -u` invocation compares staged baseline and working copy; output is capped at 220 KB.
+- **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, writes only the working copy into the sandbox, and stores baseline digest/commit metadata in Eve's trusted session state.
+- **Diff boundary:** trusted runtime re-fetches the original file at the stored immutable commit, verifies its digest, then passes the original content to a fixed `diff -u` command without writing a baseline file into the workspace; output is capped at 220 KB.
 - **Validation boundary (future):** fixed allow-listed project commands with captured exit codes and bounded output.
 - **Change review boundary:** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.

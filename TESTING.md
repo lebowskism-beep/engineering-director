@@ -12,10 +12,11 @@
 - Project planning: phased plan generation, canonical repository normalization, invalid repository rejection, and required input validation.
 - GitHub adapter: public unauthenticated requests, optional bearer-token authentication, permission failures, traversal, response limits, base64, and UTF-8 handling.
 - Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
-- Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
+- Repository staging: immutable commit SHA and GitHub source metadata validation, trusted session-state baseline digests, interrupted-stage recovery, restaging safety, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
+- Workspace diff: re-fetches original content at the immutable commit SHA, verifies trusted SHA-256/size metadata, passes baseline content only through a shell-quoted fixed diff command, and never reads a baseline file from the sandbox.
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
-- Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
+- Project-code execution is intentionally disabled pending per-repository sandbox isolation. No repository test files are executed by the agent.
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
 - npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1-only effective integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.

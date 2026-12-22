@@ -7,9 +7,11 @@
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
 - Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
 - Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
-- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
+- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, trusted session-state baseline metadata, and bounded unified diff review.
 - Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
 - Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
+- Removed the hosted Node test runner after a security audit found that untrusted tests shared a filesystem with baseline files and sibling repository workspaces. Project-code execution is disabled until a separate per-repository sandbox provides filesystem isolation.
+- Moved original-file baseline metadata into trusted Eve session state. Diff review now re-fetches original content at the recorded immutable commit SHA and verifies its digest; baseline contents are no longer stored in the executable workspace.
 - Added a fixed hosted Node.js built-in test runner with a 30-second timeout, turn cancellation, and bounded model-visible output.
 - Added read-only Node dependency manifest analysis for staged package metadata, package manager/lockfile consistency, dependency declarations, Node engine requirements, and install lifecycle script detection. No install or script execution is performed. It does not run package scripts or install dependencies.
 - Added read-only npm lockfile v2/v3 analysis for package counts, tarball source origins (including non-default registry ports), integrity metadata encoding and algorithm-specific digest length, SHA-1-only effective integrity, local links, and install-script flags. The lockfile analyzer itself performs no downloads, artifact-byte verification, installs, or code execution.

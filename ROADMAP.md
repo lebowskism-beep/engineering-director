@@ -32,18 +32,18 @@
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
-- [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
+- [x] Store baseline digests and immutable commit references in trusted Eve session state; re-fetch original source for diffs instead of storing baseline files in the workspace.
 - [x] Add bounded unified diff review using a fixed command and shell-quoted paths.
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [x] Add a fixed hosted Node.js built-in test runner with a 30-second abort timeout and bounded returned output.
-- [ ] Verify the Node test runner in a live hosted Eve session.
+- [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
+- [ ] Build a separate per-repository execution sandbox with no access to trusted session state or sibling workspaces.
 - [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
 - [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
-- [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
+- [ ] Reintroduce project test execution only after per-repository filesystem isolation and provider resource quotas pass independent review.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.

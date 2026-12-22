@@ -44,44 +44,42 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 - Limit each text file to 100 KB and unified diff output to 220 KB.
 - Apply a best-effort aggregate ceiling of 20 MB and 400 files per repository workspace before writes and staging. Usage is measured from the sandbox filesystem and malformed or failed measurements block the write.
 - These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
-- Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
+- Store only the original file's SHA-256 digest, size, and immutable commit SHA in trusted Eve session state. Never store original contents in the executable workspace.
 - Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
 - Stage regular UTF-8 files only; reject symlinks, submodules, and binary files.
 - Do not expose arbitrary filesystem paths or host filesystem access.
 
 ## Execution contract
 
-The workspace exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, static syntax validation for JavaScript, TypeScript, and JSON, and one restricted hosted test command:
-- `run_node_tests` invokes only `node --test --test-reporter=dot` from the validated repository workspace root.
-- The command and arguments are authored server-side. The model cannot supply a command, shell fragment, environment, path, or test filter.
-- It runs only when `VERCEL === "1"`, because the local just-bash fallback is not a Node.js runtime.
-- The command has a 30-second abort timeout and forwards the Eve turn cancellation signal.
-- It does not run `package.json` scripts, package-manager commands, dependency installation, or arbitrary shell.
-- Test files are untrusted executable code. They run only inside the hosted Vercel Sandbox with deny-all network egress and no trusted credentials.
-- Stdout and stderr returned to the model are capped at 16 KB each. The dot reporter reduces routine output; the sandbox still captures output before the tool applies the return cap.
-- A zero exit code is required for `passed`; non-zero exit codes are `failed`. Timeout and cancellation are surfaced distinctly.
-- This is a narrow first execution capability, not a general build system. It works only when the staged project has Node.js test files and any required dependencies already available in the sandbox. Dependencies are not currently provisioned.
+The workspace exposes scoped file reads/writes, immutable-commit staging, trusted session-state baseline metadata, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON. It currently exposes no project-code execution command.
 
+Project-code execution is disabled. The previous fixed Node test tool was removed after an audit found that untrusted test files ran in the same session filesystem as trusted baseline files and other staged repositories. Deny-all network egress did not prevent these filesystem accesses. Re-enable execution only after a separate per-repository sandbox receives only that repository's working files, has no access to trusted session state or sibling workspaces, and enforces provider-level resource limits.
 Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
 
 ## Dependency manifest inspection
 
-The read-only Node dependency analyzer reads a staged root `package.json` and checks for staged text lockfiles (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`). It reports the declared package manager, whether a staged lockfile matches, Node engine requirement, bounded dependency name/version requests, script names, and install lifecycle script names. It does not return script command bodies, execute scripts, parse dependency tarballs, resolve transitive dependencies, or install anything. A lockfile not staged in the workspace is reported as unverified, not absent from the repository. All manifest content is untrusted input. This is inventory for future dependency provisioning, not approval to install.
+The read-only Node dependency analyzer reads a staged root `package.json` and checks staged text lockfiles. It reports declared package-manager metadata, lockfile consistency, Node engine requirements, bounded dependency declarations, script names, and install lifecycle script names. It does not return script command bodies, resolve dependency graphs, install packages, or execute code. A lockfile not staged in the workspace is reported as unverified, not absent from the repository.
 
-The read-only npm lockfile analyzer inspects staged `package-lock.json` or `npm-shrinkwrap.json` files using npm lockfile v2/v3 metadata. It reports package counts, resolved tarball source classes, non-default HTTPS origins, missing, malformed, non-canonical, wrong-length, and SHA-1-only effective integrity metadata, local links, and `hasInstallScript` flags. It caps package detail in its report and does not download packages, resolve dependencies, execute code, or compare integrity values with artifact bytes. A syntactically valid integrity field is not proof that the downloaded artifact matches that hash. Lockfiles above the workspace's 100 KB per-file limit cannot currently be staged; legacy v1 and non-npm lockfile formats are not analyzed by this tool.
+The npm lockfile analyzer supports npm lockfile v2/v3. It reports package counts, tarball source classes, non-default HTTPS origins, integrity metadata shape, linked packages, and install-script flags. It does not download artifacts or verify integrity hashes against package bytes. Lockfiles above the 100 KB staging limit and non-npm lockfile formats are not supported by this analyzer.
 
-Before provisioning dependencies, the system must separately validate the lockfile format, exact package versions, registry URLs, integrity hashes against downloaded bytes, transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Dependency acquisition must occur in a trusted broker or artifact service, not by granting untrusted build code network access.
-The pure npm artifact verifier can compare already-supplied bytes with SRI metadata using the strongest supplied supported algorithm (SHA-512, SHA-384, SHA-256, then SHA-1). It uses constant-time digest comparison and marks SHA-1 verification as weak. Inputs larger than 50 MiB are rejected. This is only a byte-verification primitive: it makes no network requests, downloads nothing, does not enforce a streaming cap before the caller buffers bytes, and does not authorize an origin or install a package. The caller must apply a streaming byte limit before buffering. The internal trusted downloader now provides a separate single-artifact primitive:A pure npm lockfile selector extracts one package's resolved URL and SRI metadata from a supplied npm v2/v3 lockfile by exact package key. The internal broker now fetches package-lock.json through the fixed-host GitHub adapter at a full immutable commit SHA, verifies repository/path/ref/size provenance, invokes the selector, downloads through the fixed-origin verifier, and independently checks the returned bytes. This broker returns bytes only to trusted server-side code; it is not exposed as a model-facing tool and does not transfer or install packages.
+## Trusted dependency acquisition
 
- it accepts only the default HTTPS npm registry origin, rejects redirects, omits credentials, enforces a 50 MiB streaming cap and 30-second abortable timeout, and verifies SRI before returning bytes. It is not exposed as an agent tool, does not fetch the authoritative lockfile, and does not transfer or install packages. Its caller must derive URL and integrity metadata from a trusted immutable-lockfile read.
+The current dependency-acquisition components are internal libraries only:
 
-Before provisioning dependencies, the system must separately validate the lockfile format, exact package versions, registry URLs, integrity hashes against downloaded bytes, transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Dependency acquisition must occur in a trusted broker or artifact service, not by granting untrusted build code network access.
+- The SRI verifier compares supplied artifact bytes with lockfile integrity metadata using the strongest supported supplied algorithm (SHA-512, SHA-384, SHA-256, then SHA-1). It uses constant-time digest comparison, marks SHA-1-only verification as weak, and rejects buffers larger than 50 MiB. Callers must enforce a streaming limit before buffering.
+- The lockfile selector derives one package's tarball URL and SRI metadata from an exact package key in an npm v2/v3 lockfile.
+- The fixed-origin downloader accepts only the default HTTPS npm registry origin, omits credentials, rejects redirects, enforces a 50 MiB streaming cap and 30-second abortable timeout, and verifies SRI before returning bytes.
+- The immutable-lockfile broker fetches the root `package-lock.json` itself through the fixed-host GitHub adapter at a full commit SHA, verifies repository/path/ref/size provenance, selects the package entry, invokes the downloader, and independently verifies returned bytes.
+
+The broker returns bytes only to trusted server-side callers. It is not exposed as an agent tool, does not transfer bytes into the sandbox, and does not extract or install packages. It has no per-session concurrency budget. Do not expose it until artifact storage, transfer quotas, and concurrency controls are designed and reviewed.
+
+Before dependency provisioning, the system must separately validate the transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Untrusted project code must never receive registry credentials or unrestricted network access.
 
 Before expanding command support:
-- Design a trusted dependency acquisition and transfer path that does not give untrusted code network access.
-- Pin runtimes and dependency artifacts, verify integrity, and disable install lifecycle scripts.
-- Add provider-enforced CPU, memory, disk, process-count, and output quotas.
-- Complete an independent security review and live hosted sandbox test.
+- Design safe verified artifact storage and transfer into isolated per-repository execution sandboxes.
+- Pin runtimes and dependency artifacts; keep install lifecycle scripts disabled.
+- Add provider-enforced CPU, memory, disk, process-count, concurrency, and output quotas.
+- Complete independent security review and live hosted sandbox verification.
 
 ## Recovery and change control
 
@@ -110,10 +108,10 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Live verification that no credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [x] Add a fixed Node.js built-in test command for hosted sandbox sessions.
-- [x] Add turn cancellation, a 30-second timeout, and bounded model-visible output to the Node test tool.
-- [ ] Verify Node test execution in a live hosted Eve session.
+- [ ] Implement a separate per-repository execution sandbox that receives only project working files and cannot access trusted session state or sibling workspaces.
+- [ ] Reintroduce bounded test execution only after isolated sandbox filesystem and resource controls are verified.
+- [ ] Verify isolated per-repository test execution in a live hosted Eve session.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Complete independent security review.
-- [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
+- [x] Preserve source-baseline integrity in trusted session state and return bounded unified diffs for human review; do not push or merge.
 - [ ] Human approval remains required before any external mutation.
