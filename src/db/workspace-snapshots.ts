@@ -589,7 +589,7 @@ export async function getLatestCommittedWorkspaceSnapshot(
        AND workspace.status = 'active'
        AND membership.status = 'active'
        AND tenant.status = 'active'
-     FOR SHARE OF workspace, snapshot, membership, tenant`,
+     FOR SHARE OF workspace, membership, tenant`,
     [input.tenantId, input.workspaceId, input.userSubject],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
