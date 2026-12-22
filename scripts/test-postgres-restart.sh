@@ -38,11 +38,13 @@ start_server() {
   done
 
   cat "$log_file"
-  echo "Next.js/Eve development server did not become healthy."
+  echo "Self-hosted Next.js/Eve production server did not become healthy."
   return 1
 }
 
 export EVE_NEXT_PRODUCTION_PORT=4274
+export WORKFLOW_PROBE_SIGNAL_FILE=/tmp/engineering-director-postgres-restart-probe.json
+rm -f "$WORKFLOW_PROBE_SIGNAL_FILE"
 start_server /tmp/engineering-director-next-before-restart.log
 
 pnpm exec eve eval offline/postgres-restart \
@@ -52,7 +54,7 @@ pnpm exec eve eval offline/postgres-restart \
 eval_pid=$!
 
 for attempt in $(seq 1 60); do
-  if grep --quiet "POSTGRES_RESTART_PROBE_ACCEPTED" "$eval_log"; then
+  if [[ -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
     break
   fi
   if ! kill -0 "$eval_pid" 2>/dev/null; then
@@ -62,13 +64,14 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 
-if ! grep --quiet "POSTGRES_RESTART_PROBE_ACCEPTED" "$eval_log"; then
+if [[ ! -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
   cat "$eval_log"
-  echo "The restart probe did not start within 60 seconds."
+  echo "The workflow did not reach its persisted started checkpoint within 60 seconds."
   exit 1
 fi
 
-# The workflow is now inside its 20-second durable sleep. Terminate the entire
+# The started checkpoint is committed and the workflow is entering its 20-second
+# durable sleep. Terminate the entire
 # Next.js/Eve process group, then start a fresh process against the same DB.
 stop_server
 start_server /tmp/engineering-director-next-after-restart.log
