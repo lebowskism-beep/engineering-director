@@ -270,6 +270,7 @@ export async function extractVerifiedNpmCliArchive(input) {
       }
 
       const { normalized, segments } = validateEntryPath(entry.path, entry.type);
+      maxPathDepth = Math.max(maxPathDepth, segments.length);
       const pathKey = normalized.toLowerCase();
       if (paths.has(pathKey)) {
         reject("The npm CLI archive contains duplicate or case-colliding paths.");
