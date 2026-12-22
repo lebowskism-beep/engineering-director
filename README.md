@@ -4,10 +4,13 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, dependency-free Node tests, and separate human-approved npm acquisition and offline installation/test workflows.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing shell with Neon Managed Better Auth sign-in, tenant/workspace APIs, repository selection, and an Eve chat interface. The web application is implemented but still requires live Preview verification and the Neon schema has not yet been applied.
 
 Implemented capabilities and internal components:
 - Create a structured engineering plan.
+- Provide a responsive Next.js sign-in/sign-up experience using Neon Managed Better Auth through a same-origin server proxy.
+- List a user's active organizations, bootstrap a Personal workspace, and create/list tenant-scoped GitHub repository workspaces through authenticated APIs.
+- Start and resume Eve agent conversations from the browser, preserve session state locally, and render approval/input prompts.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
 - Inspect repository metadata.
@@ -44,12 +47,14 @@ Neon Postgres and Neon Managed Better Auth are connected through the Vercel Mark
 
 The initial schema migration is **not applied** to Neon. The guarded `pnpm db:migrate` command defaults to dry run, refuses Production and pooled endpoints, and requires an explicit non-production target plus a branch-verification acknowledgement before applying anything. CI tests the migration against disposable PostgreSQL 17 and tests the migration command's dry-run path; this is not a live Neon test.
 
-The first authenticated request now idempotently creates a server-side Personal workspace tenant and owner membership when the user has no active tenant. A tenant-scoped workspace provisioning service validates GitHub repositories, enforces viewer restrictions, and records idempotent workspace creation/audit state. The customer-facing frontend, sign-in UI, tenant-selection/organization-creation UI, and authenticated provisioning routes are not implemented. Users can create a tenant-scoped workspace through the `create_workspace` Eve tool. AuthFn automatically selects the only active workspace, or requires an explicit selection when several exist. The `register_current_session` tool binds the verified Eve principal to that workspace before repository operations. Operation primitives are not yet wired into workspace mutation/snapshot tools, so concurrent project execution remains disabled.
+The first authenticated request now idempotently creates a server-side Personal workspace tenant and owner membership when the user has no active tenant. A tenant-scoped workspace provisioning service validates GitHub repositories, enforces viewer restrictions, and records idempotent workspace creation/audit state. The customer-facing Next.js frontend, sign-in/sign-up interface, tenant selection, authenticated tenant/workspace APIs, repository picker, and Eve chat interface are implemented. The API verifies Neon EdDSA JWTs against the configured issuer and resolves tenant membership server-side. Named organization creation, invitations, and membership management are not implemented. Live Neon sign-in, trusted-origin configuration, schema application, and hosted Eve session verification remain release gates. AuthFn automatically selects the only active workspace, or requires an explicit selection when several exist. The `register_current_session` tool binds the verified Eve principal to that workspace before repository operations. Operation primitives are not yet wired into workspace mutation/snapshot tools, so concurrent project execution remains disabled.
 
 See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and `docs/CONCURRENCY_AND_IDEMPOTENCY.md` for the architecture and release gates.
 
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
+- Next.js and React for the customer-facing web application.
+- Neon Managed Better Auth for identity and Neon Postgres for tenant-scoped application data.
 - Vercel Sandbox SDK for disposable per-invocation microVM execution.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
