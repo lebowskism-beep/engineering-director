@@ -14,7 +14,7 @@ const LOCKFILES = {
   npm: ["package-lock.json", "npm-shrinkwrap.json"],
   pnpm: ["pnpm-lock.yaml"],
   yarn: ["yarn.lock"],
-  bun: ["bun.lock", "bun.lockb"],
+  bun: ["bun.lock"],
 } as const;
 
 type PackageManager = keyof typeof LOCKFILES;
