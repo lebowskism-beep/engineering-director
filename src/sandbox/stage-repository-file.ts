@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { WorkspaceBaselineRecord } from "./workspace-baseline.js";
 import { validateWorkspaceText, workspaceFilePath } from "./workspace-path.js";
 
 export interface StageRepositoryFileInput {
@@ -13,12 +14,6 @@ export interface RepositoryFileContent {
   ref: string | null;
   sizeBytes: number;
   content: string;
-}
-
-export interface WorkspaceBaselineRecord {
-  commitSha: string;
-  sha256: string;
-  sizeBytes: number;
 }
 
 export interface StageRepositoryFileDependencies {
