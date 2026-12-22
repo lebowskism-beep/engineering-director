@@ -20,8 +20,9 @@
 - [x] List repository directory entries with a bounded result.
 - [x] Read bounded UTF-8 text files.
 - [x] Validate repository targets, paths, refs, permissions, and response sizes.
-- [ ] Configure and verify a fine-grained read-only GitHub token in the runtime.
-- [ ] Verify live private-repository inspection in an Eve session.
+- [x] Support unauthenticated reads of public repositories; keep optional fine-grained token support for private repositories.
+- [ ] Verify live public-repository inspection in an Eve session.
+- [ ] Verify live private-repository inspection with an optional fine-grained token.
 - [ ] Generate architecture inventory and risk report from inspected evidence.
 
 ## Phase 3: controlled implementation
