@@ -75,3 +75,12 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Verify the Vercel sandbox remains deny-all network and receives no trusted credentials.
 - Complete an independent security review.
 - Record checks not performed; never infer success from a successful build alone.
+
+## Durable workspace checkpoints
+
+- Snapshot archive codec: deterministic bounded gzip envelope, canonical repository identity, stable manifest digest, per-file SHA-256 and UTF-8 size, source-commit baseline validation, duplicate/case-collision/path traversal rejection, aggregate file/byte limits, bounded decompression, wrong-repository rejection, and archive/manifest tamper rejection.
+- Neon Object Storage adapter: exact SigV4 reference-vector signature, branch/region endpoint binding, content-addressed key-to-payload digest matching, path-style URL construction, redirect denial, abort-signal propagation, bounded content-length/body reads, download digest verification, 404 semantics, and idempotent deletion.
+- Snapshot lifecycle repository: active tenant/workspace/member checks, owner and operation identity, workspace revision match, active operation fencing token and lease validity, idempotent intent replay, content-addressed object-key binding, verified byte count/digest before commit, latest-checkpoint pointer update, cross-tenant isolation, and reconciliation state transitions.
+- Snapshot persistence saga: pre-reservation cancellation, operation lease renewal, immutable-object reuse, upload-before-read-back ordering, archive/manifest verification before metadata commit, uncertain upload/commit outcomes marked for reconciliation, and no duplicate upload when a verified content-addressed object already exists.
+- Approval-gated `checkpoint_workspace`: hosted-runtime gate, mandatory user approval, stable session and durable revision checks, registered workspace files only, sensitive-path and high-confidence credential-pattern refusal, source provenance validation, bounded archive construction, and durable operation lease coordination.
+- Live Vercel deployment, real Neon S3 upload/download, user approval click-through, checkpoint restore, and automated interrupted-operation reconciliation are not yet verified or implemented. Do not treat the unit tests as live integration evidence.
