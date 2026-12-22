@@ -22,7 +22,8 @@
     "tar": "8.1.12",
     "semver": "7.7.3",
     "@vercel/sandbox": "5.4.1",
-    "@neondatabase/serverless": "1.2.2"
+    "@neondatabase/serverless": "1.2.2",
+    "jose": "6.2.3"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
