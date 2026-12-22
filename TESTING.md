@@ -34,7 +34,7 @@
 - Workspace provenance: accepts new files without baselines, requires existing-file baseline metadata, rejects mixed commit SHAs, invalid repository identities, duplicate paths, and malformed commit hashes.
 - Vercel npm bundle transaction: deny-network sandbox configuration, trusted runtime transfer, content-addressed tarball staging, isolated preflight command, repeated-blob deduplication, bundle manifest contents, immutable snapshot commit, rollback/stop behavior, and cancellation.
 - npm preflight runtime packaging: verifies the exact pinned `tar@8.1.12` ESM runtime and fixed CLI/runner assets are packaged within bounded file-count and byte limits.
-- npm CLI metadata: exact major/minor/patch version enforcement, package identity, Node engine range validation, fixed registry origin, exact tarball path, strong SRI metadata, no-redirect bounded metadata fetch, response-size and content-length limits, invalid JSON, weak integrity, and cancellation.
+- npm CLI metadata and acquisition: exact major/minor/patch version enforcement, package identity, Node engine range validation, fixed registry origin, exact tarball path, strong SRI metadata, no-redirect bounded metadata fetch, response-size and content-length limits, invalid JSON, weak integrity, cancellation, independent artifact-byte SRI verification, byte-count mismatch, and algorithm mismatch.
 
 ## Latest code CI evidence
 
