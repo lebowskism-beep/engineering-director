@@ -89,7 +89,7 @@ function boundedOutput(limit: number): BoundedOutput {
   };
 }
 
-function isSensitiveWorkspacePath(path: string): boolean {
+export function isSensitiveWorkspacePath(path: string): boolean {
   const segments = path.toLowerCase().split("/");
   const base = segments.at(-1) ?? "";
   if (segments.some((segment) =>
@@ -116,7 +116,7 @@ function isNodeTestFile(path: string): boolean {
   return (
     /\.(?:test|spec)\.(?:cjs|mjs|js)$/.test(base) ||
     /^(?:test-.+|.+-test)\.(?:cjs|mjs|js)$/.test(base) ||
-    /^(?:test|tests)\//.test(normalized)
+    /^test\//.test(normalized)
   );
 }
 
