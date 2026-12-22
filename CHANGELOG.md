@@ -59,3 +59,7 @@
 
 ## Verification update
 - GitHub Actions run #1121 on commit `3e783d5` passed dependency installation with the committed frozen lockfile, PostgreSQL 17 migration/integration checks, TypeScript typecheck, unit tests, and the Eve agent build.
+
+## Fenced operation lifecycle
+- Added transaction-scoped workspace operation claim, lease renewal, and completion functions. Claims lock active tenant membership, workspace, and approval rows; bind idempotency keys to payload, actor, session, kind, and approval; allocate monotonic fencing tokens; and quarantine expired leases. Renewal refuses expired leases. Completion requires the active fencing token and atomically finalizes the operation, releases the workspace, finalizes quota reservations, and writes an audit event. Unit tests cover replay, stale fences, renewal, completion, and quarantine. The primitives are not yet connected to workspace mutation tools or live Neon.
+- GitHub Actions run #1163 passed frozen dependency installation, PostgreSQL 17 schema/integration checks, TypeScript typecheck, unit tests, and Eve build.
