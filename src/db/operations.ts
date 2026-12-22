@@ -662,7 +662,7 @@ export async function completeOperation(
   );
   if (updated.rowCount !== 1) return { status: "stale_fence" };
 
-  await client.query(
+  const released = await client.query(
     `UPDATE app.workspaces
      SET active_operation_id = NULL,
          lease_expires_at = NULL,
@@ -672,6 +672,12 @@ export async function completeOperation(
        AND active_operation_id = $3::uuid`,
     [input.tenantId, input.workspaceId, input.operationId],
   );
+  if (released.rowCount !== 1) {
+    throw new OperationClaimError(
+      "operation_state_conflict",
+      "Workspace lease could not be released atomically.",
+    );
+  }
 
   await client.query(
     `UPDATE app.quota_reservations
