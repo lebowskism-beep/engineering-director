@@ -49,7 +49,7 @@ jobs:
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - name: Bootstrap Workflow Postgres schema
-        run: pnpm dlx --package @workflow/world-postgres@5.8.1 bootstrap
+        run: pnpm exec bootstrap
         env:
           WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
       - name: Apply and verify application schema
