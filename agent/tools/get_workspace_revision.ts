@@ -20,6 +20,7 @@ export default defineTool({
       stable: state.activeMutations === 0,
       durableStable: databaseState.stable,
       activeOperationLeaseValid: databaseState.leaseValid,
+      sourceCommit: databaseState.repositoryCommit,
       activeMutations: state.activeMutations,
     };
   },
