@@ -3,7 +3,7 @@
 ## Commands
 - `pnpm typecheck`: TypeScript static checks.
 - `pnpm test`: deterministic unit tests.
-- `pnpm build`: Eve agent compilation and sandbox template initialization.
+- `pnpm build`: Next.js application and Eve integration build.
 - `pnpm check`: all checks in sequence.
 
 ## Automated coverage
@@ -16,7 +16,10 @@
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 - Workspace file registry: repository/path key isolation, deterministic listing, and explicit baseline provenance for staged versus newly created files.
 - Workspace revision tracking: stale approval invalidation, active mutation blocking, overlapping mutation accounting, and idempotent mutation completion.
-- Neon Managed Better Auth: local-JWKS signature/expiry/subject verification, tenant selection, tenant-scoped principal mapping, active-membership denial, and fail-closed database errors.
+- Neon Managed Better Auth: local-JWKS EdDSA signature, exact issuer, expiry and subject verification; tenant selection, tenant-scoped principal mapping, active-membership denial, and fail-closed database errors.
+- Tenant context: single-tenant auto-selection, explicit multi-tenant selection, membership enforcement, malformed and unauthorized tenant-hint rejection.
+- npm CLI toolchain: exact-version metadata validation, fixed registry origin, integrity acquisition, bounded archive preflight, safe extraction, and extraction runtime packaging.
+- Web API/UI: TypeScript and production build coverage; live browser sign-up/sign-in, Neon cookie/JWT proxy, tenant bootstrap, workspace creation, Eve session, approval and resume flows remain end-to-end verification gates.
 - Transactional database layer: serializable request-scoped transaction lifecycle, lock/statement timeouts, rollback and cleanup, active tenant-membership lookup, operation claim/idempotency, approval binding, fencing-token allocation, lease renewal, expired-lease quarantine, initiating-user binding, terminal replay, quota finalization, and audit writes.
 - First-tenant provisioning: normalized tenant names, verified-subject ownership, per-user idempotency, replay of completed tenant creation, revoked-membership denial, incomplete-reservation fail-closed behavior, and audit-write failure propagation.
 - Workspace provisioning: canonical GitHub URL normalization, active tenant membership and viewer-role checks, per-user/tenant idempotency, replay of completed workspace creation, cross-repository key conflict, incomplete-reservation denial, and audit-write failure propagation.
