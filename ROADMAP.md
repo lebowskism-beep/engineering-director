@@ -44,6 +44,8 @@
 - [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
+- [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
+- [ ] Implement the trusted streaming downloader only after independent review and hard resource-limit design.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest bounded command-runner CI passed.
