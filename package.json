@@ -16,7 +16,7 @@
     "db:migrate": "node scripts/apply-migrations.mjs",
     "dev:eve": "eve dev",
     "start": "next start",
-    "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline",
+    "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline/postgres-workflow",
     "test:postgres-restart": "bash scripts/test-postgres-restart.sh"
   },
   "dependencies": {
