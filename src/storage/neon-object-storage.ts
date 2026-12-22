@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 const BUCKET = "engineering-workspaces";
 const MAX_ARCHIVE_BYTES = 25_000_000;
 const OBJECT_KEY_PATTERN =
-  /^tenants\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/workspaces\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/snapshots\/[0-9a-f]{64}\.tar\.gz$/;
+  /^tenants\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/workspaces\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/snapshots\/[0-9a-f]{64}\.snapshot\.gz$/;
 const STORAGE_HOST_PATTERN =
   /^(br-[a-z0-9-]+)\.storage\.c-\d+\.(us-east-1|us-east-2|eu-central-1|ap-southeast-1)\.aws\.neon\.tech$/;
 
