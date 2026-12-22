@@ -54,7 +54,7 @@ export type WorkspaceOperation =
  */
 export async function beginWorkspaceOperation(
   ctx: SessionContext & { callId: string },
-  kind: "write_workspace_file" | "stage_repository_file" | "workspace_snapshot",
+  kind: "write_workspace_file" | "stage_repository_file" | "workspace_snapshot" | "workspace_restore",
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
