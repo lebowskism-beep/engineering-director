@@ -5,7 +5,7 @@
 - Added Eve tools for read-only repository inspection, directory exploration, and file reading.
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
 - Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
-- Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy for Vercel and Docker.
+- Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy for Vercel Sandbox.
 - Added scoped workspace file read/write tools and path/content validation.
 
 ## Phase 1
