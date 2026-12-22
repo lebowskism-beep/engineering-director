@@ -73,6 +73,13 @@ jobs:
           EVE_MOCK_MODEL: "1"
       - name: Build Next.js application
         run: pnpm build
+      - name: Build and verify static OAuth pages
+        env:
+          NEXT_PUBLIC_NEON_AUTH_URL: https://preview-auth.invalid/neondb/auth
+        run: |
+          pnpm build:oauth-pages
+          node scripts/test-oauth-pages-export.mjs
+          node scripts/test-oauth-pages-server.mjs
       - name: Configure ephemeral encrypted Workflow test runtime
         run: |
           key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
