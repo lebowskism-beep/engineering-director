@@ -10,13 +10,19 @@ Engineering Director currently runs as a Vercel Eve agent. Its authored channel 
 
 Eve already provides an important session-level protection: its built-in session routes admit only authenticated members of the target session. A caller who is not a member receives the same response as a nonexistent/inactive session. This should be used rather than reimplemented. The application must still establish a distinct verified customer identity, verify tenant membership, and prevent a member from carrying a session into a different tenant context.
 
-No Vercel project is currently linked to this repository, no Vercel Marketplace storage/auth integration is installed, and no existing Render Postgres instance is available. No infrastructure has been provisioned as part of this decision.
+A Vercel project has now been created and linked to this repository:
+- Team: `KungFuDrew` (`team_21OK5cl0mOiBNRKjq3LQa0vO`)
+- Project: `engineering-director` (`prj_RrlhYIEplfOEOs3QzwCbsGyM1plI`)
+- Git repository: `lebowskism-beep/engineering-director`
+- Production branch: `main`
+- The initial Git-linked deployment built the existing `main` baseline and became READY with a production target. This was an unintended consequence of the project-creation action's default deployment behavior. Do not treat it as approval to deploy future feature branches or promote releases. No feature-branch code has been merged or released.
+- No Vercel Marketplace storage/auth integration or database has been provisioned.
 
 ## Proposed default
 
 ### Database: Neon Postgres through Vercel Marketplace
 
-Use Neon Postgres as the transactional source of truth, provisioned through the Vercel Marketplace after a Vercel project exists and the account owner authorizes the integration.
+Use Neon Postgres as the transactional source of truth, provisioned through the Vercel Marketplace after reviewing the actual available plans, region, retention, backups, connection limits, and price with the account owner.
 
 Reasons:
 - Native Vercel Marketplace path and automatic project environment-variable wiring.
@@ -100,12 +106,12 @@ Every workspace/resource query must include tenant scope in the database predica
 
 ## Provisioning and release gates
 
-This ADR does not authorize account changes or billable provisioning. Before implementation:
-1. Create/link the Vercel project only with explicit owner authorization and with automatic production deployment disabled.
-2. Discover and install Neon through Vercel Marketplace; verify the selected plan, region, retention, backups, connection limits, and price before accepting provisioning.
-3. Add the database connection only to the intended project/environment. Never copy connection strings into Git or logs.
-4. Run an isolated compatibility spike for Better Auth session lookup from Eve's custom AuthFn, the auth route, cookie/origin rules, and Neon interactive transactions.
-5. Prove tenant membership revocation, cross-tenant session denial, concurrent operation claims, fencing, replay recovery, and atomic quotas against the real database.
-6. Only then replace placeholderAuth() for customer traffic.
+The repository is linked to a Vercel project. The account owner has authorized Vercel project creation, but database/identity Marketplace provisioning remains a separate cost-bearing decision until the actual offer and price are reviewed.
+
+1. Review the available Neon Marketplace plans, region, retention, backup, connection limits, and price before accepting a specific offer.
+2. Add the database connection only to the intended project/environment. Never copy connection strings into Git or logs.
+3. Run an isolated compatibility spike for Better Auth session lookup from Eve's custom AuthFn, the auth route, cookie/origin rules, and Neon interactive transactions.
+4. Prove tenant membership revocation, cross-tenant session denial, concurrent operation claims, fencing, replay recovery, and atomic quotas against the real database.
+5. Only then replace placeholderAuth() for customer traffic.
 
 Until those gates pass, the current service remains a prototype behind service-level authentication. No public customer access, concurrent workspace writes, or general project execution is authorized.
