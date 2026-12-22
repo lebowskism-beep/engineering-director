@@ -1,3 +1,5 @@
+import { parseRepositoryTarget } from "../security/repository-target.js";
+
 export interface ProjectPlanInput {
   projectName: string;
   objective: string;
@@ -15,10 +17,10 @@ export interface ProjectPlan {
 export function createProjectPlan(input: ProjectPlanInput): ProjectPlan {
   const projectName = input.projectName.trim();
   const objective = input.objective.trim();
-  const repository = input.repository.trim();
-  if (!projectName || !objective || !repository) {
+  if (!projectName || !objective || !input.repository.trim()) {
     throw new Error("Project name, objective, and repository are required.");
   }
+  const repository = parseRepositoryTarget(input.repository).canonical;
   return {
     projectName, objective, repository,
     assumptions: [
