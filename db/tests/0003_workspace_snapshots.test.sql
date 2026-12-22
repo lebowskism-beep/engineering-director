@@ -76,7 +76,7 @@ BEGIN
       manifest_sha256, byte_count, file_count
     ) VALUES (
       '88000000-0000-4000-8000-000000000008', tenant_a, workspace_b,
-      operation_a, user_a, 8, 'engineering-workspaces',
+      operation_b, user_a, 8, 'engineering-workspaces',
       'tenants/' || tenant_a::text || '/workspaces/' || workspace_b::text || '/snapshots/' || repeat('e', 64) || '.tar.gz',
       repeat('e', 64), repeat('f', 64), 512, 1
     );
