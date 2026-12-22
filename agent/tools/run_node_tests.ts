@@ -12,7 +12,7 @@ import {
 import { validateWorkspaceText } from "../../src/sandbox/workspace-path.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
-import { getWorkspaceRevision, isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
+import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 
 function blockedReport(reason: string) {
   return {
