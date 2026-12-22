@@ -97,6 +97,54 @@ describe("Neon Managed Better Auth verification", () => {
     expect(resolveMembership).toHaveBeenCalledWith(tenantId, userSubject);
   });
 
+  it("attaches the user's allowlisted model preference to the verified Eve identity", async () => {
+    const resolveModelPreference = vi.fn(async () => "anthropic/claude-fable-5.2" as const);
+    const auth = neonManagedAuth({
+      jwks,
+      resolveMembership: vi.fn(async () => ({
+        tenantId,
+        userSubject,
+        role: "owner" as const,
+      })),
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+      resolveModelPreference,
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        "x-engineering-director-tenant": tenantId,
+      },
+    });
+
+    await expect(auth(request)).resolves.toMatchObject({
+      attributes: { modelId: "anthropic/claude-fable-5.2" },
+    });
+    expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
+  });
+
+  it("fails closed when the stored model preference cannot be verified", async () => {
+    const auth = neonManagedAuth({
+      jwks,
+      resolveMembership: vi.fn(async () => ({
+        tenantId,
+        userSubject,
+        role: "owner" as const,
+      })),
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+      resolveModelPreference: vi.fn(async () => {
+        throw new Error("database unavailable");
+      }),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        "x-engineering-director-tenant": tenantId,
+      },
+    });
+
+    await expect(auth(request)).rejects.toThrow("model preference could not be verified");
+  });
+
   it("skips requests without a bearer token so trusted service auth can continue", async () => {
     const resolveMembership = vi.fn();
     const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveMembership });
