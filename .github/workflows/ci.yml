@@ -41,6 +41,13 @@ jobs:
           version: 10.0.0
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
+      - name: Upload resolved pnpm lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lockfile-review
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 1
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - name: Apply and verify application schema
