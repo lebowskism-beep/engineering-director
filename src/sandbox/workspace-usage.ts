@@ -28,18 +28,18 @@ export async function measureWorkspaceUsage(
   const root = probe.path.slice(0, probe.path.lastIndexOf("/"));
   const quotedRoot = shellQuote(root);
   const result = await sandbox.run({
-    command: `mkdir -p -- ${quotedRoot} && du -sb -- ${quotedRoot} && find ${quotedRoot} -type f | wc -l`,
+    command: \`mkdir -p -- \${quotedRoot} && du -sb -- \${quotedRoot} && find \${quotedRoot} -type f | wc -l\`,
   });
 
   if (result.exitCode !== 0) {
     throw new Error("Could not safely measure workspace usage; refusing the write.");
   }
 
-  const lines = result.stdout.trim().split(/\\r?\\n/);
+  const lines = result.stdout.trim().split(/\r?\n/);
   if (lines.length !== 2) {
     throw new Error("Workspace usage measurement returned an invalid result.");
   }
-  const bytesMatch = lines[0].match(/^(\\d+)\\s+/);
+  const bytesMatch = lines[0].match(/^(\d+)\s+/);
   const fileCount = Number(lines[1].trim());
   const totalBytes = bytesMatch ? Number(bytesMatch[1]) : Number.NaN;
   if (!Number.isSafeInteger(totalBytes) || totalBytes < 0 ||
