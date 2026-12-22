@@ -149,6 +149,15 @@ export default defineTool({
         "The workspace contains a credential-bearing path; isolated execution is blocked before file contents are read.",
       );
     }
+    if (paths.some((path) =>
+      path.split("/").some((segment) => segment.toLowerCase() === "node_modules")
+    )) {
+      return blockedReport(
+        request,
+        context.repository,
+        "Pre-existing node_modules content is not accepted; dependencies must come only from the verified bundle.",
+      );
+    }
 
     const parentSandbox = await ctx.getSandbox();
     const files: Array<{ path: string; content: string }> = [];
