@@ -19,7 +19,7 @@
 
 ## Workspace concurrency, replay, and quotas
 
-- Neon Object Storage is enabled on the isolated Preview branch with a private `engineering-workspaces` bucket. A branch-scoped `storage:read`/`storage:write` credential is stored in sensitive Vercel Preview variables, and the bounded server-only S3 adapter is implemented. The adapter is not yet wired into snapshot creation/restore and no workspace files have been uploaded. The Preview branch has no scheduled expiration but is not deletion-protected on the Free plan; production storage remains untouched.
+- Neon Object Storage is enabled on the isolated Preview branch with a private `engineering-workspaces` bucket. A branch-scoped `storage:read`/`storage:write` credential is stored in sensitive Vercel Preview variables, and the bounded server-only S3 adapter and approval-gated checkpoint saga are implemented. The bucket remains empty because no live hosted upload has been performed. Migration `0003_workspace_snapshots.sql` is in source and CI-verified but is not yet applied to the live Preview branch. Restore and automated interrupted-operation reconciliation are not implemented. The Preview branch is not deletion-protected on the Free plan; production storage remains untouched.
 
 
 - Workspace file writes, GitHub staging, and approval-gated workspace checkpoint creation use durable PostgreSQL operation claims, actor-bound idempotency, lease renewal, and expired-lease quarantine. Checkpoint commit additionally verifies that the original operation still owns the active workspace lease.
@@ -49,6 +49,9 @@
 - Agent tools do not push commits to GitHub, create/merge PRs, or deploy applications. Human review remains required for those actions.
 
 ## Verification snapshot
+
+- Latest complete CI run: **#51173902716** on the current checkpoint feature branch. PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, **424 tests across 55 files**, and the application build all passed. This does not replace live Vercel/Neon storage verification.
+
 
 - Latest completed full CI run: `#51165430808`, commit `9f87a43`. It passed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typechecking, 389 tests across 50 files, and the production Next.js/Eve build.
 - The final documentation update recording tenant API route test coverage is undergoing CI.
