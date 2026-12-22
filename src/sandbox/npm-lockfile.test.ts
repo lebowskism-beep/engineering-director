@@ -115,6 +115,17 @@ describe("analyzeNpmLockfile", () => {
     expect(result.packages[0].integrity).toBe("strong");
   });
 
+  it("does not classify SHA-1 as effective when a stronger digest is present", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/strongest-wins": {
+        resolved: "https://registry.npmjs.org/strongest-wins/-/strongest-wins.tgz",
+        integrity: "sha512-" + Buffer.alloc(64).toString("base64") + " sha1-" + Buffer.alloc(20).toString("base64"),
+      },
+    }));
+    expect(result.weakIntegrityCount).toBe(0);
+    expect(result.packages[0].integrity).toBe("strong");
+  });
+
   it("rejects integrity strings with the wrong digest byte length", () => {
     const result = analyzeNpmLockfile(lockfile({
       "node_modules/wrong-length": {
