@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   createWorkspaceForUser,
@@ -10,6 +11,9 @@ const userSubject = "neon-user-subject-123";
 const requestKey = "workspace-create-request-1";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
 const repositoryUrl = "https://github.com/example/project";
+const payloadHash = createHash("sha256")
+  .update(JSON.stringify({ repositoryUrl }), "utf8")
+  .digest("hex");
 const input = {
   tenantId,
   userSubject,
@@ -47,7 +51,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [{ request_key: requestKey }], rowCount: 1 },
       {
         rows: [{
-          payloadHash: expect.any(String),
+          payloadHash,
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
@@ -84,7 +88,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [], rowCount: 0 },
       {
         rows: [{
-          payloadHash: expect.any(String),
+          payloadHash,
           status: "completed",
           workspaceId,
           repositoryUrl,
@@ -158,7 +162,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [], rowCount: 0 },
       {
         rows: [{
-          payloadHash: expect.any(String),
+          payloadHash,
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
@@ -179,7 +183,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [{ request_key: requestKey }], rowCount: 1 },
       {
         rows: [{
-          payloadHash: expect.any(String),
+          payloadHash,
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
