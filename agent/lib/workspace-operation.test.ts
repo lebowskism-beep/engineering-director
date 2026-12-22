@@ -13,7 +13,7 @@ const mock = vi.hoisted(() => {
     principalId: `${tenantId}:${userSubject}`,
   };
   const query = vi.fn(async () => ({
-    rows: [{ revision: "5", activeOperationId: null, leaseValid: null }],
+    rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
     rowCount: 1,
   }));
   const client = { query, release: vi.fn() };
@@ -21,7 +21,7 @@ const mock = vi.hoisted(() => {
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const requireWorkspaceCaller = vi.fn(() => caller);
-  const withDatabaseTransaction = vi.fn(async (work: (client: typeof client) => Promise<unknown>) => work(client));
+  const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
   return {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
     query, client, findWorkspaceAccess, findRegisteredAgentSession,
@@ -62,7 +62,7 @@ describe("workspace snapshot coordination", () => {
     mock.findWorkspaceAccess.mockResolvedValue({ status: "active" });
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.query.mockResolvedValue({
-      rows: [{ revision: "5", activeOperationId: null, leaseValid: null }],
+      rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
     });
   });
