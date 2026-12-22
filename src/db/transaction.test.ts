@@ -97,6 +97,21 @@ describe("createDatabaseTransactionRunner", () => {
     await expect(runner(async () => "committed")).resolves.toBe("committed");
   });
 
+  it("preserves the work error if rollback and pool cleanup also fail", async () => {
+    const { client, pool, factory } = createHarness();
+    client.query.mockImplementation(async (query) => {
+      if (query === "ROLLBACK") throw new Error("rollback failed");
+      return { rows: [], rowCount: 0 };
+    });
+    pool.end.mockRejectedValue(new Error("pool close failed"));
+    const runner = createDatabaseTransactionRunner(factory);
+    const failure = new Error("original work failure");
+
+    await expect(runner(async () => { throw failure; })).rejects.toBe(failure);
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
   it("rejects invalid timeout settings before opening a connection", async () => {
     const { factory } = createHarness();
     const runner = createDatabaseTransactionRunner(factory);
