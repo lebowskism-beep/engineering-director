@@ -1,0 +1,46 @@
+# Database migrations
+
+## Current state
+
+- Neon Postgres is connected to the Vercel project through the Marketplace Free plan.
+- The first application migration is `db/migrations/0001_application_foundation.sql`.
+- The migration is committed to Git but **has not been applied** to Neon.
+- No migration runner, application database adapter, runtime database role, row-level security policy, or live transaction test is implemented.
+- Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
+
+## Migration safety requirements
+
+Before applying any migration:
+
+1. Confirm the target Neon project, branch, region, and Vercel environment mapping. Never infer that Preview and Production point to isolated databases merely because they have separate environment-variable targets.
+2. Confirm backup/restore capability and take a recoverable checkpoint for any environment containing data.
+3. Use the direct, non-pooled connection for migration execution. Do not expose connection strings in logs, chat, CI output, or source control.
+4. Run migrations from a controlled, reviewed migration runner. The runner must acquire a migration lock, check `app.schema_migrations`, execute one migration transactionally, and record its ID in the same transaction.
+5. Stop on an unknown migration state, checksum mismatch, partial application, or unexpected existing schema. Do not attempt automatic destructive repair.
+6. Verify the resulting schema and constraints with read-only catalog queries before application code is allowed to use it.
+
+## Initial migration contents
+
+`0001_application_foundation.sql` creates the application-owned schema:
+
+- tenants and active/suspended/revoked membership records;
+- tenant-owned workspaces and Eve session mappings;
+- approvals bound to action hashes;
+- operations with tenant/workspace idempotency keys and payload hashes;
+- quota reservations;
+- bounded audit events.
+
+Composite foreign keys bind workspace, session, approval, operation, and membership references to the same tenant. This is a database integrity boundary, not a replacement for authenticated request authorization. Every runtime query must still include a tenant predicate derived from verified identity.
+
+## Not yet production-ready
+
+The initial migration does not itself provide:
+
+- a transactional writer/lease implementation or fencing enforcement;
+- automatic idempotency reconciliation after interrupted external side effects;
+- row-level security or least-privilege runtime roles;
+- append-only audit enforcement through database grants;
+- Neon Managed Better Auth JWT verification or Eve AuthFn integration;
+- backup verification, migration rollback, or live Neon integration tests.
+
+Do not enable customer traffic, concurrent workspace writes, or project execution based only on the presence of these tables.
