@@ -40,7 +40,7 @@ Before any side-effecting tools are introduced:
 - Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
 - No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
 - The dependency-manifest analyzer reads only staged Node `package.json` and known text lockfiles. It bounds returned dependency/script metadata, never returns script command bodies, and never installs packages or executes lifecycle scripts. Manifest data remains untrusted.
-- The npm lockfile analyzer supports npm lockfile v2/v3 only. It inspects staged tarball URL classes, non-default HTTPS origins, integrity metadata syntax, linked packages, and install-script flags. It does not download artifacts or verify integrity hashes against package bytes. A default npm registry URL or syntactically valid integrity field is not a trust decision.
+- The npm lockfile analyzer supports npm lockfile v2/v3 only. It inspects staged tarball URL classes, non-default HTTPS origins, integrity metadata base64 encoding and algorithm-specific digest length, linked packages, and install-script flags. It does not download artifacts or verify integrity hashes against package bytes. A default npm registry URL or syntactically valid integrity field is not a trust decision.
 
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
