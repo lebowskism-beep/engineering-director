@@ -1,6 +1,7 @@
 import {
   createRemoteJWKSet,
   jwtVerify,
+  type JWTVerifyGetKey,
 } from "jose";
 import {
   ForbiddenError,
@@ -56,7 +57,7 @@ function readBearerToken(request: Request): string | null {
 
 export async function verifyNeonAccessToken(
   token: string,
-  jwks: ReturnType<typeof createRemoteJWKSet>,
+  jwks: JWTVerifyGetKey,
 ): Promise<{ userSubject: string }> {
   const { payload } = await jwtVerify(token, jwks, {
     requiredClaims: ["sub", "exp"],
@@ -80,7 +81,7 @@ export async function verifyNeonAccessToken(
  */
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
-  jwks?: ReturnType<typeof createRemoteJWKSet>;
+  jwks?: JWTVerifyGetKey;
   /** Test seam for membership lookup. Production queries Neon transactionally. */
   resolveMembership?: (
     tenantId: string,
