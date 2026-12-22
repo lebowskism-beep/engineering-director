@@ -26,10 +26,12 @@ function response(
   body: string,
   init: ResponseInit = {},
 ): Response {
+  const headers = new Headers({ "content-type": "application/json" });
+  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
   return new Response(body, {
-    status: 200,
-    headers: { "content-type": "application/json" },
     ...init,
+    status: init.status ?? 200,
+    headers,
   });
 }
 
@@ -92,7 +94,9 @@ describe("validateNpmCliRegistryMetadata", () => {
 
 describe("fetchNpmCliRegistryMetadata", () => {
   it("fetches only the exact version from the fixed registry without credentials or redirects", async () => {
-    const fetchImpl = vi.fn(async () => response(JSON.stringify(metadata())));
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      response(JSON.stringify(metadata()))
+    );
     const result = await fetchNpmCliRegistryMetadata(version, { fetchImpl });
 
     expect(result.version).toBe(version);
