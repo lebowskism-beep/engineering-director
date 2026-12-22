@@ -10,13 +10,14 @@ const workflowProbe = defineWorkflowTool({
   inputSchema: z.object({
     probeId: z.string().min(1).max(64),
     sleepMs: z.number().int().min(0).max(30_000).default(250),
+    signalFile: z.literal("/tmp/engineering-director-postgres-restart-probe.json").optional(),
   }),
-  async execute({ probeId, sleepMs }) {
+  async execute({ probeId, sleepMs, signalFile }) {
     "use workflow";
 
     const { workflowRunId } = getWorkflowMetadata();
     const started = await recordCheckpoint(probeId, workflowRunId, "started");
-    await signalProbeStarted(probeId, workflowRunId);
+    await signalProbeStarted(probeId, workflowRunId, signalFile);
     await sleep(sleepMs);
     const completed = await recordCheckpoint(probeId, workflowRunId, "completed");
 
@@ -29,9 +30,12 @@ const workflowProbe = defineWorkflowTool({
   },
 });
 
-async function signalProbeStarted(probeId: string, workflowRunId: string) {
+async function signalProbeStarted(
+  probeId: string,
+  workflowRunId: string,
+  signalFile?: string,
+) {
   "use step";
-  const signalFile = process.env.WORKFLOW_PROBE_SIGNAL_FILE;
   if (signalFile) {
     await writeFile(signalFile, JSON.stringify({ probeId, workflowRunId }), {
       encoding: "utf8",
