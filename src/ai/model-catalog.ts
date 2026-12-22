@@ -1,17 +1,23 @@
-export const DEFAULT_AGENT_MODEL = "openai/gpt-5.6-luna" as const;
+export const DEFAULT_AGENT_MODEL = "openai/gpt-5.4-mini" as const;
 
 export const AGENT_MODELS = [
   {
-    id: "openai/gpt-5.6-luna",
-    label: "GPT 5.6 Luna",
+    id: "openai/gpt-5.4-mini",
+    label: "GPT-5.4 Mini",
     provider: "OpenAI",
-    description: "Fast, capable default for everyday engineering work.",
+    description: "Lower-cost default for everyday coding and iterative work.",
   },
   {
-    id: "anthropic/claude-fable-5.2",
-    label: "Claude Fable 5.2",
+    id: "openai/gpt-5.5",
+    label: "GPT-5.5",
+    provider: "OpenAI",
+    description: "Higher-capability model for complex, long-running engineering tasks.",
+  },
+  {
+    id: "anthropic/claude-sonnet-5.5",
+    label: "Claude Sonnet 5.5",
     provider: "Anthropic",
-    description: "Alternative reasoning and coding model from Anthropic.",
+    description: "Anthropic alternative for coding and professional engineering work.",
   },
 ] as const;
 
