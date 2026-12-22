@@ -15,6 +15,7 @@
 - Repository staging: immutable commit SHA and GitHub source metadata validation, trusted session-state baseline digests, interrupted-stage recovery, restaging safety, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 - Workspace file registry: repository/path key isolation, deterministic listing, and explicit baseline provenance for staged versus newly created files.
+- Workspace revision tracking: stale approval invalidation, active mutation blocking, overlapping mutation accounting, and idempotent mutation completion.
 - Workspace diff: re-fetches original content at the immutable commit SHA, verifies trusted SHA-256/size metadata, passes baseline content only through a shell-quoted fixed diff command, and reviews new files against an empty baseline without GitHub fetch.
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
 - Isolated Node runner: fresh disposable microVM settings, deny-all network, no credentials, selected-repository-only file transfer, credential-path and high-confidence token-pattern exclusion, dependency-manifest blocking, supported test-file detection, 20 MB/400-file transfer bounds, 30-second command timeout, independent 16 KB output caps, cancellation propagation, sandbox deletion on success and failure, and an always-required human approval gate before execution.
