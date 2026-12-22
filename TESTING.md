@@ -29,16 +29,18 @@
 - Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
 - npm tarball preflight: valid npm package archives, corrupt gzip/tar data, compressed/expanded size limits, decompression ratio, entry count, path length/depth, package-root and package.json identity requirements, malformed/missing name/version metadata, traversal, absolute/outside paths, duplicate/case-colliding paths, parent/child conflicts, symlinks, hard links, and special file types.
 - npm dependency bundle acquisition: immutable plan-ID match before side effects, v3-only gate, no-dependency short circuit, sequential downloads, independent SRI re-verification, package identity/digest/size matching against isolated preflight, compressed/expanded aggregate budgets, source-provenance failure, rollback on download/preflight/budget/cancellation failures, and no rollback after the transaction commit boundary.
+- Vercel npm bundle transaction: deny-network sandbox configuration, trusted runtime transfer, content-addressed tarball staging, isolated preflight command, repeated-blob deduplication, bundle manifest contents, immutable snapshot commit, rollback/stop behavior, and cancellation.
+- npm preflight runtime packaging: verifies the exact pinned `tar@8.1.12` ESM runtime and fixed CLI/runner assets are packaged within bounded file-count and byte limits.
 
 ## Latest code CI evidence
 
 The latest npm dependency bundle acquisition CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **194 passed across 25 test files**.
+- Unit tests: **207 passed across 29 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51115474361
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51118452173
 
 
 ## Not yet verified

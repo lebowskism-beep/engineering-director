@@ -39,6 +39,7 @@ export interface NpmDependencyBundleTransaction {
     version: string;
     sha256: string;
     bytes: Uint8Array;
+    hasInstallScript: boolean;
     signal?: AbortSignal;
   }): Promise<NpmTarballPreflightReport>;
   commit(): Promise<{
@@ -368,6 +369,7 @@ export async function acquireNpmDependencyBundle(
         version: selected.version,
         sha256,
         bytes: downloaded.bytes,
+        hasInstallScript: selected.hasInstallScript,
         signal: options.signal,
       });
       validatePreflightReport(preflight, {

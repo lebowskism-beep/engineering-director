@@ -55,10 +55,10 @@
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 194 automated tests across 25 files, and Eve build; live hosted microVM execution remains unverified.
+- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 207 automated tests across 29 files, and Eve build; live hosted microVM execution remains unverified.
 - [x] Add a v3-only disposable offline-lockfile rewrite and a no-network npm integration test proving local tarball installation works with lifecycle scripts disabled; graph-wide acquisition and the agent-facing installer remain blocked.
 - [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction; artifact acquisition and installation remain disabled.
-- [x] Add an internal transactional npm v3 graph-acquisition coordinator: recompute the immutable plan, download sequentially, independently verify each artifact, require isolated preflight and package identity matching, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures. No production sink or agent tool is wired.
+- [x] Add an internal transactional npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter: recompute the immutable plan, download sequentially, independently verify each artifact, preflight archives inside a deny-network microVM, preserve package identity, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures. CI verifies 207 tests across 29 files and Eve build; no agent tool or installer is wired, and live hosted verification and durable artifact lifecycle remain open.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.

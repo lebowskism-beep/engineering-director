@@ -4,7 +4,7 @@
 
 Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, a bounded archive preflight, and an internal transactional coordinator for graph-wide artifact acquisition.
 
-The coordinator can orchestrate downloads and verification only when supplied with a transaction adapter. No production adapter, agent-facing acquisition/install tool, or live hosted dependency installation is enabled. The archive parser must run inside the adapter's disposable isolated environment; it is not called in the trusted Eve application process.
+The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The adapter creates a fresh deny-network microVM, transfers verified artifacts, runs archive preflight without extraction, and commits the bundle as a snapshot. CI typecheck, unit tests, and Eve build pass; live hosted microVM execution has not been verified. No agent-facing acquisition/install tool or live dependency installation is enabled. The archive parser is never called in the trusted Eve application process.
 
 ## Intended flow
 
@@ -34,7 +34,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - `acquireNpmDependencyBundle` fetches the manifest and lockfile from one immutable commit, recomputes the plan and matches the supplied plan ID before side effects, then downloads packages sequentially from the fixed registry. It independently re-verifies SRI bytes and sends each artifact to an injected transaction for isolated archive preflight and staging.
 - The coordinator checks preflight SHA-256, compressed size, package name, and package version against the downloaded bytes and lockfile entry. It enforces a 200 MiB aggregate compressed-byte budget and 500 MiB aggregate expanded-byte budget, and commits only after every package passes.
 - Pre-commit download, integrity, preflight, budget, and cancellation failures trigger transaction rollback. Successful commit is the irreversible boundary; receipt validation happens afterward and does not attempt to roll back an already committed bundle.
-- The transaction interface has no production implementation yet. It must create a disposable no-network microVM, transfer and preflight each artifact there, enforce provider resource limits, and clean up on rollback.
+- The current transaction adapter creates a disposable Vercel Sandbox microVM with deny-all network, one vCPU, no credentials, and a bounded session timeout. It stages content-addressed tarballs, preflights each archive without extraction, writes a package manifest, and commits the entire bundle as a sandbox snapshot. Rollback stops the disposable VM. The adapter is not yet live-hosted-verified, and snapshot retention is provider-managed (default expiry is 30 days after last use).
 
 ## Explicit limits and blockers
 
@@ -45,7 +45,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
 - `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
-- No install tool, archive extractor, artifact store, sandbox transfer, or live hosted installation has been enabled.
+- No install tool, archive extractor, or live hosted installation has been enabled. The current snapshot is a temporary bundle store, not a durable artifact registry; lifecycle/garbage collection, idempotent recovery, account-level concurrency/spend controls, and live hosted verification remain open.
 
 ## References
 
