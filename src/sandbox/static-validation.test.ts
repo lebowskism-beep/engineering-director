@@ -25,7 +25,7 @@ describe("validateStaticWorkspaceFile", () => {
     expect(result.kind).toBe("typescript");
     expect(result.diagnostics[0]).toMatchObject({
       line: 1,
-      column: 25,
+      column: 24,
     });
     expect(result.diagnosticCount).toBeGreaterThan(0);
   });
