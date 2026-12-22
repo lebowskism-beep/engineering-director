@@ -142,7 +142,7 @@ function assertWithinTransactionLimits(
     !Number.isSafeInteger(input.expectedPackageCount) ||
     input.expectedPackageCount <= 0 ||
     input.expectedToolchainArtifactCount !== 1 ||
-    !/^\\d+\\.\\d+\\.\\d+$/.test(input.npmCliVersion) ||
+    !/^\d+\.\d+\.\d+$/.test(input.npmCliVersion) ||
     !input.npmCliNodeEngine ||
     validRange(input.npmCliNodeEngine) === null ||
     !/^[a-f0-9]{64}$/.test(input.npmCliSha256) ||
@@ -251,12 +251,6 @@ export async function beginVercelNpmBundleTransaction(
           (sameDigestDependency.name !== artifact.name || sameDigestDependency.version !== artifact.version)
         ) {
           throw new Error("The npm CLI toolchain digest conflicts with an application dependency identity.");
-        }
-        if (
-          sameToolchainDigest &&
-          (sameToolchainDigest.name !== artifact.name || sameToolchainDigest.version !== artifact.version)
-        ) {
-          throw new Error("An application dependency digest conflicts with the npm CLI toolchain identity.");
         }
         const nextCompressedBytes = totalCompressedBytes + artifact.bytes.byteLength;
         if (nextCompressedBytes > input.maxCompressedBytes) {
@@ -372,6 +366,12 @@ export async function beginVercelNpmBundleTransaction(
           (sameDigest.name !== artifact.name || sameDigest.version !== artifact.version)
         ) {
           throw new Error("A content-addressed artifact was reused with conflicting package metadata.");
+        }
+        if (
+          sameToolchainDigest &&
+          (sameToolchainDigest.name !== artifact.name || sameToolchainDigest.version !== artifact.version)
+        ) {
+          throw new Error("An application dependency digest conflicts with the npm CLI toolchain identity.");
         }
 
         const nextCompressedBytes = totalCompressedBytes + artifact.bytes.byteLength;
