@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { stageRepositoryFile, type RepositoryFileContent } from "./stage-repository-file.js";
-import type { WorkspaceBaselineRecord } from "../../agent/lib/workspace-baselines.js";
+import type { WorkspaceBaselineRecord } from "./workspace-baseline.js";
 
 const commitSha = "a".repeat(40);
 const oldCommitSha = "b".repeat(40);
