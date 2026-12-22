@@ -97,7 +97,8 @@ export function createNpmInstallPlan(
   if (
     manifestReport.inferredPackageManager !== "npm" ||
     manifestReport.packageManagerLockfileStatus !== "matching-staged" ||
-    !manifestReport.packageManager?.startsWith("npm@")
+    !manifestReport.packageManager ||
+    !/^npm@\d+\.\d+\.\d+(?:\+.*)?$/.test(manifestReport.packageManager)
   ) {
     return blocked(
       "Dependency planning requires a version-pinned npm packageManager field matching the root package-lock.json.",
