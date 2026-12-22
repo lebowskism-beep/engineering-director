@@ -29,7 +29,7 @@ The agent can create tenant-scoped workspaces for validated GitHub repositories 
 - The browser application uses Neon Managed Better Auth through the same-origin Next.js auth proxy. Do not create a second Better Auth server or trust browser-supplied user subjects.
 - The authenticated tenant/workspace APIs verify the Neon EdDSA JWT, exact issuer and audience, then resolve active membership in the application database. Browser tenant/workspace IDs are selection hints only; every route must recheck membership and resource ownership server-side.
 - The application creates a Personal tenant on first sign-in and supports selecting among active tenants and repository workspaces. Named organization creation, invitations, and membership administration are not yet available.
-- The current agent model is configured centrally in `agent/agent.ts`; do not claim users can select providers/models until a verified per-session model-selection path is implemented.
+- The browser exposes a per-user model preference from the reviewed AI Gateway allowlist. The preference is stored in the application database, returned only after the user's Neon identity is verified, and consumed by Eve's dynamic model resolver. Never accept a model ID from a tool argument or bypass `isSupportedAgentModel`; current options are GPT 5.6 Luna and Claude Fable 5.2. A preference applies to new Eve sessions; an already-running session may retain its original model.
 
 ## Tenant and workspace startup
 - Do not accept tenant IDs, user subjects, Eve session IDs, or workspace IDs as model-supplied identity. The AuthFn derives the tenant principal from the verified Neon token and active database membership.
