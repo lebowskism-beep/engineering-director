@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { beginWorkspaceMutation } from "../lib/workspace-revisions.js";
 import { beginWorkspaceOperation } from "../lib/workspace-operation.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
@@ -25,10 +26,11 @@ export default defineTool({
   }),
   async execute({ repository, path, commitSha }, ctx) {
     const canonicalRepository = workspaceFilePath(repository, path).repository;
+    requireWorkspaceRepository(ctx, canonicalRepository);
     const finishMutation = beginWorkspaceMutation(canonicalRepository);
     let operation: Awaited<ReturnType<typeof beginWorkspaceOperation>> | undefined;
     try {
-      operation = await beginWorkspaceOperation(ctx, "stage_repository_file", {
+      operation = await beginWorkspaceOperation(ctx, "stage_repository_file", canonicalRepository, {
         repository: canonicalRepository,
         path,
         commitSha: commitSha.toLowerCase(),
@@ -45,7 +47,7 @@ export default defineTool({
       }
       const claimedOperation = operation;
       const result = await stageRepositoryFile(
-        { repository, path, commitSha },
+        { repository: canonicalRepository, path, commitSha },
         {
           readFile: readRepositoryFile,
           async readWorkspaceFile(filePath) {
@@ -64,7 +66,7 @@ export default defineTool({
             assertWorkspaceTrackingCapacity(targetRepository, targetPath, hasBaseline),
           async assertCapacity({ additionalBytes, additionalFiles }) {
             const sandbox = await ctx.getSandbox();
-            const usage = await measureWorkspaceUsage(sandbox, repository);
+            const usage = await measureWorkspaceUsage(sandbox, canonicalRepository);
             assertWorkspaceCapacity({ usage, additionalBytes, additionalFiles });
           },
         },

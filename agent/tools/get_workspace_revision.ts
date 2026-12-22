@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 import { getWorkspaceRevision } from "../lib/workspace-revisions.js";
 import { getCallerWorkspaceDatabaseRevisionState } from "../lib/workspace-operation.js";
 
@@ -10,9 +10,9 @@ export default defineTool({
     repository: z.string().min(1).max(300),
   }),
   async execute({ repository }, ctx) {
-    const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
+    const canonicalRepository = requireWorkspaceRepository(ctx, repository).repositoryUrl;
     const state = getWorkspaceRevision(canonicalRepository);
-    const databaseState = await getCallerWorkspaceDatabaseRevisionState(ctx);
+    const databaseState = await getCallerWorkspaceDatabaseRevisionState(ctx, canonicalRepository);
     return {
       repository: canonicalRepository,
       revision: state.revision,

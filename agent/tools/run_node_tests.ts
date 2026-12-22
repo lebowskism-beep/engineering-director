@@ -14,6 +14,7 @@ import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 import { withWorkspaceSnapshotLock } from "../lib/workspace-operation.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 
 function blockedReport(reason: string) {
   return {
@@ -106,7 +107,7 @@ export default defineTool({
       throw new Error("Isolated Node test execution is available only in the hosted Vercel runtime.");
     }
 
-    const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
+    const canonicalRepository = requireWorkspaceRepository(ctx, repository).repositoryUrl;
     if (!isWorkspaceRevisionCurrent(canonicalRepository, workspaceRevision)) {
       return blockedReport("The approved session workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
     }
@@ -114,6 +115,7 @@ export default defineTool({
     try {
       const files = await withWorkspaceSnapshotLock(
         ctx,
+        canonicalRepository,
         workspaceDatabaseRevision,
         async () => {
           const paths = listRegisteredWorkspaceFiles(canonicalRepository);
@@ -153,7 +155,7 @@ export default defineTool({
       );
 
       return runNodeTestsInIsolatedSandbox(
-        { repository, files },
+        { repository: canonicalRepository, files },
         {
           createSandbox: async (options) => Sandbox.create({
             persistent: options.persistent,
