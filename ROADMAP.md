@@ -40,3 +40,16 @@
 
 ## Release policy
 No production deployment is configured or permitted by default. A human must explicitly authorize any production release.
+
+
+## Phase 3 execution design and acceptance criteria
+
+- [x] Define sandbox trust boundaries, network policy, resource limits, command validation, evidence contract, and acceptance criteria.
+- [ ] Pin and add the official `@vercel/sandbox` SDK.
+- [ ] Provision short-lived, non-persistent, one-vCPU sandboxes with deny-all network by default.
+- [ ] Stage public repository snapshots at immutable commit SHAs without exposing credentials.
+- [ ] Add narrowly scoped sandbox file and command tools with server-side validation.
+- [ ] Enforce timeouts, output limits, exit-code checks, and guaranteed cleanup.
+- [ ] Return bounded diffs and test evidence for human review; do not push or merge.
+- [ ] Add unit tests with a mocked sandbox boundary and separately gated integration tests.
+- [ ] Complete independent security review and CI verification.
