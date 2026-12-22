@@ -1,0 +1,95 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { createNeonObjectStorage, type NeonObjectStorageConfig } from "./neon-object-storage.js";
+
+const config: NeonObjectStorageConfig = {
+  endpoint: "https://br-morning-bar-bm4iwmge.storage.c-18.us-east-1.aws.neon.tech",
+  region: "us-east-1",
+  accessKeyId: "nak_test_access",
+  secretAccessKey: "nsk_test_secret",
+};
+const objectKey =
+  "tenants/11000000-0000-4000-8000-000000000001/workspaces/33000000-0000-4000-8000-000000000003/snapshots/" +
+  "a".repeat(64) +
+  ".tar.gz";
+const now = () => new Date("2026-12-22T21:00:00.000Z");
+
+describe("Neon workspace object storage", () => {
+  it("uploads only integrity-checked archives using signed path-style requests", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("archive bytes");
+    const digest = createHash("sha256").update(body).digest("hex");
+
+    await storage.putArchive({ objectKey, body, sha256: digest });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [input, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(input.toString()).toBe(`https://br-morning-bar-bm4iwmge.storage.c-18.us-east-1.aws.neon.tech/engineering-workspaces/${objectKey}`);
+    expect(init.method).toBe("PUT");
+    expect(init.redirect).toBe("error");
+    expect(new Headers(init.headers).get("x-amz-content-sha256")).toBe(digest);
+    expect(new Headers(init.headers).get("x-amz-date")).toBe("20261222T210000Z");
+    expect(new Headers(init.headers).get("authorization")).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=nak_test_access\/20261222\/us-east-1\/s3\/aws4_request,/,
+    );
+    expect(init.body).toEqual(body);
+  });
+
+  it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {
+    expect(() => createNeonObjectStorage({
+      ...config,
+      endpoint: "https://example.com",
+    })).toThrow("not configured correctly");
+    expect(() => createNeonObjectStorage({
+      ...config,
+      region: "us-east-2",
+    })).toThrow("not configured correctly");
+
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    await expect(storage.deleteArchive("../outside")).rejects.toThrow("object key is invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized and mismatched archive bytes before upload", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("not the declared digest");
+
+    await expect(storage.putArchive({
+      objectKey,
+      body,
+      sha256: "0".repeat(64),
+    })).rejects.toThrow("integrity checks");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("downloads bounded objects and verifies the declared content length", async () => {
+    const body = Buffer.from("archive bytes");
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(body), {
+      status: 200,
+      headers: { "content-length": String(body.byteLength), etag: '"archive-etag"' },
+    }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    const result = await storage.getArchive(objectKey);
+
+    expect(result?.body.equals(body)).toBe(true);
+    expect(result?.contentLength).toBe(body.byteLength);
+    expect(result?.etag).toBe('"archive-etag"');
+  });
+
+  it("treats missing objects as absent and makes deletion idempotent", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 404 })
+        : new Response(null, { status: 404 }),
+    );
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    await expect(storage.getArchive(objectKey)).resolves.toBeNull();
+    await expect(storage.headArchive(objectKey)).resolves.toBeNull();
+    await expect(storage.deleteArchive(objectKey)).resolves.toBeUndefined();
+  });
+});
