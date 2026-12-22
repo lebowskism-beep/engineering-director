@@ -57,6 +57,39 @@ describe("Engineering Director mobile Eve transport", () => {
     expect(new URL(String(transport.calls[0]?.input)).pathname).toBe("/eve/v1/health");
   });
 
+  it("uses the injected streaming fetch and fresh bearer token for session events", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      new Response("", {
+        status: 200,
+        headers: {
+          "content-type": "application/x-ndjson; charset=utf-8",
+          "x-eve-stream-version": "27",
+          "x-eve-stream-tail-index": "-1",
+        },
+      }),
+    );
+    const getAccessToken = vi.fn(async () => "stream-access-token");
+    const client = createEngineeringDirectorMobileClient(
+      createOptions({ fetch, getAccessToken }),
+    );
+    const session = client.sessions.attach("wrun_mobile_stream_test");
+    const events = [];
+    for await (const event of session.stream({ follow: false })) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [input, init] = fetch.mock.calls[0]!;
+    expect(new URL(String(input)).pathname).toBe(
+      "/eve/v1/session/wrun_mobile_stream_test/stream",
+    );
+    expect(new URL(String(input)).searchParams.get("includeTailIndex")).toBe("1");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer stream-access-token",
+    );
+  });
+
   it("does not make a request when no authenticated token is available", async () => {
     const transport = createFetch();
     const client = createEngineeringDirectorMobileClient(
