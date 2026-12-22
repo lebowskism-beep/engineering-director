@@ -10,6 +10,7 @@ export interface NpmCliExtractionReport {
   entryCount: number;
   fileCount: number;
   directoryCount: number;
+  maxPathDepth: number;
 }
 
 export interface NpmCliExtractionInput {
