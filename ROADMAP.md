@@ -46,6 +46,8 @@
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
+- [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
+- [ ] Add a trusted immutable-lockfile broker that fetches the lockfile at the exact commit SHA and invokes selection/acquisition; no model-supplied URL or hash.
 - [ ] Integrate the downloader with an immutable-lockfile broker only after independent review and hard resource-limit design.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
