@@ -31,7 +31,8 @@ describe("application foundation migration contract", () => {
 
   it("uses tenant-scoped foreign keys for owned resources", () => {
     expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id)");
-    expect(migration).toContain("FOREIGN KEY (tenant_id, session_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id, session_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id, approval_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, approval_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, operation_id)");
     expect(migration).toContain("FOREIGN KEY (tenant_id, user_subject)");
