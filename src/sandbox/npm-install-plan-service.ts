@@ -15,6 +15,11 @@ export interface NpmInstallPlanSource {
   content: string;
 }
 
+export interface NpmInstallPlanSources {
+  manifest: NpmInstallPlanSource;
+  lockfile: NpmInstallPlanSource;
+}
+
 export interface NpmInstallPlanDependencies {
   readFile(repository: string, path: string, ref: string): Promise<NpmInstallPlanSource>;
 }
@@ -69,6 +74,54 @@ function verifySource(
   }
 }
 
+/**
+ * Builds the source-bound plan from two already-fetched files. Both sources
+ * must identify the same repository, root path, and immutable commit.
+ */
+export function createNpmInstallPlanFromSources(
+  input: { repository: string; commitSha: string },
+  sources: NpmInstallPlanSources,
+): NpmCommitInstallPlan {
+  if (!/^[a-f0-9]{40}$/i.test(input.commitSha)) {
+    throw new Error("Dependency planning requires a full 40-character commit SHA.");
+  }
+
+  const target = parseRepositoryTarget(input.repository);
+  const commitSha = input.commitSha.toLowerCase();
+  try {
+    verifySource(sources.manifest, target.canonical, PACKAGE_JSON_PATH, commitSha);
+    verifySource(sources.lockfile, target.canonical, PACKAGE_LOCK_PATH, commitSha);
+  } catch {
+    return blockedReport(
+      target.canonical,
+      commitSha,
+      "GitHub source provenance or file-size verification failed for the package manifest or lockfile.",
+    );
+  }
+
+  const report = createNpmInstallPlan(sources.manifest.content, sources.lockfile.content);
+  if (report.planId === null) {
+    return {
+      ...report,
+      repository: target.canonical,
+      commitSha,
+    };
+  }
+
+  const planId = createHash("sha256").update(JSON.stringify({
+    repository: target.canonical,
+    commitSha,
+    planDigest: report.planId,
+  })).digest("hex");
+
+  return {
+    ...report,
+    repository: target.canonical,
+    commitSha,
+    planId,
+  };
+}
+
 export async function createNpmInstallPlanFromCommit(
   input: { repository: string; commitSha: string },
   dependencies: NpmInstallPlanDependencies,
@@ -94,38 +147,10 @@ export async function createNpmInstallPlanFromCommit(
     );
   }
 
-  try {
-    verifySource(manifest, target.canonical, PACKAGE_JSON_PATH, commitSha);
-    verifySource(lockfile, target.canonical, PACKAGE_LOCK_PATH, commitSha);
-  } catch {
-    return blockedReport(
-      target.canonical,
-      commitSha,
-      "GitHub source provenance or file-size verification failed for the package manifest or lockfile.",
-    );
-  }
-
-  const report = createNpmInstallPlan(manifest.content, lockfile.content);
-  if (report.planId === null) {
-    return {
-      ...report,
-      repository: target.canonical,
-      commitSha,
-    };
-  }
-
-  const planId = createHash("sha256").update(JSON.stringify({
-    repository: target.canonical,
-    commitSha,
-    planDigest: report.planId,
-  })).digest("hex");
-
-  return {
-    ...report,
-    repository: target.canonical,
-    commitSha,
-    planId,
-  };
+  return createNpmInstallPlanFromSources(
+    { repository: target.canonical, commitSha },
+    { manifest, lockfile },
+  );
 }
 
 export const defaultNpmInstallPlanDependencies: NpmInstallPlanDependencies = {
