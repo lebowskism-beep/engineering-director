@@ -4,6 +4,7 @@
 - Added ADR-0003 proposing an Expo + React Native Android client with native UI, secure JWT-based API access, GitHub Actions APK builds, and a Vercel-independent backend/runtime.
 - Recorded compatibility gates for Neon Managed Better Auth mobile token retrieval, refresh, and deep links; the existing app APIs currently authenticate with Bearer JWTs.
 - Identified Render as a backend-hosting candidate and Daytona as an alternate execution-provider candidate. Neither has been provisioned or approved.
+- Added replacement of Vercel AI Gateway as an explicit full-exit requirement; no provider credentials or paid model services were configured.
 - No application code, infrastructure, database, credentials, signing keys, deployment, or production state changed.
 
 ## Unreleased
