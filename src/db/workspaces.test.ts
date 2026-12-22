@@ -7,7 +7,7 @@ const workspaceId = "20000000-0000-4000-8000-000000000002";
 const userSubject = "neon-user-subject-123";
 
 function createClient(rows: unknown[]) {
-  const query = vi.fn(async () => ({ rows, rowCount: rows.length }));
+  const query = vi.fn(async (_queryText: string, _values?: unknown[]) => ({ rows, rowCount: rows.length }));
   return { query, asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient };
 }
 
