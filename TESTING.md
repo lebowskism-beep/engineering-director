@@ -28,6 +28,7 @@
 - Offline npm lockfile rewrite: npm v3 only, one verified SHA-256 reference per locked package, deterministic internal artifact paths, preservation of SRI and package metadata, unknown/duplicate/missing reference rejection, fixed registry validation, and 100-package cap.
 - Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
 - npm tarball preflight: valid npm package archives, corrupt gzip/tar data, compressed/expanded size limits, decompression ratio, entry count, path length/depth, package-root and package.json identity requirements, malformed/missing name/version metadata, traversal, absolute/outside paths, duplicate/case-colliding paths, parent/child conflicts, symlinks, hard links, and special file types.
+- npm dependency bundle acquisition: immutable plan-ID match before side effects, v3-only gate, no-dependency short circuit, sequential downloads, independent SRI re-verification, package identity/digest/size matching against isolated preflight, compressed/expanded aggregate budgets, source-provenance failure, rollback on download/preflight/budget/cancellation failures, and no rollback after the transaction commit boundary.
 
 ## Latest code CI evidence
 
