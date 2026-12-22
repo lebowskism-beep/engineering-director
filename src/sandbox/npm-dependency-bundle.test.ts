@@ -119,12 +119,12 @@ function dependencies(
   return {
     readFile: async (_repository, path) =>
       path === "package.json" ? sources.manifest : sources.lockfile,
-    download: async (url) => {
+    download: vi.fn(async (url) => {
       if (url.includes("/alpha/")) {
-        return { bytes: alphaBytes, byteLength: alphaBytes.byteLength, integrityAlgorithm: "sha512" };
+        return { bytes: alphaBytes, byteLength: alphaBytes.byteLength, integrityAlgorithm: "sha512" as const };
       }
-      return { bytes: betaBytes, byteLength: betaBytes.byteLength, integrityAlgorithm: "sha512" };
-    },
+      return { bytes: betaBytes, byteLength: betaBytes.byteLength, integrityAlgorithm: "sha512" as const };
+    }),
     beginTransaction: vi.fn(async () => transaction),
     ...overrides,
   };
