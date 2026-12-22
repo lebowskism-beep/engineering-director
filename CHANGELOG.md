@@ -13,6 +13,7 @@
 - Added read-only Node dependency manifest analysis for staged package metadata, package manager/lockfile consistency, dependency declarations, Node engine requirements, and install lifecycle script detection. No install or script execution is performed. It does not run package scripts or install dependencies.
 - Added read-only npm lockfile v2/v3 analysis for package counts, tarball source origins (including non-default registry ports), integrity metadata encoding and algorithm-specific digest length, local links, and install-script flags. No downloads, hash verification against artifact bytes, installs, or code execution occur.
 - Added a pure npm artifact SRI verifier for supplied bytes, strongest-algorithm selection, constant-time digest comparison, weak SHA-1 reporting, and a 50 MiB secondary size guard. No artifact acquisition or installation is included.
+- Added a dependency-provisioning architecture decision covering trusted acquisition, fixed registry origin, redirect rejection, streaming limits, sandbox transfer, and offline installer risks. Design only; no downloader or installer is enabled.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
