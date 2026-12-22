@@ -27,6 +27,33 @@ BEGIN
     (tenant_a, user_a, 'owner'),
     (tenant_b, user_b, 'owner');
 
+  -- Tenant bootstrap reservations are idempotent per verified user and request key.
+  INSERT INTO app.tenant_creation_requests
+    (user_subject, request_key, payload_hash)
+  VALUES (user_a, 'bootstrap-request-a', repeat('f', 64));
+
+  UPDATE app.tenant_creation_requests
+  SET tenant_id = tenant_a, status = 'completed'
+  WHERE user_subject = user_a AND request_key = 'bootstrap-request-a';
+
+  BEGIN
+    INSERT INTO app.tenant_creation_requests
+      (user_subject, request_key, payload_hash)
+    VALUES (user_a, 'bootstrap-request-a', repeat('e', 64));
+    RAISE EXCEPTION 'duplicate tenant bootstrap key unexpectedly accepted';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO app.tenant_creation_requests
+      (user_subject, request_key, payload_hash, tenant_id, status)
+    VALUES (user_a, 'cross-tenant-bootstrap', repeat('d', 64), tenant_b, 'completed');
+    RAISE EXCEPTION 'tenant bootstrap request accepted another user tenant';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+
   INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
   VALUES
     (workspace_a, tenant_a, user_a, 'https://github.com/example/a'),
