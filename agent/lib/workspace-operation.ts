@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
+import { findWorkspaceAccess, getWorkspaceDatabaseRevision } from "../../src/db/workspaces.js";
 import {
   claimOperation,
   completeOperation,
@@ -147,4 +148,87 @@ export async function beginWorkspaceOperation(
       }
     },
   };
+}
+
+export async function getCallerWorkspaceDatabaseRevision(
+  ctx: SessionContext,
+): Promise<number> {
+  const caller = requireWorkspaceCaller(ctx);
+  return withDatabaseTransaction((client) =>
+    getWorkspaceDatabaseRevision(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    ),
+  );
+}
+
+/**
+ * Holds a shared database row lock while collecting an immutable workspace
+ * snapshot. Durable writers require an UPDATE lock on the same workspace row,
+ * so they cannot change files until the snapshot has been fully read.
+ */
+export async function withWorkspaceSnapshotLock<T>(
+  ctx: SessionContext,
+  expectedDatabaseRevision: number,
+  collectSnapshot: () => Promise<T>,
+): Promise<T> {
+  if (!Number.isSafeInteger(expectedDatabaseRevision) || expectedDatabaseRevision < 0) {
+    throw new Error("The approved durable workspace revision is invalid.");
+  }
+  const caller = requireWorkspaceCaller(ctx);
+  return withDatabaseTransaction(async (client) => {
+    const access = await findWorkspaceAccess(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    );
+    if (!access || access.status !== "active") {
+      throw new Error("The selected workspace is no longer active for this user.");
+    }
+
+    const workspaceResult = await client.query(
+      `SELECT
+         revision::text AS revision,
+         active_operation_id AS "activeOperationId",
+         (lease_expires_at > now()) AS "leaseValid"
+       FROM app.workspaces
+       WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
+       FOR SHARE`,
+      [caller.tenantId, caller.workspaceId],
+    );
+    const workspace = workspaceResult.rows[0] as {
+      revision?: unknown;
+      activeOperationId?: unknown;
+      leaseValid?: unknown;
+    } | undefined;
+    const revision = typeof workspace?.revision === "string"
+      ? Number(workspace.revision)
+      : NaN;
+    if (!Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error("The durable workspace revision could not be verified.");
+    }
+    if (revision !== expectedDatabaseRevision) {
+      throw new Error("The workspace changed after approval. Read a fresh durable revision and request approval again.");
+    }
+    if (workspace?.activeOperationId !== null && workspace?.activeOperationId !== undefined) {
+      if (workspace.leaseValid === true) {
+        throw new Error("Another workspace operation is active. Wait for it to finish before collecting a snapshot.");
+      }
+      throw new Error("A workspace operation lease expired. Reconciliation is required before collecting a snapshot.");
+    }
+
+    const session = await findRegisteredAgentSession(client, {
+      tenantId: caller.tenantId,
+      workspaceId: caller.workspaceId,
+      userSubject: caller.userSubject,
+      eveSessionId: ctx.session.id,
+    });
+    if (!session) {
+      throw new Error("Register the current Eve session before collecting a workspace snapshot.");
+    }
+    return collectSnapshot();
+  }, { statementTimeoutMs: 10_000, lockTimeoutMs: 5_000 });
 }
