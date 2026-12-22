@@ -312,6 +312,22 @@ describe("acquireNpmDependencyBundle", () => {
     expect(transaction.rollback).toHaveBeenCalledOnce();
   });
 
+  it("does not attempt rollback after the sink has committed", async () => {
+    const { transaction } = makeTransaction();
+    vi.spyOn(transaction, "commit").mockResolvedValue({
+      bundleId: "",
+      artifactCount: 2,
+      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
+      expandedBytes: 1_024,
+    });
+    await expect(acquireNpmDependencyBundle(
+      { repository, commitSha, planId: plan.planId },
+      dependencies(transaction),
+    )).rejects.toThrow("committed artifact transaction returned an inconsistent receipt");
+    expect(transaction.commit).toHaveBeenCalledOnce();
+    expect(transaction.rollback).not.toHaveBeenCalled();
+  });
+
   it("blocks a changed immutable source snapshot before starting acquisition", async () => {
     const { transaction } = makeTransaction();
     const deps = dependencies(transaction, {
