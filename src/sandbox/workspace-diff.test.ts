@@ -20,6 +20,21 @@ describe("get_workspace_diff", () => {
     expect(result).toMatchObject({ changed: true, diff: "--- before\n+++ after\n" });
   });
 
+  it("shell-quotes filenames containing apostrophes", async () => {
+    const readTextFile = vi.fn().mockResolvedValue("content\n");
+    const run = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
+    const ctx = { getSandbox: async () => ({ readTextFile, run }) } as never;
+
+    await getWorkspaceDiff.execute(
+      { repository: "acme/app", path: "notes/owner's file.md" },
+      ctx,
+    );
+
+    expect(run).toHaveBeenCalledWith({
+      command: "diff -u -- 'projects/acme/app/.engineering-director/baseline/notes/owner'\\''s file.md' 'projects/acme/app/notes/owner'\\''s file.md'",
+    });
+  });
+
   it("reports an unchanged file without returning a diff", async () => {
     const readTextFile = vi.fn().mockResolvedValue("same\n");
     const run = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
