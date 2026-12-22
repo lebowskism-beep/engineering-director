@@ -2,7 +2,7 @@
 
 ## Status
 
-Design decision recorded; implementation is intentionally blocked until a transactional database and end-user identity provider are selected and provisioned. The current workspace revision counter is only a stale-approval hint. It is not a lock, a quota reservation, or a replay-safety mechanism.
+Neon Postgres and Neon Managed Better Auth are connected. The initial application schema migration is committed but not yet applied; the transactional adapter and customer identity verification are not implemented. The current workspace revision counter is only a stale-approval hint. It is not a lock, a quota reservation, or a replay-safety mechanism.
 
 Eve sessions run as durable workflows on Vercel. Completed steps reuse recorded results, but interrupted steps may execute again. A workflow delivery may also be redelivered while an earlier attempt is still running. Eve's `always()` approval policy asks on each tool call, but approval does not prevent duplicate side effects. See the official references below.
 
