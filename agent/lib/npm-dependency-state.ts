@@ -9,6 +9,8 @@ export interface NpmDependencyBundleRecord {
   packageCount: number;
   compressedBytes: number;
   expandedBytes: number;
+  npmCliVersion: string;
+  npmCliSha256: string;
 }
 
 const MAX_STORED_NPM_PLANS = 50;
