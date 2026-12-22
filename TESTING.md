@@ -21,13 +21,13 @@
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
 
 ## Latest code CI evidence
-The latest npm-lockfile-analysis CI run completed successfully:
+The latest npm-artifact-integrity CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **103 passed across 14 test files**.
+- Unit tests: **111 passed across 15 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51095828753
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51096644563
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
