@@ -117,6 +117,13 @@ export async function fetchVerifiedNpmArtifact(
   } = {},
 ): Promise<AcquiredNpmArtifact> {
   const url = validateNpmTarballUrl(resolvedUrl);
+  const metadataCheck = verifyNpmArtifactIntegrity(integrity, new Uint8Array([0]));
+  if (metadataCheck.status === "missing" || metadataCheck.status === "malformed") {
+    throw new Error(`Package integrity metadata is ${metadataCheck.status}.`);
+  }
+  if (metadataCheck.weak) {
+    throw new Error("SHA-1-only package integrity is too weak for trusted acquisition.");
+  }
   if (options.signal?.aborted) {
     const error = new Error("The package artifact request was cancelled.");
     error.name = "AbortError";
