@@ -214,10 +214,10 @@ input::placeholder, textarea::placeholder { color: #596574; }
 .model-select select {
   min-width: 154px;
   max-width: 190px;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--surface, #171717);
-  color: var(--text, #f5f5f5);
+  background: var(--panel);
+  color: var(--text);
   padding: 7px 9px;
   font: inherit;
   font-size: 0.8rem;
