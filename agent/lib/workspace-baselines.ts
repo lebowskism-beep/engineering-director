@@ -3,11 +3,23 @@ import {
   workspaceBaselineKey,
   type WorkspaceBaselineRecord,
 } from "../../src/sandbox/workspace-baseline.js";
+import {
+  hasWorkspaceFile as hasWorkspaceFileRecord,
+  listWorkspaceFiles as listWorkspaceFileRecords,
+  workspaceFileKey,
+  type WorkspaceFileRecord,
+} from "../../src/sandbox/workspace-files.js";
 
 const MAX_TRACKED_BASELINES = 400;
+const MAX_TRACKED_WORKSPACE_FILES = 400;
 
 export const workspaceBaselines = defineState<Record<string, WorkspaceBaselineRecord>>(
   "engineering-director.workspace-baselines",
+  () => ({}),
+);
+
+const workspaceFileIndex = defineState<Record<string, WorkspaceFileRecord>>(
+  "engineering-director.workspace-file-index",
   () => ({}),
 );
 
@@ -30,4 +42,22 @@ export function setWorkspaceBaseline(
     }
     return { ...current, [key]: record };
   });
+}
+
+export function registerWorkspaceFile(repository: string, path: string): void {
+  const key = workspaceFileKey(repository, path);
+  workspaceFileIndex.update((current) => {
+    if (!Object.hasOwn(current, key) && Object.keys(current).length >= MAX_TRACKED_WORKSPACE_FILES) {
+      throw new Error("The session has reached its 400-file workspace tracking limit.");
+    }
+    return { ...current, [key]: { repository, path } };
+  });
+}
+
+export function isWorkspaceFileRegistered(repository: string, path: string): boolean {
+  return hasWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+}
+
+export function listRegisteredWorkspaceFiles(repository: string): string[] {
+  return listWorkspaceFileRecords(workspaceFileIndex.get(), repository);
 }
