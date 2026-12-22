@@ -370,7 +370,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   const npmCliIntegrity = verifyNpmArtifactIntegrity(npmCli.integrity, new Uint8Array([0]));
   if (
     npmCli.name !== "npm" ||
-    !/^\\d+\\.\\d+\\.\\d+$/.test(npmCli.version) ||
+    !/^\d+\.\d+\.\d+$/.test(npmCli.version) ||
     npmCli.nodeEngine.length === 0 ||
     npmCli.nodeEngine.length > 256 ||
     validRange(npmCli.nodeEngine) === null ||
