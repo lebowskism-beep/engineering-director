@@ -69,6 +69,13 @@ export function registerWorkspaceFile(
   });
 }
 
+export function getWorkspaceFileRecord(
+  repository: string,
+  path: string,
+): WorkspaceFileRecord | undefined {
+  return readWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+}
+
 export function isWorkspaceFileRegistered(repository: string, path: string): boolean {
   return hasWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
 }
