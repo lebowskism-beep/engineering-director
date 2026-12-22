@@ -70,10 +70,7 @@ export default defineTool({
         if (!isWorkspaceRevisionCurrent(canonicalRepository, parsed.data.workspaceRevision)) {
           return { type: "denied", reason: "The workspace revision is stale or a workspace mutation is in progress. Read the current workspace revision and request approval again." };
         }
-        if (!isWorkspaceRevisionCurrent(canonicalRepository, workspaceRevision)) {
-      return blockedReport("The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
-    }
-    const paths = listRegisteredWorkspaceFiles(canonicalRepository);
+        const paths = listRegisteredWorkspaceFiles(canonicalRepository);
         if (
           paths.length > MAX_ISOLATED_TEST_FILES ||
           paths.some(isSensitiveWorkspacePath) ||
@@ -103,6 +100,9 @@ export default defineTool({
     }
 
     const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
+    if (!isWorkspaceRevisionCurrent(canonicalRepository, workspaceRevision)) {
+      return blockedReport("The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
+    }
     const paths = listRegisteredWorkspaceFiles(canonicalRepository);
     if (paths.length > MAX_ISOLATED_TEST_FILES) {
       return blockedReport("The workspace exceeds the 400-file isolated transfer limit.");
