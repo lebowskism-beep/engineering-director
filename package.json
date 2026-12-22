@@ -20,6 +20,7 @@
     "just-bash": "^3.6.5",
     "ai": "7.1.15",
     "tar": "8.1.12",
+    "semver": "7.7.3",
     "@vercel/sandbox": "5.4.1"
   },
   "devDependencies": {
