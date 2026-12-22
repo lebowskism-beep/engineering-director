@@ -1,7 +1,5 @@
 # Changelog
 
-# Changelog
-
 ## 2026-12-22: Android-first and Vercel-independent architecture proposal
 - Added ADR-0003 proposing an Expo + React Native Android client with native UI, secure JWT-based API access, GitHub Actions APK builds, and a Vercel-independent backend/runtime.
 - Recorded compatibility gates for Neon Managed Better Auth mobile token retrieval, refresh, and deep links; the existing app APIs currently authenticate with Bearer JWTs.
