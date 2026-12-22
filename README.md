@@ -15,6 +15,7 @@ Implemented capabilities and internal components:
 - Read UTF-8 text files from a repository.
 - Stage a repository file from a pinned commit into the isolated session workspace.
 - Read and write validated text files inside the isolated session sandbox.
+- Inspect the trusted workspace revision before requesting approval for isolated test or dependency installation; any intervening edit or staging operation invalidates that approval.
 - Compare staged files with the original GitHub content re-fetched at the immutable commit SHA recorded in trusted Eve session state. Original file contents are never stored in the executable workspace.
 - Run bounded static syntax checks on staged JavaScript, TypeScript, and JSON files without executing project code.
 - Run dependency-free JavaScript Node tests in a fresh disposable Vercel microVM with deny-all network, no credentials, one vCPU, 2 GB memory, a 30-second command timeout, and 16 KB output caps per stream. Only tracked files from the selected repository are transferred; baseline files and sibling repositories are excluded.
