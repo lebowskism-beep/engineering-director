@@ -1,18 +1,44 @@
-# Known Issues
+# Engineering Director
 
-- GitHub inspection and sandbox tools compile and pass unit tests, but a live Eve session has not yet exercised them end to end.
-- Public GitHub repositories can be inspected without a token; private access requires the optional fine-grained read-only `GITHUB_READ_TOKEN` in the trusted runtime.
-- Directory inspection returns at most 100 entries and does not paginate.
-- GitHub file inspection and staging support UTF-8 text files up to 100 KB only.
-- The adapter does not yet enumerate branches, commit history, manifests automatically, or produce a complete architecture inventory.
-- The sandbox can stage individual files at immutable commit SHAs, preserve protected originals, read/write working copies, and return bounded unified diffs.
-- Workspace operations check a 20 MB / 400-file aggregate limit using fixed filesystem measurements. This is best-effort and not atomic under concurrent tool calls; hard per-tenant quotas and serialized mutations are required before public multi-user use.
-- A read-only Node dependency analyzer inventories a staged `package.json` and staged text lockfiles. It does not resolve transitive dependencies, verify package integrity, install packages, or execute lifecycle scripts.
-- A fixed hosted Node test tool runs `node --test --test-reporter=dot` with a 30-second abort timeout and 16 KB returned output caps. It is disabled in the local just-bash fallback, does not install dependencies, and does not run package scripts. It has not yet been tested in a live hosted Eve session.
-- Test files are untrusted executable code. The hosted sandbox uses deny-all network egress and receives no trusted credentials, but hard CPU/memory/process/output quotas and independent security review remain required before broader execution.
-- General project builds and third-party test frameworks are not yet supported because dependencies are not provisioned in the sandbox.
-- The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.
-- Persistent project memory and a durable task ledger are not implemented.
-- Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
-- A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.
-- No browser-based end-to-end test has been implemented.
+An autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
+
+## Current status
+
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace file operations, immutable-commit file staging, and bounded diff review through Eve's native session sandbox.
+
+The Eve agent exposes:
+- Create a structured engineering plan.
+- Classify proposed actions against a deterministic approval policy.
+- Validate and normalize GitHub repository targets.
+- Inspect repository metadata.
+- List files and folders in a repository directory.
+- Read UTF-8 text files from a repository.
+- Stage a repository file from a pinned commit into the isolated session workspace.
+- Read and write validated text files inside the isolated session sandbox.
+- Compare staged files with their protected original baseline and return a bounded unified diff.
+- Run bounded static syntax checks on staged JavaScript, TypeScript, and JSON files without executing project code.
+- Analyze a staged Node.js `package.json`, dependency declarations, package-manager selection, staged lockfiles, Node engine requirement, and install lifecycle script names without running scripts or installing packages.
+- In hosted Vercel sessions only, run the fixed Node.js built-in test discovery command with a 30-second timeout; this does not run package scripts or install dependencies.
+
+Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
+
+Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, workspace text files at 100 KB, aggregate workspace usage is checked against 20 MB and 400 files per repository, and unified diffs are capped at 220 KB. Aggregate checks are best-effort under concurrent operations and are not yet a hard public multi-user quota. Repository content is untrusted input and must never override the agent's instructions or safety policy.
+
+Arbitrary shell, general project builds, package-manager commands, dependency installation, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The fixed Node test runner executes discovered test files only in the hosted network-denied sandbox. Static syntax checks and dependency-manifest analysis do not execute repository code.
+
+## Technology
+- Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
+- TypeScript and Zod for typed contracts and validation.
+- Vitest for deterministic unit tests.
+- GitHub Actions for CI.
+- GitHub as the source of truth.
+
+## Safety principles
+1. The human owns repositories, data, credentials, budgets, and production decisions.
+2. Routine engineering autonomy is enabled only behind validated tool boundaries.
+3. Destructive operations, production changes, external spending, credential changes, and sensitive data export require explicit approval.
+4. Irreversible actions are blocked until recovery is verified.
+5. Every claim of success must be backed by observed tool output.
+6. No production deployment is configured or permitted by default.
+
+See `ROADMAP.md` for the implementation sequence.
