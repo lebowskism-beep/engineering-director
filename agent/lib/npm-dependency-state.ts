@@ -43,8 +43,10 @@ export function storeNpmInstallPlan(plan: NpmCommitInstallPlan): void {
     for (const existingKey of Object.keys(next)) {
       if (existingKey.startsWith(prefix)) delete next[existingKey];
     }
-    if (Object.keys(next).length >= MAX_STORED_NPM_PLANS) {
-      throw new Error("The session has reached its 50 stored npm dependency-plan limit.");
+    while (Object.keys(next).length >= MAX_STORED_NPM_PLANS) {
+      const oldestKey = Object.keys(next)[0];
+      if (!oldestKey) break;
+      delete next[oldestKey];
     }
     return { ...next, [key]: plan };
   });
@@ -68,8 +70,10 @@ export function storeNpmDependencyBundle(
     for (const existingKey of Object.keys(next)) {
       if (existingKey.startsWith(prefix)) delete next[existingKey];
     }
-    if (Object.keys(next).length >= MAX_STORED_NPM_BUNDLES) {
-      throw new Error("The session has reached its 50 stored npm dependency-bundle limit.");
+    while (Object.keys(next).length >= MAX_STORED_NPM_BUNDLES) {
+      const oldestKey = Object.keys(next)[0];
+      if (!oldestKey) break;
+      delete next[oldestKey];
     }
     return { ...next, [key]: record };
   });
