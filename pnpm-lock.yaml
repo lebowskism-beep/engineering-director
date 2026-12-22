@@ -11,6 +11,9 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
+      jose:
+        specifier: 6.2.3
+        version: 6.2.3
       '@vercel/sandbox':
         specifier: 5.4.1
         version: 5.4.1
