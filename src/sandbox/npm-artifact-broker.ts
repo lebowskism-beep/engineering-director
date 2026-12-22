@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readRepositoryFile } from "../github/github-readonly.js";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 import { MAX_NPM_ARTIFACT_BYTES, verifyNpmArtifactIntegrity } from "./npm-integrity.js";
 import { fetchVerifiedNpmArtifact, type AcquiredNpmArtifact } from "./npm-acquisition.js";
@@ -113,9 +114,6 @@ export async function acquireLockedNpmArtifact(
 }
 
 export const defaultNpmArtifactBrokerDependencies: LockedNpmArtifactBrokerDependencies = {
-  readFile: async (repository, path, ref) => {
-    const { readRepositoryFile } = await import("../github/github-readonly.js");
-    return readRepositoryFile(repository, path, ref);
-  },
+  readFile: readRepositoryFile,
   download: fetchVerifiedNpmArtifact,
 };
