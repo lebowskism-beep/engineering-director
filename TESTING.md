@@ -14,6 +14,7 @@
 - Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
 - Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
+- Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
 
 ## Latest code CI evidence
 
@@ -29,7 +30,7 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Live public-repository inspection inside an Eve session.
 - Live Vercel Sandbox provisioning and workspace tool calls.
 - Private-repository staging with an optional fine-grained token.
-- Real project build/test commands; no arbitrary project command tool exists yet.
+- Real project build/test commands; no arbitrary project command tool exists yet. Static syntax validation is parser-only and does not execute project code.
 - Browser-based end-to-end workflow.
 
 ## Required before release
