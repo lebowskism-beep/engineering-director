@@ -42,7 +42,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - The planner's 100-package cap is not an aggregate download-size budget. A separate aggregate byte cap and per-account concurrency/spend controls are mandatory.
 - A 50 MiB per-artifact download cap does not constrain expanded archive size. The preflight caps each expanded tarball at 100 MiB, but aggregate expanded-size budgets and hard disk/resource limits are still required.
 - The 100 KB GitHub file-read/staging limit excludes many real-world package lockfiles. A bounded large-file acquisition path is required before ordinary repositories are supported.
-- The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
+- The installer checks the runtime's Node engine and exact npm version and blocks on mismatch. Exact npm CLI provisioning remains unimplemented, so supported projects are limited to the npm version already present in the Node 24 sandbox image.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
 - `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
 - The agent-facing installer requires the sandbox image's npm version to exactly match the `packageManager` pin and its Node version to satisfy the `engines.node` range; the current image is fixed to Node 24 and no exact npm CLI provisioning exists yet. Mismatches block installation. Both acquisition and installation tools require a new human approval on every call.
