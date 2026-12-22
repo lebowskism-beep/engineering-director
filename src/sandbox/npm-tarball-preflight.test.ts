@@ -123,7 +123,7 @@ describe("inspectNpmTarball", () => {
     const bytes = await makeTarball([
       new WriteEntry({ path: "package/index.js" }, "module.exports = true;"),
     ]);
-    await expect(inspectNpmTarball(bytes)).rejects.toThrow("does not contain package/package.json");
+    await expect(inspectNpmTarball(bytes)).rejects.toThrow("does not contain a valid package/package.json identity");
   });
 
   it("enforces caller-selected stricter entry, path, and expanded-byte limits", async () => {
