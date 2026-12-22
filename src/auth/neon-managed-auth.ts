@@ -286,6 +286,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
     }
 
     let workspaceId: string | undefined;
+    let workspaceRepositoryUrl: string | undefined;
     if (options.workspaceSelection !== "skip") {
       if (selectedWorkspaceId) {
         let workspace: ActiveWorkspaceAccess | null;
@@ -316,6 +317,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
           });
         }
         workspaceId = workspace.workspaceId;
+        workspaceRepositoryUrl = workspace.repositoryUrl;
       } else {
         let workspaces: ActiveWorkspaceAccess[];
         try {
@@ -338,6 +340,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         }
         if (workspaces.length === 1) {
           workspaceId = workspaces[0]!.workspaceId;
+          workspaceRepositoryUrl = workspaces[0]!.repositoryUrl;
         }
       }
     }
@@ -365,7 +368,9 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantRole: membership.role,
         userSubject,
         modelId,
-        ...(workspaceId ? { workspaceId } : {}),
+        ...(workspaceId && workspaceRepositoryUrl
+          ? { workspaceId, workspaceRepositoryUrl }
+          : {}),
       },
     };
   };

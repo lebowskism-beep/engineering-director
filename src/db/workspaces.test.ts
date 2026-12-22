@@ -9,6 +9,8 @@ import type { DatabaseTransactionClient } from "./transaction.js";
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
 const userSubject = "neon-user-subject-123";
+const repositoryUrl = "https://github.com/owner/repo";
+const secondRepositoryUrl = "https://github.com/owner/second-repo";
 
 function createClient(rows: unknown[]) {
   const query = vi.fn(async (_queryText: string, _values?: unknown[]) => ({ rows, rowCount: rows.length }));
@@ -17,12 +19,13 @@ function createClient(rows: unknown[]) {
 
 describe("findWorkspaceAccess", () => {
   it("returns a workspace only through active tenant membership", async () => {
-    const client = createClient([{ workspaceId, status: "active", role: "member" }]);
+    const client = createClient([{ workspaceId, repositoryUrl, status: "active", role: "member" }]);
     await expect(
       findWorkspaceAccess(client.asClient, tenantId, workspaceId, userSubject),
     ).resolves.toEqual({
       tenantId,
       workspaceId,
+      repositoryUrl,
       userSubject,
       role: "member",
       status: "active",
@@ -43,7 +46,7 @@ describe("findWorkspaceAccess", () => {
 
   it("returns quarantined and archived states without granting an active workspace", async () => {
     for (const status of ["quarantined", "archived"]) {
-      const client = createClient([{ workspaceId, status, role: "owner" }]);
+      const client = createClient([{ workspaceId, repositoryUrl, status, role: "owner" }]);
       await expect(
         findWorkspaceAccess(client.asClient, tenantId, workspaceId, userSubject),
       ).resolves.toMatchObject({ status });
@@ -59,7 +62,7 @@ describe("findWorkspaceAccess", () => {
   });
 
   it("fails closed on malformed database rows", async () => {
-    const client = createClient([{ workspaceId: "not-a-uuid", status: "active", role: "owner" }]);
+    const client = createClient([{ workspaceId: "not-a-uuid", repositoryUrl, status: "active", role: "owner" }]);
     await expect(
       findWorkspaceAccess(client.asClient, tenantId, workspaceId, userSubject),
     ).rejects.toThrow("invalid record");
@@ -71,14 +74,14 @@ describe("listActiveWorkspaces", () => {
   it("returns only active workspaces in deterministic order", async () => {
     const secondWorkspaceId = "30000000-0000-4000-8000-000000000003";
     const client = createClient([
-      { workspaceId, status: "active", role: "owner" },
-      { workspaceId: secondWorkspaceId, status: "active", role: "owner" },
+      { workspaceId, repositoryUrl, status: "active", role: "owner" },
+      { workspaceId: secondWorkspaceId, repositoryUrl: secondRepositoryUrl, status: "active", role: "owner" },
     ]);
     await expect(
       listActiveWorkspaces(client.asClient, tenantId, userSubject),
     ).resolves.toEqual([
-      { tenantId, workspaceId, userSubject, role: "owner", status: "active" },
-      { tenantId, workspaceId: secondWorkspaceId, userSubject, role: "owner", status: "active" },
+      { tenantId, workspaceId, repositoryUrl, userSubject, role: "owner", status: "active" },
+      { tenantId, workspaceId: secondWorkspaceId, repositoryUrl: secondRepositoryUrl, userSubject, role: "owner", status: "active" },
     ]);
     const [query, values] = client.query.mock.calls[0] as [string, unknown[]];
     expect(query).toContain("workspace.status = 'active'");
@@ -101,7 +104,7 @@ describe("listActiveWorkspaces", () => {
     ).rejects.toThrow("valid tenant");
     expect(invalid.query).not.toHaveBeenCalled();
 
-    const malformed = createClient([{ workspaceId: "not-a-uuid", status: "active", role: "owner" }]);
+    const malformed = createClient([{ workspaceId: "not-a-uuid", repositoryUrl, status: "active", role: "owner" }]);
     await expect(
       listActiveWorkspaces(malformed.asClient, tenantId, userSubject),
     ).rejects.toThrow("invalid record");
@@ -113,12 +116,12 @@ describe("getWorkspaceDatabaseRevision", () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("SELECT revision")
         ? [{ revision: "12" }]
-        : [{ workspaceId, status: "active", role: "owner" }],
+        : [{ workspaceId, repositoryUrl, status: "active", role: "owner" }],
       rowCount: 1,
     }));
     const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
     await expect(
-      getWorkspaceDatabaseRevision(client, tenantId, workspaceId, userSubject),
+      getWorkspaceDatabaseRevision(client, tenantId, workspaceId, userSubject, repositoryUrl),
     ).resolves.toBe(12);
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0]?.[0]).toContain("membership.status = 'active'");
@@ -128,7 +131,7 @@ describe("getWorkspaceDatabaseRevision", () => {
   it("rejects inactive workspace access and malformed revision values", async () => {
     const denied = createClient([]);
     await expect(
-      getWorkspaceDatabaseRevision(denied.asClient, tenantId, workspaceId, userSubject),
+      getWorkspaceDatabaseRevision(denied.asClient, tenantId, workspaceId, userSubject, repositoryUrl),
     ).rejects.toThrow("active workspace membership");
     expect(denied.query).toHaveBeenCalledOnce();
 
@@ -140,7 +143,7 @@ describe("getWorkspaceDatabaseRevision", () => {
     }));
     const malformed = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
     await expect(
-      getWorkspaceDatabaseRevision(malformed, tenantId, workspaceId, userSubject),
+      getWorkspaceDatabaseRevision(malformed, tenantId, workspaceId, userSubject, repositoryUrl),
     ).rejects.toThrow("revision is invalid");
   });
 });

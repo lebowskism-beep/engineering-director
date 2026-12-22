@@ -210,6 +210,7 @@ describe("Neon Managed Better Auth verification", () => {
     const resolveWorkspace = vi.fn(async () => ({
       tenantId,
       workspaceId,
+      repositoryUrl: "https://github.com/owner/repo",
       userSubject,
       role: "owner" as const,
       status: "active" as const,
@@ -225,7 +226,7 @@ describe("Neon Managed Better Auth verification", () => {
 
     await expect(auth(request)).resolves.toMatchObject({
       principalId: `${tenantId}:${userSubject}`,
-      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject, modelId: DEFAULT_AGENT_MODEL },
+      attributes: { tenantId, workspaceId, workspaceRepositoryUrl: "https://github.com/owner/repo", tenantRole: "owner", userSubject, modelId: DEFAULT_AGENT_MODEL },
     });
     expect(resolveWorkspace).toHaveBeenCalledWith(tenantId, workspaceId, userSubject);
   });
@@ -240,6 +241,7 @@ describe("Neon Managed Better Auth verification", () => {
     const resolveDefaultWorkspaces = vi.fn(async () => [{
       tenantId,
       workspaceId,
+      repositoryUrl: "https://github.com/owner/repo",
       userSubject,
       role: "owner" as const,
       status: "active" as const,
@@ -251,7 +253,7 @@ describe("Neon Managed Better Auth verification", () => {
 
     await expect(auth(request)).resolves.toMatchObject({
       principalId: `${tenantId}:${userSubject}`,
-      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject },
+      attributes: { tenantId, workspaceId, workspaceRepositoryUrl: "https://github.com/owner/repo", tenantRole: "owner", userSubject },
     });
     expect(resolveDefaultWorkspaces).toHaveBeenCalledWith(tenantId, userSubject);
   });
@@ -260,6 +262,7 @@ describe("Neon Managed Better Auth verification", () => {
     const workspace = (id: string) => ({
       tenantId,
       workspaceId: id,
+      repositoryUrl: `https://github.com/owner/${id}`,
       userSubject,
       role: "owner" as const,
       status: "active" as const,
