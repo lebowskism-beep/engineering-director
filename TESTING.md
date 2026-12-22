@@ -24,10 +24,10 @@
 The latest npm-artifact-integrity CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **111 passed across 15 test files**.
+- Unit tests: **112 passed across 15 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51096644563
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51097258305
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
