@@ -121,6 +121,18 @@ describe("extractVerifiedNpmCliArchive", () => {
     }
   });
 
+  it("rejects control characters in the expected Node engine metadata", async () => {
+    const fixture = await makeArchive();
+    await expect(extractVerifiedNpmCliArchive({
+      archivePath: fixture.archivePath,
+      expectedSha256: fixture.sha256,
+      expectedVersion: version,
+      expectedNodeEngine: ">=18\\n",
+      projectRoot: fixture.projectRoot,
+      destinationPath: join(fixture.root, "out"),
+    })).rejects.toThrow("Node engine range is invalid");
+  });
+
   it("rejects an archive without the fixed npm CLI entrypoint", async () => {
     const fixture = await makeArchive({ includeCli: false });
     await expect(extractVerifiedNpmCliArchive({
