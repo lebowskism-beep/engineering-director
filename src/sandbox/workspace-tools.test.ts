@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import readWorkspaceFile from "../../agent/tools/read_workspace_file.js";
+import writeWorkspaceFile from "../../agent/tools/write_workspace_file.js";
+
+describe("sandbox workspace tools", () => {
+  it("writes only the validated repository-scoped path", async () => {
+    const writeTextFile = vi.fn(async () => undefined);
+    const ctx = { getSandbox: async () => ({ writeTextFile }) } as never;
+    const result = await writeWorkspaceFile.execute(
+      { repository: "acme/app", path: "src/index.ts", content: "export {};" },
+      ctx,
+    );
+
+    expect(writeTextFile).toHaveBeenCalledWith({
+      path: "projects/acme/app/src/index.ts",
+      content: "export {};",
+    });
+    expect(result).toMatchObject({ repository: "acme/app", written: true, sizeBytes: 10 });
+  });
+
+  it("rejects unsafe paths before opening the sandbox", async () => {
+    const getSandbox = vi.fn();
+    const ctx = { getSandbox } as never;
+    await expect(writeWorkspaceFile.execute(
+      { repository: "acme/app", path: "../outside.txt", content: "x" },
+      ctx,
+    )).rejects.toThrow();
+    expect(getSandbox).not.toHaveBeenCalled();
+  });
+
+  it("reads only the validated repository-scoped path", async () => {
+    const readTextFile = vi.fn(async () => "hello");
+    const ctx = { getSandbox: async () => ({ readTextFile }) } as never;
+    const result = await readWorkspaceFile.execute(
+      { repository: "acme/app", path: "README.md" },
+      ctx,
+    );
+
+    expect(readTextFile).toHaveBeenCalledWith({ path: "projects/acme/app/README.md" });
+    expect(result).toMatchObject({ repository: "acme/app", content: "hello", sizeBytes: 5 });
+  });
+
+  it("rejects missing workspace files", async () => {
+    const ctx = { getSandbox: async () => ({ readTextFile: async () => null }) } as never;
+    await expect(readWorkspaceFile.execute(
+      { repository: "acme/app", path: "missing.txt" },
+      ctx,
+    )).rejects.toThrow("not found");
+  });
+});
