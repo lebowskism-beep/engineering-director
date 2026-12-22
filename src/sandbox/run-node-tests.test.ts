@@ -2,15 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import runNodeTests from "../../agent/tools/run_node_tests.js";
 
 type ToolResult = Awaited<ReturnType<typeof runNodeTests.execute>>;
+type PlainToolResult = Extract<ToolResult, { repository: string }>;
 
-function isAsyncIterable(value: ToolResult): value is AsyncIterable<unknown> {
-  return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
-}
-
-async function execute(input: { repository: string }, ctx: never) {
-  const result = await runNodeTests.execute(input, ctx);
-  if (isAsyncIterable(result)) throw new Error("Unexpected streamed tool result.");
-  return result;
+async function execute(input: { repository: string }, ctx: never): Promise<PlainToolResult> {
+  return await runNodeTests.execute(input, ctx) as PlainToolResult;
 }
 
 function stream(text: string): ReadableStream<Uint8Array> {
