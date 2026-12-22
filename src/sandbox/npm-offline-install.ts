@@ -41,8 +41,8 @@ export interface OfflineInstallSandboxCommandResult {
 }
 
 export interface OfflineInstallSandbox {
-  readFileToBuffer(input: { path: string }): Promise<Buffer | null>;
-  writeFiles(files: Array<{ path: string; content: Buffer }>): Promise<void>;
+  readFileToBuffer(input: { path: string }, options?: { signal?: AbortSignal }): Promise<Buffer | null>;
+  writeFiles(files: Array<{ path: string; content: Buffer }>, options?: { signal?: AbortSignal }): Promise<void>;
   runCommand(options: {
     cmd: string;
     args: string[];
@@ -527,7 +527,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     sandbox = await dependencies.createSandbox(input.bundleId, input.signal);
     throwIfAborted(input.signal);
 
-    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH });
+    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH }, { signal: input.signal });
     throwIfAborted(input.signal);
     if (!bundleBytes) {
       return blocked(input, repository, "The selected snapshot does not contain a dependency bundle manifest.", Date.now() - startedAt);
@@ -586,7 +586,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
         "utf8",
       ),
     }));
-    await sandbox.writeFiles(projectFiles);
+    await sandbox.writeFiles(projectFiles, { signal: input.signal });
     throwIfAborted(input.signal);
     const transferredBytes = validation.bytes -
       Buffer.byteLength(lockfileFile.content, "utf8") +
