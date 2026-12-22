@@ -35,15 +35,6 @@ export function workspaceFilePath(repository: string, path: string): WorkspaceTa
   };
 }
 
-export function workspaceBaselineFilePath(repository: string, path: string): WorkspaceTarget {
-  const target = workspaceFilePath(repository, path);
-  const projectRoot = target.path.slice(0, target.path.length - path.length);
-  return {
-    repository: target.repository,
-    path: `${projectRoot}.engineering-director/baseline/${path}`,
-  };
-}
-
 export function validateWorkspaceText(content: string): number {
   if (typeof content !== "string" || content.includes("\0")) {
     throw new Error("Workspace accepts UTF-8 text content only.");
