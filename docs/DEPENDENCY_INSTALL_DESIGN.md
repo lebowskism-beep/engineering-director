@@ -2,9 +2,9 @@
 
 ## Status
 
-Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, and a bounded archive preflight that inspects npm tarballs without extracting them.
+Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, a bounded archive preflight, and an internal transactional coordinator for graph-wide artifact acquisition.
 
-This does **not** add an agent-facing install tool, acquire a dependency graph, or execute project code. The existing single-artifact broker remains an internal trusted-runtime component. The archive parser is a library-only capability and must be run in a disposable isolated environment when processing untrusted artifacts; it is not exposed to the agent.
+The coordinator can orchestrate downloads and verification only when supplied with a transaction adapter. No production adapter, agent-facing acquisition/install tool, or live hosted dependency installation is enabled. The archive parser must run inside the adapter's disposable isolated environment; it is not called in the trusted Eve application process.
 
 ## Intended flow
 
