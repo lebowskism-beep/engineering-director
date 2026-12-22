@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Added a Next.js customer-facing application shell with Neon Managed Better Auth sign-up/sign-in, same-origin auth proxy, authenticated tenant/workspace APIs, repository workspace selection, and an Eve chat interface with session persistence and approval prompts. Live browser/hosted verification remains pending.
-- Strengthened Neon JWT verification to require EdDSA and the exact issuer origin derived from the configured HTTPS Managed Better Auth URL; added wrong-issuer regression coverage.
+- Strengthened Neon JWT verification to require EdDSA and the exact issuer and audience derived from the configured HTTPS Managed Better Auth base URL; added wrong-issuer regression coverage.
 - Added a verified tenant-selection helper and authenticated workspace listing/creation routes. Browser-provided tenant IDs are only selection hints and must match the verified user's active membership.
 - Ported bounded npm CLI metadata resolution, trusted archive acquisition, and manual extraction components/tests; packaged the extraction runtime for disposable microVMs. Integration into bundle manifests and the offline installer remains open.
 - Added `create_workspace`, an authenticated tenant-scoped Eve tool for idempotent GitHub workspace creation. AuthFn automatically selects the only active workspace and requires explicit selection when several exist; `register_current_session` persists the verified session-to-workspace binding before repository operations.
