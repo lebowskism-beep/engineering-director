@@ -130,14 +130,14 @@ describe("getWorkspaceDatabaseRevision", () => {
   it("reports whether a durable workspace operation is active", async () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("revision::text")
-        ? [{ revision: "13", activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
+        ? [{ revision: "13", repositoryCommit: "a".repeat(40), activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
     }));
     const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
     await expect(
       getWorkspaceDatabaseRevisionState(client, tenantId, workspaceId, userSubject),
-    ).resolves.toEqual({ revision: 13, stable: false, leaseValid: true });
+    ).resolves.toEqual({ revision: 13, stable: false, leaseValid: true, repositoryCommit: "a".repeat(40) });
   });
 
   it("rejects inactive workspace access and malformed revision values", async () => {
