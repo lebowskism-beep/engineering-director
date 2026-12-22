@@ -36,6 +36,7 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Live hosted Node test execution against representative Node test fixtures.
 - General project build/test commands and dependency provisioning.
 - Browser-based end-to-end workflow.
+- Review the dependency acquisition design separately from implementation; no downloader, transfer tool, or installer is present in this increment.
 - Independent security review.
 
 ## Required before release
