@@ -180,7 +180,7 @@ describe("prepareNpmToolchainSnapshot", () => {
   it("rejects an installed npm CLI version that differs from the exact pin", async () => {
     const fixture = setup({ npmVersion: "11.0.0\n" });
     const result = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@10.8.2", nodeEngine: ">=24" },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
       fixture.dependencies,
     );
     expect(result.status).toBe("failed");
@@ -192,7 +192,7 @@ describe("prepareNpmToolchainSnapshot", () => {
   it("rejects a missing, oversized, or unsupported toolchain lockfile", async () => {
     const malformed = setup({ lockfile: "not json" });
     const malformedResult = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@10.8.2", nodeEngine: ">=24" },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
       malformed.dependencies,
     );
     expect(malformedResult.status).toBe("failed");
@@ -203,7 +203,7 @@ describe("prepareNpmToolchainSnapshot", () => {
       lockfile: JSON.stringify({ lockfileVersion: 2, packages: {} }),
     });
     const unsupportedResult = await prepareNpmToolchainSnapshot(
-      { sourceBundleId, packageManager: "npm@10.8.2", nodeEngine: ">=24" },
+      { sourceBundleId, repository, commitSha, planId, packageManager, nodeEngine },
       unsupported.dependencies,
     );
     expect(unsupportedResult.status).toBe("failed");
