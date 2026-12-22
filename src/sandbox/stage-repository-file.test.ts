@@ -47,6 +47,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline,
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     );
@@ -86,6 +87,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline,
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     );
@@ -112,6 +114,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => record(oldCommitSha, previous),
         setBaseline,
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     );
