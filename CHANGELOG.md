@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+
+- Confirmed the Neon Marketplace resource is connected to the Engineering Director Vercel project. Database and Managed Better Auth environment-variable names/targets are present for Preview and Production; secret values were not read.
+- Added a guarded standalone migration runner. It defaults to dry run, rejects Production and pooled endpoints, requires an explicit non-production target and a separate branch-verification acknowledgement, serializes migrations with a PostgreSQL advisory lock, and records SHA-256 migration checksums. It is not part of application startup or deployment and has not been run against Neon.
+- Added migration-runner tests for dry-run behavior, production/pooled-endpoint rejection, checksum mismatch, unknown migrations, advisory-lock cleanup, and failed migrations. CI now exercises the dry-run command without opening a database connection.
+- Added an initiating-user check to operation lease renewal and completion so another member of the same tenant cannot finalize an operation by presenting its ID and fencing token.
+- Added the transactional operation lifecycle coverage and documented that the claim/renew/complete primitives remain unconnected to workspace mutation tools.
+- Committed `pnpm-lock.yaml`; CI now uses frozen-lockfile installation. Feature-branch CI was adjusted to avoid duplicate push and pull-request runs for the same stacked feature branch.
+- CI run #1197 on commit `7d268cd` passed: dependency installation, PostgreSQL 17 migration tests, migration-command dry run, TypeScript typecheck, unit tests, and Eve build.
+
 - Pinned the package Node engine to `24.x` after the first hosted preview showed that `>=24` allowed Nitro/Vercel to select Node 26 despite the project setting. The updated feature-branch preview now builds with `nodejs24.x`; CI also passed on the pinning commit.
 - Created and linked the `engineering-director` Vercel project to the GitHub repository in the `KungFuDrew` team. The project-creation action unexpectedly produced a production-target deployment of the existing `main` baseline, which reached READY before cancellation was possible. No feature branch was merged or deployed. Future production releases remain approval-gated.
 - Updated the identity/storage ADR and architecture overview to record the actual Vercel project state and distinguish project creation from Neon/identity provisioning.
