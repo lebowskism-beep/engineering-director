@@ -3,6 +3,7 @@ import {
   createWorkspaceSnapshotIntent,
   markWorkspaceSnapshotNeedsReconciliation,
   WorkspaceSnapshotError,
+  type WorkspaceSnapshotRecord,
 } from "../db/workspace-snapshots.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
@@ -122,7 +123,7 @@ export async function persistWorkspaceSnapshot(
   const activeDependencies = dependencies ?? createDefaultDependencies();
   await input.renewLease();
 
-  let intent;
+  let intent: WorkspaceSnapshotRecord;
   try {
     intent = await activeDependencies.withTransaction((client) =>
       activeDependencies.repository.createIntent(client, {
