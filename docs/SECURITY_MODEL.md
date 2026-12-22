@@ -1,62 +1,106 @@
-# Security Model
+# Controlled Execution Design
 
-## Assumptions
-- The model can be mistaken or manipulated by prompt injection.
-- Repository files, READMEs, issues, logs, dependencies, and tool output are untrusted.
-- Credentials are high-value secrets and must not enter prompts or logs.
-- Generated or checked-out code is untrusted executable content.
+## Status
 
-## Controls
-- Least-privilege credentials scoped to repository and operation.
-- Separate read-only and write-capable tools.
-- Isolated Eve session sandbox for untrusted source code and workspace files.
-- No production credentials in development sessions or sandbox environments.
-- Explicit approval for consequential actions.
-- Deterministic tool-argument and target validation.
-- Audit records for actions, approvals, and results.
-- Bounded retries and stop conditions.
-- Secret redaction before data reaches model context or logs.
-- GitHub adapter uses fixed `api.github.com` endpoints, HTTPS, GET-only requests, bounded response sizes, strict repository/path validation, and no caller-controlled hostnames.
+The first implementation increment uses Eve's native session sandbox API. No standalone `@vercel/sandbox` SDK dependency is required. No GitHub write, merge, or deployment capability is included.
 
-## Critical enforcement rule
+## Goal
 
-The action classifier in Phase 1 is an advisory planning tool, not an authorization boundary. A model-facing result of `allow` must never authorize a side effect.
+Allow Engineering Director to stage repository files, prepare changes, and run bounded validation in an isolated workspace without giving model-controlled code access to the trusted Eve runtime or credentials.
 
-Before any side-effecting tools are introduced:
-- Enforce policy inside trusted server-side tool code.
-- Resolve environment, repository ownership, and target risk from trusted connector/runtime metadata, not model-supplied booleans.
-- Verify recovery from observable Git/backup state rather than accepting a model assertion.
-- Bind approval to the exact action parameters and target.
-- Use the framework's human approval mechanism before execution.
-- Re-check authorization immediately before the side effect.
+## Runtime architecture
 
-## GitHub read-only boundary
-- Public repositories can be inspected without credentials.
-- For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` as a fine-grained token with repository Metadata: read-only and Contents: read-only permissions, restricted to intended repositories.
-- Never use a classic token with broad account scope for this integration.
-- The adapter sends only GET requests to fixed GitHub API endpoints, omits the Authorization header when no token is configured, and does not expose tokens in tool results.
-- Repository metadata and directory entries are limited to 1 MB API responses; directory listings return at most 100 entries.
-- File reads are limited to UTF-8 text files no larger than 100 KB.
-- Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
-- No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
+1. **Trusted Eve runtime**
+   - Validates repository targets, paths, content sizes, and execution requests.
+   - Owns GitHub and Vercel credentials.
+   - Uses authored tools and `ctx.getSandbox()` to access the current Eve session's sandbox.
+   - Transfers only explicitly requested repository files into the sandbox.
+   - Collects bounded outputs and reports observed evidence.
 
-## Eve sandbox boundary
-- Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
-- Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
-- The Vercel Sandbox provider is configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
-- Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide a real package-install/build environment.
-- GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
-- Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, reserved metadata paths, and invalid segments.
-- Workspace tools accept text only and cap writes and reads at 100 KB. The current tools do not stage symlinks, submodules, or binary files.
-- Workspace writes and staging check aggregate repository workspace usage against 20 MB and 400 files, failing closed when measurement fails. These checks are best-effort and can race under concurrent tool calls; they are not a hard multi-tenant resource-isolation boundary.
-- Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
-- Staging preserves the original content in a protected internal baseline path and refuses to overwrite existing local edits or a conflicting baseline.
-- Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
-- The only project-code execution tool is a fixed `node --test --test-reporter=dot` command, available only in hosted Vercel sessions. It runs test discovery from a validated repository workspace root, does not invoke package scripts, and does not install dependencies.
-- Node tests are untrusted code. They run inside the Vercel Sandbox with deny-all egress and no trusted credentials. The tool applies a 30-second abort timeout, forwards turn cancellation, and caps stdout/stderr returned to the model at 16 KB each.
-- The tool does not provide a hard CPU, memory, process-count, or output-capture quota. Provider-enforced resource limits and live hosted verification are required before broader use or public release.
-- No arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment is exposed.
+2. **Eve session sandbox**
+   - One sandbox is owned by an Eve session and managed by Eve's lifecycle.
+   - On Vercel, use the native Vercel Sandbox provider with one vCPU and deny-all egress. Local development explicitly uses Eve's constrained just-bash provider, which is not a full Linux execution environment.
+   - Apply `networkPolicy: "deny-all"` to the Vercel provider at environment configuration.
+   - Use one vCPU for hosted Vercel sessions where supported.
+   - Keep the sandbox filesystem separate from the app runtime.
+   - Do not copy GitHub, Vercel, model-provider, or production credentials into the sandbox.
+   - Do not call `stop()` after an individual tool call; Eve owns session sandbox lifecycle and removes it when the session ends.
 
-## Current boundary
+3. **Evidence and review**
+   - Every command result records the exact fixed command, exit code, bounded stdout/stderr, and duration.
+   - Non-zero exit codes are failures even when the sandbox API call resolves.
+   - Generated changes are returned as a bounded diff for review.
+   - The agent reports changed files, test results, and limitations.
+   - No automatic push, PR creation, merge, or deployment is included.
 
-The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, bounded diff review, static syntax validation, and the narrow hosted Node.js test runner. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
+## Repository transfer
+
+The staging tool fetches one regular UTF-8 text file through the trusted read-only GitHub adapter at a full 40-character commit SHA, then writes it into the session sandbox. Public repositories need no token. Private repositories may be staged when the optional fine-grained read-only token is configured in the trusted runtime. The token is never copied into the VM, command arguments, environment, output, or model context. Do not let a model-controlled URL choose an arbitrary source host.
+
+## Workspace contract
+
+- All paths are relative to a fixed repository workspace root.
+- Reject absolute paths, parent traversal, backslashes, control characters, empty segments, and invalid path segments.
+- Limit each text file to 100 KB and unified diff output to 220 KB.
+- Apply a best-effort aggregate ceiling of 20 MB and 400 files per repository workspace before writes and staging. Usage is measured from the sandbox filesystem and malformed or failed measurements block the write.
+- These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
+- Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
+- Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
+- Stage regular UTF-8 files only; reject symlinks, submodules, and binary files.
+- Do not expose arbitrary filesystem paths or host filesystem access.
+
+## Execution contract
+
+The workspace exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, static syntax validation for JavaScript, TypeScript, and JSON, and one restricted hosted test command:
+- `run_node_tests` invokes only `node --test --test-reporter=dot` from the validated repository workspace root.
+- The command and arguments are authored server-side. The model cannot supply a command, shell fragment, environment, path, or test filter.
+- It runs only when `VERCEL === "1"`, because the local just-bash fallback is not a Node.js runtime.
+- The command has a 30-second abort timeout and forwards the Eve turn cancellation signal.
+- It does not run `package.json` scripts, package-manager commands, dependency installation, or arbitrary shell.
+- Test files are untrusted executable code. They run only inside the hosted Vercel Sandbox with deny-all network egress and no trusted credentials.
+- Stdout and stderr returned to the model are capped at 16 KB each. The dot reporter reduces routine output; the sandbox still captures output before the tool applies the return cap.
+- A zero exit code is required for `passed`; non-zero exit codes are `failed`. Timeout and cancellation are surfaced distinctly.
+- This is a narrow first execution capability, not a general build system. It works only when the staged project has Node.js test files and any required dependencies already available in the sandbox. Dependencies are not currently provisioned.
+
+Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
+
+Before expanding command support:
+- Design a trusted dependency acquisition and transfer path that does not give untrusted code network access.
+- Pin runtimes and dependency artifacts, verify integrity, and disable install lifecycle scripts.
+- Add provider-enforced CPU, memory, disk, process-count, and output quotas.
+- Complete an independent security review and live hosted sandbox test.
+
+## Recovery and change control
+
+- Preserve the inspected base commit SHA as the recovery anchor.
+- Work only inside the Eve session sandbox.
+- Do not push or mutate GitHub in the first implementation.
+- Require a human-reviewed diff before any later write-capable stage.
+- A later GitHub write tool must independently enforce authorization, approval bound to exact repository/ref/diff, idempotency, and recovery checks. Model classification is never authorization.
+
+## Network policy
+
+Set deny-all on network-capable providers at the environment configuration boundary. Do not rely only on a model-controlled per-call choice. If package installation or repository transfer requires network access, stop and design a narrowly scoped, separately reviewed allow-list or trusted-runtime transfer path. Do not use allow-all for untrusted source execution.
+
+## Cost and lifecycle
+
+Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's session lifecycle. Avoid unnecessary long-running processes. Report sandbox usage limits before enabling recurring or long-running work. Eve's sandbox persists across turns within a session and is cleaned up by Eve when that session ends; this is not a per-tool disposable VM.
+
+## Acceptance criteria
+
+- [x] Configure Eve's native sandbox provider with deny-all network for Vercel Sandbox.
+- [x] Document local fallback behavior; just-bash is not a full Linux execution environment.
+- [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
+- [x] Reject traversal, absolute paths, backslashes, control characters, invalid segments, NUL-containing text, and oversized content.
+- [x] Measure aggregate workspace usage and fail closed above 20 MB or 400 files per repository workspace.
+- [ ] Replace best-effort aggregate checks with concurrency-safe, provider-enforced quotas before public multi-user release.
+- [ ] Live verification that no credentials are passed to the sandbox.
+- [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
+- [x] Add a fixed Node.js built-in test command for hosted sandbox sessions.
+- [x] Add turn cancellation, a 30-second timeout, and bounded model-visible output to the Node test tool.
+- [ ] Verify Node test execution in a live hosted Eve session.
+- [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
+- [ ] Complete independent security review.
+- [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
+- [ ] Human approval remains required before any external mutation.
