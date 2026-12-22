@@ -78,6 +78,9 @@ jobs:
           key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
           eval_auth_token="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           encryption_keys="$(node -e 'process.stdout.write(JSON.stringify([{ id: "ci", from: "2020-01-01T00:00:00Z", key: process.argv[1] }]))' "$key")"
+          echo "::add-mask::$key"
+          echo "::add-mask::$eval_auth_token"
+          echo "::add-mask::$encryption_keys"
           {
             printf 'WORKFLOW_TARGET_WORLD=%s\n' '@workflow/world-postgres'
             printf 'EVE_MOCK_MODEL=%s\n' '1'
