@@ -18,6 +18,7 @@ import {
 import { createTenantForUser, TenantProvisioningError } from "../db/tenant-provisioning.js";
 import {
   findWorkspaceAccess,
+  listActiveWorkspaces,
   type ActiveWorkspaceAccess,
 } from "../db/workspaces.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
@@ -106,9 +107,15 @@ export interface NeonManagedAuthOptions {
     workspaceId: string,
     userSubject: string,
   ) => Promise<ActiveWorkspaceAccess | null>;
+  /** Test seam for automatic selection when exactly one active workspace exists. */
+  resolveDefaultWorkspaces?: (
+    tenantId: string,
+    userSubject: string,
+  ) => Promise<ActiveWorkspaceAccess[]>;
 }
 
 class TenantSelectionRequiredError extends Error {}
+class WorkspaceSelectionRequiredError extends Error {}
 
 async function resolveDefaultTenantMembership(
   userSubject: string,
@@ -246,6 +253,29 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         });
       }
       workspaceId = workspace.workspaceId;
+    } else {
+      let workspaces: ActiveWorkspaceAccess[];
+      try {
+        workspaces = options.resolveDefaultWorkspaces
+          ? await options.resolveDefaultWorkspaces(membership.tenantId, userSubject)
+          : await withDatabaseTransaction((client) =>
+              listActiveWorkspaces(client, membership!.tenantId, userSubject),
+            );
+      } catch {
+        throw new HttpError(503, {
+          code: "authorization_unavailable",
+          message: "Workspace access could not be verified. Try again shortly.",
+        });
+      }
+      if (workspaces.length > 1) {
+        throw new HttpError(409, {
+          code: "workspace_selection_required",
+          message: "Choose one of your workspaces before continuing.",
+        });
+      }
+      if (workspaces.length === 1) {
+        workspaceId = workspaces[0]!.workspaceId;
+      }
     }
 
     return {
