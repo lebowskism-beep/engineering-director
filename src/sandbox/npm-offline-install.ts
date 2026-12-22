@@ -16,6 +16,8 @@ import {
   MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES,
   MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES,
 } from "./npm-dependency-bundle.js";
+import { validateNpmTarballUrl } from "./npm-acquisition.js";
+import { verifyNpmArtifactIntegrity } from "./npm-integrity.js";
 import {
   validateWorkspaceText,
   workspaceFilePath,
@@ -110,8 +112,24 @@ interface BundleArtifact {
   hasInstallScript: boolean;
 }
 
+interface BundleToolchainNpmCli {
+  name: "npm";
+  version: string;
+  nodeEngine: string;
+  tarballUrl: string;
+  integrity: string;
+  sha256: string;
+  compressedBytes: number;
+  expandedBytes: number;
+  expandedFileBytes: number;
+  entryCount: number;
+  fileCount: number;
+  directoryCount: number;
+  maxPathDepth: number;
+}
+
 interface BundleManifest {
-  schemaVersion: 1;
+  schemaVersion: 2;
   repository: string;
   commitSha: string;
   planId: string;
@@ -120,9 +138,11 @@ interface BundleManifest {
   packageManager: string;
   nodeEngine: string | null;
   artifactCount: number;
+  toolchainArtifactCount: 1;
   compressedBytes: number;
   expandedBytes: number;
   artifacts: BundleArtifact[];
+  toolchain: { npmCli: BundleToolchainNpmCli };
 }
 
 interface CommandOutput {
@@ -276,7 +296,13 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   } catch {
     throw new Error("The dependency bundle manifest is not valid JSON.");
   }
-  if (!isRecord(parsed) || parsed.schemaVersion !== 1 || !Array.isArray(parsed.artifacts)) {
+  if (
+    !isRecord(parsed) ||
+    parsed.schemaVersion !== 2 ||
+    !Array.isArray(parsed.artifacts) ||
+    !isRecord(parsed.toolchain) ||
+    !isRecord(parsed.toolchain.npmCli)
+  ) {
     throw new Error("The dependency bundle manifest has an unsupported schema.");
   }
 
@@ -317,10 +343,67 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
     artifacts.push(raw as unknown as BundleArtifact);
   }
 
+  const rawNpmCli = parsed.toolchain.npmCli;
+  const npmCliStringFields = ["name", "version", "nodeEngine", "tarballUrl", "integrity", "sha256"];
+  const npmCliNumberFields = [
+    "compressedBytes",
+    "expandedBytes",
+    "expandedFileBytes",
+    "entryCount",
+    "fileCount",
+    "directoryCount",
+    "maxPathDepth",
+  ];
+  if (
+    npmCliStringFields.some((field) => typeof rawNpmCli[field] !== "string") ||
+    npmCliNumberFields.some((field) => !Number.isSafeInteger(rawNpmCli[field]))
+  ) {
+    throw new Error("The npm CLI toolchain record is missing required metadata.");
+  }
+  const npmCli = rawNpmCli as unknown as BundleToolchainNpmCli;
+  let npmCliUrl: URL;
+  try {
+    npmCliUrl = validateNpmTarballUrl(npmCli.tarballUrl);
+  } catch {
+    throw new Error("The npm CLI toolchain tarball URL is invalid.");
+  }
+  const npmCliIntegrity = verifyNpmArtifactIntegrity(npmCli.integrity, new Uint8Array([0]));
+  if (
+    npmCli.name !== "npm" ||
+    !/^\\d+\\.\\d+\\.\\d+$/.test(npmCli.version) ||
+    npmCli.nodeEngine.length === 0 ||
+    npmCli.nodeEngine.length > 256 ||
+    validRange(npmCli.nodeEngine) === null ||
+    npmCliUrl.pathname !== `/npm/-/npm-${npmCli.version}.tgz` ||
+    !/^[a-f0-9]{64}$/.test(npmCli.sha256) ||
+    npmCliIntegrity.status === "missing" ||
+    npmCliIntegrity.status === "malformed" ||
+    npmCliIntegrity.algorithm === null ||
+    npmCliIntegrity.algorithm === "sha1" ||
+    npmCliIntegrity.weak ||
+    npmCli.compressedBytes <= 0 ||
+    npmCli.compressedBytes > 50 * 1024 * 1024 ||
+    npmCli.expandedBytes <= 0 ||
+    npmCli.expandedBytes > 100 * 1024 * 1024 ||
+    npmCli.expandedFileBytes <= 0 ||
+    npmCli.expandedFileBytes > 100 * 1024 * 1024 ||
+    npmCli.entryCount <= 0 ||
+    npmCli.entryCount > 10_000 ||
+    npmCli.fileCount <= 0 ||
+    npmCli.fileCount > 10_000 ||
+    npmCli.directoryCount < 0 ||
+    npmCli.directoryCount > 10_000 ||
+    npmCli.maxPathDepth <= 0 ||
+    npmCli.maxPathDepth > 64
+  ) {
+    throw new Error("The npm CLI toolchain record is invalid or exceeds archive limits.");
+  }
+
   const compressedBytes = parsed.compressedBytes as number;
   const expandedBytes = parsed.expandedBytes as number;
   if (
     parsed.artifactCount !== artifacts.length ||
+    parsed.toolchainArtifactCount !== 1 ||
     artifacts.length === 0 ||
     artifacts.length > MAX_NPM_BUNDLE_PACKAGES ||
     artifacts.some((artifact) =>
@@ -333,8 +416,8 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
     compressedBytes > MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES ||
     expandedBytes <= 0 ||
     expandedBytes > MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES ||
-    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) !== compressedBytes ||
-    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) !== expandedBytes
+    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) + npmCli.compressedBytes !== compressedBytes ||
+    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) + npmCli.expandedBytes !== expandedBytes
   ) {
     throw new Error("The dependency bundle manifest exceeds limits or has inconsistent totals.");
   }
@@ -358,7 +441,9 @@ function validateBundleAgainstPlan(
     bundle.packageManager !== plan.packageManager ||
     bundle.nodeEngine !== plan.nodeEngine ||
     bundle.artifactCount !== plan.packageCount ||
-    bundle.artifacts.length !== plan.packages.length
+    bundle.artifacts.length !== plan.packages.length ||
+    bundle.toolchainArtifactCount !== 1 ||
+    bundle.toolchain.npmCli.version !== plan.packageManager?.split("@")[1]?.split("+")[0]
   ) {
     throw new Error("The stored dependency bundle does not match the approved immutable source plan.");
   }
