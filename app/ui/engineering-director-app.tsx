@@ -450,7 +450,7 @@ function AgentConversation({
             <div className="message-role">{message.role === "user" ? "YOU" : "ENGINEERING DIRECTOR"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
-              : <div className="message-event" key={part.id ?? index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
+              : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
           </article>
         ))}
         {prompts.map(({ interactionId, request }) => (
