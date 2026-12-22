@@ -108,6 +108,16 @@ describe("acquireLockedNpmArtifact", () => {
     }
   });
 
+  it("rejects inconsistent lockfile size metadata before downloading", async () => {
+    const valid = source();
+    const deps = dependencies({ ...valid, sizeBytes: valid.sizeBytes + 1 });
+    await expect(acquireLockedNpmArtifact(
+      { repository, commitSha, packageKey },
+      deps,
+    )).rejects.toThrow("size metadata did not match");
+    expect(deps.download).not.toHaveBeenCalled();
+  });
+
   it("does not download when the selected lockfile entry is missing or unsafe", async () => {
     const deps = dependencies(source({
       content: JSON.stringify({ lockfileVersion: 3, packages: { "": {} } }),
