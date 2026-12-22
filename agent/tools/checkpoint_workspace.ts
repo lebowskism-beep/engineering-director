@@ -163,14 +163,7 @@ export default defineTool({
 
       const paths = snapshotPaths(repository);
       const baselineSourceCommit = sourceCommitFor(repository, paths);
-      if (
-        databaseState.repositoryCommit &&
-        baselineSourceCommit &&
-        databaseState.repositoryCommit !== baselineSourceCommit
-      ) {
-        throw new Error("The workspace baseline commit does not match its registered repository commit.");
-      }
-      const sourceCommit = databaseState.repositoryCommit ?? baselineSourceCommit;
+      const sourceCommit = baselineSourceCommit;
       const sandbox = await ctx.getSandbox();
       const files: SnapshotFileInput[] = [];
       let totalBytes = 0;
