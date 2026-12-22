@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { validRange } from "semver";
 import { readRepositoryFile } from "../github/github-readonly.js";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 import {
@@ -12,6 +13,11 @@ import {
   MAX_NPM_ARTIFACT_BYTES,
   verifyNpmArtifactIntegrity,
 } from "./npm-integrity.js";
+import {
+  fetchNpmCliRegistryMetadata,
+  type NpmCliRegistryMetadata,
+} from "./npm-cli-metadata.js";
+import { validateNpmTarballUrl } from "./npm-acquisition.js";
 import {
   createNpmInstallPlanFromSources,
   type NpmInstallPlanSource,
@@ -42,9 +48,20 @@ export interface NpmDependencyBundleTransaction {
     hasInstallScript: boolean;
     signal?: AbortSignal;
   }): Promise<NpmTarballPreflightReport>;
+  stageToolchainArtifact(input: {
+    name: "npm";
+    version: string;
+    nodeEngine: string;
+    tarballUrl: string;
+    integrity: string;
+    sha256: string;
+    bytes: Uint8Array;
+    signal?: AbortSignal;
+  }): Promise<NpmTarballPreflightReport>;
   commit(): Promise<{
     bundleId: string;
     artifactCount: number;
+    toolchainArtifactCount: number;
     compressedBytes: number;
     expandedBytes: number;
   }>;
@@ -53,6 +70,10 @@ export interface NpmDependencyBundleTransaction {
 
 export interface NpmDependencyBundleDependencies {
   readFile(repository: string, path: string, ref: string): Promise<NpmInstallPlanSource>;
+  readNpmCliMetadata(
+    version: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<NpmCliRegistryMetadata>;
   download(
     resolvedUrl: string,
     integrity: string,
@@ -67,6 +88,12 @@ export interface NpmDependencyBundleDependencies {
     packageManager: string;
     nodeEngine: string | null;
     expectedPackageCount: number;
+    expectedToolchainArtifactCount: 1;
+    npmCliVersion: string;
+    npmCliNodeEngine: string;
+    npmCliTarballUrl: string;
+    npmCliIntegrity: string;
+    npmCliSha256: string;
     maxCompressedBytes: number;
     maxExpandedBytes: number;
     signal?: AbortSignal;
@@ -87,6 +114,8 @@ export type NpmDependencyBundleResult =
       planId: string;
       bundleId: string;
       packageCount: number;
+      npmCliVersion: string;
+      toolchainArtifactCount: 1;
       compressedBytes: number;
       expandedBytes: number;
       artifacts: Array<{
@@ -204,9 +233,9 @@ async function rollbackPreservingCause(
  * is downloaded and independently SRI-verified in trusted code, then transferred
  * to an injected isolated transaction for archive preflight and staging.
  *
- * This is an internal orchestration primitive, not an agent tool or approval
- * mechanism. A future model-facing tool must wrap it in Eve's every-call
- * human approval policy and provide a transaction backed by a disposable VM.
+ * This is an internal orchestration primitive, not an authorization mechanism.
+ * The agent-facing acquisition tool wraps it in Eve's every-call human approval
+ * policy and provides a transaction backed by a disposable deny-network VM.
  */
 export async function acquireNpmDependencyBundle(
   input: { repository: string; commitSha: string; planId: string },
@@ -307,6 +336,77 @@ export async function acquireNpmDependencyBundle(
     );
   }
 
+  const npmVersionMatch = /^npm@(\\d+\\.\\d+\\.\\d+)(?:\\+.*)?$/.exec(plan.packageManager ?? "");
+  if (!npmVersionMatch) {
+    return blocked(target.canonical, commitSha, "The immutable npm plan does not pin an exact npm CLI version.");
+  }
+  const npmCliVersion = npmVersionMatch[1];
+  let npmCliMetadata: NpmCliRegistryMetadata;
+  let npmCliBytes: AcquiredNpmArtifact;
+  try {
+    npmCliMetadata = await dependencies.readNpmCliMetadata(npmCliVersion, {
+      signal: options.signal,
+    });
+    const npmCliUrl = validateNpmTarballUrl(npmCliMetadata.tarballUrl);
+    const integrityMetadata = verifyNpmArtifactIntegrity(
+      npmCliMetadata.integrity,
+      new Uint8Array([0]),
+    );
+    if (
+      npmCliMetadata.name !== "npm" ||
+      npmCliMetadata.version !== npmCliVersion ||
+      !npmCliMetadata.nodeEngine ||
+      validRange(npmCliMetadata.nodeEngine) === null ||
+      npmCliUrl.pathname !== `/npm/-/npm-${npmCliVersion}.tgz` ||
+      integrityMetadata.status === "missing" ||
+      integrityMetadata.status === "malformed" ||
+      integrityMetadata.algorithm === null ||
+      integrityMetadata.weak
+    ) {
+      throw new Error("The npm CLI registry metadata did not pass exact identity, origin, engine, and integrity validation.");
+    }
+    npmCliBytes = await dependencies.download(
+      npmCliMetadata.tarballUrl,
+      npmCliMetadata.integrity,
+      { signal: options.signal },
+    );
+    if (
+      npmCliBytes.byteLength !== npmCliBytes.bytes.byteLength ||
+      npmCliBytes.byteLength <= 0 ||
+      npmCliBytes.byteLength > MAX_NPM_ARTIFACT_BYTES
+    ) {
+      throw new Error("The npm CLI downloader returned an invalid or oversized archive.");
+    }
+    const npmCliVerification = verifyNpmArtifactIntegrity(
+      npmCliMetadata.integrity,
+      npmCliBytes.bytes,
+    );
+    if (
+      npmCliVerification.status !== "verified" ||
+      npmCliVerification.weak ||
+      npmCliVerification.algorithm === null ||
+      npmCliVerification.algorithm === "sha1" ||
+      npmCliBytes.integrityAlgorithm !== npmCliVerification.algorithm
+    ) {
+      throw new Error("The npm CLI archive failed independent SRI verification.");
+    }
+  } catch {
+    return blocked(
+      target.canonical,
+      commitSha,
+      "The exact npm CLI archive could not be resolved, downloaded, or independently verified.",
+    );
+  }
+
+  const npmCliSha256 = createHash("sha256").update(npmCliBytes.bytes).digest("hex");
+  if (npmCliBytes.byteLength > maxCompressedBytes) {
+    return blocked(
+      target.canonical,
+      commitSha,
+      "The npm CLI toolchain archive alone exceeds the aggregate compressed-byte budget.",
+    );
+  }
+
   const transaction = await dependencies.beginTransaction({
     repository: target.canonical,
     commitSha,
@@ -316,17 +416,49 @@ export async function acquireNpmDependencyBundle(
     packageManager: plan.packageManager!,
     nodeEngine: plan.nodeEngine,
     expectedPackageCount: plan.packageCount,
+    expectedToolchainArtifactCount: 1,
+    npmCliVersion,
+    npmCliNodeEngine: npmCliMetadata.nodeEngine,
+    npmCliTarballUrl: npmCliMetadata.tarballUrl,
+    npmCliIntegrity: npmCliMetadata.integrity,
+    npmCliSha256,
     maxCompressedBytes,
     maxExpandedBytes,
     signal: options.signal,
   });
 
   let committed = false;
-  let totalCompressedBytes = 0;
+  let totalCompressedBytes = npmCliBytes.byteLength;
   let totalExpandedBytes = 0;
   const artifacts: Extract<NpmDependencyBundleResult, { status: "acquired" }>["artifacts"] = [];
 
   try {
+    if (options.signal?.aborted) {
+      const error = new Error("npm dependency acquisition was cancelled.");
+      error.name = "AbortError";
+      throw error;
+    }
+    const npmCliPreflight = await transaction.stageToolchainArtifact({
+      name: "npm",
+      version: npmCliVersion,
+      nodeEngine: npmCliMetadata.nodeEngine,
+      tarballUrl: npmCliMetadata.tarballUrl,
+      integrity: npmCliMetadata.integrity,
+      sha256: npmCliSha256,
+      bytes: npmCliBytes.bytes,
+      signal: options.signal,
+    });
+    validatePreflightReport(npmCliPreflight, {
+      name: "npm",
+      version: npmCliVersion,
+      sha256: npmCliSha256,
+      compressedBytes: npmCliBytes.byteLength,
+    });
+    totalExpandedBytes = npmCliPreflight.expandedBytes;
+    if (totalExpandedBytes > maxExpandedBytes) {
+      throw new Error("The npm CLI toolchain archive alone exceeds the aggregate expanded-byte budget.");
+    }
+
     for (const plannedPackage of plan.packages) {
       if (options.signal?.aborted) {
         const error = new Error("npm dependency acquisition was cancelled.");
@@ -417,6 +549,7 @@ export async function acquireNpmDependencyBundle(
       receipt.bundleId.length === 0 ||
       receipt.bundleId.length > 256 ||
       receipt.artifactCount !== artifacts.length ||
+      receipt.toolchainArtifactCount !== 1 ||
       receipt.compressedBytes !== totalCompressedBytes ||
       receipt.expandedBytes !== totalExpandedBytes
     ) {
@@ -430,6 +563,8 @@ export async function acquireNpmDependencyBundle(
       planId: plan.planId!,
       bundleId: receipt.bundleId,
       packageCount: artifacts.length,
+      npmCliVersion,
+      toolchainArtifactCount: 1,
       compressedBytes: totalCompressedBytes,
       expandedBytes: totalExpandedBytes,
       artifacts,
@@ -444,8 +579,9 @@ export async function acquireNpmDependencyBundle(
 
 export const defaultNpmDependencyBundleDependencies: Pick<
   NpmDependencyBundleDependencies,
-  "readFile" | "download"
+  "readFile" | "readNpmCliMetadata" | "download"
 > = {
   readFile: readRepositoryFile,
+  readNpmCliMetadata: fetchNpmCliRegistryMetadata,
   download: fetchVerifiedNpmArtifact,
 };
