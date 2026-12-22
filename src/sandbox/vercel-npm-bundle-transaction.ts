@@ -45,7 +45,7 @@ export interface VercelNpmSandbox {
     cwd: string;
   }): Promise<VercelNpmSandboxCommandResult>;
   snapshot(): Promise<{ snapshotId: string }>;
-  stop(): Promise<void>;
+  stop(): Promise<unknown>;
 }
 
 export interface VercelNpmBundleTransactionDependencies {
