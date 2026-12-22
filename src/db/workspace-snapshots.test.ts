@@ -178,11 +178,15 @@ describe("workspace snapshot lifecycle repository", () => {
   });
 
   it("marks an uncertain pending upload for reconciliation", async () => {
-    const { client, query } = createClient([{ rows: [{ id: snapshotId }], rowCount: 1 }]);
+    const { client, query } = createClient([
+      { rows: [{ id: snapshotId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
     await expect(markWorkspaceSnapshotNeedsReconciliation(client, {
       tenantId, workspaceId, userSubject, snapshotId, errorCode: "upload_timeout",
     })).resolves.toBeUndefined();
     expect(query.mock.calls[0]?.[0]).toContain("status = 'needs_reconciliation'");
     expect(query.mock.calls[0]?.[1]).toEqual([tenantId, workspaceId, snapshotId, userSubject, "upload_timeout"]);
+    expect(query.mock.calls[1]?.[0]).toContain("workspace.snapshot.needs_reconciliation");
   });
 });
