@@ -76,6 +76,29 @@ CREATE TABLE IF NOT EXISTS app.workspaces (
 CREATE INDEX IF NOT EXISTS workspaces_tenant_updated_idx
   ON app.workspaces (tenant_id, updated_at DESC);
 
+-- Workspace creation requests make retries idempotent per tenant member.
+CREATE TABLE IF NOT EXISTS app.workspace_creation_requests (
+  tenant_id uuid NOT NULL,
+  user_subject text NOT NULL,
+  request_key text NOT NULL CHECK (length(request_key) BETWEEN 1 AND 200),
+  payload_hash text NOT NULL CHECK (length(payload_hash) = 64 AND payload_hash !~ '[^0-9a-f]'),
+  workspace_id uuid,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, user_subject, request_key),
+  FOREIGN KEY (tenant_id, user_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id)
+    REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
+  CHECK (
+    (status = 'pending' AND workspace_id IS NULL)
+    OR (status = 'completed' AND workspace_id IS NOT NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS workspace_creation_requests_workspace_idx
+  ON app.workspace_creation_requests (tenant_id, workspace_id)
+  WHERE workspace_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS app.agent_sessions (
   id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL,
