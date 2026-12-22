@@ -4,7 +4,7 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-**Phase 2 read-only GitHub inspection is implemented on `feat/phase-2-readonly-github-intelligence`.** Phase 1 remains available in its separate draft pull request and `main` remains the original recovery anchor.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace file operations, immutable-commit file staging, and bounded diff review through Eve's native session sandbox.
 
 The Eve agent exposes:
 - Create a structured engineering plan.
@@ -13,26 +13,29 @@ The Eve agent exposes:
 - Inspect repository metadata.
 - List files and folders in a repository directory.
 - Read UTF-8 text files from a repository.
+- Stage a repository file from a pinned commit into the isolated session workspace.
+- Read and write validated text files inside the isolated session sandbox.
+- Compare staged files with their protected original baseline and return a bounded unified diff.
 
-Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. No GitHub write operations, shell execution, local file mutation, or deployment tools are available.
+Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
 
-Directory results are capped at 100 entries, API responses at 1 MB, and file reads at 100 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
+Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, workspace text files at 100 KB, and unified diffs at 220 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
+
+Arbitrary shell and project build/test commands, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The only command exposed is a fixed, read-only unified-diff operation.
 
 ## Technology
-
-- Vercel Eve for durable agent sessions, typed tools, and specialist agents.
+- Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
 - GitHub Actions for CI.
 - GitHub as the source of truth.
 
 ## Safety principles
-
 1. The human owns repositories, data, credentials, budgets, and production decisions.
 2. Routine engineering autonomy is enabled only behind validated tool boundaries.
 3. Destructive operations, production changes, external spending, credential changes, and sensitive data export require explicit approval.
 4. Irreversible actions are blocked until recovery is verified.
 5. Every claim of success must be backed by observed tool output.
-6. No production deployment is configured by default.
+6. No production deployment is configured or permitted by default.
 
 See `ROADMAP.md` for the implementation sequence.

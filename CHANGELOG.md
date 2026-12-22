@@ -3,9 +3,10 @@
 ## Unreleased
 - Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.
 - Added Eve tools for read-only repository inspection, directory exploration, and file reading.
-- Added tests for authentication headers, target validation, path traversal, response limits, UTF-8 handling, and permission failures.
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
-- Documented optional token setup and Phase 2 capability limits.
+- Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
+- Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
+- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.

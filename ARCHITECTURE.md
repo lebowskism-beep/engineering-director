@@ -1,7 +1,10 @@
 # Architecture
 
 ## Current phase
-Phase 2 adds a narrowly scoped, read-only GitHub inspection adapter to the Eve runtime. Default tools remain disabled; only explicitly authored tools are available.
+
+Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
+
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, protected baselines, and bounded diff review through Eve's native session sandbox. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -9,20 +12,31 @@ Phase 2 adds a narrowly scoped, read-only GitHub inspection adapter to the Eve r
 - **Planning layer:** structured project plans and acceptance criteria.
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
-- **Execution boundary (future):** isolated sandbox for untrusted source code.
-- **Validation boundary (future):** test/build/security results collected as evidence.
+- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
+- **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
+- **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, then writes a protected baseline and working copy into the sandbox without exposing credentials.
+- **Diff boundary:** fixed `diff -u` invocation compares staged baseline and working copy; output is capped at 220 KB.
+- **Validation boundary (future):** fixed allow-listed project commands with captured exit codes and bounded output.
+- **Change review boundary:** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
 
 ## Modules
-- `agent/`: Eve agent, instructions, tools, and specialist agents.
+- `agent/`: Eve agent, instructions, tools, sandbox configuration, and specialist agents.
 - `src/policy/`: deterministic advisory classification of proposed actions.
 - `src/security/`: safe repository target parsing.
 - `src/planning/`: plan contracts and generation.
 - `src/github/`: bounded read-only GitHub API adapter and tests.
+- `src/sandbox/`: scoped workspace path, content validation, immutable staging, and tests.
 - `docs/`: operational policies and design notes.
 
 ## Trust model
-Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Never use a model-facing classification result as permission to execute a side effect. Future action tools must derive environment and recovery facts from trusted systems, enforce policy server-side, and require explicit approval for consequential actions.
+
+Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Never use a model-facing classification result as permission to execute a side effect. Trusted runtime tools validate all arguments before using the sandbox. Credentials stay in the Eve app runtime and are never copied into the sandbox. The sandbox does not receive host filesystem access.
+
+## Sandbox lifecycle
+
+Eve owns one sandbox per session and manages its lifecycle across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop the sandbox at the end of an individual tool call. On Vercel, the native Vercel Sandbox provider is used with deny-all egress; local development explicitly uses Eve's constrained just-bash provider.
 
 ## Deliberate omissions
-No arbitrary shell, file-write, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. Add these only with sandboxing, least-privilege credentials, audit logging, idempotency, and approval controls.
+
+No arbitrary shell in the app runtime, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. Terminal execution is a later, separately reviewed increment using fixed command templates only. See `docs/EXECUTION_DESIGN.md`.

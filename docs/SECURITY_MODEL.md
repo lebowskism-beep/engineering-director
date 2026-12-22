@@ -9,8 +9,8 @@
 ## Controls
 - Least-privilege credentials scoped to repository and operation.
 - Separate read-only and write-capable tools.
-- Isolated sandbox for untrusted source code execution.
-- No production credentials in development sessions.
+- Isolated Eve session sandbox for untrusted source code and workspace files.
+- No production credentials in development sessions or sandbox environments.
 - Explicit approval for consequential actions.
 - Deterministic tool-argument and target validation.
 - Audit records for actions, approvals, and results.
@@ -19,6 +19,7 @@
 - GitHub adapter uses fixed `api.github.com` endpoints, HTTPS, GET-only requests, bounded response sizes, strict repository/path validation, and no caller-controlled hostnames.
 
 ## Critical enforcement rule
+
 The action classifier in Phase 1 is an advisory planning tool, not an authorization boundary. A model-facing result of `allow` must never authorize a side effect.
 
 Before any side-effecting tools are introduced:
@@ -39,5 +40,19 @@ Before any side-effecting tools are introduced:
 - Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
 - No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
 
+## Eve sandbox boundary
+- Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
+- Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
+- The Vercel Sandbox provider is configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
+- Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide a real package-install/build environment.
+- GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
+- Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, reserved metadata paths, and invalid segments.
+- Workspace tools accept text only and cap writes and reads at 100 KB. The current tools do not stage symlinks, submodules, or binary files.
+- Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
+- Staging preserves the original content in a protected internal baseline path and refuses to overwrite existing local edits or a conflicting baseline.
+- Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
+- The only command execution currently exposed is a fixed read-only `diff -u` invocation. Project-command tools are not exposed. Any later project-command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
+
 ## Current boundary
-The agent exposes planning, validation, and read-only GitHub inspection tools only. It does not expose arbitrary shell, filesystem mutation, Git writes, secrets, database mutation, or deployment.
+
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, and bounded diff review only. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.

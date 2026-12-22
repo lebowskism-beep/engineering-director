@@ -3,25 +3,38 @@
 ## Commands
 - `pnpm typecheck`: TypeScript static checks.
 - `pnpm test`: deterministic unit tests.
-- `pnpm build`: eve agent compilation.
+- `pnpm build`: Eve agent compilation and sandbox template initialization.
 - `pnpm check`: all checks in sequence.
 
 ## Automated coverage
 - Action policy: routine reads, production approval, destructive recovery gate, external spending, missing targets, and invalid cost estimates.
 - Repository target parser: canonical GitHub identifiers, hostile hosts, nested paths, embedded credentials, and empty targets.
 - Project planning: phased plan generation, canonical repository normalization, invalid repository rejection, and required input validation.
+- GitHub adapter: public unauthenticated requests, optional bearer-token authentication, permission failures, traversal, response limits, base64, and UTF-8 handling.
+- Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
+- Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
+- Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 
-## CI evidence
-The latest verified GitHub Actions run for the Phase 1 implementation completed successfully:
+## Latest code CI evidence
+
+The latest verified code run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: passed.
-- Eve agent build: passed.
+- Unit tests: **57 passed across 8 test files**.
+- Eve build: passed; all three sandbox templates initialized.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51079994446
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51086353273
+
+## Not yet verified
+- Live public-repository inspection inside an Eve session.
+- Live Vercel Sandbox provisioning and workspace tool calls.
+- Private-repository staging with an optional fine-grained token.
+- Real project build/test commands; no arbitrary project command tool exists yet.
+- Browser-based end-to-end workflow.
 
 ## Required before release
 - Review the complete diff.
 - Verify no secrets or production credentials are present.
-- Verify default agent tools remain disabled until sandbox boundaries are implemented.
+- Verify the Vercel sandbox remains deny-all network and receives no trusted credentials.
+- Complete an independent security review.
 - Record checks not performed; never infer success from a successful build alone.

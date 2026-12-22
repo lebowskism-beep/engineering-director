@@ -25,16 +25,25 @@
 - [ ] Verify live private-repository inspection with an optional fine-grained token.
 - [ ] Generate architecture inventory and risk report from inspected evidence.
 
-## Phase 3: controlled implementation
-- [ ] Provision isolated execution sandbox.
-- [ ] Add scoped file read/write and terminal tools.
-- [ ] Require branch-scoped changes and verified checkpoints.
-- [ ] Add diff review, test evidence, and regression tracking.
+## Phase 3: controlled workspace and execution
+- [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
+- [x] Use Eve's native per-session sandbox API rather than adding a separate sandbox SDK.
+- [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
+- [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
+- [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
+- [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
+- [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
+- [x] Add bounded unified diff review using a fixed command and shell-quoted validated paths.
+- [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
+- [x] CI typecheck, all 57 unit tests, and Eve build pass.
+- [ ] Complete independent security review.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
 - [ ] Add specialist review orchestration and bounded retries.
 - [ ] Add release readiness checks.
+- [ ] Add GitHub write tools behind exact-action human approval.
 - [ ] Add deployment tools behind explicit human approval.
 - [ ] Add evaluations for security, recovery, quality, and interruption handling.
 
