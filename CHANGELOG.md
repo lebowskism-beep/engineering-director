@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added a bounded, server-only Neon S3 adapter with branch/region validation, SigV4 request signing, immutable tenant/workspace key validation, 25 MB archive limits, cancellation propagation, and SHA-256 verification on upload/download. A Preview-only storage credential is stored in sensitive Vercel environment variables; no workspace objects have been uploaded and snapshot flows are not yet wired.
 - Enabled Neon Object Storage on the isolated Preview branch and created a private `engineering-workspaces` bucket. The bucket is within the Free plan's 5 GB project allowance. No credential was created or exposed, no application storage client was wired, and the production branch remains unchanged.
 - Added proposed ADR-0002 for execution-provider portability. Daytona is the leading alternate adapter candidate, Fly Machines the self-managed option, and E2B a managed-sandbox comparison; no external provider has been provisioned or selected for production.
 - Introduced a provider-neutral isolated execution contract. Test execution, npm artifact-bundle creation, and snapshot-backed offline installation now obtain disposable sandboxes through a single adapter boundary. Vercel Sandbox remains the only enabled provider; unknown provider selections fail closed. Added contract tests for creation, snapshot restore, delegation, and fail-closed selection. No workload migration or second provider is claimed.
