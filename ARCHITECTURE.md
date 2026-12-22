@@ -5,7 +5,7 @@ Phase 1 establishes the policy and planning foundation. The runtime is Vercel ev
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
-- **Policy layer:** deterministic classification of proposed actions before execution.
+- **Policy layer:** deterministic advisory classification of proposed actions. Side-effecting tools must enforce policy server-side.
 - **Planning layer:** structured project plans and acceptance criteria.
 - **Repository boundary:** validates repository identifiers before future GitHub integrations.
 - **Execution boundary (future):** isolated sandbox for untrusted source code.
@@ -20,7 +20,7 @@ Phase 1 establishes the policy and planning foundation. The runtime is Vercel ev
 - `docs/`: operational policies and design notes.
 
 ## Trust model
-Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Sensitive operations will be separate tools with explicit approval. The model must not receive unrestricted credentials or direct production access.
+Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Never use a model-facing classification result as permission to execute a side effect. Future action tools must derive environment and recovery facts from trusted systems, enforce policy server-side, and require explicit approval for consequential actions.
 
 ## Deliberate Phase 1 omissions
 No arbitrary shell, file-write, database-write, credential, billing, or deployment tools are exposed. Add these only with sandboxing, least-privilege credentials, audit logging, idempotency, and approval controls.
