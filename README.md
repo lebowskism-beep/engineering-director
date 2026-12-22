@@ -25,7 +25,7 @@ The Eve agent exposes:
 - Select a package entry from an npm v2/v3 lockfile by its exact lockfile key, validating its registry origin and integrity metadata without downloading it.
 - Internally acquire one exact npm package from a GitHub lockfile fetched at a full immutable commit SHA, verify its bytes again, and return the artifact only to trusted server-side code. It is not exposed as an agent tool or transferred into the sandbox.
 - Maintain an explicit trusted dependency-acquisition design that keeps downloads outside the untrusted sandbox and separates artifact verification from installation.
-- Project-code execution is limited to the isolated Node test runner. It refuses projects with declared npm dependencies, credential-bearing file paths, unsupported test layouts, or oversized workspaces. It does not install packages, run package scripts, or provide arbitrary shell access.
+- Project-code execution is limited to the isolated Node test runner. It refuses projects with declared npm dependencies, known credential-bearing paths and high-confidence secret patterns, unsupported test layouts, or oversized workspaces. It does not install packages, run package scripts, or provide arbitrary shell access.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
 
