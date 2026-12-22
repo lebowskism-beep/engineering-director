@@ -12,7 +12,7 @@ import { validateWorkspaceText } from "../../src/sandbox/workspace-path.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
 
-function blockedReport(reason: string, bytesTransferred = 0) {
+function blockedReport(reason: string) {
   return {
     status: "blocked" as const,
     exitCode: null,
@@ -21,7 +21,7 @@ function blockedReport(reason: string, bytesTransferred = 0) {
     stdoutTruncated: false,
     stderrTruncated: false,
     filesTransferred: 0,
-    bytesTransferred,
+    bytesTransferred: 0,
     durationMs: 0,
     reason,
   };
@@ -56,7 +56,7 @@ export default defineTool({
       }
       totalBytes += validateWorkspaceText(content);
       if (totalBytes > MAX_ISOLATED_TEST_BYTES) {
-        return blockedReport("The workspace exceeds the 20 MB isolated transfer limit.", totalBytes);
+        return blockedReport("The workspace exceeds the 20 MB isolated transfer limit.");
       }
       files.push({ path, content });
     }
