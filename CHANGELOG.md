@@ -123,3 +123,11 @@
 - Rotated the isolated Preview branch's least-privilege storage credential and updated both sensitive Vercel Preview environment variables without exposing either secret.
 - GitHub Actions run #1938 passed on commit `b8ddfb9`: PostgreSQL schema/migration checks, TypeScript typecheck, all 437 tests across 56 files, and both Next.js and Eve/Nitro production builds.
 - A replacement Preview deployment was blocked by Vercel's HTTP 402 free-tier limit of 100 deployments per day. No billing or plan changes were made; deployment must wait for quota reset.
+
+
+## Documentation state reconciliation (2026-12-22)
+
+- Updated the checkpoint restore design to distinguish the implemented empty-workspace restore from the still-unimplemented safety checkpoint, non-empty replacement, rollback, and interrupted-operation recovery work.
+- Refreshed the technical-debt register to remove obsolete claims that the application UI, initial Neon schema, or all project execution are absent. Remaining hosted-verification and durable-recovery gaps are explicit.
+- Updated release gates and roadmap evidence to identify the current feature-branch head, successful CI runs #1940/#1941, the older deployed Preview revision, and the unresolved Vercel Hobby deployment quota.
+- No application code, database state, credentials, deployment settings, or production resources were changed by this documentation pass.
