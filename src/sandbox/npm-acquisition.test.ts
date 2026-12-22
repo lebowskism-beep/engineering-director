@@ -117,7 +117,7 @@ describe("fetchVerifiedNpmArtifact", () => {
   });
 
   it("rejects integrity mismatches, missing hashes, and SHA-1-only hashes", async () => {
-    const fetchImpl = fetchStub(response());
+    const fetchImpl = vi.fn(async () => response()) as unknown as typeof fetch;
     await expect(fetchVerifiedNpmArtifact(tarballUrl, "sha512-YWJj", { fetchImpl }))
       .rejects.toThrow("integrity verification failed");
     await expect(fetchVerifiedNpmArtifact(tarballUrl, null, { fetchImpl }))
