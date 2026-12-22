@@ -21,6 +21,7 @@ This register reflects the implementation on feat/product-app as of 2026-12-22. 
 
 | TD-016 | Android client and mobile auth are not implemented | No Android project or APK workflow exists. Neon Managed Better Auth mobile token retrieval, refresh, and deep-link compatibility have not been proven against the actual managed service; existing application APIs accept Bearer JWTs. | Complete the Expo compatibility spike, prove secure JWT acquisition/refresh and API authorization, then implement the native client and APK CI in small increments. |
 | TD-017 | Vercel-independent hosting and execution are not implemented | The current Next.js/Eve integration and enabled execution adapter are Vercel-dependent. A provider-neutral contract exists, but Vercel Sandbox is still the only enabled provider. | Prove a self-hosted Eve + Next.js topology, implement a conformance-tested alternate execution provider, and obtain explicit approval before creating external resources. See ADR-0003. |
+| TD-018 | Vercel AI Gateway remains a model-routing dependency | The current model catalog routes OpenAI and Anthropic model IDs through Vercel AI Gateway. A server-host migration alone would leave a Vercel service dependency. | Evaluate direct OpenAI/Anthropic SDK providers or an independent gateway. Preserve model allowlists, per-user preferences, server-only credentials, usage attribution, and budget enforcement. Obtain approval before enabling paid provider usage. See ADR-0003. |
 
 
 ## Resolved implementation gaps
