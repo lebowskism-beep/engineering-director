@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isValidTenantId } from "./tenant-memberships.js";
+import { parseRepositoryTarget } from "../security/repository-target.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const BUCKET_NAME = "engineering-workspaces";
@@ -13,6 +14,7 @@ export interface CreateWorkspaceSnapshotIntentInput {
   tenantId: string;
   workspaceId: string;
   userSubject: string;
+  repository: string;
   operationId: string;
   workspaceRevision: number;
   sourceCommit?: string | null;
@@ -183,8 +185,16 @@ export async function createWorkspaceSnapshotIntent(
 ): Promise<WorkspaceSnapshotRecord> {
   validateSnapshotInput(input);
 
+  let canonicalRepository: string;
+  try {
+    canonicalRepository = parseRepositoryTarget(input.repository).canonical;
+  } catch {
+    throw new WorkspaceSnapshotError("invalid_input", "The workspace snapshot repository is invalid.");
+  }
+
   const workspaceResult = await client.query(
     `SELECT workspace.revision::text AS revision,
+            workspace.repository_url AS "repositoryUrl",
             workspace.repository_commit AS "repositoryCommit",
             workspace.active_operation_id AS "activeOperationId",
             (workspace.lease_expires_at > now()) AS "leaseValid",
@@ -213,7 +223,14 @@ export async function createWorkspaceSnapshotIntent(
   if (workspace.activeOperationId !== input.operationId || workspace.leaseValid !== true) {
     throw new WorkspaceSnapshotError("operation_not_ready", "The snapshot operation no longer owns the active workspace lease.");
   }
+  let registeredRepository: string;
+  try {
+    registeredRepository = parseRepositoryTarget(String(workspace.repositoryUrl)).canonical;
+  } catch {
+    throw new WorkspaceSnapshotError("workspace_not_found", "The registered workspace repository is invalid.");
+  }
   if (
+    registeredRepository !== canonicalRepository ||
     Number(workspace.revision) !== input.workspaceRevision ||
     (typeof workspace.repositoryCommit === "string" &&
       input.sourceCommit !== workspace.repositoryCommit)
