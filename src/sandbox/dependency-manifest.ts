@@ -7,7 +7,10 @@ const MAX_WARNINGS = 20;
 const MAX_TEXT_FIELD_LENGTH = 200;
 
 function cleanText(value: string): string {
-  return value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, MAX_TEXT_FIELD_LENGTH);
+  return value.split("").map((character) => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127 ? " " : character;
+  }).join("").slice(0, MAX_TEXT_FIELD_LENGTH);
 }
 
 const LOCKFILES = {
