@@ -36,7 +36,7 @@
 - [x] Add bounded unified diff review using a fixed command and shell-quoted validated paths.
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
-- [x] CI typecheck, all 55 unit tests, and Eve build pass.
+- [x] CI typecheck, all 56 unit tests, and Eve build pass.
 - [ ] Complete independent security review.
 
 ## Phase 4: approvals and durable delivery
