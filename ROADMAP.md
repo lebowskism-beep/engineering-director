@@ -35,7 +35,8 @@
 - [x] Enable private Neon Object Storage on the isolated Preview branch and create the `engineering-workspaces` bucket; the primary/production branch remains unchanged.
 - [x] Remove the Preview branch's seven-day expiration so it can be used for ongoing integration work. The Free plan does not support branch protection, so this branch is persistent but not deletion-protected and is not a durable customer-data target.
 - [x] Add the first server-only Neon S3 adapter with branch endpoint validation, path-style SigV4 requests, tenant/workspace content-addressed keys, 25 MB archive bounds, and SHA-256 upload verification.
-- [ ] Complete CI verification, wire the adapter into transactional snapshot creation/restore, add least-privilege credential injection, and test upload/download/recovery against the isolated Preview bucket.
+- [x] Provision a dedicated `storage:read` + `storage:write` credential scoped to the isolated Preview branch and store it in encrypted Vercel Preview environment variables for `feat/product-app`; credential expires 2027-03-22.
+- [ ] Complete CI verification, wire the adapter into transactional snapshot creation/restore, and test upload/download/recovery against the isolated Preview bucket.
 - [ ] Move durable workspace snapshots and verified dependency artifacts to object storage with Postgres metadata and recovery/garbage-collection records; disposable execution VMs must not be the durable source of truth.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
