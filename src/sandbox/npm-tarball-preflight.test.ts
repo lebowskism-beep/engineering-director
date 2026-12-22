@@ -131,7 +131,7 @@ describe("inspectNpmTarball", () => {
     await expect(inspectNpmTarball(bytes, { maxPathDepth: 1 }))
       .rejects.toThrow("traversal segment");
     await expect(inspectNpmTarball(bytes, { maxExpandedBytes: 128 }))
-      .rejects.toThrow("expands beyond 128-byte");
+      .rejects.toThrow("expands beyond the 128-byte");
     await expect(inspectNpmTarball(bytes, {
       maxExpandedBytes: MAX_NPM_TARBALL_EXPANDED_BYTES + 1,
     })).rejects.toThrow("no greater than");
