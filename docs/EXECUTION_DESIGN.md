@@ -51,7 +51,9 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 
 ## Execution contract
 
-The first workspace increment exposes scoped file reads/writes, immutable-commit staging, protected original baselines, and a fixed unified-diff command. Terminal execution beyond this read-only diff is a separate increment and must:
+The workspace currently exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON. Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
+
+Terminal execution beyond fixed read-only operations remains disabled and, when introduced, must:
 - Use fixed, server-side command templates selected from an enum, not model-supplied shell strings.
 - Validate every argument and repository path.
 - Enforce per-command and total wall-clock limits.
@@ -86,6 +88,7 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Replace best-effort aggregate checks with concurrency-safe, provider-enforced quotas before public multi-user release.
 - [ ] No credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [ ] Add fixed-command validation tools only in a later increment.
 - [ ] Enforce timeouts, output limits, exit-code checks, and cancellation for terminal execution.
 - [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
