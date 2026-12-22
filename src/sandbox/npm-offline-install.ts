@@ -1,27 +1,31 @@
-import { createHash } from "node:crypto";
 import { Writable } from "node:stream";
 import { Sandbox } from "@vercel/sandbox";
 import { satisfies, valid, validRange } from "semver";
+import { parseRepositoryTarget } from "../security/repository-target.js";
 import { createNpmInstallPlanFromSources } from "./npm-install-plan-service.js";
 import { createOfflineNpmLockfile } from "./npm-offline-lockfile.js";
 import {
-  isSensitiveWorkspacePath,
-  isNodeTestFile,
   containsHighConfidenceSecret,
+  isNodeTestFile,
+  isSensitiveWorkspacePath,
   MAX_ISOLATED_TEST_BYTES,
   MAX_ISOLATED_TEST_FILES,
   MAX_ISOLATED_TEST_OUTPUT_BYTES,
 } from "./isolated-node-tests.js";
 import {
+  MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES,
+  MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES,
+} from "./npm-dependency-bundle.js";
+import {
   validateWorkspaceText,
   workspaceFilePath,
 } from "./workspace-path.js";
-import type { NpmInstallPlanPackage } from "./npm-install-plan.js";
 
 const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
+const MAX_BUNDLE_MANIFEST_BYTES = 256 * 1024;
 
 export interface OfflineInstallWorkspaceFile {
   path: string;
@@ -113,6 +117,14 @@ interface BundleManifest {
   artifacts: BundleArtifact[];
 }
 
+interface CommandOutput {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+}
+
 function boundedOutput(limit: number): BoundedOutput {
   const chunks: Buffer[] = [];
   let bytes = 0;
@@ -141,12 +153,13 @@ function boundedOutput(limit: number): BoundedOutput {
 
 function blocked(
   input: OfflineInstallInput,
+  repository: string,
   reason: string,
   durationMs: number,
 ): OfflineInstallReport {
   return {
     status: "blocked",
-    repository: input.repository,
+    repository,
     commitSha: input.commitSha,
     planId: input.planId,
     bundleId: input.bundleId,
@@ -165,6 +178,20 @@ function blocked(
     testOutputTruncated: false,
     durationMs,
     reason,
+  };
+}
+
+function failed(
+  input: OfflineInstallInput,
+  repository: string,
+  reason: string,
+  durationMs: number,
+  values: Partial<OfflineInstallReport> = {},
+): OfflineInstallReport {
+  return {
+    ...blocked(input, repository, reason, durationMs),
+    status: "failed",
+    ...values,
   };
 }
 
@@ -229,7 +256,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseBundleManifest(bytes: Buffer): BundleManifest {
-  if (bytes.byteLength === 0 || bytes.byteLength > 256 * 1024) {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BUNDLE_MANIFEST_BYTES) {
     throw new Error("The dependency bundle manifest is empty or exceeds its size limit.");
   }
   let parsed: unknown;
@@ -253,10 +280,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   if (stringFields.some((field) => typeof parsed[field] !== "string")) {
     throw new Error("The dependency bundle manifest is missing source provenance.");
   }
-  if (
-    parsed.nodeEngine !== null &&
-    typeof parsed.nodeEngine !== "string"
-  ) {
+  if (parsed.nodeEngine !== null && typeof parsed.nodeEngine !== "string") {
     throw new Error("The dependency bundle manifest has an invalid Node engine range.");
   }
   const numberFields = ["artifactCount", "compressedBytes", "expandedBytes"];
@@ -284,6 +308,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
 
   if (
     parsed.artifactCount !== artifacts.length ||
+    artifacts.length === 0 ||
     artifacts.length > MAX_NPM_BUNDLE_PACKAGES ||
     artifacts.some((artifact) =>
       artifact.compressedBytes <= 0 ||
@@ -291,6 +316,10 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
       artifact.expandedBytes <= 0 ||
       artifact.expandedBytes > 100 * 1024 * 1024
     ) ||
+    parsed.compressedBytes <= 0 ||
+    parsed.compressedBytes > MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES ||
+    parsed.expandedBytes <= 0 ||
+    parsed.expandedBytes > MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES ||
     artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) !== parsed.compressedBytes ||
     artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) !== parsed.expandedBytes
   ) {
@@ -303,12 +332,14 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
 function validateBundleAgainstPlan(
   bundle: BundleManifest,
   input: OfflineInstallInput,
+  repository: string,
+  commitSha: string,
   plan: ReturnType<typeof createNpmInstallPlanFromSources>,
 ): void {
   if (
-    bundle.repository !== input.repository ||
-    bundle.commitSha !== input.commitSha ||
-    bundle.planId !== input.planId ||
+    bundle.repository !== repository ||
+    bundle.commitSha !== commitSha ||
+    bundle.planId !== input.planId.toLowerCase() ||
     bundle.packageJsonSha256 !== plan.packageJsonSha256 ||
     bundle.packageLockSha256 !== plan.packageLockSha256 ||
     bundle.packageManager !== plan.packageManager ||
@@ -323,7 +354,7 @@ function validateBundleAgainstPlan(
   if (artifacts.size !== bundle.artifacts.length) {
     throw new Error("The dependency bundle contains duplicate package keys.");
   }
-  for (const planned of plan.packages as NpmInstallPlanPackage[]) {
+  for (const planned of plan.packages) {
     const acquired = artifacts.get(planned.packageKey);
     if (
       !acquired ||
@@ -336,48 +367,65 @@ function validateBundleAgainstPlan(
   }
 }
 
-function makeReport(
-  input: OfflineInstallInput,
-  values: Partial<OfflineInstallReport>,
-  durationMs: number,
-): OfflineInstallReport {
+async function runBoundedCommand(
+  sandbox: OfflineInstallSandbox,
+  command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string> },
+): Promise<CommandOutput> {
+  const stdout = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
+  const stderr = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
+  const result = await sandbox.runCommand({
+    ...command,
+    stdout: stdout.stream,
+    stderr: stderr.stream,
+  });
   return {
-    status: "failed",
-    repository: input.repository,
-    commitSha: input.commitSha,
-    planId: input.planId,
-    bundleId: input.bundleId,
-    packageCount: 0,
-    filesTransferred: 0,
-    bytesTransferred: 0,
-    nodeVersion: null,
-    npmVersion: null,
-    installExitCode: null,
-    testExitCode: null,
-    installStdout: "",
-    installStderr: "",
-    testStdout: "",
-    testStderr: "",
-    installOutputTruncated: false,
-    testOutputTruncated: false,
-    durationMs,
-    ...values,
+    exitCode: result.exitCode,
+    stdout: stdout.text(),
+    stderr: stderr.text(),
+    stdoutTruncated: stdout.truncated(),
+    stderrTruncated: stderr.truncated(),
   };
 }
+
+const NPM_INSTALL_ENV = {
+  HOME: "/tmp/engineering-director-home",
+  NPM_CONFIG_USERCONFIG: "/dev/null",
+  npm_config_cache: "/tmp/engineering-director-npm-cache",
+  npm_config_offline: "true",
+  npm_config_ignore_scripts: "true",
+  npm_config_audit: "false",
+  npm_config_fund: "false",
+  npm_config_update_notifier: "false",
+  npm_config_fetch_retries: "0",
+};
 
 export async function installNpmDependenciesInIsolatedSandbox(
   input: OfflineInstallInput,
   dependencies: OfflineInstallDependencies = {
-    createSandbox: async (snapshotId) => Sandbox.create({
-      source: { type: "snapshot", snapshotId },
-      persistent: false,
-      networkPolicy: "deny-all",
-      timeout: INSTALL_SESSION_TIMEOUT_MS,
-      resources: { vcpus: 1 },
-    }),
+    createSandbox: async (snapshotId) => {
+      if (process.env.VERCEL !== "1") {
+        throw new Error("Isolated npm installation is available only in the hosted Vercel runtime.");
+      }
+      return Sandbox.create({
+        source: { type: "snapshot", snapshotId },
+        persistent: false,
+        networkPolicy: "deny-all",
+        timeout: INSTALL_SESSION_TIMEOUT_MS,
+        resources: { vcpus: 1 },
+      });
+    },
   },
 ): Promise<OfflineInstallReport> {
   const startedAt = Date.now();
+  let repository: string;
+  let commitSha: string;
+  try {
+    repository = parseRepositoryTarget(input.repository).canonical;
+    commitSha = input.commitSha.toLowerCase();
+  } catch {
+    return blocked(input, input.repository, "The repository target is invalid.", Date.now() - startedAt);
+  }
+
   if (
     !/^[a-f0-9]{40}$/i.test(input.commitSha) ||
     !/^[a-f0-9]{64}$/i.test(input.planId) ||
@@ -385,38 +433,38 @@ export async function installNpmDependenciesInIsolatedSandbox(
     input.bundleId.length === 0 ||
     input.bundleId.length > 256
   ) {
-    return blocked(input, "The immutable commit, plan ID, or artifact bundle identifier is invalid.", Date.now() - startedAt);
+    return blocked(input, repository, "The immutable commit, plan ID, or artifact bundle identifier is invalid.", Date.now() - startedAt);
   }
 
-  const validation = validateWorkspaceFiles(input.repository, input.files);
+  const validation = validateWorkspaceFiles(repository, input.files);
   if (validation.reason) {
-    return blocked(input, validation.reason, Date.now() - startedAt);
+    return blocked(input, repository, validation.reason, Date.now() - startedAt);
   }
 
   const manifestFile = input.files.find((file) => file.path === "package.json");
   const lockfileFile = input.files.find((file) => file.path === "package-lock.json");
   if (!manifestFile || !lockfileFile) {
-    return blocked(input, "The staged package.json and package-lock.json are both required.", Date.now() - startedAt);
+    return blocked(input, repository, "The staged package.json and package-lock.json are both required.", Date.now() - startedAt);
   }
 
   const source = {
     manifest: {
-      repository: input.repository,
+      repository,
       path: "package.json",
-      ref: input.commitSha.toLowerCase(),
+      ref: commitSha,
       sizeBytes: validateWorkspaceText(manifestFile.content),
       content: manifestFile.content,
     },
     lockfile: {
-      repository: input.repository,
+      repository,
       path: "package-lock.json",
-      ref: input.commitSha.toLowerCase(),
+      ref: commitSha,
       sizeBytes: validateWorkspaceText(lockfileFile.content),
       content: lockfileFile.content,
     },
   };
   const plan = createNpmInstallPlanFromSources(
-    { repository: input.repository, commitSha: input.commitSha },
+    { repository, commitSha },
     source,
   );
   if (
@@ -426,29 +474,197 @@ export async function installNpmDependenciesInIsolatedSandbox(
   ) {
     return blocked(
       input,
+      repository,
       "The staged manifest and lockfile do not exactly match the approved npm v3 dependency plan.",
       Date.now() - startedAt,
     );
   }
 
   if (!plan.packageManager || !/^npm@\d+\.\d+\.\d+(?:\+.*)?$/.test(plan.packageManager)) {
-    return blocked(input, "The approved plan does not pin an exact npm version.", Date.now() - startedAt);
+    return blocked(input, repository, "The approved plan does not pin an exact npm version.", Date.now() - startedAt);
   }
   if (plan.nodeEngine && validRange(plan.nodeEngine) === null) {
-    return blocked(input, "The approved plan contains an invalid Node.js engine range.", Date.now() - startedAt);
+    return blocked(input, repository, "The approved plan contains an invalid Node.js engine range.", Date.now() - startedAt);
   }
 
-  const offline = createOfflineNpmLockfile(
-    lockfileFile.content,
-    plan.packages.map((item) => ({
-      packageKey: item.packageKey,
-      sha256: "",
-    })),
-  );
-  void offline;
-  return blocked(
-    input,
-    "Internal installer setup is incomplete: the approved bundle manifest must supply verified artifact digests before sandbox installation.",
-    Date.now() - startedAt,
-  );
+  let sandbox: OfflineInstallSandbox | undefined;
+  let primaryError: unknown;
+  let abortRequested = false;
+  const onAbort = () => {
+    abortRequested = true;
+    if (sandbox) void sandbox.stop().catch(() => undefined);
+  };
+
+  try {
+    throwIfAborted(input.signal);
+    sandbox = await dependencies.createSandbox(input.bundleId);
+    input.signal?.addEventListener("abort", onAbort, { once: true });
+    throwIfAborted(input.signal);
+
+    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH });
+    if (!bundleBytes) {
+      return blocked(input, repository, "The selected snapshot does not contain a dependency bundle manifest.", Date.now() - startedAt);
+    }
+    const bundle = parseBundleManifest(bundleBytes);
+    validateBundleAgainstPlan(bundle, input, repository, commitSha, plan);
+
+    const offlineLockfile = createOfflineNpmLockfile(
+      lockfileFile.content,
+      bundle.artifacts.map((artifact) => ({
+        packageKey: artifact.packageKey,
+        sha256: artifact.sha256,
+      })),
+    );
+    if (
+      offlineLockfile.packageCount !== plan.packageCount ||
+      offlineLockfile.sourceLockfileSha256 !== plan.packageLockSha256
+    ) {
+      throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
+    }
+
+    const projectFiles = input.files.map((file) => ({
+      path: `project/${file.path}`,
+      content: Buffer.from(
+        file.path === "package-lock.json" ? offlineLockfile.content : file.content,
+        "utf8",
+      ),
+    }));
+    await sandbox.writeFiles(projectFiles);
+    const transferredBytes = validation.bytes -
+      Buffer.byteLength(lockfileFile.content, "utf8") +
+      Buffer.byteLength(offlineLockfile.content, "utf8");
+
+    throwIfAborted(input.signal);
+    if (abortRequested) throw new Error("The isolated npm install was cancelled.");
+
+    const nodeCommand = await runBoundedCommand(sandbox, {
+      cmd: "node",
+      args: ["--version"],
+      cwd: PROJECT_ROOT,
+    });
+    const npmCommand = await runBoundedCommand(sandbox, {
+      cmd: "npm",
+      args: ["--version"],
+      cwd: PROJECT_ROOT,
+      env: NPM_INSTALL_ENV,
+    });
+    const nodeVersion = valid(nodeCommand.stdout.trim());
+    const npmVersion = valid(npmCommand.stdout.trim());
+    if (nodeCommand.exitCode !== 0 || !nodeVersion || npmCommand.exitCode !== 0 || !npmVersion) {
+      return blocked(
+        input,
+        repository,
+        "The selected snapshot does not provide a valid Node.js and npm runtime.",
+        Date.now() - startedAt,
+      );
+    }
+
+    const expectedNpmVersion = plan.packageManager.split("@")[1].split("+")[0];
+    if (npmVersion !== expectedNpmVersion) {
+      return blocked(
+        input,
+        repository,
+        `The sandbox npm version (${npmVersion}) does not match the approved packageManager version (${expectedNpmVersion}).`,
+        Date.now() - startedAt,
+      );
+    }
+    if (plan.nodeEngine && !satisfies(nodeVersion, plan.nodeEngine)) {
+      return blocked(
+        input,
+        repository,
+        `The sandbox Node.js version (${nodeVersion}) does not satisfy the approved engine range.`,
+        Date.now() - startedAt,
+      );
+    }
+
+    throwIfAborted(input.signal);
+    const install = await runBoundedCommand(sandbox, {
+      cmd: "npm",
+      args: [
+        "ci",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--no-progress",
+      ],
+      cwd: PROJECT_ROOT,
+      env: NPM_INSTALL_ENV,
+    });
+    if (install.exitCode !== 0) {
+      return failed(
+        input,
+        repository,
+        "The offline npm installation failed. Lifecycle scripts remained disabled and network access remained blocked.",
+        Date.now() - startedAt,
+        {
+          packageCount: plan.packageCount,
+          filesTransferred: input.files.length,
+          bytesTransferred: transferredBytes,
+          nodeVersion,
+          npmVersion,
+          installExitCode: install.exitCode,
+          installStdout: install.stdout,
+          installStderr: install.stderr,
+          installOutputTruncated: install.stdoutTruncated || install.stderrTruncated,
+        },
+      );
+    }
+
+    throwIfAborted(input.signal);
+    const tests = await runBoundedCommand(sandbox, {
+      cmd: "node",
+      args: ["--test", "--test-reporter=dot"],
+      cwd: PROJECT_ROOT,
+      env: NPM_INSTALL_ENV,
+    });
+
+    return {
+      status: tests.exitCode === 0 ? "passed" : "failed",
+      repository,
+      commitSha,
+      planId: input.planId.toLowerCase(),
+      bundleId: input.bundleId,
+      packageCount: plan.packageCount,
+      filesTransferred: input.files.length,
+      bytesTransferred: transferredBytes,
+      nodeVersion,
+      npmVersion,
+      installExitCode: install.exitCode,
+      testExitCode: tests.exitCode,
+      installStdout: install.stdout,
+      installStderr: install.stderr,
+      testStdout: tests.stdout,
+      testStderr: tests.stderr,
+      installOutputTruncated: install.stdoutTruncated || install.stderrTruncated,
+      testOutputTruncated: tests.stdoutTruncated || tests.stderrTruncated,
+      durationMs: Date.now() - startedAt,
+      ...(tests.exitCode === 0 ? {} : {
+        reason: "Dependencies installed offline, but Node's built-in test suite exited unsuccessfully.",
+      }),
+    };
+  } catch (error) {
+    primaryError = error;
+    return failed(
+      input,
+      repository,
+      error instanceof Error && error.name === "AbortError"
+        ? "The isolated npm installation was cancelled."
+        : "The isolated npm installation could not complete because a sandbox, bundle, or validation step failed.",
+      Date.now() - startedAt,
+    );
+  } finally {
+    input.signal?.removeEventListener("abort", onAbort);
+    if (sandbox) {
+      try {
+        await sandbox.stop();
+      } catch (cleanupError) {
+        if (primaryError === undefined) {
+          throw new Error("The isolated npm install sandbox could not be stopped after execution.", {
+            cause: cleanupError,
+          });
+        }
+      }
+    }
+  }
 }
