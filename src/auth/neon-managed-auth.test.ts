@@ -122,7 +122,7 @@ describe("Neon Managed Better Auth verification", () => {
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
   });
 
-  it("fails closed when the stored model preference cannot be verified", async () => {
+  it("falls back to the reviewed default when model preference storage is unavailable", async () => {
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -142,7 +142,9 @@ describe("Neon Managed Better Auth verification", () => {
       },
     });
 
-    await expect(auth(request)).rejects.toThrow("model preference could not be verified");
+    await expect(auth(request)).resolves.toMatchObject({
+      attributes: { modelId: DEFAULT_AGENT_MODEL },
+    });
   });
 
   it("skips requests without a bearer token so trusted service auth can continue", async () => {
