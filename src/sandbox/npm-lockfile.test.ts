@@ -5,7 +5,7 @@ function lockfile(packages: Record<string, unknown>, version = 3): string {
   return JSON.stringify({ name: "sample", lockfileVersion: version, packages: { "": {}, ...packages } });
 }
 
-const strongIntegrity = "sha512-" + "a".repeat(88);
+const strongIntegrity = "sha512-" + "a".repeat(86) + "==";
 
 describe("analyzeNpmLockfile", () => {
   it("analyzes npm registry packages with strong integrity metadata", () => {
@@ -85,12 +85,22 @@ describe("analyzeNpmLockfile", () => {
       },
       "node_modules/weak": {
         resolved: "https://registry.npmjs.org/weak/-/weak.tgz",
-        integrity: "sha1-YWJj",
+        integrity: "sha1-" + "a".repeat(27) + "=",
       },
     }));
     expect(result.missingIntegrityCount).toBe(1);
     expect(result.malformedIntegrityCount).toBe(1);
     expect(result.weakIntegrityCount).toBe(1);
+  });
+
+  it("rejects integrity strings with the wrong digest byte length", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/wrong-length": {
+        resolved: "https://registry.npmjs.org/wrong-length/-/wrong-length.tgz",
+        integrity: "sha512-YWJj",
+      },
+    }));
+    expect(result.malformedIntegrityCount).toBe(1);
   });
 
   it("detects linked packages and install lifecycle script metadata", () => {
