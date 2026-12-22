@@ -76,8 +76,12 @@ async function decompressBounded(
       controller.close();
     },
   });
+  const gzipTransform = new DecompressionStream("gzip") as unknown as TransformStream<
+    Uint8Array,
+    Uint8Array
+  >;
   const bounded = input
-    .pipeThrough(new DecompressionStream("gzip"))
+    .pipeThrough(gzipTransform)
     .pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         expandedBytes += chunk.byteLength;
