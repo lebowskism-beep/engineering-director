@@ -19,6 +19,9 @@
 
 ## Workspace concurrency, replay, and quotas
 
+- Neon Object Storage is enabled on the isolated Preview branch and contains a private `engineering-workspaces` bucket. The bucket is not yet connected to the app: no S3 credential has been created, no S3 client is configured, and no workspace files have been uploaded. The Preview branch expires after seven days; production storage remains untouched.
+
+
 - Workspace file writes and GitHub staging use durable PostgreSQL operation claims, actor-bound idempotency, fenced leases, lease renewal, terminal result replay, and expired-lease quarantine.
 - Approved test/install snapshot collection checks the approved durable workspace revision and holds a shared workspace-row lock while collecting the immutable in-memory snapshot. The isolated runner consumes that snapshot after the lock is released. Session-local Eve revision state is only a supplemental stale-state detector.
 - Live concurrent PostgreSQL/Neon fault-injection tests have not yet proven overlapping writer exclusion, fencing after lease expiry, interrupted workflow recovery, cancellation, and snapshot consistency in the hosted workflow runtime.
