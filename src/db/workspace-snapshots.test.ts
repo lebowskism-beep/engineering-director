@@ -51,7 +51,7 @@ function record(status: string = "pending") {
 
 function createClient(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
   const queue = [...responses];
-  const query = vi.fn(async () => {
+  const query = vi.fn(async (_queryText: string, _values?: unknown[]) => {
     const next = queue.shift();
     if (!next) throw new Error("Unexpected database query.");
     return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
