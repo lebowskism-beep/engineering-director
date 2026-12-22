@@ -27,7 +27,7 @@ Use the connected Neon Postgres project as the intended transactional source of 
 Reasons:
 - Native Vercel Marketplace path and automatic project environment-variable wiring.
 - PostgreSQL transactions, constraints, row locks, and conditional updates are suitable for operation claims, workspace writer coordination, fencing tokens, and atomic quota reservations.
-- The same database can store identity/session records, organizations and memberships, workspaces, operation ledger entries, approval evidence, quotas, and audit events.
+- The database stores application-owned tenants and memberships, workspace ownership, operation ledger entries, approval evidence, quotas, and audit events. Neon Managed Better Auth retains its own provider-managed identity/session records in `neon_auth`.
 - A single transactional authority is simpler to reason about than splitting correctness across Eve state, Redis, and a second database.
 
 Do not use Redis or a KV store as the authoritative workspace lock. A cache may be added later for non-authoritative acceleration, but Postgres remains the correctness boundary.
@@ -76,13 +76,13 @@ Keep vercelOidc() as a separate service principal for trusted Vercel-to-Vercel o
 
 Neon Managed Better Auth owns its provider-managed identity tables in `neon_auth`. Do not recreate, modify, or couple application migrations to undocumented provider table internals. The first application migration is `db/migrations/0001_application_foundation.sql`; it creates:
 
-- tenants and application-owned tenant memberships keyed by the verified Better Auth subject.
+- tenants and application-owned tenant memberships keyed by the verified Better Auth subject; the migration intentionally does not duplicate provider-managed users, sessions, accounts, or verifications.
 - workspaces: tenant owner, repository binding, revision, fencing counter, active operation, lease expiry, and last known-good checkpoint.
 - agent_sessions: Eve session ID, tenant ID, creator user ID, tenant-scoped principal ID, workspace ID, and lifecycle status. Session access remains additionally guarded by Eve's built-in member check.
 - operations: stable operation ID, canonical payload hash, tenant/workspace/session, approval reference, status, attempt count, fencing token, timestamps, and bounded result/artifact references. Unique key on tenant + workspace + operation ID.
 - approvals: exact action/snapshot hash, requester, decision, responder, decision time, and expiry.
 - quota_reservations: tenant/user, resource class, amount, operation ID, and terminal release status.
-- audit_events: append-only bounded records for identity, approvals, operation transitions, external side effects, cleanup, and results.
+- audit_events: bounded records for identity, approvals, operation transitions, external side effects, cleanup, and results. Append-only behavior still requires database-role grants and application enforcement.
 
 Every workspace/resource query must include tenant scope in the database predicate. Foreign keys and unique constraints should enforce relationships where possible. Do not fetch globally and filter by tenant in application memory.
 
