@@ -25,7 +25,7 @@ const DEFAULT_LOCK_TIMEOUT_MS = 1_500;
 const MAX_TIMEOUT_MS = 60_000;
 
 export function getDatabaseConnectionString(
-  env: NodeJS.ProcessEnv = process.env,
+  env: { DATABASE_URL?: string } = process.env,
 ): string {
   const connectionString = env.DATABASE_URL;
   if (!connectionString) {
