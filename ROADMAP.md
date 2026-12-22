@@ -131,3 +131,18 @@
 
 ## Release policy
 No production deployment is configured or permitted by default. A human must explicitly authorize any production release. Automatic Git deployments are disabled; GitHub is the source of truth and Preview deployments are created deliberately after verification.
+
+
+## Phase 6: Android-first native client and Vercel-independent runtime
+
+- [ ] Verify Neon Managed Better Auth JWT acquisition and refresh using the pinned SDK from an Expo/React Native runtime. Existing application APIs currently accept Bearer JWTs; do not switch them to client-supplied identity or weaken server verification.
+- [ ] Verify mobile sign-in, secure session persistence, sign-out, expiry recovery, and OAuth deep-link/trusted-origin behavior against the actual Neon Managed Better Auth service.
+- [ ] Verify the Eve client transport, streaming, approval interaction, and reconnect/resume behavior from React Native.
+- [ ] Create the Expo + React Native Android application with native screens and navigation. Do not use a WebView wrapper.
+- [ ] Add GitHub Actions Android typecheck/test/build and debug APK artifact workflow. Keep signing keys out of Git.
+- [ ] Evaluate self-hosted Next.js + Eve topology. Render is a candidate only; prove workflow persistence, callbacks, streaming, restarts, and auth before selecting it.
+- [ ] Implement and verify a non-Vercel isolated execution provider behind ExecutionProvider. Vercel Sandbox remains the only current enabled provider; moving the web server alone is not a full Vercel exit.
+- [ ] Complete end-to-end Android install, authentication, workspace selection, Eve chat, approvals, and session recovery tests.
+- [ ] Obtain explicit approval before creating paid hosting/execution resources, configuring signing credentials, or publishing a release APK.
+
+Architecture decision: docs/ADR-0003-ANDROID-CLIENT-AND-SELF-HOSTED-PLATFORM.md. This phase is planned only; no Android application, APK, alternate sandbox provider, or external hosting resource has been created.
