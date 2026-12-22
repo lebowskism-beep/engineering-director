@@ -75,6 +75,8 @@ The pure npm artifact verifier can compare already-supplied bytes with SRI metad
 
 Before provisioning dependencies, the system must separately validate the lockfile format, exact package versions, registry URLs, integrity hashes against downloaded bytes, transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Dependency acquisition must occur in a trusted broker or artifact service, not by granting untrusted build code network access.
 
+Before expanding command support:Dependency acquisition is governed by [the trusted npm dependency provisioning design](DEPENDENCY_PROVISIONING.md). In particular, no package URL or registry host may come from the model, redirects are rejected in the initial policy, artifact bytes must be streamed under a hard cap and verified before transfer, and the sandbox remains network-denied. The current 20 MB best-effort workspace quota is not sufficient for the verifier's 50 MiB per-artifact ceiling, so transfer remains blocked until hard quotas or a separate bounded artifact volume exist.
+
 Before expanding command support:
 - Design a trusted dependency acquisition and transfer path that does not give untrusted code network access.
 - Pin runtimes and dependency artifacts, verify integrity, and disable install lifecycle scripts.
