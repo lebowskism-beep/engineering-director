@@ -12,6 +12,7 @@ import {
   MAX_ISOLATED_TEST_FILES,
 } from "../../src/sandbox/isolated-node-tests.js";
 import { validateWorkspaceText, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { validateWorkspaceProvenance as validateWorkspaceCommitProvenance } from "../../src/sandbox/workspace-provenance.js";
 import {
   getNpmDependencyBundle,
   getNpmInstallPlan,
@@ -51,25 +52,22 @@ function findInstallContext(input: InstallInput) {
   return { repository, commitSha, planId, plan, bundle };
 }
 
-function validateWorkspaceProvenance(
+function validateRegisteredWorkspaceProvenance(
   repository: string,
   commitSha: string,
   paths: string[],
 ): string | undefined {
-  for (const path of paths) {
+  const records = paths.map((path) => {
     const record = getWorkspaceFileRecord(repository, path);
-    if (!record || record.repository !== repository || record.path !== path) {
-      return "A registered workspace file has inconsistent repository provenance.";
-    }
     const baseline = getWorkspaceBaseline(repository, path);
-    if (record.hasBaseline && !baseline) {
-      return "A workspace file is missing its trusted baseline metadata.";
-    }
-    if (baseline && baseline.commitSha.toLowerCase() !== commitSha.toLowerCase()) {
-      return "The workspace mixes files staged from different immutable commits.";
-    }
-  }
-  return undefined;
+    return {
+      repository: record?.repository ?? "",
+      path: record?.path ?? path,
+      hasBaseline: record?.hasBaseline ?? false,
+      ...(baseline ? { baselineCommitSha: baseline.commitSha } : {}),
+    };
+  });
+  return validateWorkspaceCommitProvenance(repository, commitSha, records);
 }
 
 function approvalPrompt(input: InstallInput): string {
@@ -162,7 +160,7 @@ export default defineTool({
           };
         }
         const paths = listRegisteredWorkspaceFiles(context.repository);
-        const provenanceError = validateWorkspaceProvenance(
+        const provenanceError = validateRegisteredWorkspaceProvenance(
           context.repository,
           context.commitSha,
           paths,
@@ -200,7 +198,7 @@ export default defineTool({
     }
 
     const paths = listRegisteredWorkspaceFiles(context.repository);
-    const provenanceError = validateWorkspaceProvenance(
+    const provenanceError = validateRegisteredWorkspaceProvenance(
       context.repository,
       context.commitSha,
       paths,
