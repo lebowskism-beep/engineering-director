@@ -362,7 +362,7 @@ export async function commitWorkspaceSnapshot(
     !isValidTenantId(input.snapshotId) ||
     input.userSubject.length < 1 ||
     input.userSubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.userSubject) ||
+    /[\x00-\x1f\x7f]/.test(input.userSubject) ||
     !SHA256_PATTERN.test(input.verifiedArchiveSha256) ||
     !Number.isSafeInteger(input.verifiedByteCount) ||
     input.verifiedByteCount < 1 ||
@@ -500,7 +500,7 @@ export async function markWorkspaceSnapshotNeedsReconciliation(
     !isValidTenantId(input.snapshotId) ||
     input.userSubject.length < 1 ||
     input.userSubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.userSubject) ||
+    /[\x00-\x1f\x7f]/.test(input.userSubject) ||
     !/^[a-z0-9_]{1,100}$/.test(input.errorCode)
   ) {
     throw new WorkspaceSnapshotError("invalid_input", "Workspace snapshot reconciliation metadata is invalid.");
