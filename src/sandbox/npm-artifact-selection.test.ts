@@ -96,12 +96,11 @@ describe("selectLockedNpmArtifact", () => {
       .toThrow("entry is invalid");
   });
 
-  it("rejects external, non-default-port, and malformed tarball URLs", () => {
+  it("rejects external and non-default-port tarball URLs", () => {
     for (const url of [
       "https://packages.example.test/example.tgz",
       "https://registry.npmjs.org:444/example.tgz",
       "http://registry.npmjs.org/example.tgz",
-      "not a url",
     ]) {
       expect(() => selectLockedNpmArtifact(lockfile({
         name: "example",
@@ -110,6 +109,12 @@ describe("selectLockedNpmArtifact", () => {
         integrity: strongIntegrity,
       }), "node_modules/example")).toThrow("registry.npmjs.org");
     }
+    expect(() => selectLockedNpmArtifact(lockfile({
+      name: "example",
+      version: "1.0.0",
+      resolved: "not a url",
+      integrity: strongIntegrity,
+    }), "node_modules/example")).toThrow("URL is invalid");
   });
 
   it("rejects missing, malformed, and SHA-1-only integrity metadata", () => {
