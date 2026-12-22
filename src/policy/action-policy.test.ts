@@ -45,4 +45,14 @@ describe("classifyAction", () => {
     });
     expect(result.decision).toBe("blocked");
   });
+
+  it("blocks missing targets", () => {
+    expect(classifyAction({ category: "read", target: " " }).decision).toBe("blocked");
+  });
+
+  it("blocks invalid cost estimates instead of silently allowing them", () => {
+    expect(classifyAction({
+      category: "test", target: "runner", estimatedCostUsd: Number.POSITIVE_INFINITY,
+    }).decision).toBe("blocked");
+  });
 });
