@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   createWorkspaceSnapshotArchive,
@@ -139,6 +141,28 @@ describe("workspace snapshot archive", () => {
       expectedManifestSha256: archive.manifestSha256,
       expectedRepository: repository,
     })).toThrow("archive integrity");
+  });
+
+
+  it("rejects an envelope whose file array exceeds the manifest file count", () => {
+    const archive = createWorkspaceSnapshotArchive({
+      repository,
+      workspaceRevision: 2,
+      files: [{ path: "README.md", content: "original" }],
+    });
+    const envelope = JSON.parse(gunzipSync(archive.body).toString("utf8")) as {
+      files: unknown[];
+    };
+    envelope.files.push(envelope.files[0]);
+    const body = gzipSync(Buffer.from(JSON.stringify(envelope), "utf8"), { mtime: 0 });
+    const archiveSha256 = createHash("sha256").update(body).digest("hex");
+
+    expect(() => decodeWorkspaceSnapshotArchive({
+      body,
+      expectedArchiveSha256: archiveSha256,
+      expectedManifestSha256: archive.manifestSha256,
+      expectedRepository: repository,
+    })).toThrow("manifest is invalid");
   });
 
   it("rejects a snapshot belonging to a different repository", () => {
