@@ -132,9 +132,9 @@ describe("inspectNpmTarball", () => {
       .rejects.toThrow("traversal segment");
     await expect(inspectNpmTarball(bytes, { maxExpandedBytes: 128 }))
       .rejects.toThrow("expands beyond 128-byte");
-    expect(() => inspectNpmTarball(bytes, {
+    await expect(inspectNpmTarball(bytes, {
       maxExpandedBytes: MAX_NPM_TARBALL_EXPANDED_BYTES + 1,
-    })).toThrow("no greater than");
+    })).rejects.toThrow("no greater than");
   });
 
   it("rejects excessive gzip compression ratios before tar parsing", async () => {
