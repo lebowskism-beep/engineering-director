@@ -113,13 +113,13 @@ export async function stageRepositoryFile(
   const additionalBytes = Math.max(0, sizeBytes - existingSize);
   await dependencies.assertCapacity({ additionalBytes, additionalFiles });
 
+  await dependencies.writeFile({ path: target.path, content: source.content });
   dependencies.setBaseline(target.repository, input.path, {
     commitSha,
     sha256: sha256(source.content),
     sizeBytes,
   });
   dependencies.registerWorkspaceFile(target.repository, input.path, true);
-  await dependencies.writeFile({ path: target.path, content: source.content });
 
   return {
     repository: target.repository,
