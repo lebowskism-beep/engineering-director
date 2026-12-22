@@ -125,3 +125,19 @@ Until these criteria pass, keep the current prototype behind its existing servic
 - [Running Eve agents durably on Vercel](https://examples.vercel.com/docs/agent-harnesses/eve)
 - [Vercel Workflows: durable steps and replay](https://vercel.com/docs/workflows)
 - [Vercel Knowledge Base: making external actions safe to retry](https://changelog.vercel.com/kb/guide/durable-ai-agents)
+
+## Implemented database claim primitive (not yet enabled in tools)
+
+`src/db/operations.ts` now contains a transaction-scoped `claimOperation` primitive:
+
+- Locks the active tenant membership for the duration of the transaction and rejects viewer-role callers.
+- Locks the tenant-owned workspace row before checking the operation key, so competing claims for one workspace serialize.
+- Enforces the tenant/workspace idempotency key and rejects reuse with a different payload hash or approval.
+- Locks the approval record and requires an unexpired approval whose action hash matches the operation payload hash.
+- Allocates the next monotonic fencing token and writes the workspace lease and operation record in the same transaction.
+- Returns an existing running/terminal state on replay without handing a second worker the active fencing token.
+- Quarantines a workspace when a lease has expired instead of automatically assigning a new writer. An old worker may still be alive outside the database.
+- Records operation-claim and quarantine audit events.
+
+The primitive is unit-tested with a mocked transaction client and the migration is exercised against PostgreSQL 17 in CI. It is not yet wired into the workspace tools. Lease renewal, completion, stale-fence checks at every workspace mutation/snapshot sink, quota reservation, and durable recovery/reconciliation remain required before concurrent project execution is safe. No live Neon test has been performed and the migration remains unapplied to Neon.
+
