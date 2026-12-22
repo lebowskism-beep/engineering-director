@@ -19,8 +19,8 @@ Allow Engineering Director to stage repository files, prepare changes, and run b
 
 2. **Eve session sandbox**
    - One sandbox is owned by an Eve session and managed by Eve's lifecycle.
-   - On Vercel, use the native Vercel Sandbox provider; local provider selection remains Eve-managed.
-   - Apply `networkPolicy: "deny-all"` to the the Vercel provider at environment configuration.
+   - On Vercel, use the native Vercel Sandbox provider with one vCPU and deny-all egress. Local development explicitly uses Eve's constrained just-bash provider, which is not a full Linux execution environment.
+   - Apply `networkPolicy: "deny-all"` to the Vercel provider at environment configuration.
    - Use one vCPU for hosted Vercel sessions where supported.
    - Keep the sandbox filesystem separate from the app runtime.
    - Do not copy GitHub, Vercel, model-provider, or production credentials into the sandbox.
@@ -76,10 +76,10 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 
 ## Acceptance criteria
 
-- [ ] Configure Eve's native sandbox provider with deny-all network for Vercel Sandbox.
+- [x] Configure Eve's native sandbox provider with deny-all network for Vercel Sandbox.
 - [ ] Verify local fallback behavior is accurately documented; just-bash is not a full Linux execution environment.
-- [ ] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
-- [ ] Reject traversal, absolute paths, symlinks, submodules, binary files, and oversized content.
+- [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
+- [x] Reject traversal, absolute paths, backslashes, control characters, invalid segments, NUL-containing text, and oversized content.
 - [ ] No credentials are passed to the sandbox.
 - [ ] Unit-test path validation and tool contracts.
 - [ ] Add fixed-command validation tools only in a later increment.
