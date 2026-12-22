@@ -25,7 +25,7 @@ function lockfile(overrides: Record<string, unknown> = {}): string {
     version: "1.0.0",
     lockfileVersion: 3,
     packages: {
-      "": { name: "fixture", version: "1.0.0" },
+      "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
       "node_modules/example": {
         name: "example",
         version: "1.0.0",
@@ -72,7 +72,7 @@ describe("createNpmInstallPlan", () => {
       manifest({ scripts: { postinstall: "node setup.js" } }),
       lockfile({
         packages: {
-          "": { name: "fixture", version: "1.0.0" },
+          "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
           "node_modules/example": {
             name: "example",
             version: "1.0.0",
@@ -128,7 +128,9 @@ describe("createNpmInstallPlan", () => {
     );
     expect(v1.status).toBe("blocked");
 
-    const manyPackages: Record<string, unknown> = { "": { name: "fixture", version: "1.0.0" } };
+    const manyPackages: Record<string, unknown> = {
+      "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
+    };
     for (let index = 0; index < 101; index += 1) {
       manyPackages[`node_modules/package-${index}`] = {
         name: `package-${index}`,
@@ -149,7 +151,7 @@ describe("createNpmInstallPlan", () => {
       lockfile(),
     );
     expect(mismatch.status).toBe("blocked");
-    expect(mismatch.reason).toContain("dependency graphs are inconsistent");
+    expect(mismatch.reason).toContain("dependencies declarations do not match");
   });
 
   it("blocks custom registry origins, weak integrity, linked packages, and missing integrity", () => {
@@ -157,7 +159,7 @@ describe("createNpmInstallPlan", () => {
       manifest(),
       lockfile({
         packages: {
-          "": { name: "fixture", version: "1.0.0" },
+          "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
           "node_modules/example": {
             name: "example",
             version: "1.0.0",
@@ -175,7 +177,7 @@ describe("createNpmInstallPlan", () => {
       manifest(),
       lockfile({
         packages: {
-          "": { name: "fixture", version: "1.0.0" },
+          "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
           "node_modules/example": {
             name: "example",
             version: "1.0.0",
@@ -191,7 +193,7 @@ describe("createNpmInstallPlan", () => {
       manifest(),
       lockfile({
         packages: {
-          "": { name: "fixture", version: "1.0.0" },
+          "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
           "node_modules/example": { link: true },
         },
       }),
@@ -202,7 +204,7 @@ describe("createNpmInstallPlan", () => {
       manifest(),
       lockfile({
         packages: {
-          "": { name: "fixture", version: "1.0.0" },
+          "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
           "node_modules/example": {
             name: "example",
             version: "1.0.0",
