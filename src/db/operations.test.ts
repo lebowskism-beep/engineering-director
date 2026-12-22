@@ -107,6 +107,28 @@ describe("claimOperation", () => {
     expect(client.query.mock.calls[4]?.[1]?.[8]).toBeNull();
   });
 
+  it("claims the dedicated workspace restore operation after the Eve tool approval gate", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ fencingToken: "3", leaseExpiresAt: "2026-12-22 19:00:00+00" }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    const result = await claimOperation(client, {
+      ...input,
+      kind: "workspace_restore",
+      approvalId: null,
+    });
+
+    expect(result).toMatchObject({ status: "claimed", fencingToken: "3" });
+    expect(client.query).toHaveBeenCalledTimes(6);
+    expect(client.query.mock.calls[4]?.[1]?.[7]).toBe("workspace_restore");
+    expect(client.query.mock.calls[4]?.[1]?.[8]).toBeNull();
+  });
+
   it("still requires approval for dependency-bearing operations", async () => {
     const client = createClient([]);
     await expect(claimOperation(client, {
