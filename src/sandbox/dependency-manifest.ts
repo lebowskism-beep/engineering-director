@@ -50,7 +50,7 @@ function parsePackageManager(value: unknown): PackageManager | null {
 }
 
 function normalizeLockfiles(lockfiles: readonly string[]): string[] {
-  const known = new Set(Object.values(LOCKFILES).flat());
+  const known = new Set<string>(Object.values(LOCKFILES).flat());
   return [...new Set(lockfiles.filter((name) => known.has(name)))].sort();
 }
 
