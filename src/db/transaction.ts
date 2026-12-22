@@ -75,6 +75,7 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
     const pool = poolFactory(connectionString);
     let client: DatabaseTransactionClient | undefined;
     let committed = false;
+    let failed = false;
 
     try {
       client = await pool.connect();
@@ -91,6 +92,7 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
       committed = true;
       return result;
     } catch (error) {
+      failed = true;
       if (client) {
         try {
           await client.query("ROLLBACK");
@@ -107,7 +109,7 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
       } catch (error) {
         // A close failure after COMMIT must not turn a committed operation
         // into an apparent failure that a durable workflow might repeat.
-        if (!committed) throw error;
+        if (!committed && !failed) throw error;
       }
     }
   };
