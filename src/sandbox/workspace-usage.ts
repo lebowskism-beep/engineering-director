@@ -28,7 +28,8 @@ export async function measureWorkspaceUsage(
   const root = probe.path.slice(0, probe.path.lastIndexOf("/"));
   const quotedRoot = shellQuote(root);
   const result = await sandbox.run({
-    command: \`mkdir -p -- \${quotedRoot} && du -sb -- \${quotedRoot} && find \${quotedRoot} -type f | wc -l\`,
+    command: "mkdir -p -- " + quotedRoot + " && du -sb -- " + quotedRoot +
+      " && find " + quotedRoot + " -type f | wc -l",
   });
 
   if (result.exitCode !== 0) {
