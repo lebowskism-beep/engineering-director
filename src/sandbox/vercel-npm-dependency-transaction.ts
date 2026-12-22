@@ -1,4 +1,7 @@
 import { Sandbox } from "@vercel/sandbox";
+import { validRange } from "semver";
+import { validateNpmTarballUrl } from "./npm-acquisition.js";
+import { verifyNpmArtifactIntegrity } from "./npm-integrity.js";
 import { createHash, randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import type { NpmDependencyBundleTransaction } from "./npm-dependency-bundle.js";
@@ -100,6 +103,7 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
     compressedBytes: number;
     expandedBytes: number;
   }>();
+  private toolchain?: { compressedBytes: number; expandedBytes: number };
   private committed = false;
   private disposed = false;
 
@@ -184,30 +188,110 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
     return parsed;
   }
 
+  async stageToolchainArtifact(input: {
+    name: "npm";
+    version: string;
+    nodeEngine: string;
+    tarballUrl: string;
+    integrity: string;
+    sha256: string;
+    bytes: Uint8Array;
+    signal?: AbortSignal;
+  }): Promise<NpmTarballPreflightReport> {
+    if (this.committed || this.disposed || this.toolchain) {
+      throw new Error("The npm CLI toolchain sandbox transaction is no longer writable.");
+    }
+    const url = validateNpmTarballUrl(input.tarballUrl);
+    const integrity = verifyNpmArtifactIntegrity(input.integrity, input.bytes);
+    const sha256 = createHash("sha256").update(input.bytes).digest("hex");
+    if (
+      input.name !== "npm" ||
+      !/^\\d+\\.\\d+\\.\\d+$/.test(input.version) ||
+      !input.nodeEngine ||
+      validRange(input.nodeEngine) === null ||
+      url.pathname !== `/npm/-/npm-${input.version}.tgz` ||
+      !/^[a-f0-9]{64}$/.test(input.sha256) ||
+      sha256 !== input.sha256 ||
+      input.bytes.byteLength === 0 ||
+      input.bytes.byteLength > 50 * 1024 * 1024 ||
+      integrity.status !== "verified" ||
+      integrity.weak ||
+      integrity.algorithm === null ||
+      integrity.algorithm === "sha1"
+    ) {
+      throw new Error("The npm CLI toolchain staging request is invalid or does not match verified metadata.");
+    }
+
+    const artifactPath = `${ARTIFACT_DIRECTORY}/${input.sha256}.tgz`;
+    await this.sandbox.writeFiles([{
+      path: artifactPath,
+      content: Buffer.from(input.bytes),
+    }]);
+
+    const stdout = boundedOutput(MAX_NPM_PREFLIGHT_OUTPUT_BYTES);
+    const stderr = boundedOutput(MAX_NPM_PREFLIGHT_OUTPUT_BYTES);
+    const result = await this.sandbox.runCommand({
+      cmd: "node",
+      args: [PREFLIGHT_CLI_PATH, artifactPath],
+      cwd: PROJECT_ROOT,
+      timeoutMs: NPM_ARTIFACT_PREFLIGHT_TIMEOUT_MS,
+      signal: input.signal,
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+    });
+    if (result.exitCode !== 0 || stdout.truncated() || stderr.truncated()) {
+      throw new Error("The isolated npm CLI archive preflight failed or exceeded its output limit.");
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stdout.text());
+    } catch {
+      throw new Error("The isolated npm CLI archive preflight returned invalid JSON.");
+    }
+    if (
+      !isPreflightReport(parsed) ||
+      parsed.packageName !== "npm" ||
+      parsed.packageVersion !== input.version ||
+      parsed.sha256 !== input.sha256 ||
+      parsed.compressedBytes !== input.bytes.byteLength
+    ) {
+      throw new Error("The isolated npm CLI archive identity does not match verified registry metadata.");
+    }
+
+    this.toolchain = {
+      compressedBytes: parsed.compressedBytes,
+      expandedBytes: parsed.expandedBytes,
+    };
+    return parsed;
+  }
+
   async commit(): Promise<{
     bundleId: string;
     artifactCount: number;
+    toolchainArtifactCount: number;
     compressedBytes: number;
     expandedBytes: number;
   }> {
     if (this.committed || this.disposed) {
       throw new Error("The npm artifact sandbox transaction cannot be committed.");
     }
-    if (this.staged.size !== this.expectedPackageCount) {
-      throw new Error("The npm artifact sandbox transaction is missing one or more packages.");
+    if (this.staged.size !== this.expectedPackageCount || !this.toolchain) {
+      throw new Error("The npm artifact sandbox transaction is missing one or more packages or its npm CLI toolchain.");
     }
 
     this.committed = true;
     return {
       bundleId: this.bundleId,
       artifactCount: this.staged.size,
+      toolchainArtifactCount: 1,
       compressedBytes: [...this.staged.values()].reduce(
         (total, item) => total + item.compressedBytes,
-        0,
+        this.toolchain.compressedBytes,
       ),
       expandedBytes: [...this.staged.values()].reduce(
         (total, item) => total + item.expandedBytes,
-        0,
+        this.toolchain.expandedBytes,
       ),
     };
   }
