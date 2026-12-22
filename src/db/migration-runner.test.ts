@@ -140,6 +140,34 @@ describe("guarded SQL migration runner", () => {
     expect(client.query).not.toHaveBeenCalledWith(migration.sql);
   });
 
+  it("backfills a missing checksum for an existing legacy migration without rerunning its SQL", async () => {
+    const { client, poolFactory } = createHarness([
+      { rows: [], rowCount: null }, // advisory lock
+      { rows: [{ table_name: "app.schema_migrations" }] },
+      { rows: [{ migrationId: migration.id, checksum: null }] },
+      { rows: [], rowCount: null }, // BEGIN
+      { rows: [], rowCount: null }, // ALTER TABLE
+      { rows: [], rowCount: 1 }, // checksum update
+      { rows: [], rowCount: null }, // COMMIT
+      { rows: [{ pg_advisory_unlock: true }], rowCount: 1 },
+    ]);
+
+    await expect(
+      applySqlMigrations({
+        connectionString,
+        target: "preview",
+        apply: true,
+        migrations: [migration],
+        poolFactory,
+      }),
+    ).resolves.toMatchObject({ status: "already_applied" });
+    expect(client.query).not.toHaveBeenCalledWith(migration.sql);
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("SET checksum = $2"),
+      [migration.id, migration.checksum],
+    );
+  });
+
   it("fails closed when an applied migration checksum differs", async () => {
     const { client, poolFactory } = createHarness([
       { rows: [], rowCount: null },
