@@ -1,6 +1,6 @@
 import type { SessionContext } from "eve/context";
 import { describe, expect, it } from "vitest";
-import { requireTenantCaller } from "./tenant-caller.js";
+import { requireTenantCaller, requireWorkspaceCaller } from "./tenant-caller.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
@@ -55,5 +55,27 @@ describe("requireTenantCaller", () => {
     expect(() => requireTenantCaller(context({ tenantRole: "root" }))).toThrow(
       "authenticated tenant user",
     );
+  });
+});
+
+
+describe("requireWorkspaceCaller", () => {
+  const workspaceId = "20000000-0000-4000-8000-000000000002";
+
+  it("returns only a workspace ID already present in verified route-auth attributes", () => {
+    expect(requireWorkspaceCaller(context({ workspaceId }))).toEqual({
+      tenantId,
+      userSubject,
+      tenantRole: "owner",
+      principalId: `${tenantId}:${userSubject}`,
+      workspaceId,
+    });
+  });
+
+  it("rejects missing or malformed workspace scope", () => {
+    expect(() => requireWorkspaceCaller(context())).toThrow("authenticated workspace user");
+    expect(() =>
+      requireWorkspaceCaller(context({ workspaceId: "not-a-uuid" })),
+    ).toThrow("authenticated workspace user");
   });
 });
