@@ -11,6 +11,7 @@
 - Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
 - Added a fixed hosted Node.js built-in test runner with a 30-second timeout, turn cancellation, and bounded model-visible output.
 - Added read-only Node dependency manifest analysis for staged package metadata, package manager/lockfile consistency, dependency declarations, Node engine requirements, and install lifecycle script detection. No install or script execution is performed. It does not run package scripts or install dependencies.
+- Added read-only npm lockfile v2/v3 analysis for package counts, tarball source origins, integrity metadata encoding and algorithm-specific digest length, local links, and install-script flags. No downloads, hash verification against artifact bytes, installs, or code execution occur.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
