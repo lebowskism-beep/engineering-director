@@ -7,6 +7,7 @@ import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import {
   getWorkspaceBaseline,
   registerWorkspaceFile,
+  assertWorkspaceTrackingCapacity,
   setWorkspaceBaseline,
 } from "../lib/workspace-baselines.js";
 import {
@@ -59,6 +60,7 @@ export default defineTool({
           getBaseline: getWorkspaceBaseline,
           setBaseline: setWorkspaceBaseline,
           registerWorkspaceFile,
+          assertTrackingCapacity: assertWorkspaceTrackingCapacity,
           async assertCapacity({ additionalBytes, additionalFiles }) {
             const sandbox = await ctx.getSandbox();
             const usage = await measureWorkspaceUsage(sandbox, repository);
