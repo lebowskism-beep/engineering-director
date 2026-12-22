@@ -1,5 +1,6 @@
 import { defineTool } from "eve/tools";
 import { beginWorkspaceMutation } from "../lib/workspace-revisions.js";
+import { beginWorkspaceOperation } from "../lib/workspace-operation.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
@@ -24,29 +25,57 @@ export default defineTool({
   async execute({ repository, path, commitSha }, ctx) {
     const canonicalRepository = workspaceFilePath(repository, path).repository;
     const finishMutation = beginWorkspaceMutation(canonicalRepository);
+    let operation: Awaited<ReturnType<typeof beginWorkspaceOperation>> | undefined;
     try {
-      return await stageRepositoryFile(
-      { repository, path, commitSha },
-      {
-        readFile: readRepositoryFile,
-        async readWorkspaceFile(filePath) {
-          const sandbox = await ctx.getSandbox();
-          return sandbox.readTextFile({ path: filePath });
+      operation = await beginWorkspaceOperation(ctx, "stage_repository_file", {
+        repository: canonicalRepository,
+        path,
+        commitSha: commitSha.toLowerCase(),
+      });
+      if (operation.status === "replay") {
+        return operation.result as {
+          repository: string;
+          path: string;
+          commitSha: string;
+          sizeBytes: number;
+          staged: true;
+          location: string;
+        };
+      }
+      const result = await stageRepositoryFile(
+        { repository, path, commitSha },
+        {
+          readFile: readRepositoryFile,
+          async readWorkspaceFile(filePath) {
+            const sandbox = await ctx.getSandbox();
+            return sandbox.readTextFile({ path: filePath });
+          },
+          async writeFile(file) {
+            await operation!.renewBeforeWrite();
+            const sandbox = await ctx.getSandbox();
+            await sandbox.writeTextFile(file);
+          },
+          getBaseline: getWorkspaceBaseline,
+          setBaseline: setWorkspaceBaseline,
+          registerWorkspaceFile,
+          async assertCapacity({ additionalBytes, additionalFiles }) {
+            const sandbox = await ctx.getSandbox();
+            const usage = await measureWorkspaceUsage(sandbox, repository);
+            assertWorkspaceCapacity({ usage, additionalBytes, additionalFiles });
+          },
         },
-        async writeFile(file) {
-          const sandbox = await ctx.getSandbox();
-          await sandbox.writeTextFile(file);
-        },
-        getBaseline: getWorkspaceBaseline,
-        setBaseline: setWorkspaceBaseline,
-        registerWorkspaceFile,
-        async assertCapacity({ additionalBytes, additionalFiles }) {
-          const sandbox = await ctx.getSandbox();
-          const usage = await measureWorkspaceUsage(sandbox, repository);
-          assertWorkspaceCapacity({ usage, additionalBytes, additionalFiles });
-        },
-      },
       );
+      await operation.complete(result);
+      return result;
+    } catch (error) {
+      if (operation?.status === "claimed") {
+        try {
+          await operation.fail("workspace_mutation_failed");
+        } catch {
+          // A lost lease or database outage is surfaced by the original error.
+        }
+      }
+      throw error;
     } finally {
       finishMutation();
     }
