@@ -11,5 +11,12 @@ export default defineAgent({
       ? selectedModel
       : DEFAULT_AGENT_MODEL;
   }),
+  experimental: {
+    workflow: {
+      ...(process.env.WORKFLOW_TARGET_WORLD === "@workflow/world-postgres"
+        ? { world: "@workflow/world-postgres" }
+        : {}),
+    },
+  },
   defaultTools: false,
 });
