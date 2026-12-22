@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS app.agent_sessions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
+  UNIQUE (tenant_id, workspace_id, id),
   UNIQUE (tenant_id, eve_session_id),
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS app.approvals (
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
+  UNIQUE (tenant_id, workspace_id, id),
   UNIQUE (tenant_id, workspace_id, approval_key),
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
@@ -130,10 +132,10 @@ CREATE TABLE IF NOT EXISTS app.operations (
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, initiated_by_subject)
     REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id, session_id)
-    REFERENCES app.agent_sessions (tenant_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id, approval_id)
-    REFERENCES app.approvals (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, session_id)
+    REFERENCES app.agent_sessions (tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, approval_id)
+    REFERENCES app.approvals (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   CHECK (result_ref IS NULL OR octet_length(result_ref::text) <= 16384),
   CHECK (
     (status IN ('pending', 'running', 'needs_reconciliation') AND completed_at IS NULL)
