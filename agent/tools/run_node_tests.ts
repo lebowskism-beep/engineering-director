@@ -19,7 +19,8 @@ export default defineTool({
       throw new Error("Isolated Node test execution is available only in the hosted Vercel runtime.");
     }
 
-    const paths = listRegisteredWorkspaceFiles(repository);
+    const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
+    const paths = listRegisteredWorkspaceFiles(canonicalRepository);
     if (paths.some(isSensitiveWorkspacePath)) {
       return {
         status: "blocked" as const,
