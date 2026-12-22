@@ -6,7 +6,7 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, and a narrowly scoped isolated Node test runner.
 
-The Eve agent exposes:
+Implemented capabilities and internal components:
 - Create a structured engineering plan.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
