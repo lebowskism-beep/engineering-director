@@ -77,7 +77,8 @@ function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
   ) {
     throw new Error("Neon Managed Better Auth base URL must be a clean HTTPS URL.");
   }
-  return url.toString().replace(/\\/$/, "");
+  const normalized = url.toString();
+  return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
 }
 
 function readBearerToken(request: Request): string | null {
