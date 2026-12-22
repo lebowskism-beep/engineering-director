@@ -14,6 +14,7 @@ export interface CreateWorkspaceSnapshotIntentInput {
   workspaceId: string;
   userSubject: string;
   operationId: string;
+  createdBySubject: string;
   workspaceRevision: number;
   sourceCommit?: string | null;
   archiveSha256: string;
@@ -93,6 +94,7 @@ function toRecord(row: Record<string, unknown>): WorkspaceSnapshotRecord {
     typeof row.tenantId !== "string" ||
     typeof row.workspaceId !== "string" ||
     typeof row.operationId !== "string" ||
+    typeof row.createdBySubject !== "string" ||
     !Number.isSafeInteger(workspaceRevision) ||
     !Number.isSafeInteger(byteCount) ||
     !Number.isSafeInteger(fileCount) ||
@@ -111,6 +113,7 @@ function toRecord(row: Record<string, unknown>): WorkspaceSnapshotRecord {
     tenantId: row.tenantId,
     workspaceId: row.workspaceId,
     operationId: row.operationId,
+    createdBySubject: row.createdBySubject,
     workspaceRevision,
     sourceCommit: row.sourceCommit,
     storageProvider: row.storageProvider,
@@ -129,6 +132,7 @@ const SNAPSHOT_COLUMNS = `
   tenant_id AS "tenantId",
   workspace_id AS "workspaceId",
   operation_id AS "operationId",
+  created_by_subject AS "createdBySubject",
   workspace_revision::text AS "workspaceRevision",
   source_commit AS "sourceCommit",
   storage_provider AS "storageProvider",
@@ -139,6 +143,24 @@ const SNAPSHOT_COLUMNS = `
   byte_count::text AS "byteCount",
   file_count AS "fileCount",
   status
+`;
+
+const QUALIFIED_SNAPSHOT_COLUMNS = `
+  snapshot.id,
+  snapshot.tenant_id AS "tenantId",
+  snapshot.workspace_id AS "workspaceId",
+  snapshot.operation_id AS "operationId",
+  snapshot.created_by_subject AS "createdBySubject",
+  snapshot.workspace_revision::text AS "workspaceRevision",
+  snapshot.source_commit AS "sourceCommit",
+  snapshot.storage_provider AS "storageProvider",
+  snapshot.bucket_name AS "bucketName",
+  snapshot.object_key AS "objectKey",
+  snapshot.archive_sha256 AS "archiveSha256",
+  snapshot.manifest_sha256 AS "manifestSha256",
+  snapshot.byte_count::text AS "byteCount",
+  snapshot.file_count AS "fileCount",
+  snapshot.status
 `;
 
 /**
@@ -155,6 +177,7 @@ export async function createWorkspaceSnapshotIntent(
 
   const workspaceResult = await client.query(
     `SELECT workspace.revision::text AS revision,
+            workspace.repository_commit AS "repositoryCommit",
             workspace.status,
             membership.role
      FROM app.workspaces AS workspace
@@ -177,8 +200,12 @@ export async function createWorkspaceSnapshotIntent(
   if (workspace.status !== "active" || workspace.role === "viewer") {
     throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required.");
   }
-  if (Number(workspace.revision) !== input.workspaceRevision) {
-    throw new WorkspaceSnapshotError("workspace_changed", "The workspace changed before the snapshot was reserved.");
+  if (
+    Number(workspace.revision) !== input.workspaceRevision ||
+    (typeof workspace.repositoryCommit === "string" &&
+      input.sourceCommit !== workspace.repositoryCommit)
+  ) {
+    throw new WorkspaceSnapshotError("workspace_changed", "The workspace source or revision changed before the snapshot was reserved.");
   }
 
   const operationResult = await client.query(
@@ -213,7 +240,9 @@ export async function createWorkspaceSnapshotIntent(
   if (existingRow) {
     const existing = toRecord(existingRow);
     if (
+      existing.status === "deleted" ||
       existing.workspaceId !== input.workspaceId ||
+      existing.createdBySubject !== input.userSubject ||
       existing.workspaceRevision !== input.workspaceRevision ||
       existing.sourceCommit !== (input.sourceCommit ?? null) ||
       existing.objectKey !== objectKey ||
@@ -312,8 +341,9 @@ export async function commitWorkspaceSnapshot(
   }
 
   const result = await client.query(
-    `SELECT ${SNAPSHOT_COLUMNS},
+    `SELECT ${QUALIFIED_SNAPSHOT_COLUMNS},
             workspace.revision::text AS "currentWorkspaceRevision",
+            workspace.last_checkpoint_id AS "lastCheckpointId",
             workspace.status AS "workspaceStatus",
             membership.role AS "memberRole"
      FROM app.workspace_snapshots AS snapshot
@@ -337,7 +367,11 @@ export async function commitWorkspaceSnapshot(
   if (!row) {
     throw new WorkspaceSnapshotError("snapshot_not_found", "The workspace snapshot is not available.");
   }
-  if (row.memberRole === "viewer" || row.workspaceStatus !== "active") {
+  if (
+    row.memberRole === "viewer" ||
+    row.workspaceStatus !== "active" ||
+    row.createdBySubject !== input.userSubject
+  ) {
     throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required.");
   }
   const snapshot = toRecord(row);
@@ -350,7 +384,7 @@ export async function commitWorkspaceSnapshot(
   if (snapshot.status === "committed") {
     return {
       snapshot,
-      isLatestCheckpoint: row.currentWorkspaceRevision === String(snapshot.workspaceRevision),
+      isLatestCheckpoint: row.lastCheckpointId === snapshot.id,
     };
   }
   if (snapshot.status !== "pending" && snapshot.status !== "needs_reconciliation") {
@@ -411,27 +445,37 @@ export async function commitWorkspaceSnapshot(
 
 export async function markWorkspaceSnapshotNeedsReconciliation(
   client: DatabaseTransactionClient,
-  input: { tenantId: string; workspaceId: string; snapshotId: string; errorCode: string },
+  input: { tenantId: string; workspaceId: string; userSubject: string; snapshotId: string; errorCode: string },
 ): Promise<void> {
   if (
     !isValidTenantId(input.tenantId) ||
     !isValidTenantId(input.workspaceId) ||
     !isValidTenantId(input.snapshotId) ||
+    input.userSubject.length < 1 ||
+    input.userSubject.length > 255 ||
     !/^[a-z0-9_]{1,100}$/.test(input.errorCode)
   ) {
     throw new WorkspaceSnapshotError("invalid_input", "Workspace snapshot reconciliation metadata is invalid.");
   }
   const updated = await client.query(
-    `UPDATE app.workspace_snapshots
+    `UPDATE app.workspace_snapshots AS snapshot
      SET status = 'needs_reconciliation',
-         error_code = $4,
+         error_code = $5,
          updated_at = now()
-     WHERE tenant_id = $1::uuid
-       AND workspace_id = $2::uuid
-       AND id = $3::uuid
-       AND status = 'pending'
-     RETURNING id`,
-    [input.tenantId, input.workspaceId, input.snapshotId, input.errorCode],
+     FROM app.tenant_memberships AS membership
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = membership.tenant_id
+     WHERE snapshot.tenant_id = $1::uuid
+       AND snapshot.workspace_id = $2::uuid
+       AND snapshot.id = $3::uuid
+       AND snapshot.created_by_subject = $4
+       AND snapshot.status = 'pending'
+       AND membership.tenant_id = snapshot.tenant_id
+       AND membership.user_subject = $4
+       AND membership.status = 'active'
+       AND tenant.status = 'active'
+     RETURNING snapshot.id`,
+    [input.tenantId, input.workspaceId, input.snapshotId, input.userSubject, input.errorCode],
   );
   if (updated.rowCount !== 1) {
     throw new WorkspaceSnapshotError("snapshot_state_conflict", "The pending workspace snapshot could not be moved to reconciliation.");
