@@ -20,13 +20,13 @@
 - npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1 integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 
 ## Latest code CI evidence
-The latest dependency-manifest-analysis CI run completed successfully:
+The latest npm-lockfile-analysis CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **93 passed across 13 test files**.
+- Unit tests: **102 passed across 14 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51092910789
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51094791600
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
