@@ -93,6 +93,17 @@ describe("analyzeNpmLockfile", () => {
     expect(result.weakIntegrityCount).toBe(1);
   });
 
+  it("parses multiple whitespace-separated integrity digests", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/multi-hash": {
+        resolved: "https://registry.npmjs.org/multi-hash/-/multi-hash.tgz",
+        integrity: "sha512-" + Buffer.alloc(64).toString("base64") + "  sha256-" + Buffer.alloc(32).toString("base64"),
+      },
+    }));
+    expect(result.malformedIntegrityCount).toBe(0);
+    expect(result.packages[0].integrity).toBe("strong");
+  });
+
   it("rejects integrity strings with the wrong digest byte length", () => {
     const result = analyzeNpmLockfile(lockfile({
       "node_modules/wrong-length": {
