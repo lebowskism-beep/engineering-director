@@ -2,6 +2,7 @@ import {
   commitWorkspaceSnapshot,
   createWorkspaceSnapshotIntent,
   markWorkspaceSnapshotNeedsReconciliation,
+  getLatestCommittedWorkspaceSnapshot,
   WorkspaceSnapshotError,
   type WorkspaceSnapshotRecord,
 } from "../db/workspace-snapshots.js";
@@ -10,6 +11,7 @@ import { withDatabaseTransaction } from "../db/transaction.js";
 import {
   decodeWorkspaceSnapshotArchive,
   type WorkspaceSnapshotArchive,
+  type DecodedWorkspaceSnapshot,
 } from "../sandbox/workspace-snapshot-archive.js";
 import {
   createNeonObjectStorage,
@@ -223,4 +225,64 @@ export async function persistWorkspaceSnapshot(
       { cause: error },
     );
   }
+}
+
+
+export interface LoadedWorkspaceSnapshotForRestore {
+  snapshot: WorkspaceSnapshotRecord;
+  repository: string;
+  currentWorkspaceRevision: number;
+  decoded: DecodedWorkspaceSnapshot;
+}
+
+/** Reads and verifies the latest committed checkpoint without modifying the workspace. */
+export async function loadLatestWorkspaceSnapshotForRestore(
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    userSubject: string;
+    expectedOperationId?: string;
+    signal?: AbortSignal;
+  },
+  dependencies?: WorkspaceSnapshotServiceDependencies,
+): Promise<LoadedWorkspaceSnapshotForRestore> {
+  if (input.signal?.aborted) {
+    throw new Error("Workspace checkpoint retrieval was cancelled.");
+  }
+  const activeDependencies = dependencies ?? createDefaultDependencies();
+  const metadata = await activeDependencies.withTransaction((client) =>
+    getLatestCommittedWorkspaceSnapshot(client, {
+      tenantId: input.tenantId,
+      workspaceId: input.workspaceId,
+      userSubject: input.userSubject,
+      ...(input.expectedOperationId ? { expectedOperationId: input.expectedOperationId } : {}),
+    }),
+  );
+
+  const stored = await activeDependencies.storage.getArchive(
+    metadata.snapshot.objectKey,
+    input.signal,
+  );
+  if (
+    !stored ||
+    stored.contentLength !== metadata.snapshot.byteCount ||
+    stored.body.byteLength !== metadata.snapshot.byteCount
+  ) {
+    throw new Error("The latest workspace checkpoint is missing or has an invalid size.");
+  }
+
+  const decoded = decodeWorkspaceSnapshotArchive({
+    body: stored.body,
+    expectedArchiveSha256: metadata.snapshot.archiveSha256,
+    expectedManifestSha256: metadata.snapshot.manifestSha256,
+    expectedRepository: metadata.repository,
+  });
+  if (
+    decoded.manifest.workspaceRevision !== metadata.snapshot.workspaceRevision ||
+    decoded.manifest.sourceCommit !== metadata.snapshot.sourceCommit ||
+    decoded.files.length !== metadata.snapshot.fileCount
+  ) {
+    throw new Error("The workspace checkpoint manifest does not match its committed Postgres metadata.");
+  }
+  return { ...metadata, decoded };
 }
