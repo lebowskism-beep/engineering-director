@@ -150,7 +150,7 @@ function setup(options: {
       let exitCode = 0;
       if (command.cmd === "sha256sum") {
         const isNpmCli = command.args[0]?.includes(npmCliSha256);
-        output(`${isNpmCli ? options.npmCliDigest ?? npmCliSha256 : options.artifactDigest ?? sha256}  ${command.args[0]}\\n`);
+        output(`${isNpmCli ? options.npmCliDigest ?? npmCliSha256 : options.artifactDigest ?? sha256}  ${command.args[0]}\n`);
       } else if (command.cmd === "node" && command.args[0]?.endsWith("npm-cli-extract-cli.mjs")) {
         output(JSON.stringify({
           name: "npm",
@@ -163,14 +163,14 @@ function setup(options: {
         }));
         exitCode = options.npmCliExtractionExitCode ?? 0;
       } else if (command.cmd === "node" && command.args[0] === "--version") {
-        output(options.nodeVersion ?? "v24.11.1\\n");
+        output(options.nodeVersion ?? "v24.11.1\n");
       } else if (command.cmd === "node" && command.args[0] === npmCliPath && command.args[1] === "--version") {
-        output(options.npmVersion ?? "10.8.2\\n");
+        output(options.npmVersion ?? "10.8.2\n");
       } else if (command.cmd === "node" && command.args[0] === npmCliPath && command.args[1] === "ci") {
-        output(options.installOutput ?? "added 1 package\\n");
+        output(options.installOutput ?? "added 1 package\n");
         exitCode = options.installExitCode ?? 0;
       } else if (command.cmd === "node" && command.args[0] === "--test") {
-        output("tests passed\\n");
+        output("tests passed\n");
         exitCode = options.testExitCode ?? 0;
       } else {
         exitCode = 99;
