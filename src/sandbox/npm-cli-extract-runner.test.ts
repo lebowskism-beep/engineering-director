@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { create } from "tar";
 import { afterEach, describe, expect, it } from "vitest";
 import { extractVerifiedNpmCliArchive } from "./npm-cli-extract-runner.mjs";
@@ -39,7 +39,7 @@ async function makeArchive(options: {
   }
   for (const [path, content] of Object.entries(options.extraFiles ?? {})) {
     const target = join(packageRoot, path);
-    await mkdir(join(target, ".."), { recursive: true });
+    await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content);
   }
   if (options.symlinkPath) {
@@ -90,14 +90,17 @@ describe("extractVerifiedNpmCliArchive", () => {
 
   it("rejects a digest mismatch before extraction", async () => {
     const fixture = await makeArchive();
+    const wrongSha256 = "a".repeat(64);
+    const wrongArchivePath = join(dirname(fixture.archivePath), `${wrongSha256}.tgz`);
+    await writeFile(wrongArchivePath, fixture.bytes);
     await expect(extractVerifiedNpmCliArchive({
-      archivePath: fixture.archivePath,
-      expectedSha256: "a".repeat(64),
+      archivePath: wrongArchivePath,
+      expectedSha256: wrongSha256,
       expectedVersion: version,
       expectedNodeEngine: nodeEngine,
       projectRoot: fixture.projectRoot,
       destinationPath: join(fixture.root, "out"),
-    })).rejects.toThrow("content-addressed artifact location");
+    })).rejects.toThrow("approved SHA-256 digest");
   });
 
   it("rejects wrong package identity, version, or Node engine metadata", async () => {
