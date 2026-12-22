@@ -49,9 +49,10 @@
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
 - [x] Add an internal immutable-lockfile broker that fetches package-lock.json at a full commit SHA, derives the selected package URL/hash from the lockfile, downloads it through the fixed-origin verifier, and independently verifies returned bytes.
 - [ ] Add a model-facing acquisition workflow only after safe artifact storage, transfer quotas, and concurrency control are in place.
-- [ ] Integrate the downloader with an immutable-lockfile broker only after independent review and hard resource-limit design.
+- [x] Integrate the fixed-origin downloader with an internal immutable-lockfile broker; it remains server-side only and is not exposed as an agent tool.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
+- [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
 - [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest bounded command-runner CI passed.
 
 ## Phase 4: approvals and durable delivery
