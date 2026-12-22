@@ -259,7 +259,7 @@ export async function withWorkspaceSnapshotLock<T>(
 
 export async function getCallerWorkspaceDatabaseRevisionState(
   ctx: SessionContext,
-): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null }> {
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null; repository: string }> {
   const caller = requireWorkspaceCaller(ctx);
   return withDatabaseTransaction((client) =>
     getWorkspaceDatabaseRevisionState(
