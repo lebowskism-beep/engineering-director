@@ -192,6 +192,9 @@ export async function withWorkspaceSnapshotLock<T>(
     throw new Error("The approved durable workspace revision is invalid.");
   }
   const caller = requireWorkspaceCaller(ctx);
+  if (caller.tenantRole === "viewer") {
+    throw new Error("An active workspace member with write access is required to run project code.");
+  }
   return withDatabaseTransaction(async (client) => {
     const access = await findWorkspaceAccess(
       client,
