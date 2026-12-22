@@ -31,6 +31,17 @@ export interface WorkspaceSnapshotServiceDependencies {
   storage: NeonObjectStorage;
 }
 
+export class WorkspaceSnapshotPersistenceError extends Error {
+  constructor(
+    message: string,
+    readonly intentCreated: boolean,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "WorkspaceSnapshotPersistenceError";
+  }
+}
+
 export interface PersistWorkspaceSnapshotInput {
   tenantId: string;
   workspaceId: string;
@@ -96,20 +107,29 @@ export async function persistWorkspaceSnapshot(
   }
 
   const activeDependencies = dependencies ?? createDefaultDependencies();
-  const intent = await activeDependencies.withTransaction((client) =>
-    activeDependencies.repository.createIntent(client, {
-      tenantId: input.tenantId,
-      workspaceId: input.workspaceId,
-      userSubject: input.userSubject,
-      operationId: input.operationId,
-      workspaceRevision: decoded.manifest.workspaceRevision,
-      sourceCommit: decoded.manifest.sourceCommit,
-      archiveSha256: input.archive.archiveSha256,
-      manifestSha256: input.archive.manifestSha256,
-      byteCount: input.archive.byteCount,
-      fileCount: input.archive.fileCount,
-    }),
-  );
+  let intent: Awaited<ReturnType<typeof createWorkspaceSnapshotIntent>>;
+  try {
+    intent = await activeDependencies.withTransaction((client) =>
+      activeDependencies.repository.createIntent(client, {
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        userSubject: input.userSubject,
+        operationId: input.operationId,
+        workspaceRevision: decoded.manifest.workspaceRevision,
+        sourceCommit: decoded.manifest.sourceCommit,
+        archiveSha256: input.archive.archiveSha256,
+        manifestSha256: input.archive.manifestSha256,
+        byteCount: input.archive.byteCount,
+        fileCount: input.archive.fileCount,
+      }),
+    );
+  } catch (error) {
+    throw new WorkspaceSnapshotPersistenceError(
+      "The workspace snapshot intent could not be reserved.",
+      false,
+      { cause: error },
+    );
+  }
 
   if (intent.status === "delete_pending" || intent.status === "deleted") {
     throw new Error("The workspace snapshot is already being deleted or has been deleted.");
@@ -187,6 +207,10 @@ export async function persistWorkspaceSnapshot(
     } catch {
       // The pending row is itself durable evidence for the reconciliation worker.
     }
-    throw error;
+    throw new WorkspaceSnapshotPersistenceError(
+      "The workspace snapshot requires reconciliation after an uncertain storage operation.",
+      true,
+      { cause: error },
+    );
   }
 }
