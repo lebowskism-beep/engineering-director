@@ -25,31 +25,24 @@
 - [ ] Verify live private-repository inspection with an optional fine-grained token.
 - [ ] Generate architecture inventory and risk report from inspected evidence.
 
-## Phase 3: controlled implementation
-- [ ] Provision isolated execution sandbox.
-- [ ] Add scoped file read/write and terminal tools.
-- [ ] Require branch-scoped changes and verified checkpoints.
-- [ ] Add diff review, test evidence, and regression tracking.
+## Phase 3: controlled workspace and execution
+- [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
+- [x] Use Eve's native per-session sandbox API rather than adding a separate sandbox SDK.
+- [ ] Configure Eve sandbox provider with deny-all network for Vercel and Docker.
+- [ ] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
+- [ ] Reject traversal, absolute paths, symlinks, submodules, binary files, and oversized content.
+- [ ] Add unit tests for path validation and workspace tool contracts.
+- [ ] Add fixed server-side validation command templates with timeout, cancellation, output caps, and exit-code checks.
+- [ ] Return bounded diffs and test evidence for human review; do not push or merge.
+- [ ] Complete independent security review and CI verification.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
 - [ ] Add specialist review orchestration and bounded retries.
 - [ ] Add release readiness checks.
+- [ ] Add GitHub write tools behind exact-action human approval.
 - [ ] Add deployment tools behind explicit human approval.
 - [ ] Add evaluations for security, recovery, quality, and interruption handling.
 
 ## Release policy
 No production deployment is configured or permitted by default. A human must explicitly authorize any production release.
-
-
-## Phase 3 execution design and acceptance criteria
-
-- [x] Define sandbox trust boundaries, network policy, resource limits, command validation, evidence contract, and acceptance criteria.
-- [ ] Pin and add the official `@vercel/sandbox` SDK.
-- [ ] Provision short-lived, non-persistent, one-vCPU sandboxes with deny-all network by default.
-- [ ] Stage public repository snapshots at immutable commit SHAs without exposing credentials.
-- [ ] Add narrowly scoped sandbox file and command tools with server-side validation.
-- [ ] Enforce timeouts, output limits, exit-code checks, and guaranteed cleanup.
-- [ ] Return bounded diffs and test evidence for human review; do not push or merge.
-- [ ] Add unit tests with a mocked sandbox boundary and separately gated integration tests.
-- [ ] Complete independent security review and CI verification.
