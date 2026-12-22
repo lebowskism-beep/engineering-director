@@ -19,7 +19,7 @@
 
 ## Workspace concurrency, replay, and quotas
 
-- Neon Object Storage is enabled on the isolated Preview branch and contains a private `engineering-workspaces` bucket. The bucket is not yet connected to the app: no S3 credential has been created, no S3 client is configured, and no workspace files have been uploaded. The Preview branch expires after seven days; production storage remains untouched.
+- Neon Object Storage is enabled on the isolated Preview branch with a private `engineering-workspaces` bucket. A branch-scoped `storage:read`/`storage:write` credential is stored in sensitive Vercel Preview variables, and the bounded server-only S3 adapter is implemented. The adapter is not yet wired into snapshot creation/restore and no workspace files have been uploaded. The Preview branch has no scheduled expiration but is not deletion-protected on the Free plan; production storage remains untouched.
 
 
 - Workspace file writes and GitHub staging use durable PostgreSQL operation claims, actor-bound idempotency, fenced leases, lease renewal, terminal result replay, and expired-lease quarantine.
