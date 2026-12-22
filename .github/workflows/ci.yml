@@ -76,6 +76,7 @@ jobs:
       - name: Configure ephemeral encrypted Workflow test runtime
         run: |
           key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
+          eval_auth_token="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           encryption_keys="$(node -e 'process.stdout.write(JSON.stringify([{ id: "ci", from: "2020-01-01T00:00:00Z", key: process.argv[1] }]))' "$key")"
           {
             printf 'WORKFLOW_TARGET_WORLD=%s\n' '@workflow/world-postgres'
@@ -85,6 +86,7 @@ jobs:
             printf 'WORKFLOW_POSTGRES_WORKER_CONCURRENCY=%s\n' '2'
             printf 'WORKFLOW_POSTGRES_MAX_POOL_SIZE=%s\n' '4'
             printf 'WORKFLOW_POSTGRES_ENCRYPTION_KEYS=%s\n' "$encryption_keys"
+            printf 'EVE_EVAL_AUTH_TOKEN=%s\n' "$eval_auth_token"
           } >> "$GITHUB_ENV"
       - name: Smoke test self-hosted Next.js and Eve
         env:
