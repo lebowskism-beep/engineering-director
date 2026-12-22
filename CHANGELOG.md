@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Introduced a provider-neutral isolated execution contract. Test execution, npm artifact-bundle creation, and snapshot-backed offline installation now obtain disposable sandboxes through a single adapter boundary. Vercel Sandbox remains the only enabled provider; unknown provider selections fail closed. Added contract tests for creation, snapshot restore, delegation, and fail-closed selection. No workload migration or second provider is claimed.
 - Added authenticated tenant API route tests for organization listing, owner creation, idempotency, first-personal-tenant bootstrap, same-origin enforcement, malformed requests, and oversized request bodies. CI now runs 389 tests across 50 files.
 - Disabled automatic Vercel Git deployments in `vercel.json`; Preview deployments are now deliberately requested after verification to preserve the free deployment quota.
 - Reconciled the concurrency, architecture, known-issues, and roadmap documentation with the implemented tenant auth, durable workspace operation leases, snapshot row locks, and remaining release gates.
