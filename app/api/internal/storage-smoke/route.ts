@@ -9,6 +9,37 @@ export const revalidate = 0;
 
 const PREVIEW_STORAGE_BRANCH_ID = "br-morning-bar-bm4iwmge";
 
+type StorageFailureStage = "upload" | "readback" | "cleanup";
+type StorageFailureCategory =
+  | "INVALID_CREDENTIAL"
+  | "SIGNATURE_REJECTED"
+  | "ACCESS_DENIED"
+  | "REQUEST_TIME_SKEW"
+  | "STORAGE_CONFIGURATION_ERROR"
+  | "STORAGE_RESOURCE_NOT_FOUND"
+  | "AUTHENTICATION_OR_AUTHORIZATION_FAILED"
+  | "STORAGE_SERVICE_ERROR"
+  | "NETWORK_ERROR"
+  | "READBACK_MISMATCH"
+  | "STORAGE_REQUEST_FAILED";
+
+function safeFailureCategory(error: unknown): StorageFailureCategory {
+  const details = safeFailureDetails(error);
+  if (details.s3Code === "InvalidAccessKeyId") return "INVALID_CREDENTIAL";
+  if (details.s3Code === "SignatureDoesNotMatch") return "SIGNATURE_REJECTED";
+  if (details.s3Code === "AccessDenied") return "ACCESS_DENIED";
+  if (details.s3Code === "RequestTimeTooSkewed") return "REQUEST_TIME_SKEW";
+  if (details.s3Code === "InvalidBucketName") return "STORAGE_CONFIGURATION_ERROR";
+  if (details.s3Code === "NoSuchBucket" || details.s3Code === "NoSuchKey") {
+    return "STORAGE_RESOURCE_NOT_FOUND";
+  }
+  if (details.httpStatus === 403) return "AUTHENTICATION_OR_AUTHORIZATION_FAILED";
+  if (details.httpStatus === 404) return "STORAGE_RESOURCE_NOT_FOUND";
+  if (details.httpStatus !== null && details.httpStatus >= 500) return "STORAGE_SERVICE_ERROR";
+  if (details.errorName === "TypeError") return "NETWORK_ERROR";
+  return "STORAGE_REQUEST_FAILED";
+}
+
 function safeFailureDetails(error: unknown): {
   errorName: string;
   httpStatus: number | null;
@@ -69,6 +100,7 @@ export async function GET(): Promise<Response> {
   let cleanupSucceeded = true;
   let uploadAttempted = false;
   let stage: "upload" | "readback" = "upload";
+  const failures: Array<{ stage: StorageFailureStage; category: StorageFailureCategory }> = [];
   try {
     uploadAttempted = true;
     await storage.putArchive({ objectKey, body, sha256 });
@@ -85,6 +117,7 @@ export async function GET(): Promise<Response> {
       stored.body.equals(body),
     );
     if (!verified) {
+      failures.push({ stage: "readback", category: "READBACK_MISMATCH" });
       console.error("[storage-smoke] read-back mismatch", {
         headFound: Boolean(head),
         archiveFound: Boolean(stored),
@@ -95,6 +128,7 @@ export async function GET(): Promise<Response> {
     }
   } catch (error) {
     verified = false;
+    failures.push({ stage, category: safeFailureCategory(error) });
     console.error(`[storage-smoke] ${stage} failed`, safeFailureDetails(error));
   } finally {
     if (uploadAttempted) {
@@ -102,6 +136,7 @@ export async function GET(): Promise<Response> {
         await storage.deleteArchive(objectKey);
       } catch (error) {
         cleanupSucceeded = false;
+        failures.push({ stage: "cleanup", category: safeFailureCategory(error) });
         console.error("[storage-smoke] cleanup failed", safeFailureDetails(error));
       }
     }
@@ -114,6 +149,7 @@ export async function GET(): Promise<Response> {
       uploadAndReadVerified: verified,
       cleanupSucceeded,
       byteCount: body.byteLength,
+      ...(failures.length > 0 ? { failures } : {}),
     },
     {
       status: ok ? 200 : 503,
