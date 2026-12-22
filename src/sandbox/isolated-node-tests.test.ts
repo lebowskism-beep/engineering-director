@@ -150,46 +150,12 @@ describe("runNodeTestsInIsolatedSandbox", () => {
     expect(oversizedFile.status).toBe("blocked");
     expect(oversizedFile.reason).toContain("invalid file path or non-text file");
 
+    const oversizedWorkspaceFiles = Array.from({ length: 201 }, (_, index) => ({
+      path: `test/${index}.test.js`,
+      content: "x".repeat(100_000),
+    }));
     const oversizedWorkspace = await runNodeTestsInIsolatedSandbox(
-      {
-        repository,
-        files: [
-          { path: "test/a.test.js", content: "a".repeat(60_000) },
-          { path: "test/b.test.js", content: "b".repeat(60_000) },
-          { path: "test/c.test.js", content: "c".repeat(60_000) },
-          { path: "test/d.test.js", content: "d".repeat(60_000) },
-          { path: "test/e.test.js", content: "e".repeat(60_000) },
-          { path: "test/f.test.js", content: "f".repeat(60_000) },
-          { path: "test/g.test.js", content: "g".repeat(60_000) },
-          { path: "test/h.test.js", content: "h".repeat(60_000) },
-          { path: "test/i.test.js", content: "i".repeat(60_000) },
-          { path: "test/j.test.js", content: "j".repeat(60_000) },
-          { path: "test/k.test.js", content: "k".repeat(60_000) },
-          { path: "test/l.test.js", content: "l".repeat(60_000) },
-          { path: "test/m.test.js", content: "m".repeat(60_000) },
-          { path: "test/n.test.js", content: "n".repeat(60_000) },
-          { path: "test/o.test.js", content: "o".repeat(60_000) },
-          { path: "test/p.test.js", content: "p".repeat(60_000) },
-          { path: "test/q.test.js", content: "q".repeat(60_000) },
-          { path: "test/r.test.js", content: "r".repeat(60_000) },
-          { path: "test/s.test.js", content: "s".repeat(60_000) },
-          { path: "test/t.test.js", content: "t".repeat(60_000) },
-          { path: "test/u.test.js", content: "u".repeat(60_000) },
-          { path: "test/v.test.js", content: "v".repeat(60_000) },
-          { path: "test/w.test.js", content: "w".repeat(60_000) },
-          { path: "test/x.test.js", content: "x".repeat(60_000) },
-          { path: "test/y.test.js", content: "y".repeat(60_000) },
-          { path: "test/z.test.js", content: "z".repeat(60_000) },
-          { path: "test/aa.test.js", content: "a".repeat(60_000) },
-          { path: "test/bb.test.js", content: "b".repeat(60_000) },
-          { path: "test/cc.test.js", content: "c".repeat(60_000) },
-          { path: "test/dd.test.js", content: "d".repeat(60_000) },
-          { path: "test/ee.test.js", content: "e".repeat(60_000) },
-          { path: "test/ff.test.js", content: "f".repeat(60_000) },
-          { path: "test/gg.test.js", content: "g".repeat(60_000) },
-          { path: "test/hh.test.js", content: "h".repeat(60_000) },
-        ],
-      },
+      { repository, files: oversizedWorkspaceFiles },
       { createSandbox },
     );
     expect(oversizedWorkspace.status).toBe("blocked");
