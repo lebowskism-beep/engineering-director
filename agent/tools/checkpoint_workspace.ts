@@ -127,6 +127,10 @@ export default defineTool({
       throw new Error("Durable workspace checkpoints are available only in the hosted application runtime.");
     }
     const repository = canonicalRepository(input.repository);
+    const caller = requireWorkspaceCaller(ctx);
+    if (caller.tenantRole === "viewer") {
+      throw new Error("An active workspace member with write access is required to checkpoint this workspace.");
+    }
     if (!isWorkspaceRevisionCurrent(repository, input.workspaceRevision)) {
       throw new Error("The approved session workspace revision is stale. Request a fresh checkpoint approval.");
     }
@@ -149,7 +153,6 @@ export default defineTool({
 
     let snapshotPersisted = false;
     try {
-      const caller = requireWorkspaceCaller(ctx);
       const currentDatabaseRevision = await getCallerWorkspaceDatabaseRevision(ctx);
       if (currentDatabaseRevision !== input.workspaceDatabaseRevision) {
         throw new Error("The durable workspace changed after approval. Read the current revision and request approval again.");
