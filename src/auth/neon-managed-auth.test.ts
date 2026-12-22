@@ -108,7 +108,7 @@ describe("Neon Managed Better Auth verification", () => {
     });
 
     await expect(auth(request)).rejects.toThrow("invalid or expired");
-  });;
+  });
 
   it("rejects users without an active tenant membership", async () => {
     const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => null) });
