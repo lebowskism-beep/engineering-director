@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
+import { validRange } from "semver";
 import { Sandbox } from "@vercel/sandbox";
 import { loadNpmPreflightRuntimeFiles } from "./npm-preflight-runtime.js";
 import {
   MAX_NPM_ARTIFACT_BYTES,
+  verifyNpmArtifactIntegrity,
 } from "./npm-integrity.js";
+import { validateNpmTarballUrl } from "./npm-acquisition.js";
 import {
   MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES,
   MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES,
@@ -28,6 +32,12 @@ export interface VercelNpmBundleTransactionOptions {
   packageManager: string;
   nodeEngine: string | null;
   expectedPackageCount: number;
+  expectedToolchainArtifactCount: 1;
+  npmCliVersion: string;
+  npmCliNodeEngine: string;
+  npmCliTarballUrl: string;
+  npmCliIntegrity: string;
+  npmCliSha256: string;
   maxCompressedBytes: number;
   maxExpandedBytes: number;
   signal?: AbortSignal;
@@ -76,6 +86,22 @@ interface StagedArtifact {
   hasInstallScript: boolean;
 }
 
+interface StagedToolchainArtifact {
+  name: "npm";
+  version: string;
+  nodeEngine: string;
+  tarballUrl: string;
+  integrity: string;
+  sha256: string;
+  compressedBytes: number;
+  expandedBytes: number;
+  expandedFileBytes: number;
+  entryCount: number;
+  fileCount: number;
+  directoryCount: number;
+  maxPathDepth: number;
+}
+
 function parsePreflightReport(output: string): NpmTarballPreflightReport {
   if (Buffer.byteLength(output, "utf8") > MAX_PREFLIGHT_OUTPUT_BYTES) {
     throw new Error("The isolated archive preflight output exceeded its 16 KiB limit.");
@@ -115,6 +141,11 @@ function assertWithinTransactionLimits(
   if (
     !Number.isSafeInteger(input.expectedPackageCount) ||
     input.expectedPackageCount <= 0 ||
+    input.expectedToolchainArtifactCount !== 1 ||
+    !/^\\d+\\.\\d+\\.\\d+$/.test(input.npmCliVersion) ||
+    !input.npmCliNodeEngine ||
+    validRange(input.npmCliNodeEngine) === null ||
+    !/^[a-f0-9]{64}$/.test(input.npmCliSha256) ||
     input.expectedPackageCount > 100 ||
     !Number.isSafeInteger(input.maxCompressedBytes) ||
     input.maxCompressedBytes <= 0 ||
@@ -160,6 +191,7 @@ export async function beginVercelNpmBundleTransaction(
   let finalized = false;
   let abortRequested = false;
   const staged = new Map<string, StagedArtifact>();
+  let stagedToolchain: StagedToolchainArtifact | undefined;
   let totalCompressedBytes = 0;
   let totalExpandedBytes = 0;
 
@@ -185,6 +217,129 @@ export async function beginVercelNpmBundleTransaction(
     })));
 
     const transaction: NpmDependencyBundleTransaction = {
+      async stageToolchainArtifact(artifact) {
+        throwIfAborted(input.signal);
+        if (abortRequested || finalized || stagedToolchain) {
+          throw new Error("The npm toolchain transaction is no longer active or already has a staged CLI.");
+        }
+        const expectedUrl = validateNpmTarballUrl(input.npmCliTarballUrl);
+        const expectedPath = `/npm/-/npm-${input.npmCliVersion}.tgz`;
+        const integrityCheck = verifyNpmArtifactIntegrity(artifact.integrity, artifact.bytes);
+        const computedSha256 = createHash("sha256").update(artifact.bytes).digest("hex");
+        if (
+          artifact.name !== "npm" ||
+          artifact.version !== input.npmCliVersion ||
+          artifact.nodeEngine !== input.npmCliNodeEngine ||
+          artifact.tarballUrl !== expectedUrl.href ||
+          expectedUrl.pathname !== expectedPath ||
+          artifact.integrity !== input.npmCliIntegrity ||
+          artifact.sha256 !== input.npmCliSha256 ||
+          computedSha256 !== artifact.sha256 ||
+          artifact.bytes.byteLength === 0 ||
+          artifact.bytes.byteLength > MAX_NPM_ARTIFACT_BYTES ||
+          integrityCheck.status !== "verified" ||
+          integrityCheck.weak ||
+          integrityCheck.algorithm === null ||
+          integrityCheck.algorithm === "sha1"
+        ) {
+          throw new Error("The npm CLI toolchain artifact does not match the verified immutable npm metadata.");
+        }
+
+        const sameDigestDependency = [...staged.values()].find((item) => item.sha256 === artifact.sha256);
+        if (
+          sameDigestDependency &&
+          (sameDigestDependency.name !== artifact.name || sameDigestDependency.version !== artifact.version)
+        ) {
+          throw new Error("The npm CLI toolchain digest conflicts with an application dependency identity.");
+        }
+        if (
+          sameToolchainDigest &&
+          (sameToolchainDigest.name !== artifact.name || sameToolchainDigest.version !== artifact.version)
+        ) {
+          throw new Error("An application dependency digest conflicts with the npm CLI toolchain identity.");
+        }
+        const nextCompressedBytes = totalCompressedBytes + artifact.bytes.byteLength;
+        if (nextCompressedBytes > input.maxCompressedBytes) {
+          throw new Error("The Vercel sandbox transaction exceeded its compressed-byte budget.");
+        }
+
+        const relativeArtifactPath = `${SANDBOX_ARTIFACT_DIRECTORY}/${artifact.sha256}.tgz`;
+        const absoluteArtifactPath = `${SANDBOX_PROJECT_ROOT}/${relativeArtifactPath}`;
+        if (!sameDigestDependency) {
+          await sandbox.writeFiles([{
+            path: `project/${relativeArtifactPath}`,
+            content: Buffer.from(artifact.bytes),
+          }]);
+        }
+
+        const command = sameDigestDependency
+          ? null
+          : await sandbox.runCommand({
+              cmd: "node",
+              args: [
+                `${SANDBOX_PROJECT_ROOT}/.engineering-director/preflight/npm-tarball-preflight-cli.mjs`,
+                absoluteArtifactPath,
+              ],
+              cwd: SANDBOX_PROJECT_ROOT,
+              timeoutMs: ARCHIVE_PREFLIGHT_TIMEOUT_MS,
+            });
+        const [stdout, stderr] = command
+          ? await Promise.all([command.stdout(), command.stderr()])
+          : ["", ""];
+        if (command && command.exitCode !== 0) {
+          throw new Error(stderr.length > 0
+            ? "The isolated npm CLI archive preflight rejected the artifact."
+            : "The isolated npm CLI archive preflight failed.");
+        }
+
+        const report = sameDigestDependency
+          ? {
+              packageName: sameDigestDependency.name,
+              packageVersion: sameDigestDependency.version,
+              sha256: sameDigestDependency.sha256,
+              compressedBytes: sameDigestDependency.compressedBytes,
+              expandedBytes: sameDigestDependency.expandedBytes,
+              expandedFileBytes: sameDigestDependency.expandedFileBytes,
+              entryCount: sameDigestDependency.entryCount,
+              fileCount: sameDigestDependency.fileCount,
+              directoryCount: sameDigestDependency.directoryCount,
+              maxPathDepth: sameDigestDependency.maxPathDepth,
+            }
+          : parsePreflightReport(stdout);
+        if (
+          report.packageName !== "npm" ||
+          report.packageVersion !== artifact.version ||
+          report.sha256 !== artifact.sha256 ||
+          report.compressedBytes !== artifact.bytes.byteLength
+        ) {
+          throw new Error("The isolated npm CLI preflight returned mismatched artifact identity.");
+        }
+
+        const nextExpandedBytes = totalExpandedBytes + report.expandedBytes;
+        if (nextExpandedBytes > input.maxExpandedBytes) {
+          throw new Error("The Vercel sandbox transaction exceeded its expanded-byte budget.");
+        }
+
+        stagedToolchain = {
+          name: "npm",
+          version: artifact.version,
+          nodeEngine: artifact.nodeEngine,
+          tarballUrl: artifact.tarballUrl,
+          integrity: artifact.integrity,
+          sha256: artifact.sha256,
+          compressedBytes: artifact.bytes.byteLength,
+          expandedBytes: report.expandedBytes,
+          expandedFileBytes: report.expandedFileBytes,
+          entryCount: report.entryCount,
+          fileCount: report.fileCount,
+          directoryCount: report.directoryCount,
+          maxPathDepth: report.maxPathDepth,
+        };
+        totalCompressedBytes = nextCompressedBytes;
+        totalExpandedBytes = nextExpandedBytes;
+        return report;
+      },
+
       async stageVerifiedArtifact(artifact) {
         throwIfAborted(input.signal);
         if (abortRequested || finalized) {
@@ -209,6 +364,9 @@ export async function beginVercelNpmBundleTransaction(
           throw new Error("The same lockfile package key was staged more than once.");
         }
         const sameDigest = [...staged.values()].find((item) => item.sha256 === artifact.sha256);
+        const sameToolchainDigest = stagedToolchain?.sha256 === artifact.sha256
+          ? stagedToolchain
+          : undefined;
         if (
           sameDigest &&
           (sameDigest.name !== artifact.name || sameDigest.version !== artifact.version)
@@ -223,14 +381,14 @@ export async function beginVercelNpmBundleTransaction(
 
         const relativeArtifactPath = `${SANDBOX_ARTIFACT_DIRECTORY}/${artifact.sha256}.tgz`;
         const absoluteArtifactPath = `${SANDBOX_PROJECT_ROOT}/${relativeArtifactPath}`;
-        if (!sameDigest) {
+        if (!sameDigest && !sameToolchainDigest) {
           await sandbox.writeFiles([{
             path: `project/${relativeArtifactPath}`,
             content: Buffer.from(artifact.bytes),
           }]);
         }
 
-        const command = sameDigest
+        const command = sameDigest || sameToolchainDigest
           ? null
           : await sandbox.runCommand({
           cmd: "node",
@@ -265,7 +423,20 @@ export async function beginVercelNpmBundleTransaction(
               directoryCount: sameDigest.directoryCount,
               maxPathDepth: sameDigest.maxPathDepth,
             }
-          : parsePreflightReport(stdout);
+          : sameToolchainDigest
+            ? {
+                packageName: sameToolchainDigest.name,
+                packageVersion: sameToolchainDigest.version,
+                sha256: sameToolchainDigest.sha256,
+                compressedBytes: sameToolchainDigest.compressedBytes,
+                expandedBytes: sameToolchainDigest.expandedBytes,
+                expandedFileBytes: sameToolchainDigest.expandedFileBytes,
+                entryCount: sameToolchainDigest.entryCount,
+                fileCount: sameToolchainDigest.fileCount,
+                directoryCount: sameToolchainDigest.directoryCount,
+                maxPathDepth: sameToolchainDigest.maxPathDepth,
+              }
+            : parsePreflightReport(stdout);
         if (
           report.sha256 !== artifact.sha256 ||
           report.compressedBytes !== artifact.bytes.byteLength ||
@@ -304,12 +475,15 @@ export async function beginVercelNpmBundleTransaction(
         if (abortRequested || finalized) {
           throw new Error("The npm dependency bundle transaction cannot be committed.");
         }
-        if (staged.size !== input.expectedPackageCount) {
-          throw new Error("The staged artifact count does not match the immutable dependency plan.");
+        if (
+          staged.size !== input.expectedPackageCount ||
+          (stagedToolchain ? 1 : 0) !== input.expectedToolchainArtifactCount
+        ) {
+          throw new Error("The staged application or toolchain artifact count does not match the immutable plan.");
         }
 
         const manifest = {
-          schemaVersion: 1,
+          schemaVersion: 2,
           repository: input.repository,
           commitSha: input.commitSha,
           planId: input.planId,
@@ -318,11 +492,13 @@ export async function beginVercelNpmBundleTransaction(
           packageManager: input.packageManager,
           nodeEngine: input.nodeEngine,
           artifactCount: staged.size,
+          toolchainArtifactCount: 1,
           compressedBytes: totalCompressedBytes,
           expandedBytes: totalExpandedBytes,
           artifacts: [...staged.values()].sort((left, right) =>
             left.packageKey.localeCompare(right.packageKey)
           ),
+          toolchain: { npmCli: stagedToolchain },
         };
         await sandbox.writeFiles([{
           path: `project/${SANDBOX_BUNDLE_MANIFEST}`,
@@ -335,6 +511,7 @@ export async function beginVercelNpmBundleTransaction(
         return {
           bundleId: snapshot.snapshotId,
           artifactCount: staged.size,
+          toolchainArtifactCount: 1,
           compressedBytes: totalCompressedBytes,
           expandedBytes: totalExpandedBytes,
         };
