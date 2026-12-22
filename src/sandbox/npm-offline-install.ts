@@ -24,6 +24,10 @@ import {
 const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+const VERSION_COMMAND_TIMEOUT_MS = 5_000;
+const ARTIFACT_VERIFY_TIMEOUT_MS = 5_000;
+const NPM_INSTALL_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
+const NODE_TEST_COMMAND_TIMEOUT_MS = 30_000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
 const MAX_BUNDLE_MANIFEST_BYTES = 256 * 1024;
 
@@ -37,13 +41,15 @@ export interface OfflineInstallSandboxCommandResult {
 }
 
 export interface OfflineInstallSandbox {
-  readFileToBuffer(input: { path: string }): Promise<Buffer | null>;
-  writeFiles(files: Array<{ path: string; content: Buffer }>): Promise<void>;
+  readFileToBuffer(input: { path: string }, options?: { signal?: AbortSignal }): Promise<Buffer | null>;
+  writeFiles(files: Array<{ path: string; content: Buffer }>, options?: { signal?: AbortSignal }): Promise<void>;
   runCommand(options: {
     cmd: string;
     args: string[];
     cwd: string;
     env?: Record<string, string>;
+    timeoutMs: number;
+    signal?: AbortSignal;
     stdout?: Writable;
     stderr?: Writable;
   }): Promise<OfflineInstallSandboxCommandResult>;
@@ -51,7 +57,7 @@ export interface OfflineInstallSandbox {
 }
 
 export interface OfflineInstallDependencies {
-  createSandbox(snapshotId: string): Promise<OfflineInstallSandbox>;
+  createSandbox(snapshotId: string, signal?: AbortSignal): Promise<OfflineInstallSandbox>;
 }
 
 export interface OfflineInstallInput {
@@ -377,15 +383,19 @@ function validateBundleAgainstPlan(
 
 async function runBoundedCommand(
   sandbox: OfflineInstallSandbox,
-  command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string> },
+  command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string>; timeoutMs: number },
+  signal?: AbortSignal,
 ): Promise<CommandOutput> {
+  throwIfAborted(signal);
   const stdout = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const stderr = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const result = await sandbox.runCommand({
     ...command,
+    signal,
     stdout: stdout.stream,
     stderr: stderr.stream,
   });
+  throwIfAborted(signal);
   return {
     exitCode: result.exitCode,
     stdout: stdout.text(),
@@ -410,7 +420,7 @@ const NPM_INSTALL_ENV = {
 export async function installNpmDependenciesInIsolatedSandbox(
   input: OfflineInstallInput,
   dependencies: OfflineInstallDependencies = {
-    createSandbox: async (snapshotId) => {
+    createSandbox: async (snapshotId, signal) => {
       if (process.env.VERCEL !== "1") {
         throw new Error("Isolated npm installation is available only in the hosted Vercel runtime.");
       }
@@ -420,6 +430,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
         networkPolicy: "deny-all",
         timeout: INSTALL_SESSION_TIMEOUT_MS,
         resources: { vcpus: 1 },
+        signal,
       });
     },
   },
@@ -499,18 +510,25 @@ export async function installNpmDependenciesInIsolatedSandbox(
   let sandbox: OfflineInstallSandbox | undefined;
   let primaryError: unknown;
   let abortRequested = false;
+  let stopPromise: Promise<unknown> | undefined;
+  const stopSandbox = () => {
+    if (!sandbox) return Promise.resolve();
+    stopPromise ??= sandbox.stop();
+    return stopPromise;
+  };
   const onAbort = () => {
     abortRequested = true;
-    if (sandbox) void sandbox.stop().catch(() => undefined);
+    void stopSandbox().catch(() => undefined);
   };
 
   try {
     throwIfAborted(input.signal);
-    sandbox = await dependencies.createSandbox(input.bundleId);
     input.signal?.addEventListener("abort", onAbort, { once: true });
+    sandbox = await dependencies.createSandbox(input.bundleId, input.signal);
     throwIfAborted(input.signal);
 
-    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH });
+    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH }, { signal: input.signal });
+    throwIfAborted(input.signal);
     if (!bundleBytes) {
       return blocked(input, repository, "The selected snapshot does not contain a dependency bundle manifest.", Date.now() - startedAt);
     }
@@ -527,7 +545,8 @@ export async function installNpmDependenciesInIsolatedSandbox(
           cmd: "sha256sum",
           args: [artifactPath],
           cwd: PROJECT_ROOT,
-        });
+          timeoutMs: ARTIFACT_VERIFY_TIMEOUT_MS,
+    }, input.signal);
         if (
           verification.exitCode !== 0 ||
           verification.stdout.trim().split(/\s+/)[0] !== digest
@@ -548,7 +567,10 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ) {
         throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
       }
-    } catch {
+    } catch (error) {
+      if (input.signal?.aborted || abortRequested || (error instanceof Error && error.name === "AbortError")) {
+        throw error;
+      }
       return blocked(
         input,
         repository,
@@ -564,25 +586,28 @@ export async function installNpmDependenciesInIsolatedSandbox(
         "utf8",
       ),
     }));
-    await sandbox.writeFiles(projectFiles);
+    await sandbox.writeFiles(projectFiles, { signal: input.signal });
+    throwIfAborted(input.signal);
     const transferredBytes = validation.bytes -
       Buffer.byteLength(lockfileFile.content, "utf8") +
       Buffer.byteLength(offlineLockfile.content, "utf8");
 
     throwIfAborted(input.signal);
-    if (abortRequested) throw new Error("The isolated npm install was cancelled.");
+    if (abortRequested) throw Object.assign(new Error("The isolated npm install was cancelled."), { name: "AbortError" });
 
     const nodeCommand = await runBoundedCommand(sandbox, {
       cmd: "node",
       args: ["--version"],
       cwd: PROJECT_ROOT,
-    });
+      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
+    }, input.signal);
     const npmCommand = await runBoundedCommand(sandbox, {
       cmd: "npm",
       args: ["--version"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
-    });
+      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
+    }, input.signal);
     const nodeVersion = valid(nodeCommand.stdout.trim());
     const npmVersion = valid(npmCommand.stdout.trim());
     if (nodeCommand.exitCode !== 0 || !nodeVersion || npmCommand.exitCode !== 0 || !npmVersion) {
@@ -625,7 +650,8 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
-    });
+      timeoutMs: NPM_INSTALL_COMMAND_TIMEOUT_MS,
+    }, input.signal);
     if (install.exitCode !== 0) {
       return failed(
         input,
@@ -662,7 +688,8 @@ export async function installNpmDependenciesInIsolatedSandbox(
       args: ["--test", "--test-reporter=dot"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
-    });
+      timeoutMs: NODE_TEST_COMMAND_TIMEOUT_MS,
+    }, input.signal);
 
     return {
       status: tests.exitCode === 0 ? "passed" : "failed",
@@ -703,7 +730,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     return failed(
       input,
       repository,
-      error instanceof Error && error.name === "AbortError"
+      (input.signal?.aborted || abortRequested || (error instanceof Error && error.name === "AbortError"))
         ? "The isolated npm installation was cancelled."
         : "The isolated npm installation could not complete because a sandbox, bundle, or validation step failed.",
       Date.now() - startedAt,
@@ -712,7 +739,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     input.signal?.removeEventListener("abort", onAbort);
     if (sandbox) {
       try {
-        await sandbox.stop();
+        await stopSandbox();
       } catch (cleanupError) {
         if (primaryError === undefined) {
           throw new Error("The isolated npm install sandbox could not be stopped after execution.", {

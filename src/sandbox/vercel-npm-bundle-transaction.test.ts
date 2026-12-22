@@ -30,17 +30,22 @@ function report(input: {
 function setup(options: {
   reportOverride?: (value: NpmTarballPreflightReport) => NpmTarballPreflightReport;
   exitCode?: number;
+  onSnapshot?: () => void;
 } = {}) {
   const written: Array<{ path: string; content: Buffer }> = [];
   const directories: string[] = [];
-  const commands: Array<{ cmd: string; args: string[]; cwd: string }> = [];
-  const snapshots = vi.fn(async () => ({ snapshotId: "snapshot-bundle-001" }));
+  const commands: Array<{ cmd: string; args: string[]; cwd: string; timeoutMs: number; signal?: AbortSignal }> = [];
+  const snapshots = vi.fn(async (callOptions?: { signal?: AbortSignal }) => {
+    void callOptions;
+    options.onSnapshot?.();
+    return { snapshotId: "snapshot-bundle-001" };
+  });
   const stop = vi.fn(async () => undefined);
   let commandReport: NpmTarballPreflightReport | undefined;
 
   const sandbox: VercelNpmSandbox = {
-    mkDir: vi.fn(async (path) => { directories.push(path); }),
-    writeFiles: vi.fn(async (files) => { written.push(...files); }),
+    mkDir: vi.fn(async (path: string, callOptions?: { signal?: AbortSignal }) => { directories.push(path); void callOptions; }),
+    writeFiles: vi.fn(async (files: Array<{ path: string; content: Buffer }>, callOptions?: { signal?: AbortSignal }) => { written.push(...files); void callOptions; }),
     runCommand: vi.fn(async (input) => {
       commands.push(input);
       const result: VercelNpmSandboxCommandResult = {
@@ -54,7 +59,7 @@ function setup(options: {
     stop,
   };
 
-  const createSandbox = vi.fn(async () => sandbox);
+  const createSandbox = vi.fn(async (signal?: AbortSignal) => { void signal; return sandbox; });
   const loadRuntimeFiles = vi.fn(async () => [{
     path: "/vercel/sandbox/project/.engineering-director/preflight/runtime.mjs",
     content: Buffer.from("trusted runtime"),
@@ -119,6 +124,7 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(fixture.directories).toContain("project/.engineering-director/artifacts");
     expect(fixture.commands).toHaveLength(1);
     expect(fixture.commands[0].cmd).toBe("node");
+    expect(fixture.commands[0].timeoutMs).toBe(30_000);
     expect(fixture.written.some((file) => file.path.endsWith(`${sha256}.tgz`))).toBe(true);
 
     const receipt = await transaction.commit();
@@ -129,7 +135,7 @@ describe("beginVercelNpmBundleTransaction", () => {
       expandedBytes: 512,
     });
     expect(fixture.snapshots).toHaveBeenCalledOnce();
-    expect(fixture.stop).not.toHaveBeenCalled();
+    expect(fixture.stop).toHaveBeenCalledOnce();
 
     const manifestFile = fixture.written.find((file) => file.path.endsWith("bundle-manifest.json"));
     expect(manifestFile).toBeDefined();
@@ -171,6 +177,73 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(receipt.expandedBytes).toBe(1_024);
     expect(fixture.commands).toHaveLength(1);
     expect(fixture.written.filter((file) => file.path.endsWith(`${sha256}.tgz`))).toHaveLength(1);
+  });
+
+  it("does not report a bundle committed when cancellation races snapshot creation", async () => {
+    const controller = new AbortController();
+    const fixture = setup({ onSnapshot: () => controller.abort() });
+    const { transaction } = await beginVercelNpmBundleTransaction(
+      { ...transactionInput, signal: controller.signal },
+      fixture,
+    );
+    const bytes = Buffer.from("verified npm archive bytes");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    fixture.setReport(report({
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      compressedBytes: bytes.byteLength,
+    }));
+    await transaction.stageVerifiedArtifact({
+      packageKey: "node_modules/alpha",
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      bytes,
+      hasInstallScript: false,
+    });
+
+    await expect(transaction.commit()).rejects.toMatchObject({ name: "AbortError" });
+    expect(fixture.snapshots).toHaveBeenCalledOnce();
+    await transaction.rollback();
+    expect(fixture.stop).toHaveBeenCalled();
+  });
+
+  it("forwards cancellation to sandbox creation, setup, artifact staging, preflight, and snapshot", async () => {
+    const controller = new AbortController();
+    const fixture = setup();
+    const { transaction } = await beginVercelNpmBundleTransaction(
+      { ...transactionInput, signal: controller.signal },
+      fixture,
+    );
+    const bytes = Buffer.from("verified npm archive bytes");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    fixture.setReport(report({
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      compressedBytes: bytes.byteLength,
+    }));
+
+    await transaction.stageVerifiedArtifact({
+      packageKey: "node_modules/alpha",
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      bytes,
+      hasInstallScript: false,
+    });
+    await transaction.commit();
+
+    expect(fixture.createSandbox).toHaveBeenCalledWith(controller.signal);
+    for (const call of vi.mocked(fixture.sandbox.mkDir).mock.calls) {
+      expect(call[1]?.signal).toBe(controller.signal);
+    }
+    for (const call of vi.mocked(fixture.sandbox.writeFiles).mock.calls) {
+      expect(call[1]?.signal).toBe(controller.signal);
+    }
+    expect(fixture.commands[0].signal).toBe(controller.signal);
+    expect(fixture.snapshots.mock.calls[0]?.[0]?.signal).toBe(controller.signal);
   });
 
   it("stops the disposable sandbox on rollback", async () => {

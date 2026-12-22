@@ -101,25 +101,34 @@ function setup(options: {
   installOutput?: string;
   bundleOverride?: Record<string, unknown>;
   artifactDigest?: string;
+  abortOnTest?: AbortController;
 } = {}) {
   const writes: Array<{ path: string; content: Buffer }> = [];
+  const fileOperationSignals: Array<AbortSignal | undefined> = [];
   const commands: Array<{
     cmd: string;
     args: string[];
     cwd: string;
     env?: Record<string, string>;
+    timeoutMs: number;
+    signal?: AbortSignal;
   }> = [];
   const stop = vi.fn(async () => undefined);
 
   const sandbox: OfflineInstallSandbox = {
-    readFileToBuffer: vi.fn(async ({ path }) =>
-      path.endsWith("bundle-manifest.json")
+    readFileToBuffer: vi.fn(async ({ path }, operationOptions) => {
+      fileOperationSignals.push(operationOptions?.signal);
+      return path.endsWith("bundle-manifest.json")
         ? Buffer.from(JSON.stringify({ ...bundleManifest, ...options.bundleOverride }))
-        : null
-    ),
-    writeFiles: vi.fn(async (items) => { writes.push(...items); }),
+        : null;
+    }),
+    writeFiles: vi.fn(async (items, operationOptions) => {
+      fileOperationSignals.push(operationOptions?.signal);
+      writes.push(...items);
+    }),
     runCommand: vi.fn(async (command) => {
       commands.push(command);
+      if (command.args[0] === "--test") options.abortOnTest?.abort();
       const output = (value: string) => {
         command.stdout?.write(value);
         command.stderr?.write("");
@@ -148,7 +157,7 @@ function setup(options: {
 
   const createSandbox = vi.fn(async () => sandbox);
   const dependencies: OfflineInstallDependencies = { createSandbox };
-  return { sandbox, dependencies, createSandbox, writes, commands, stop };
+  return { sandbox, dependencies, createSandbox, writes, commands, fileOperationSignals, stop };
 }
 
 function input(overrides: Partial<Parameters<typeof installNpmDependenciesInIsolatedSandbox>[0]> = {}) {
@@ -184,13 +193,20 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       installExitCode: 0,
       testExitCode: 0,
     });
-    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001");
+    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001", undefined);
     expect(fixture.commands.map((command) => [command.cmd, command.args])).toEqual([
       ["sha256sum", [`/vercel/sandbox/project/.engineering-director/artifacts/${sha256}.tgz`]],
       ["node", ["--version"]],
       ["npm", ["--version"]],
       ["npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"]],
       ["node", ["--test", "--test-reporter=dot"]],
+    ]);
+    expect(fixture.commands.map((command) => command.timeoutMs)).toEqual([
+      5_000,
+      5_000,
+      5_000,
+      3 * 60 * 1000,
+      30_000,
     ]);
     const installCommand = fixture.commands.find((command) => command.args[0] === "ci");
     expect(installCommand?.env).toMatchObject({
@@ -208,6 +224,35 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       "Package lifecycle scripts were disabled; packages that require generated native artifacts may not function.",
     );
     expect(result.warnings).toContain("Root package lifecycle scripts were skipped.");
+    expect(fixture.stop).toHaveBeenCalledOnce();
+  });
+
+  it("forwards the abort signal to sandbox creation and every bounded command", async () => {
+    const controller = new AbortController();
+    const fixture = setup();
+    const result = await installNpmDependenciesInIsolatedSandbox(
+      input({ signal: controller.signal }),
+      fixture.dependencies,
+    );
+
+    expect(result.status).toBe("passed");
+    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001", controller.signal);
+    expect(fixture.commands.length).toBeGreaterThan(0);
+    expect(fixture.commands.every((command) => command.signal === controller.signal)).toBe(true);
+    expect(fixture.fileOperationSignals.length).toBe(2);
+    expect(fixture.fileOperationSignals.every((signal) => signal === controller.signal)).toBe(true);
+  });
+
+  it("reports cancellation during test execution and stops the sandbox only once", async () => {
+    const controller = new AbortController();
+    const fixture = setup({ abortOnTest: controller });
+    const result = await installNpmDependenciesInIsolatedSandbox(
+      input({ signal: controller.signal }),
+      fixture.dependencies,
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("cancelled");
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "packageManager": "pnpm@10.0.0",
   "scripts": {
@@ -12,7 +12,8 @@
     "build": "eve build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "db:migrate": "node scripts/apply-migrations.mjs"
   },
   "dependencies": {
     "eve": "1.24.0",
@@ -21,7 +22,9 @@
     "ai": "7.1.15",
     "tar": "8.1.12",
     "semver": "7.7.3",
-    "@vercel/sandbox": "5.4.1"
+    "@vercel/sandbox": "5.4.1",
+    "@neondatabase/serverless": "1.2.2",
+    "jose": "6.2.3"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

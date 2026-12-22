@@ -15,9 +15,17 @@
 - Repository staging: immutable commit SHA and GitHub source metadata validation, trusted session-state baseline digests, interrupted-stage recovery, restaging safety, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 - Workspace file registry: repository/path key isolation, deterministic listing, and explicit baseline provenance for staged versus newly created files.
+- Workspace revision tracking: stale approval invalidation, active mutation blocking, overlapping mutation accounting, and idempotent mutation completion.
+- Neon Managed Better Auth: local-JWKS signature/expiry/subject verification, tenant selection, tenant-scoped principal mapping, active-membership denial, and fail-closed database errors.
+- Transactional database layer: serializable request-scoped transaction lifecycle, lock/statement timeouts, rollback and cleanup, active tenant-membership lookup, operation claim/idempotency, approval binding, fencing-token allocation, lease renewal, expired-lease quarantine, initiating-user binding, terminal replay, quota finalization, and audit writes.
+- First-tenant provisioning: normalized tenant names, verified-subject ownership, per-user idempotency, replay of completed tenant creation, revoked-membership denial, incomplete-reservation fail-closed behavior, and audit-write failure propagation.
+- Workspace provisioning: canonical GitHub URL normalization, active tenant membership and viewer-role checks, per-user/tenant idempotency, replay of completed workspace creation, cross-repository key conflict, incomplete-reservation denial, and audit-write failure propagation.
+- Eve session registry: tenant/workspace membership validation, active-workspace enforcement, verified principal binding, idempotent replay, conflicting workspace/user denial, closed-session non-reactivation, and audit-write failure propagation.
+- Workspace startup and session binding: tenant-scoped workspace creation tool compiles in the Eve agent; automatic single-active-workspace selection, multi-workspace selection requirement, and no-workspace state are covered by AuthFn tests.
+- Guarded migration runner: production and pooled-endpoint rejection, dry-run without a connection, advisory-lock lifecycle, checksum recording/replay, unknown migration refusal, checksum mismatch refusal, and failure cleanup. CI invokes `pnpm db:migrate` in dry-run mode only; no live Neon migration is executed.
 - Workspace diff: re-fetches original content at the immutable commit SHA, verifies trusted SHA-256/size metadata, passes baseline content only through a shell-quoted fixed diff command, and reviews new files against an empty baseline without GitHub fetch.
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
-- Isolated Node runner: fresh disposable microVM settings, deny-all network, no credentials, selected-repository-only file transfer, credential-path and high-confidence token-pattern exclusion, dependency-manifest blocking, supported test-file detection, 20 MB/400-file transfer bounds, 30-second command timeout, independent 16 KB output caps, cancellation propagation, and sandbox deletion on success and failure.
+- Isolated Node runner: fresh disposable microVM settings, deny-all network, no credentials, selected-repository-only file transfer, credential-path and high-confidence token-pattern exclusion, dependency-manifest blocking, supported test-file detection, 20 MB/400-file transfer bounds, 30-second command timeout, independent 16 KB output caps, cancellation propagation, sandbox deletion on success and failure, and an always-required human approval gate before execution.
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
 - npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1-only effective integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
@@ -29,7 +37,9 @@
 - Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
 - npm tarball preflight: valid npm package archives, corrupt gzip/tar data, compressed/expanded size limits, decompression ratio, entry count, path length/depth, package-root and package.json identity requirements, malformed/missing name/version metadata, traversal, absolute/outside paths, duplicate/case-colliding paths, parent/child conflicts, symlinks, hard links, and special file types.
 - npm dependency bundle acquisition: immutable plan-ID match before side effects, v3-only gate, no-dependency short circuit, sequential downloads, independent SRI re-verification, package identity/digest/size matching against isolated preflight, compressed/expanded aggregate budgets, source-provenance failure, rollback on download/preflight/budget/cancellation failures, and no rollback after the transaction commit boundary.
-- Snapshot-backed offline npm installer: immutable plan and bundle provenance matching, content-addressed artifact SHA-256 verification inside the microVM, exact npm version and Node engine checks, offline lockfile rewrite, fixed `npm ci --offline --ignore-scripts` command, fixed Node test command, lifecycle-script reporting, output caps, and disposable sandbox cleanup.
+- Snapshot-backed offline npm installer: immutable plan and bundle provenance matching, content-addressed artifact SHA-256 verification inside the microVM, exact npm version and Node engine checks, offline lockfile rewrite, fixed `npm ci --offline --ignore-scripts` command, fixed Node test command, lifecycle-script reporting, 5-second version/hash checks, 3-minute install timeout, 30-second test timeout, output caps, and disposable sandbox cleanup.
+- Approval-gated Eve tools: TypeScript/Eve build verification for every-call approval policies on dependency acquisition, dependency-enabled installation, and dependency-free test execution; source-plan/bundle state binding; complete package lists; workspace-path previews; and registered-workspace-only file transfer. Approval prompts have not been exercised in a live hosted session.
+- Workspace provenance: accepts new files without baselines, requires existing-file baseline metadata, rejects mixed commit SHAs, invalid repository identities, duplicate paths, and malformed commit hashes.
 - Vercel npm bundle transaction: deny-network sandbox configuration, trusted runtime transfer, content-addressed tarball staging, isolated preflight command, repeated-blob deduplication, bundle manifest contents, immutable snapshot commit, rollback/stop behavior, and cancellation.
 - npm preflight runtime packaging: verifies the exact pinned `tar@8.1.12` ESM runtime and fixed CLI/runner assets are packaged within bounded file-count and byte limits.
 
@@ -38,10 +48,10 @@
 The latest npm dependency bundle acquisition CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **217 passed across 30 test files**.
+- Unit tests: **222 passed across 31 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51121863801
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51127061393
 
 
 ## Not yet verified

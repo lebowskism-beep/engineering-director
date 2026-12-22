@@ -5,6 +5,10 @@ vi.mock("../../agent/lib/workspace-baselines.js", () => ({
   registerWorkspaceFile: () => undefined,
 }));
 
+vi.mock("../../agent/lib/workspace-revisions.js", () => ({
+  beginWorkspaceMutation: () => () => undefined,
+}));
+
 import readWorkspaceFile from "../../agent/tools/read_workspace_file.js";
 import writeWorkspaceFile from "../../agent/tools/write_workspace_file.js";
 

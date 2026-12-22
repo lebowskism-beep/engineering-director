@@ -2,9 +2,9 @@
 
 ## Status
 
-Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, a bounded archive preflight, and an internal transactional coordinator for graph-wide artifact acquisition.
+Implemented prototype with strict release blockers. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, bounded archive preflight, transactional graph acquisition, and separate every-call approval-gated Eve tools for acquisition and offline installation/testing.
 
-The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The adapter creates a fresh deny-network microVM, transfers verified artifacts, runs archive preflight without extraction, and commits the bundle as a snapshot. An internal installer restores that snapshot into another fresh deny-network microVM, verifies bundle provenance and artifact SHA-256 values, checks the exact Node/npm toolchain, rewrites a disposable lockfile, runs offline npm installation with lifecycle scripts disabled, and executes only the fixed Node test command. CI typecheck, unit tests, and Eve build pass; live hosted microVM execution has not been verified. No agent-facing acquisition/install tool or general build command is enabled. The archive parser is never called in the trusted Eve application process.
+The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The adapter creates a fresh deny-network microVM, transfers verified artifacts, runs archive preflight without extraction, and commits the bundle as a snapshot. An internal installer restores that snapshot into another fresh deny-network microVM, verifies bundle provenance and artifact SHA-256 values, checks the exact Node/npm toolchain, rewrites a disposable lockfile, runs offline npm installation with lifecycle scripts disabled, and executes only the fixed Node test command. CI typecheck, unit tests, and Eve build pass; live hosted microVM execution has not been verified. Separate acquisition and installation tools now require Eve's always-on human approval policy. No general build command is enabled. The archive parser is never called in the trusted Eve application process.
 
 ## Intended flow
 
@@ -19,7 +19,7 @@ The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The ada
 
 ## Approval contract
 
-The future installation tool must use Eve's native human approval policy, not a model-generated boolean. The approval prompt must identify the repository, immutable commit, exact plan identifier, package count, package manager/runtime, and resource budget. The tool must re-fetch and recompute the plan after approval and reject any mismatch before downloading artifacts.
+The acquisition and installation tools use Eve's native every-call human approval policy, not a model-generated boolean. The acquisition prompt identifies the repository, immutable commit, exact plan identifier, package list, package manager/runtime, and resource budget. The installation prompt identifies the verified bundle, project target, package count, skipped scripts, and fixed commands. The tool re-fetches and recomputes the plan after approval and rejects any mismatch before acquisition; the installer revalidates the bundle and workspace after approval.
 
 Approval is bound to the exact tool input. It is not a substitute for authorization, source revalidation, idempotency, resource limits, or recovery checks. Use an every-call approval policy for acquisition and installation; do not remember approval across different plans.
 
@@ -34,7 +34,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - `acquireNpmDependencyBundle` fetches the manifest and lockfile from one immutable commit, recomputes the plan and matches the supplied plan ID before side effects, then downloads packages sequentially from the fixed registry. It independently re-verifies SRI bytes and sends each artifact to an injected transaction for isolated archive preflight and staging.
 - The coordinator checks preflight SHA-256, compressed size, package name, and package version against the downloaded bytes and lockfile entry. It enforces a 200 MiB aggregate compressed-byte budget and 500 MiB aggregate expanded-byte budget, and commits only after every package passes.
 - Pre-commit download, integrity, preflight, budget, and cancellation failures trigger transaction rollback. Successful commit is the irreversible boundary; receipt validation happens afterward and does not attempt to roll back an already committed bundle.
-- The current transaction adapter creates a disposable Vercel Sandbox microVM with deny-all network, one vCPU, no credentials, and a bounded session timeout. It stages content-addressed tarballs, preflights each archive without extraction, writes a package manifest, and commits the entire bundle as a sandbox snapshot. Rollback stops the disposable VM. The adapter is not yet live-hosted-verified, and snapshot retention is provider-managed (default expiry is 30 days after last use).
+- The current transaction adapter creates a disposable Vercel Sandbox microVM with deny-all network, one vCPU, no credentials, a 10-minute session limit, and a 30-second archive-preflight command limit. It stages content-addressed tarballs, preflights each archive without extraction, writes a package manifest, and commits the entire bundle as a sandbox snapshot. Rollback stops the disposable VM. The adapter is not yet live-hosted-verified, and snapshot retention is provider-managed (default expiry is 30 days after last use).
 
 ## Explicit limits and blockers
 
@@ -42,12 +42,12 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - The planner's 100-package cap is not an aggregate download-size budget. A separate aggregate byte cap and per-account concurrency/spend controls are mandatory.
 - A 50 MiB per-artifact download cap does not constrain expanded archive size. The preflight caps each expanded tarball at 100 MiB, but aggregate expanded-size budgets and hard disk/resource limits are still required.
 - The 100 KB GitHub file-read/staging limit excludes many real-world package lockfiles. A bounded large-file acquisition path is required before ordinary repositories are supported.
-- The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
+- The installer checks the runtime's Node engine and exact npm version and blocks on mismatch. Exact npm CLI provisioning remains unimplemented, so supported projects are limited to the npm version already present in the Node 24 sandbox image.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
 - `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
-- The internal installer is not an agent-facing tool. It requires the sandbox image's npm version to exactly match the `packageManager` pin and its Node version to satisfy the `engines.node` range; the current image is fixed to Node 24 and no exact npm CLI provisioning exists yet. Mismatches block installation.
+- The agent-facing installer requires the sandbox image's npm version to exactly match the `packageManager` pin and its Node version to satisfy the `engines.node` range; the current image is fixed to Node 24 and no exact npm CLI provisioning exists yet. Runtime version checks and artifact hash checks have 5-second command limits, offline npm installation has a 3-minute command limit, and the Node test command has a 30-second limit within the 10-minute sandbox session. Mismatches block installation. Both acquisition and installation tools require a new human approval on every call.
 - No general build command or user-defined package script is enabled. The only post-install project code execution is the fixed Node built-in test runner.
-- The current snapshot is temporary bundle storage, not a durable artifact registry; default snapshot expiry is 30 days after last use. Lifecycle/garbage collection, idempotent recovery, native human approval, workspace/baseline provenance binding, account-level concurrency/spend controls, and live hosted verification remain open.
+- The current snapshot is temporary bundle storage, not a durable artifact registry; default snapshot expiry is 30 days after last use. Lifecycle/garbage collection, idempotent recovery, live approval/microVM verification, end-to-end workspace provenance verification, account-level concurrency/spend controls, and live hosted verification remain open.
 
 ## References
 
