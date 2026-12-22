@@ -13,6 +13,13 @@ const commitSha = "a".repeat(40);
 const packageBytes = Buffer.from("fixture package tarball bytes");
 const sha512 = createHash("sha512").update(packageBytes).digest("base64");
 const sha256 = createHash("sha256").update(packageBytes).digest("hex");
+const npmCliBytes = Buffer.from("npm CLI archive fixture bytes");
+const npmCliSha256 = createHash("sha256").update(npmCliBytes).digest("hex");
+const npmCliIntegrity = `sha512-${createHash("sha512").update(npmCliBytes).digest("base64")}`;
+const npmCliVersion = "10.8.2";
+const npmCliNodeEngine = "^18.17.0 || >=20.5.0";
+const npmCliTarballUrl = "https://registry.npmjs.org/npm/-/npm-10.8.2.tgz";
+const npmCliPath = "/tmp/engineering-director-npm-cli/bin/npm-cli.js";
 
 const packageJson = JSON.stringify({
   name: "fixture-project",
@@ -65,7 +72,7 @@ if (plan.status !== "ready" || typeof plan.planId !== "string") {
 const planId = plan.planId;
 
 const bundleManifest = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   repository,
   commitSha,
   planId,
@@ -74,8 +81,9 @@ const bundleManifest = {
   packageManager: plan.packageManager,
   nodeEngine: plan.nodeEngine,
   artifactCount: 1,
-  compressedBytes: packageBytes.byteLength,
-  expandedBytes: 512,
+  toolchainArtifactCount: 1,
+  compressedBytes: packageBytes.byteLength + npmCliBytes.byteLength,
+  expandedBytes: 1_024,
   artifacts: [{
     packageKey: "node_modules/alpha",
     name: "alpha",
@@ -85,6 +93,23 @@ const bundleManifest = {
     expandedBytes: 512,
     hasInstallScript: true,
   }],
+  toolchain: {
+    npmCli: {
+      name: "npm",
+      version: npmCliVersion,
+      nodeEngine: npmCliNodeEngine,
+      tarballUrl: npmCliTarballUrl,
+      integrity: npmCliIntegrity,
+      sha256: npmCliSha256,
+      compressedBytes: npmCliBytes.byteLength,
+      expandedBytes: 512,
+      expandedFileBytes: 256,
+      entryCount: 2,
+      fileCount: 1,
+      directoryCount: 1,
+      maxPathDepth: 2,
+    },
+  },
 };
 
 const files = [
@@ -126,13 +151,31 @@ function setup(options: {
         command.stderr?.write("");
       };
       let exitCode = 0;
-      if (command.cmd === "node" && command.args[0] === "--version") {
+      if (command.cmd === "sha256sum") {
+        const digest = command.args[0].endsWith(`${npmCliSha256}.tgz`)
+          ? npmCliSha256
+          : options.artifactDigest ?? sha256;
+        output(`${digest}  ${command.args[0]}\\n`);
+      } else if (command.cmd === "node" && command.args[0].endsWith("npm-cli-extract-cli.mjs")) {
+        output(JSON.stringify({
+          name: "npm",
+          version: npmCliVersion,
+          nodeEngine: npmCliNodeEngine,
+          cliPath: npmCliPath,
+          archiveSha256: npmCliSha256,
+          compressedBytes: npmCliBytes.byteLength,
+          expandedBytes: 512,
+          expandedFileBytes: 256,
+          entryCount: 2,
+          fileCount: 1,
+          directoryCount: 1,
+          maxPathDepth: 2,
+        }));
+      } else if (command.cmd === "node" && command.args[0] === "--version") {
         output(options.nodeVersion ?? "v24.11.1\n");
-      } else if (command.cmd === "npm" && command.args[0] === "--version") {
-        output(options.npmVersion ?? "10.8.2\n");
-      } else if (command.cmd === "sha256sum") {
-        output(`${options.artifactDigest ?? sha256}  ${command.args[0]}\\n`);
-      } else if (command.cmd === "npm" && command.args[0] === "ci") {
+      } else if (command.cmd === "node" && command.args[0] === npmCliPath && command.args[1] === "--version") {
+        output(options.npmVersion ?? `${npmCliVersion}\n`);
+      } else if (command.cmd === "node" && command.args[0] === npmCliPath && command.args[1] === "ci") {
         output(options.installOutput ?? "added 1 package\n");
         exitCode = options.installExitCode ?? 0;
       } else if (command.cmd === "node" && command.args[0] === "--test") {
@@ -188,19 +231,28 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001");
     expect(fixture.commands.map((command) => [command.cmd, command.args])).toEqual([
       ["sha256sum", [`/vercel/sandbox/project/.engineering-director/artifacts/${sha256}.tgz`]],
+      ["sha256sum", [`/vercel/sandbox/project/.engineering-director/artifacts/${npmCliSha256}.tgz`]],
+      ["node", [
+        "/vercel/sandbox/project/.engineering-director/preflight/npm-cli-extract-cli.mjs",
+        npmCliSha256,
+        npmCliVersion,
+        npmCliNodeEngine,
+      ]],
       ["node", ["--version"]],
-      ["npm", ["--version"]],
-      ["npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"]],
+      ["node", [npmCliPath, "--version"]],
+      ["node", [npmCliPath, "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"]],
       ["node", ["--test", "--test-reporter=dot"]],
     ]);
     expect(fixture.commands.map((command) => command.timeoutMs)).toEqual([
       5_000,
       5_000,
+      60_000,
+      5_000,
       5_000,
       3 * 60 * 1000,
       30_000,
     ]);
-    const installCommand = fixture.commands.find((command) => command.args[0] === "ci");
+    const installCommand = fixture.commands.find((command) => command.args[1] === "ci");
     expect(installCommand?.env).toMatchObject({
       NPM_CONFIG_USERCONFIG: "/dev/null",
       npm_config_offline: "true",
