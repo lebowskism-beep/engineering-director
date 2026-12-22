@@ -30,6 +30,7 @@
 - [x] Use Eve's native per-session sandbox API for file staging/editing; add the direct Vercel Sandbox SDK only for disposable per-invocation code execution.
 - [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
 - [x] Introduce a provider-neutral execution contract and isolate Vercel SDK creation behind one adapter for test execution, dependency bundle creation, snapshot-backed installation, cancellation, and cleanup.
+- [ ] Complete the second-provider evaluation in `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`; Daytona is the preferred first adapter candidate, pending verification that the account tier supports VM isolation and explicit deny-all egress. Do not provision an account or enable workloads until security, spend, retention, and quota controls are verified.
 - [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
