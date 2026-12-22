@@ -89,6 +89,20 @@ function boundedOutput(limit: number): BoundedOutput {
   };
 }
 
+const HIGH_CONFIDENCE_SECRET_PATTERNS = [
+  /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/i,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b/,
+];
+
+function containsHighConfidenceSecret(content: string): boolean {
+  return HIGH_CONFIDENCE_SECRET_PATTERNS.some((pattern) => pattern.test(content));
+}
+
 export function isSensitiveWorkspacePath(path: string): boolean {
   const segments = path.toLowerCase().split("/");
   const base = segments.at(-1) ?? "";
@@ -173,6 +187,9 @@ function validateFiles(repository: string, files: IsolatedTestFile[]): {
       seen.add(file.path);
       if (isSensitiveWorkspacePath(file.path)) {
         return { bytes: totalBytes, reason: "The workspace contains a file path that may hold credentials; isolated execution is blocked." };
+      }
+      if (containsHighConfidenceSecret(file.content)) {
+        return { bytes: totalBytes, reason: "A workspace file contains a high-confidence credential pattern; isolated execution is blocked." };
       }
       totalBytes += size;
       if (totalBytes > MAX_ISOLATED_TEST_BYTES) {
