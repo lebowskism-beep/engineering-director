@@ -33,7 +33,13 @@ Neon's current documentation describes the Managed Better Auth SDK token() metho
 - Support sign-out, expired sessions, refresh/re-authentication, and OAuth deep-link callbacks.
 - Call the existing authenticated application APIs. The server continues to verify the JWT, derive user identity from the verified session, resolve active tenant membership, and enforce workspace authorization.
 
-**Blocking compatibility check:** the generic Better Auth Expo integration requires the server-side `@better-auth/expo` plugin and a matching client plugin. Neon Managed Better Auth owns its server configuration, and the current `@neon/auth` 0.9.0 wrapper intentionally supplies a fixed plugin list rather than accepting arbitrary plugins. The Neon SDK does expose `auth.token()` and extracts the short-lived JWT into the session, but its documented runtime compatibility does not explicitly include React Native. Its adapter uses the global `fetch`, so Expo's `expo/fetch` can be installed as the native global transport before the client is initialized; this still does not prove that Neon auth cookies/session survive app restarts or refresh securely on Android. First verify email/password sign-in, `auth.token()`, session restoration, expiry/refresh, sign-out, and cookie persistence on a real Android runtime. Treat social OAuth and custom-scheme deep links as blocked until proven against the managed service. Do not assume the generic self-hosted Better Auth Expo server plugin can be installed into Neon's managed service. If no supported secure session flow exists, evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
+**Blocking compatibility check:** the generic Better Auth Expo integration requires the server-side `@better-auth/expo` plugin and a matching client plugin. Neon Managed Better Auth owns its server configuration, and the current `@neon/auth` 0.9.0 wrapper supplies a fixed client-plugin list rather than accepting arbitrary plugins. The Neon SDK exposes `auth.token()` and extracts the short-lived JWT into the session, but its documented runtime compatibility does not explicitly include React Native. Its adapter uses global `fetch`, so Expo's `expo/fetch` can be installed as the native global transport before client initialization; this does not prove secure cookie/session persistence or refresh on Android.
+
+The compatibility spike must test two supported-boundary options in order:
+1. Test the generic Better Auth Expo client plugin against the managed Neon service for email/password sign-in, JWT retrieval, session restoration, refresh, and sign-out. The Expo plugin stores cookies in configured secure storage, but its normal OAuth callback flow expects a matching server plugin; do not assume that flow works on Neon Managed Better Auth.
+2. If the direct client path is incompatible, evaluate Neon's Managed Better Auth OAuth Provider as a **public mobile client using Authorization Code + PKCE**. Neon documents public clients for mobile/desktop apps, no client secret, HTTPS or loopback redirect URIs, and refresh-token grants. This requires a hosted login page, consent page, a trusted HTTPS origin, a registered public client, and a resource identifier. The app should use a verified Android App Link (HTTPS), not an unregistered custom URI scheme. OAuth access tokens use the resource as their audience; the current API verifier expects the issuer as audience, so any adoption must explicitly update and test the allowed audience set while preserving exact issuer, signature, expiry, and subject checks.
+   
+Do not enable the Neon OAuth Provider beta, register a client, change trusted domains, or migrate identity configuration without explicit approval. If neither supported path works, evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
 
 ### 3. Eve client transport for Android
 
@@ -143,6 +149,8 @@ Each increment requires a recoverable Git checkpoint, independent tests, updated
 ## External references
 
 - Better Auth Expo integration: https://better-auth.com/docs/integrations/expo
+- Neon OAuth Provider / public PKCE clients: https://neon.com/docs/auth/guides/plugins/oauth-provider.md
+- Neon OAuth client registration: https://neon.com/docs/reference/api/auth/create-neon-auth-o-auth-client
 - Neon Auth SDK package: https://github.com/neondatabase/neon-pkgs/tree/main/packages/auth
 - Expo SDK 55 streaming fetch: https://docs.expo.dev/versions/v55.0.0/sdk/expo/#expofetch-api
 - Eve Client SDK: https://github.com/vercel/eve/blob/main/docs/guides/client/index.mdx
