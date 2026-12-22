@@ -12,12 +12,16 @@ import {
 import {
   findActiveTenantMembership,
   isValidTenantId,
+  listActiveTenantMemberships,
   type ActiveTenantMembership,
 } from "../db/tenant-memberships.js";
+import { createTenantForUser, TenantProvisioningError } from "../db/tenant-provisioning.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
+const FIRST_PERSONAL_TENANT_REQUEST_KEY = "first-personal-tenant-v1";
+const FIRST_PERSONAL_TENANT_NAME = "Personal workspace";
 
 let cachedJwksUrl: string | undefined;
 let cachedJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -82,11 +86,38 @@ export async function verifyNeonAccessToken(
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
   jwks?: JWTVerifyGetKey;
-  /** Test seam for membership lookup. Production queries Neon transactionally. */
+  /** Test seam for explicit tenant membership lookup. */
   resolveMembership?: (
     tenantId: string,
     userSubject: string,
   ) => Promise<ActiveTenantMembership | null>;
+  /** Test seam for automatic single-tenant selection and first-tenant creation. */
+  resolveDefaultMembership?: (
+    userSubject: string,
+  ) => Promise<ActiveTenantMembership | null>;
+}
+
+class TenantSelectionRequiredError extends Error {}
+
+async function resolveDefaultTenantMembership(
+  userSubject: string,
+): Promise<ActiveTenantMembership | null> {
+  return withDatabaseTransaction(async (client) => {
+    const memberships = await listActiveTenantMemberships(client, userSubject);
+    if (memberships.length > 1) return null;
+    if (memberships.length === 1) return memberships[0]!;
+
+    const tenant = await createTenantForUser(client, {
+      userSubject,
+      requestKey: FIRST_PERSONAL_TENANT_REQUEST_KEY,
+      name: FIRST_PERSONAL_TENANT_NAME,
+    });
+    return {
+      tenantId: tenant.tenantId,
+      userSubject,
+      role: "owner",
+    };
+  });
 }
 
 export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
@@ -94,10 +125,10 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
     const token = readBearerToken(request);
     if (!token) return null;
 
-    const tenantId = request.headers.get(TENANT_HEADER)?.trim();
-    if (!tenantId || !isValidTenantId(tenantId)) {
+    const selectedTenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
+    if (selectedTenantId && !isValidTenantId(selectedTenantId)) {
       throw new ForbiddenError({
-        message: "Select an organization you belong to before continuing.",
+        message: "The selected organization is invalid.",
       });
     }
 
@@ -124,12 +155,35 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
 
     let membership: ActiveTenantMembership | null;
     try {
-      membership = options.resolveMembership
-        ? await options.resolveMembership(tenantId, userSubject)
-        : await withDatabaseTransaction((client) =>
-            findActiveTenantMembership(client, tenantId, userSubject),
-          );
-    } catch {
+      if (selectedTenantId) {
+        membership = options.resolveMembership
+          ? await options.resolveMembership(selectedTenantId, userSubject)
+          : await withDatabaseTransaction((client) =>
+              findActiveTenantMembership(client, selectedTenantId, userSubject),
+            );
+      } else {
+        membership = options.resolveDefaultMembership
+          ? await options.resolveDefaultMembership(userSubject)
+          : await resolveDefaultTenantMembership(userSubject);
+        if (!membership) {
+          throw new TenantSelectionRequiredError();
+        }
+      }
+    } catch (error) {
+      if (error instanceof TenantSelectionRequiredError) {
+        throw new HttpError(409, {
+          code: "tenant_selection_required",
+          message: "Choose one of your organizations before continuing.",
+        });
+      }
+      if (
+        error instanceof TenantProvisioningError &&
+        (error.code === "not_authorized" || error.code === "tenant_not_active")
+      ) {
+        throw new ForbiddenError({
+          message: "Your default organization is no longer available.",
+        });
+      }
       throw new HttpError(503, {
         code: "authorization_unavailable",
         message: "Organization access could not be verified. Try again shortly.",
@@ -144,11 +198,11 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
 
     return {
       authenticator: "neon-managed-better-auth",
-      principalId: `${tenantId}:${userSubject}`,
+      principalId: `${membership.tenantId}:${userSubject}`,
       principalType: "user",
       subject: userSubject,
       attributes: {
-        tenantId,
+        tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
       },
