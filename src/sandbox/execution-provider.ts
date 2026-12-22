@@ -47,7 +47,7 @@ export interface ExecutionSandbox {
   runCommand(options: ExecutionSandboxCommandOptions): Promise<ExecutionSandboxCommandResult>;
   snapshot(options?: { signal?: AbortSignal }): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
-  delete(): Promise<unknown>;
+  delete(): Promise<void>;
 }
 
 export interface ExecutionProvider {
@@ -69,7 +69,7 @@ function adaptSandbox(sandbox: NativeSandbox): ExecutionSandbox {
     runCommand: (options) => sandbox.runCommand(options),
     snapshot: (options) => sandbox.snapshot(options),
     stop: () => sandbox.stop(),
-    delete: () => sandbox.delete(),
+    delete: async () => { await sandbox.delete(); },
   };
 }
 
@@ -93,8 +93,9 @@ export const vercelExecutionProvider: ExecutionProvider = {
     if (!snapshotId || snapshotId.length > 256) {
       throw new Error("The execution snapshot identifier is invalid.");
     }
+    const { image: _image, ...snapshotOptions } = toVercelOptions(options);
     return adaptSandbox(await Sandbox.create({
-      ...toVercelOptions(options),
+      ...snapshotOptions,
       source: { type: "snapshot", snapshotId },
     }));
   },
