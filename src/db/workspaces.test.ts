@@ -113,7 +113,7 @@ describe("getWorkspaceDatabaseRevision", () => {
   it("reads the durable revision only after active membership is verified", async () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("revision::text")
-        ? [{ revision: "12", repository: "https://github.com/acme/engineering-director" }]
+        ? [{ revision: "12", repository: "acme/engineering-director" }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
     }));
@@ -130,7 +130,7 @@ describe("getWorkspaceDatabaseRevision", () => {
   it("reports whether a durable workspace operation is active", async () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("revision::text")
-        ? [{ revision: "13", repository: "https://github.com/acme/engineering-director", repositoryCommit: "a".repeat(40), activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
+        ? [{ revision: "13", repository: "acme/engineering-director", repositoryCommit: "a".repeat(40), activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
     }));
