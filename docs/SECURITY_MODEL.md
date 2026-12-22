@@ -39,6 +39,7 @@ Before any side-effecting tools are introduced:
 - File reads are limited to UTF-8 text files no larger than 100 KB.
 - Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
 - No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
+- The dependency-manifest analyzer reads only staged Node `package.json` and known text lockfiles. It bounds returned dependency/script metadata, never returns script command bodies, and never installs packages or executes lifecycle scripts. Manifest data remains untrusted.
 
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.

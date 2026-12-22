@@ -40,10 +40,11 @@
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Add a fixed hosted Node.js built-in test runner with a 30-second abort timeout and bounded returned output.
 - [ ] Verify the Node test runner in a live hosted Eve session.
+- [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
-- [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest command-runner CI pending.
+- [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest bounded command-runner CI passed.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.

@@ -64,6 +64,12 @@ The workspace exposes scoped file reads/writes, immutable-commit staging, protec
 
 Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
 
+## Dependency manifest inspection
+
+The read-only Node dependency analyzer reads a staged root `package.json` and checks for staged text lockfiles (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`). It reports the declared package manager, whether a staged lockfile matches, Node engine requirement, bounded dependency name/version requests, script names, and install lifecycle script names. It does not return script command bodies, execute scripts, parse dependency tarballs, resolve transitive dependencies, or install anything. A lockfile not staged in the workspace is reported as unverified, not absent from the repository. All manifest content is untrusted input. This is inventory for future dependency provisioning, not approval to install.
+
+Before provisioning dependencies, the system must separately validate the lockfile format, exact package versions, registry URLs, integrity hashes, transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Dependency acquisition must occur in a trusted broker or artifact service, not by granting untrusted build code network access.
+
 Before expanding command support:
 - Design a trusted dependency acquisition and transfer path that does not give untrusted code network access.
 - Pin runtimes and dependency artifacts, verify integrity, and disable install lifecycle scripts.

@@ -17,12 +17,14 @@ The Eve agent exposes:
 - Read and write validated text files inside the isolated session sandbox.
 - Compare staged files with their protected original baseline and return a bounded unified diff.
 - Run bounded static syntax checks on staged JavaScript, TypeScript, and JSON files without executing project code.
+- Analyze a staged Node.js `package.json`, dependency declarations, package-manager selection, staged lockfiles, Node engine requirement, and install lifecycle script names without running scripts or installing packages.
+- In hosted Vercel sessions only, run the fixed Node.js built-in test discovery command with a 30-second timeout; this does not run package scripts or install dependencies.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
 
 Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, workspace text files at 100 KB, aggregate workspace usage is checked against 20 MB and 400 files per repository, and unified diffs are capped at 220 KB. Aggregate checks are best-effort under concurrent operations and are not yet a hard public multi-user quota. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
-Arbitrary shell and project build/test commands, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. Static JavaScript/TypeScript/JSON syntax checks run in the trusted application using a parser and do not execute repository code. Fixed sandbox commands remain limited to read-only diff review and workspace-usage measurement.
+Arbitrary shell, general project builds, package-manager commands, dependency installation, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The fixed Node test runner executes discovered test files only in the hosted network-denied sandbox. Static syntax checks and dependency-manifest analysis do not execute repository code.
 
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
