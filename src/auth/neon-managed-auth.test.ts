@@ -112,6 +112,11 @@ describe("Neon Managed Better Auth verification", () => {
 
   it("adds a workspace scope only after checking active tenant membership", async () => {
     const workspaceId = "20000000-0000-4000-8000-000000000002";
+    const resolveMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
     const resolveWorkspace = vi.fn(async () => ({
       tenantId,
       workspaceId,
@@ -154,6 +159,11 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("rejects archived or quarantined workspace selections", async () => {
+    const resolveMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
     const auth = neonManagedAuth({
       jwks,
       resolveMembership,
