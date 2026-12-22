@@ -469,6 +469,7 @@ interface LockedOperationRow {
   status: string;
   fencingToken: string | null;
   sessionId: string | null;
+  initiatedBySubject: string;
 }
 
 async function lockOperationAndWorkspace(
@@ -495,7 +496,8 @@ async function lockOperationAndWorkspace(
     `SELECT
        status,
        fencing_token::text AS "fencingToken",
-       session_id AS "sessionId"
+       session_id AS "sessionId",
+       initiated_by_subject AS "initiatedBySubject"
      FROM app.operations
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
@@ -506,6 +508,12 @@ async function lockOperationAndWorkspace(
   const operation = operationResult.rows[0] as LockedOperationRow | undefined;
   if (!operation) {
     throw new OperationClaimError("operation_state_conflict", "Operation does not exist.");
+  }
+  if (operation.initiatedBySubject !== input.userSubject) {
+    throw new OperationClaimError(
+      "not_authorized",
+      "Only the operation's initiating user can renew or finalize it.",
+    );
   }
 
   return { workspace, operation };
