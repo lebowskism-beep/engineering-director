@@ -20,7 +20,7 @@ Allow Engineering Director to stage repository files, prepare changes, and run b
 2. **Eve session sandbox**
    - One sandbox is owned by an Eve session and managed by Eve's lifecycle.
    - On Vercel, use the native Vercel Sandbox provider; local provider selection remains Eve-managed.
-   - Apply `networkPolicy: "deny-all"` to the Vercel and Docker providers at environment configuration.
+   - Apply `networkPolicy: "deny-all"` to the the Vercel provider at environment configuration.
    - Use one vCPU for hosted Vercel sessions where supported.
    - Keep the sandbox filesystem separate from the app runtime.
    - Do not copy GitHub, Vercel, model-provider, or production credentials into the sandbox.
@@ -76,7 +76,7 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 
 ## Acceptance criteria
 
-- [ ] Configure Eve's native sandbox provider with deny-all network for Vercel and Docker.
+- [ ] Configure Eve's native sandbox provider with deny-all network for Vercel Sandbox.
 - [ ] Verify local fallback behavior is accurately documented; just-bash is not a full Linux execution environment.
 - [ ] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [ ] Reject traversal, absolute paths, symlinks, submodules, binary files, and oversized content.
