@@ -31,6 +31,8 @@ export default defineTool({
           const sandbox = await ctx.getSandbox();
           await sandbox.writeTextFile(file);
         },
+        getBaseline: getWorkspaceBaseline,
+        setBaseline: setWorkspaceBaseline,
         async assertCapacity({ additionalBytes, additionalFiles }) {
           const sandbox = await ctx.getSandbox();
           const usage = await measureWorkspaceUsage(sandbox, repository);
