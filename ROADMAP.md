@@ -41,9 +41,9 @@
 - [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. Wire durable operation claims, leases, fencing checks, and idempotent replay into workspace file writes and GitHub file staging.
 - [ ] Complete live concurrency/fault-injection verification and extend durable operation recovery, quota reservation, and artifact garbage collection. Workspace file writes/staging now use exclusive fenced leases; approved test/install snapshot collection uses the matching durable revision and a shared row lock.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
-- [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
+- [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.\n- [x] Disable automatic Git-triggered Vercel deployments in `vercel.json`; create Preview deployments deliberately after verification to preserve the deployment quota.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
-- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build and full CI run #51160877655 pass on commit `a1f132c`, but Vercel's free API deployment quota currently blocks a fresh Preview deployment.
+- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build and full CI run #51165430808 passes on commit `9f87a43` with 389 tests across 50 files, but Vercel's free API deployment quota (more than 100 deployments in 24 hours) blocks a fresh Preview deployment. Automatic Git deployments are now disabled in `vercel.json`; wait for the quota window or resolve the plan limit before deliberately creating the next Preview.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
 - [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
 - [x] Apply and verify the initial tenant/workspace/session/approval/operation/quota/audit schema on the isolated Neon Preview branch only; the production branch remains unchanged.
@@ -55,7 +55,7 @@
 - [x] Add a helper that reads tenant identity only from Eve's verified session context, never from model tool arguments.
 - [x] Require Neon Managed Better Auth JWTs to use EdDSA and the exact issuer and audience derived from the configured HTTPS auth base URL; local tests reject wrong issuers and expired tokens.
 - [ ] Verify real Managed Better Auth tokens, JWKS rotation, same-origin cookie/JWT transport, trusted-domain configuration, and tenant switching against the connected Neon Preview branch.
-- [ ] Add tenant-scoped repository methods and integration tests against Neon for membership checks, operation idempotency, fencing tokens, and lease claims.
+- [x] Add tenant-scoped repository methods and CI-tested transaction primitives for membership checks, operation idempotency, fencing tokens, and lease claims.\n- [ ] Run the same membership, lease, replay, and fencing tests against live Neon with concurrent fault injection.
 - [x] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, required subject/expiration claims, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
@@ -97,8 +97,8 @@
 - [x] Set an active $10 monthly project AI Gateway budget, including BYOK usage, with 50/75/100% alerts; current spend is $0.
 - [ ] Activate AI Gateway credits by adding a payment card or configure a provider credential, then verify a live model call. Vercel rejected the test call until a payment card is added.
 - [x] Add named organization creation with idempotent tenant provisioning and owner membership.
-- [ ] Add invitations and membership management, and verify the complete browser-to-Eve flow on Preview.
-- [ ] Extend tenant-scoped workspace/resource repositories and wire the transactional operation ledger into dependency operations and snapshot sinks.
+- [ ] Add invitations and membership management.\n- [ ] Verify the complete browser-to-Eve flow on a protected Preview deployment.
+- [ ] Extend durable operation-ledger coverage to dependency bundle acquisition, installation, execution, and artifact reference persistence; add reconciliation and garbage collection.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
 
@@ -111,4 +111,4 @@
 - [ ] Add evaluations for security, recovery, quality, and interruption handling.
 
 ## Release policy
-No production deployment is configured or permitted by default. A human must explicitly authorize any production release. The existing Git integration currently treats `main` as the production branch; preview deployments from feature branches are for review only.
+No production deployment is configured or permitted by default. A human must explicitly authorize any production release. Automatic Git deployments are disabled; GitHub is the source of truth and Preview deployments are created deliberately after verification.
