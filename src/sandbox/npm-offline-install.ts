@@ -477,6 +477,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
   );
   if (
     plan.status !== "ready" ||
+    !plan.requiresUserApproval ||
     plan.planId !== input.planId.toLowerCase() ||
     plan.lockfileVersion !== 3
   ) {
