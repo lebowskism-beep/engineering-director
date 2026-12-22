@@ -9,7 +9,7 @@ import {
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { getNeonObjectStorageConfig } from "../../src/storage/neon-object-storage.js";
-import { persistWorkspaceSnapshot } from "../../src/storage/workspace-snapshot-service.js";
+import { persistWorkspaceSnapshot, WorkspaceSnapshotPersistenceError } from "../../src/storage/workspace-snapshot-service.js";
 import { createWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import { containsHighConfidenceSecret, isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
@@ -213,7 +213,7 @@ export default defineTool({
       await operation.complete(result);
       return result;
     } catch (error) {
-      if (!snapshotPersisted) {
+      if (!snapshotPersisted && !(error instanceof WorkspaceSnapshotPersistenceError && error.intentCreated)) {
         try {
           await operation.fail("checkpoint_creation_failed");
         } catch {
