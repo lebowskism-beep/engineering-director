@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pinned the package Node engine to `24.x` after the first hosted preview showed that `>=24` allowed Nitro/Vercel to select Node 26 despite the project setting. The updated feature-branch preview now builds with `nodejs24.x`; CI also passed on the pinning commit.
 - Created and linked the `engineering-director` Vercel project to the GitHub repository in the `KungFuDrew` team. The project-creation action unexpectedly produced a production-target deployment of the existing `main` baseline, which reached READY before cancellation was possible. No feature branch was merged or deployed. Future production releases remain approval-gated.
 - Updated the identity/storage ADR and architecture overview to record the actual Vercel project state and distinguish project creation from Neon/identity provisioning.
 - Corrected the Better Auth routing boundary against current Eve docs: custom channels define their own app URL paths and must not occupy the framework-owned `/eve/v1/*` namespace. On Vercel, custom endpoints outside generated Eve transport paths require explicit service routing. The proposed default now hosts Better Auth's catch-all handler on a dedicated web/API service while Eve's `AuthFn` independently verifies its sessions and tenant membership; integration tests must prove cookies, origin checks, callbacks, and principal mapping.
