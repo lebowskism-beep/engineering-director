@@ -1,57 +1,23 @@
-# Roadmap
+# Changelog
 
-## Phase 0: repository baseline
-- [x] Confirm repository was empty.
-- [x] Establish first recoverable Git commit.
-- [x] Create isolated feature branch.
+## Unreleased
+- Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.
+- Added Eve tools for read-only repository inspection, directory exploration, and file reading.
+- Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
+- Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
+- Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
+- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
+- Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
+- Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
+- Added a fixed hosted Node.js built-in test runner with a 30-second timeout, turn cancellation, and bounded model-visible output.
+- Added read-only Node dependency manifest analysis for staged package metadata, package manager/lockfile consistency, dependency declarations, Node engine requirements, and install lifecycle script detection. No install or script execution is performed. It does not run package scripts or install dependencies.
 
-## Phase 1: safe agent foundation
-- [x] Eve agent definition and operating instructions.
-- [x] Deterministic action classification.
-- [x] Repository target validation.
-- [x] Structured planning tool.
-- [x] Architect and QA reviewer subagents.
-- [x] Project documentation and CI workflow.
-- [x] Verify dependency installation, typecheck, unit tests, and Eve build.
-
-## Phase 2: read-only project inspection
-- [x] Add a fixed-host, GET-only GitHub API adapter.
-- [x] Inspect repository metadata.
-- [x] List repository directory entries with a bounded result.
-- [x] Read bounded UTF-8 text files.
-- [x] Validate repository targets, paths, refs, permissions, and response sizes.
-- [x] Support unauthenticated reads of public repositories; keep optional fine-grained token support for private repositories.
-- [ ] Verify live public-repository inspection in an Eve session.
-- [ ] Verify live private-repository inspection with an optional fine-grained token.
-- [ ] Generate architecture inventory and risk report from inspected evidence.
-
-## Phase 3: controlled workspace and execution
-- [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
-- [x] Use Eve's native per-session sandbox API rather than adding a separate sandbox SDK.
-- [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
-- [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
-- [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
-- [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
-- [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
-- [x] Add bounded unified diff review using a fixed command and shell-quoted paths.
-- [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
-- [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
-- [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
-- [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [x] Add a fixed hosted Node.js built-in test runner with a 30-second abort timeout and bounded returned output.
-- [ ] Verify the Node test runner in a live hosted Eve session.
-- [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
-- [ ] Verify static validation in a live Eve session against representative project files.
-- [ ] Complete independent security review.
-- [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest command-runner CI pending.
-
-## Phase 4: approvals and durable delivery
-- [ ] Add durable approval workflow and audit trail.
-- [ ] Add specialist review orchestration and bounded retries.
-- [ ] Add release readiness checks.
-- [ ] Add GitHub write tools behind exact-action human approval.
-- [ ] Add deployment tools behind explicit human approval.
-- [ ] Add evaluations for security, recovery, quality, and interruption handling.
-
-## Release policy
-No production deployment is configured or permitted by default. A human must explicitly authorize any production release.
+## Phase 1
+- Established private repository baseline and recovery anchor.
+- Added Eve-based agent foundation with default tools disabled.
+- Added deterministic action classification with fail-closed validation.
+- Added GitHub repository target validation and structured project planning.
+- Added architect and independent QA reviewer agent definitions.
+- Added engineering workflow, approval policy, security model, and project documentation.
+- Added GitHub Actions CI for typecheck, unit tests, and Eve build.
+- Verified Phase 1 CI successfully on the feature branch.
