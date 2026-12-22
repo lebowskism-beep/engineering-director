@@ -4,7 +4,7 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace file operations, immutable-commit file staging, trusted session-state baselines, and bounded diff review through Eve's native session sandbox.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, and a narrowly scoped isolated Node test runner.
 
 The Eve agent exposes:
 - Create a structured engineering plan.
@@ -17,6 +17,7 @@ The Eve agent exposes:
 - Read and write validated text files inside the isolated session sandbox.
 - Compare staged files with the original GitHub content re-fetched at the immutable commit SHA recorded in trusted Eve session state. Original file contents are never stored in the executable workspace.
 - Run bounded static syntax checks on staged JavaScript, TypeScript, and JSON files without executing project code.
+- Run dependency-free JavaScript Node tests in a fresh disposable Vercel microVM with deny-all network, no credentials, one vCPU, 2 GB memory, a 30-second command timeout, and 16 KB output caps per stream. Only tracked files from the selected repository are transferred; baseline files and sibling repositories are excluded.
 - Analyze a staged Node.js `package.json`, dependency declarations, package-manager selection, staged lockfiles, Node engine requirement, and install lifecycle script names without running scripts or installing packages.
 - Inspect staged npm lockfiles (v2/v3) for package counts, tarball origins, integrity metadata shape, linked packages, and install-script flags without downloading or executing packages.
 - Verify already-acquired npm artifact bytes against lockfile SRI metadata with a bounded, pure verifier; this does not fetch or install packages.
@@ -24,16 +25,17 @@ The Eve agent exposes:
 - Select a package entry from an npm v2/v3 lockfile by its exact lockfile key, validating its registry origin and integrity metadata without downloading it.
 - Internally acquire one exact npm package from a GitHub lockfile fetched at a full immutable commit SHA, verify its bytes again, and return the artifact only to trusted server-side code. It is not exposed as an agent tool or transferred into the sandbox.
 - Maintain an explicit trusted dependency-acquisition design that keeps downloads outside the untrusted sandbox and separates artifact verification from installation.
-- Project-code execution is currently disabled. The earlier hosted Node test runner was removed after a security audit found that code running in the shared session sandbox could access other staged repositories and alter workspace baselines.
+- Project-code execution is limited to the isolated Node test runner. It refuses projects with declared npm dependencies, credential-bearing file paths, unsupported test layouts, or oversized workspaces. It does not install packages, run package scripts, or provide arbitrary shell access.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
 
 Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, workspace text files at 100 KB, aggregate workspace usage is checked against 20 MB and 400 files per repository, and unified diffs are capped at 220 KB. Aggregate checks are best-effort under concurrent operations and are not yet a hard public multi-user quota. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
-Arbitrary shell, project-code execution, general project builds, package-manager commands, dependency installation, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. Static syntax checks and dependency-manifest analysis do not execute repository code. Project execution will return only after a separate per-repository sandbox prevents access to trusted session state and sibling workspaces.
+Arbitrary shell, general project builds, package-manager commands, dependency installation, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The only project-code execution path is the fixed Node test runner in a fresh disposable microVM; it receives only the selected repository's tracked working files, with no baseline files, sibling workspaces, credentials, or network access. Broader execution requires trusted dependency provisioning and additional independent security review.
 
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
+- Vercel Sandbox SDK for disposable per-invocation microVM execution.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
 - GitHub Actions for CI.
