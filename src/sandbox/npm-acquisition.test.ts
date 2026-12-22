@@ -65,6 +65,16 @@ describe("fetchVerifiedNpmArtifact", () => {
       .rejects.toThrow("redirected");
   });
 
+  it("cancels rejected response bodies", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const redirect = new Response(body, { status: 302 });
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(redirect),
+    })).rejects.toThrow("redirected");
+    expect(cancel).toHaveBeenCalled();
+  });
+
   it("rejects non-200 responses including partial content", async () => {
     await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
       fetchImpl: fetchStub(response(artifact, 206)),
