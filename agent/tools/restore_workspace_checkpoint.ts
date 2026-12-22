@@ -136,12 +136,14 @@ export default defineTool({
       });
 
       const sandbox = await ctx.getSandbox();
-      completeMutation = beginWorkspaceMutation(repository);
       let restoredBytes = 0;
       for (let index = 0; index < entries.length; index += 1) {
         if (index % 20 === 0) await operation.renewBeforeWrite();
         const entry = entries[index];
-        mutationStarted = true;
+        if (!mutationStarted) {
+          completeMutation = beginWorkspaceMutation(repository);
+          mutationStarted = true;
+        }
         await sandbox.writeTextFile({
           path: entry.target.path,
           content: entry.content,
