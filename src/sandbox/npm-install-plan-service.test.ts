@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   createNpmInstallPlanFromCommit,
+  createNpmInstallPlanFromSources,
   type NpmInstallPlanSource,
 } from "./npm-install-plan-service.js";
 
@@ -41,6 +42,48 @@ function source(path: string, content: string, overrides: Partial<NpmInstallPlan
     ...overrides,
   };
 }
+
+describe("createNpmInstallPlanFromSources", () => {
+  it("creates the same source-bound plan from already verified root files", async () => {
+    const sources = {
+      manifest: source("package.json", packageJson),
+      lockfile: source("package-lock.json", packageLock),
+    };
+    const fromSources = createNpmInstallPlanFromSources(
+      { repository, commitSha },
+      sources,
+    );
+    const fromCommit = await createNpmInstallPlanFromCommit(
+      { repository, commitSha },
+      {
+        readFile: async (_repository, path) =>
+          path === "package.json" ? sources.manifest : sources.lockfile,
+      },
+    );
+    expect(fromSources.planId).toBe(fromCommit.planId);
+    expect(fromSources.status).toBe("ready");
+  });
+
+  it("blocks a source snapshot whose repository, path, ref, or size differs", () => {
+    const cases: Array<Partial<NpmInstallPlanSource>> = [
+      { repository: "other/repository" },
+      { path: "other.json" },
+      { ref: "b".repeat(40) },
+      { sizeBytes: 0 },
+    ];
+    for (const overrides of cases) {
+      const result = createNpmInstallPlanFromSources(
+        { repository, commitSha },
+        {
+          manifest: source("package.json", packageJson, overrides),
+          lockfile: source("package-lock.json", packageLock),
+        },
+      );
+      expect(result.status).toBe("blocked");
+      expect(result.reason).toContain("provenance or file-size verification");
+    }
+  });
+});
 
 describe("createNpmInstallPlanFromCommit", () => {
   it("reads package.json and package-lock.json from the same immutable commit", async () => {
