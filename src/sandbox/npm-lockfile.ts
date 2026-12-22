@@ -43,18 +43,28 @@ function cleanLabel(value: string): string {
 }
 
 function validIntegrity(value: string): { valid: boolean; weak: boolean } {
-  const tokens = value.trim().split(/\s+/);
-  if (tokens.length === 0 || tokens.some((token) =>
-    !/^(sha512|sha384|sha256|sha1)-[A-Za-z0-9+/]+={0,2}$/.test(token)
-  )) {
-    return { valid: false, weak: false };
-  }
-  return {
-    valid: true,
-    weak: tokens.some((token) => token.startsWith("sha1-")),
+  const expectedBytes: Record<string, number> = {
+    sha1: 20,
+    sha256: 32,
+    sha384: 48,
+    sha512: 64,
   };
-}
+  const tokens = value.trim().split(/\\s+/);
+  if (tokens.length === 0) return { valid: false, weak: false };
 
+  let weak = false;
+  for (const token of tokens) {
+    const match = /^(sha512|sha384|sha256|sha1)-([A-Za-z0-9+/]+={0,2})$/.exec(token);
+    if (!match) return { valid: false, weak: false };
+    const [, algorithm, encodedDigest] = match;
+    const digest = Buffer.from(encodedDigest, "base64");
+    if (digest.length !== expectedBytes[algorithm] || digest.toString("base64") !== encodedDigest) {
+      return { valid: false, weak: false };
+    }
+    if (algorithm === "sha1") weak = true;
+  }
+  return { valid: true, weak };
+}
 function classifySource(value: unknown): {
   source: NpmLockfileReport["packages"][number]["source"];
   origin: string | null;
