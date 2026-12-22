@@ -24,6 +24,7 @@ export interface StageRepositoryFileDependencies {
   setBaseline(repository: string, path: string, record: WorkspaceBaselineRecord): void;
   registerWorkspaceFile(repository: string, path: string, hasBaseline?: boolean): void;
   assertCapacity(input: { additionalBytes: number; additionalFiles: number }): Promise<void>;
+  assertTrackingCapacity?(input: { repository: string; path: string; hasBaseline: boolean }): void;
 }
 
 function verifySource(
@@ -112,6 +113,11 @@ export async function stageRepositoryFile(
   const additionalFiles = Number(existingWorkingFile === null);
   const additionalBytes = Math.max(0, sizeBytes - existingSize);
   await dependencies.assertCapacity({ additionalBytes, additionalFiles });
+  dependencies.assertTrackingCapacity?.({
+    repository: target.repository,
+    path: input.path,
+    hasBaseline: true,
+  });
 
   await dependencies.writeFile({ path: target.path, content: source.content });
   dependencies.setBaseline(target.repository, input.path, {
