@@ -5,6 +5,7 @@ import type { DatabaseTransactionClient } from "../db/transaction.js";
 import {
   persistWorkspaceSnapshot,
   WorkspaceSnapshotPersistenceError,
+  WorkspaceSnapshotReconciliationRequiredError,
   type WorkspaceSnapshotServiceDependencies,
 } from "./workspace-snapshot-service.js";
 
@@ -149,9 +150,10 @@ describe("workspace snapshot storage saga", () => {
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
-      name: "WorkspaceSnapshotPersistenceError",
-      intentCreated: false,
-      cause: expect.objectContaining({ message: "database unavailable" }),
+      name: "WorkspaceSnapshotReconciliationRequiredError",
+      operationId,
+      snapshotId: null,
+      originalError: expect.objectContaining({ message: "database unavailable" }),
     });
     expect(f.putArchive).not.toHaveBeenCalled();
     expect(f.markNeedsReconciliation).not.toHaveBeenCalled();
