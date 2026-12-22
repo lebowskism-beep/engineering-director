@@ -23,9 +23,12 @@ import {
 
 const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
+const NPM_CLI_EXTRACTION_PATH = `${PROJECT_ROOT}/.engineering-director/preflight/npm-cli-extract-cli.mjs`;
+const NPM_CLI_EXECUTABLE = "/tmp/engineering-director-npm-cli/bin/npm-cli.js";
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const VERSION_COMMAND_TIMEOUT_MS = 5_000;
 const ARTIFACT_VERIFY_TIMEOUT_MS = 5_000;
+const ARCHIVE_VERIFY_TIMEOUT_MS = 30_000;
 const NPM_INSTALL_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
 const NODE_TEST_COMMAND_TIMEOUT_MS = 30_000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
@@ -112,7 +115,7 @@ interface BundleArtifact {
 }
 
 interface BundleManifest {
-  schemaVersion: 1;
+  schemaVersion: 2;
   repository: string;
   commitSha: string;
   planId: string;
@@ -120,6 +123,13 @@ interface BundleManifest {
   packageLockSha256: string;
   packageManager: string;
   nodeEngine: string | null;
+  npmCli: {
+    version: string;
+    nodeEngine: string;
+    sha256: string;
+    compressedBytes: number;
+    expandedBytes: number;
+  };
   artifactCount: number;
   compressedBytes: number;
   expandedBytes: number;
@@ -277,7 +287,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   } catch {
     throw new Error("The dependency bundle manifest is not valid JSON.");
   }
-  if (!isRecord(parsed) || parsed.schemaVersion !== 1 || !Array.isArray(parsed.artifacts)) {
+  if (!isRecord(parsed) || parsed.schemaVersion !== 2 || !Array.isArray(parsed.artifacts) || !isRecord(parsed.npmCli)) {
     throw new Error("The dependency bundle manifest has an unsupported schema.");
   }
 
@@ -294,6 +304,25 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   }
   if (parsed.nodeEngine !== null && typeof parsed.nodeEngine !== "string") {
     throw new Error("The dependency bundle manifest has an invalid Node engine range.");
+  }
+  const npmCli = parsed.npmCli;
+  if (
+    typeof npmCli.version !== "string" ||
+    !/^\\d+\\.\\d+\\.\\d+$/.test(npmCli.version) ||
+    typeof npmCli.nodeEngine !== "string" ||
+    npmCli.nodeEngine.length === 0 ||
+    npmCli.nodeEngine.length > 256 ||
+    validRange(npmCli.nodeEngine) === null ||
+    typeof npmCli.sha256 !== "string" ||
+    !/^[a-f0-9]{64}$/.test(npmCli.sha256) ||
+    !Number.isSafeInteger(npmCli.compressedBytes) ||
+    !Number.isSafeInteger(npmCli.expandedBytes) ||
+    (npmCli.compressedBytes as number) <= 0 ||
+    (npmCli.compressedBytes as number) > 50 * 1024 * 1024 ||
+    (npmCli.expandedBytes as number) <= 0 ||
+    (npmCli.expandedBytes as number) > 100 * 1024 * 1024
+  ) {
+    throw new Error("The dependency bundle manifest has invalid exact npm CLI toolchain metadata.");
   }
   const numberFields = ["artifactCount", "compressedBytes", "expandedBytes"];
   if (numberFields.some((field) => !Number.isSafeInteger(parsed[field]))) {
@@ -334,8 +363,8 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
     compressedBytes > MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES ||
     expandedBytes <= 0 ||
     expandedBytes > MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES ||
-    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) !== compressedBytes ||
-    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) !== expandedBytes
+    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, npmCli.compressedBytes as number) !== compressedBytes ||
+    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, npmCli.expandedBytes as number) !== expandedBytes
   ) {
     throw new Error("The dependency bundle manifest exceeds limits or has inconsistent totals.");
   }
@@ -358,6 +387,7 @@ function validateBundleAgainstPlan(
     bundle.packageLockSha256 !== plan.packageLockSha256 ||
     bundle.packageManager !== plan.packageManager ||
     bundle.nodeEngine !== plan.nodeEngine ||
+    bundle.npmCli.version !== plan.packageManager?.split("@")[1]?.split("+")[0] ||
     bundle.artifactCount !== plan.packageCount ||
     bundle.artifacts.length !== plan.packages.length
   ) {
@@ -595,6 +625,73 @@ export async function installNpmDependenciesInIsolatedSandbox(
     throwIfAborted(input.signal);
     if (abortRequested) throw Object.assign(new Error("The isolated npm install was cancelled."), { name: "AbortError" });
 
+    const npmCliArtifactPath = `${PROJECT_ROOT}/.engineering-director/artifacts/${bundle.npmCli.sha256}.tgz`;
+    const npmCliDigest = await runBoundedCommand(sandbox, {
+      cmd: "sha256sum",
+      args: [npmCliArtifactPath],
+      cwd: PROJECT_ROOT,
+      timeoutMs: ARTIFACT_VERIFY_TIMEOUT_MS,
+    }, input.signal);
+    if (
+      npmCliDigest.exitCode !== 0 ||
+      npmCliDigest.stdout.trim().split(/\\s+/)[0] !== bundle.npmCli.sha256
+    ) {
+      return blocked(
+        input,
+        repository,
+        "The pinned npm CLI archive does not match its content-addressed SHA-256 digest.",
+        Date.now() - startedAt,
+      );
+    }
+
+    const npmCliExtraction = await runBoundedCommand(sandbox, {
+      cmd: "node",
+      args: [
+        NPM_CLI_EXTRACTION_PATH,
+        bundle.npmCli.sha256,
+        bundle.npmCli.version,
+        bundle.npmCli.nodeEngine,
+      ],
+      cwd: PROJECT_ROOT,
+      timeoutMs: ARCHIVE_VERIFY_TIMEOUT_MS,
+    }, input.signal);
+    if (npmCliExtraction.exitCode !== 0) {
+      return blocked(
+        input,
+        repository,
+        "The pinned npm CLI archive failed isolated extraction and package-identity verification.",
+        Date.now() - startedAt,
+      );
+    }
+    let extractedCli: unknown;
+    try {
+      extractedCli = JSON.parse(npmCliExtraction.stdout);
+    } catch {
+      return blocked(
+        input,
+        repository,
+        "The pinned npm CLI extraction did not return a valid verification report.",
+        Date.now() - startedAt,
+      );
+    }
+    if (
+      !isRecord(extractedCli) ||
+      extractedCli.name !== "npm" ||
+      extractedCli.version !== bundle.npmCli.version ||
+      extractedCli.nodeEngine !== bundle.npmCli.nodeEngine ||
+      extractedCli.archiveSha256 !== bundle.npmCli.sha256 ||
+      extractedCli.cliPath !== NPM_CLI_EXECUTABLE ||
+      extractedCli.compressedBytes !== bundle.npmCli.compressedBytes ||
+      extractedCli.expandedBytes !== bundle.npmCli.expandedBytes
+    ) {
+      return blocked(
+        input,
+        repository,
+        "The extracted npm CLI did not match the approved toolchain manifest.",
+        Date.now() - startedAt,
+      );
+    }
+
     const nodeCommand = await runBoundedCommand(sandbox, {
       cmd: "node",
       args: ["--version"],
@@ -602,8 +699,8 @@ export async function installNpmDependenciesInIsolatedSandbox(
       timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
     }, input.signal);
     const npmCommand = await runBoundedCommand(sandbox, {
-      cmd: "npm",
-      args: ["--version"],
+      cmd: "node",
+      args: [NPM_CLI_EXECUTABLE, "--version"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
       timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
@@ -628,6 +725,14 @@ export async function installNpmDependenciesInIsolatedSandbox(
         Date.now() - startedAt,
       );
     }
+    if (!satisfies(nodeVersion, bundle.npmCli.nodeEngine)) {
+      return blocked(
+        input,
+        repository,
+        "The sandbox Node.js version does not satisfy the pinned npm CLI's own engine requirement.",
+        Date.now() - startedAt,
+      );
+    }
     if (plan.nodeEngine && !satisfies(nodeVersion, plan.nodeEngine)) {
       return blocked(
         input,
@@ -639,8 +744,9 @@ export async function installNpmDependenciesInIsolatedSandbox(
 
     throwIfAborted(input.signal);
     const install = await runBoundedCommand(sandbox, {
-      cmd: "npm",
+      cmd: "node",
       args: [
+        NPM_CLI_EXECUTABLE,
         "ci",
         "--offline",
         "--ignore-scripts",
