@@ -41,13 +41,15 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 
 - All paths are relative to a fixed repository workspace root.
 - Reject absolute paths, parent traversal, backslashes, control characters, empty segments, and invalid path segments.
-- Limit each text file to 100 KB and every tool response to a documented bound.
+- Limit each text file to 100 KB and unified diff output to 220 KB.
+- Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
+- Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
 - Stage regular UTF-8 files only; reject symlinks, submodules, and binary content.
 - Do not expose arbitrary filesystem paths or host filesystem access.
 
 ## Execution contract
 
-The first write/read increment exposes only scoped workspace file operations. Terminal execution is a separate increment and must:
+The first workspace increment exposes scoped file reads/writes, immutable-commit staging, protected original baselines, and a fixed unified-diff command. Terminal execution beyond this read-only diff is a separate increment and must:
 - Use fixed, server-side command templates selected from an enum, not model-supplied shell strings.
 - Validate every argument and repository path.
 - Enforce per-command and total wall-clock limits.
@@ -79,10 +81,10 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Reject traversal, absolute paths, backslashes, control characters, invalid segments, NUL-containing text, and oversized content.
 - [ ] No credentials are passed to the sandbox.
-- [ ] Unit-test path validation and tool contracts.
+- [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [ ] Add fixed-command validation tools only in a later increment.
 - [ ] Enforce timeouts, output limits, exit-code checks, and cancellation for terminal execution.
-- [ ] Return bounded diffs and test evidence for human review; do not push or merge.
+- [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
 - [x] CI typecheck, all 47 unit tests, and Eve build pass.
 - [ ] Independent security review finds no credential, network, or host-runtime escape path.
 - [ ] Human approval remains required before any external mutation.
