@@ -51,6 +51,17 @@ describe("analyzeNpmLockfile", () => {
     expect(result.warnings.join(" ")).toContain("explicit review is required");
   });
 
+  it("flags the npm registry hostname on a non-default port as external", () => {
+    const result = analyzeNpmLockfile(lockfile({
+      "node_modules/custom-port": {
+        resolved: "https://registry.npmjs.org:4443/custom-port.tgz",
+        integrity: strongIntegrity,
+      },
+    }));
+    expect(result.packages[0].source).toBe("external-https");
+    expect(result.externalRegistryOrigins).toEqual(["https://registry.npmjs.org:4443"]);
+  });
+
   it("flags non-HTTPS, credentialed, and malformed source URLs", () => {
     const result = analyzeNpmLockfile(lockfile({
       "node_modules/http-pkg": {
