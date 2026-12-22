@@ -33,6 +33,26 @@ describe("stageRepositoryFile", () => {
     });
   });
 
+  it("recovers an interrupted stage when the baseline exists but the working copy does not", async () => {
+    const source = "source";
+    const readFile = vi.fn(async () => ({ content: source }));
+    const readWorkspaceFile = vi.fn()
+      .mockResolvedValueOnce(source)
+      .mockResolvedValueOnce(null);
+    const writeFile = vi.fn(async () => undefined);
+
+    const result = await stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      { readFile, readWorkspaceFile, writeFile },
+    );
+
+    expect(writeFile).toHaveBeenCalledExactlyOnceWith({
+      path: "projects/acme/app/README.md",
+      content: source,
+    });
+    expect(result.staged).toBe(true);
+  });
+
   it("refuses to overwrite an existing working file with local edits", async () => {
     const readFile = vi.fn(async () => ({ content: "original" }));
     const readWorkspaceFile = vi.fn()
