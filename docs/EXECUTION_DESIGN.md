@@ -2,11 +2,11 @@
 
 ## Status
 
-The first implementation increment uses Eve's native session sandbox API. No standalone `@vercel/sandbox` SDK dependency is required. No GitHub write, merge, or deployment capability is included.
+The editing workspace uses Eve's native per-session sandbox API. A separate direct `@vercel/sandbox` SDK integration creates a fresh disposable microVM for each permitted Node test run. No GitHub write, merge, or deployment capability is included.
 
 ## Goal
 
-Allow Engineering Director to stage repository files, prepare changes, and run bounded validation in an isolated workspace without giving model-controlled code access to the trusted Eve runtime or credentials.
+Allow Engineering Director to stage and edit repository files in its Eve session workspace, then run a narrowly scoped Node test command in a separate disposable microVM without giving project code access to trusted Eve state, sibling repositories, credentials, or network access.
 
 ## Runtime architecture
 
@@ -25,6 +25,16 @@ Allow Engineering Director to stage repository files, prepare changes, and run b
    - Keep the sandbox filesystem separate from the app runtime.
    - Do not copy GitHub, Vercel, model-provider, or production credentials into the sandbox.
    - Do not call `stop()` after an individual tool call; Eve owns session sandbox lifecycle and removes it when the session ends.
+
+3. **Disposable execution microVM**
+   - Create a fresh Vercel Sandbox with `persistent: false` for every test invocation.
+   - Set `networkPolicy: "deny-all"`, one vCPU (2 GB provisioned memory), a 60-second sandbox session timeout, and a 30-second command timeout.
+   - Transfer only registered working files from the selected repository. Never transfer original baselines, other repository workspaces, credentials, or environment secrets.
+   - Block known credential-bearing paths before reading their contents into the trusted tool runtime. This is a path-based safeguard, not a general-purpose secret scanner.
+   - Run only the server-authored `node --test --test-reporter=dot` command. Do not accept a command, args, environment, working directory, or test filter from the model.
+   - Refuse projects with non-empty dependency declarations, unsupported test layouts, invalid paths, oversized workspaces, or known credential-bearing paths. No package installation or package scripts are run.
+   - Cap stdout and stderr at 16 KB each while continuing to drain both streams, forward cancellation, and delete the sandbox after every invocation.
+   - Vercel Sandbox microVMs are isolated from other sandboxes. Each run consumes Sandbox creation and compute quotas; account-specific plan limits and billing apply.
 
 3. **Evidence and review**
    - Every command result records the exact fixed command, exit code, bounded stdout/stderr, and duration.
@@ -51,9 +61,19 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 
 ## Execution contract
 
-The workspace exposes scoped file reads/writes, immutable-commit staging, trusted session-state baseline metadata, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON. It currently exposes no project-code execution command.
+The Eve session workspace exposes scoped file reads/writes, immutable-commit staging, trusted session-state baseline metadata, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON.
 
-Project-code execution is disabled. The previous fixed Node test tool was removed after an audit found that untrusted test files ran in the same session filesystem as trusted baseline files and other staged repositories. Deny-all network egress did not prevent these filesystem accesses. Re-enable execution only after a separate per-repository sandbox receives only that repository's working files, has no access to trusted session state or sibling workspaces, and enforces provider-level resource limits.
+The separate isolated runner exposes one narrow project-code execution path:
+- It transfers only the selected repository's registered working files into a fresh disposable Vercel microVM. Original baselines and sibling repository workspaces remain outside the VM.
+- The VM has deny-all network access, no credentials or environment secrets, one vCPU (2 GB memory), a 60-second session timeout, and a 30-second Node test command timeout.
+- It runs only `node --test --test-reporter=dot`; the model cannot supply a command, shell fragment, arguments, environment, working directory, or test filter.
+- It refuses known credential-bearing paths, projects with declared npm dependencies, unsupported JavaScript test layouts, invalid files, and workspaces over 20 MB or 400 files. Each transferred file remains subject to the 100 KB workspace limit.
+- It does not install dependencies, invoke `package.json` scripts, run build commands, or enable network access.
+- Output is capped at 16 KB per stream. The disposable sandbox is deleted after each invocation.
+
+This is not a general project execution system. Many real Node projects remain blocked until trusted dependency provisioning is complete. The transfer includes only files explicitly staged or created in the Eve workspace; incomplete file sets may cause tests to fail.
+
+
 Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
 
 ## Dependency manifest inspection
@@ -76,15 +96,15 @@ The broker returns bytes only to trusted server-side callers. It is not exposed 
 Before dependency provisioning, the system must separately validate the transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Untrusted project code must never receive registry credentials or unrestricted network access.
 
 Before expanding command support:
-- Design safe verified artifact storage and transfer into isolated per-repository execution sandboxes.
+- Design safe verified artifact storage and transfer into disposable isolated execution sandboxes, with approval and quotas for package acquisition.
 - Pin runtimes and dependency artifacts; keep install lifecycle scripts disabled.
-- Add provider-enforced CPU, memory, disk, process-count, concurrency, and output quotas.
-- Complete independent security review and live hosted sandbox verification.
+- Add account-level concurrency and spend budgets; Vercel provides per-sandbox CPU/memory and runtime limits, while disk is provisioned as an isolated 64 GB ephemeral volume.
+- Complete independent security review and live hosted sandbox verification before enabling dependency installation or broader build commands.
 
 ## Recovery and change control
 
 - Preserve the inspected base commit SHA as the recovery anchor.
-- Work only inside the Eve session sandbox.
+- Use the Eve session sandbox only for file staging/editing; use the disposable microVM only for the fixed Node test command.
 - Do not push or mutate GitHub in the first implementation.
 - Require a human-reviewed diff before any later write-capable stage.
 - A later GitHub write tool must independently enforce authorization, approval bound to exact repository/ref/diff, idempotency, and recovery checks. Model classification is never authorization.
@@ -108,8 +128,8 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Live verification that no credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [ ] Implement a separate per-repository execution sandbox that receives only project working files and cannot access trusted session state or sibling workspaces.
-- [ ] Reintroduce bounded test execution only after isolated sandbox filesystem and resource controls are verified.
+- [x] Add per-invocation disposable Vercel microVM execution that receives only selected repository working files, with no baseline or sibling workspace access.
+- [x] Reintroduce only dependency-free Node test discovery in the disposable microVM; dependency installation and general build commands remain disabled.
 - [ ] Verify isolated per-repository test execution in a live hosted Eve session.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Complete independent security review.
