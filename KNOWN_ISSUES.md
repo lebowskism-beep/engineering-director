@@ -58,3 +58,13 @@
 - Existing Preview unauthenticated smoke checks returned HTTP 200 for the homepage and auth session endpoint, and HTTP 401 for tenant, workspace, and model-preference APIs. These checks were against an older deployment and do not prove current-code behavior.
 - Real browser sign-up/sign-in, JWT/cookie transport, tenant switching, workspace creation, Eve session startup/recovery, approval interactions, model invocation, hosted sandbox execution, and live Neon Object Storage upload/download remain unverified.
 - The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred. The isolated Preview Neon branch is separate from production; it is persistent but not deletion-protected on the Free plan.
+
+## Android and Vercel-independent platform work
+
+- There is currently no Android/Expo project, Gradle wrapper, APK build workflow, or installable mobile artifact. ADR-0003 records the proposed architecture; implementation has not started.
+- The current application API authentication helper accepts Authorization: Bearer JWT only. A React Native client must obtain and refresh the JWT through a supported Neon Managed Better Auth SDK/API and store session material securely. The mobile token lifecycle has not been tested.
+- The generic Better Auth Expo integration documents a server-side Expo plugin and trusted-origin configuration. Neon Managed Better Auth is a managed service; compatibility with the app's mobile scheme and OAuth callbacks must be proven before choosing the sign-in implementation.
+- Eve's current browser client transport, streaming, approval prompts, and reconnect behavior have not been verified from React Native.
+- Render is only a hosting candidate. No Render service has been created, and the current Next.js + Eve integration has not been proven in a self-hosted process topology.
+- Vercel Sandbox remains the only enabled execution provider. Hosting Next.js/Eve elsewhere would not by itself remove the Vercel runtime dependency.
+- No alternate execution provider, paid hosting resource, Android signing credential, or release APK has been provisioned or created.
