@@ -16,3 +16,5 @@
 - Added engineering workflow, approval policy, security model, and project documentation.
 - Added GitHub Actions CI for typecheck, unit tests, and Eve build.
 - Verified Phase 1 CI successfully on the feature branch.
+
+- Defined the Phase 3 controlled-execution design: isolated ephemeral sandbox, deny-all network, no credentials in the VM, bounded commands/output, cleanup, and human-reviewed diffs only. Documentation only; no sandbox tools or external write capabilities are enabled.
