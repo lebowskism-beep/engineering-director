@@ -32,6 +32,9 @@
 - [x] Introduce a provider-neutral execution contract and isolate Vercel SDK creation behind one adapter for test execution, dependency bundle creation, snapshot-backed installation, cancellation, and cleanup.
 - [ ] Complete the second-provider evaluation in `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`; Daytona is the preferred first adapter candidate, pending verification that the account tier supports VM isolation and explicit deny-all egress. Do not provision an account or enable workloads until security, spend, retention, and quota controls are verified.
 - [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
+- [x] Enable private Neon Object Storage on the isolated Preview branch and create the `engineering-workspaces` bucket; the primary/production branch remains unchanged.
+- [ ] Implement a server-only, branch-aware S3 storage adapter with least-privilege credential injection, tenant-scoped immutable object keys, checksums, size limits, and lifecycle cleanup. No storage credential or application upload has been created yet.
+- [ ] Move durable workspace snapshots and verified dependency artifacts to object storage with Postgres metadata and recovery/garbage-collection records; disposable execution VMs must not be the durable source of truth.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
