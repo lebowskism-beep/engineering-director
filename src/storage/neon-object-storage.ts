@@ -165,6 +165,27 @@ async function readBoundedBody(response: Response, expectedLength: number): Prom
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
 }
 
+class NeonObjectStorageHttpError extends Error {
+  readonly status: number;
+  readonly s3Code: string | null;
+
+  constructor(action: string, status: number, s3Code: string | null) {
+    super(`Workspace archive ${action} failed (HTTP ${status}).`);
+    this.name = "NeonObjectStorageHttpError";
+    this.status = status;
+    this.s3Code = s3Code;
+  }
+}
+
+async function createStorageHttpError(
+  action: string,
+  response: Response,
+): Promise<NeonObjectStorageHttpError> {
+  const body = await response.text().catch(() => "");
+  const code = /<Code>\s*([A-Za-z0-9_]+)\s*<\/Code>/i.exec(body)?.[1] ?? null;
+  return new NeonObjectStorageHttpError(action, response.status, code);
+}
+
 export function createNeonObjectStorage(
   config: NeonObjectStorageConfig,
   options: { fetch?: FetchLike; now?: () => Date } = {},
@@ -226,7 +247,7 @@ export function createNeonObjectStorage(
       }
       const response = await request("PUT", objectKey, body, signal);
       if (!response.ok) {
-        throw new Error(`Workspace archive upload failed (HTTP ${response.status}).`);
+        throw await createStorageHttpError("upload", response);
       }
     },
 
@@ -235,7 +256,7 @@ export function createNeonObjectStorage(
       const response = await request("GET", objectKey, undefined, signal);
       if (response.status === 404) return null;
       if (!response.ok) {
-        throw new Error(`Workspace archive download failed (HTTP ${response.status}).`);
+        throw await createStorageHttpError("download", response);
       }
       const contentLength = readContentLength(response);
       const body = await readBoundedBody(response, contentLength);
@@ -253,7 +274,7 @@ export function createNeonObjectStorage(
       const response = await request("HEAD", objectKey, undefined, signal);
       if (response.status === 404) return null;
       if (!response.ok) {
-        throw new Error(`Workspace archive metadata lookup failed (HTTP ${response.status}).`);
+        throw await createStorageHttpError("metadata lookup", response);
       }
       return {
         contentLength: readContentLength(response),
@@ -264,7 +285,7 @@ export function createNeonObjectStorage(
     async deleteArchive(objectKey, signal) {
       const response = await request("DELETE", objectKey, undefined, signal);
       if (response.status === 404 || response.ok) return;
-      throw new Error(`Workspace archive deletion failed (HTTP ${response.status}).`);
+      throw await createStorageHttpError("deletion", response);
     },
   };
 }
