@@ -179,6 +179,20 @@ export function createNpmInstallPlan(
   ) {
     return blocked("The package.json version does not match the npm lockfile root entry.", packageJsonSha256, packageLockSha256);
   }
+  for (const section of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+    const manifestSection = manifest[section] ?? {};
+    const lockfileSection = rootPackage[section] ?? {};
+    if (!isRecord(lockfileSection)) {
+      return blocked(`The npm lockfile root ${section} entry is malformed.`, packageJsonSha256, packageLockSha256);
+    }
+    const normalizedManifest = Object.entries(manifestSection as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right));
+    const normalizedLockfile = Object.entries(lockfileSection)
+      .sort(([left], [right]) => left.localeCompare(right));
+    if (JSON.stringify(normalizedManifest) !== JSON.stringify(normalizedLockfile)) {
+      return blocked(`The package.json ${section} declarations do not match the npm lockfile root entry.`, packageJsonSha256, packageLockSha256);
+    }
+  }
 
   const packageEntries = Object.entries(lockfile.packages)
     .filter(([key]) => key !== "")
