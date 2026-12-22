@@ -7,7 +7,7 @@ const migrationDirectory = new URL("../db/migrations/", import.meta.url);
 
 async function loadMigrations() {
   const names = (await readdir(migrationDirectory))
-    .filter((name) => /^\\d{4}_[a-z0-9_]+\\.sql$/.test(name))
+    .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
   if (names.length === 0) {
     throw new Error("No numbered SQL migrations were found.");
