@@ -72,6 +72,12 @@ Render remains a candidate, not an approved deployment. Its free web services sp
 
 ### 5. Remove the Vercel execution dependency
 
+There are **two separate sandbox dependencies** that must be addressed:
+- `src/sandbox/execution-provider.ts` imports `@vercel/sandbox` directly. `getExecutionProvider()` currently throws unless `VERCEL=1`, so hosted project-code execution will fail on a non-Vercel host until this adapter is replaced.
+- `agent/sandbox.ts` selects Eve's `VercelSandbox` when `VERCEL=1`, but selects `JustBashSandbox` otherwise. The JustBash path is a constrained local-development fallback, not an approved production execution-isolation strategy for arbitrary public users.
+
+A third Vercel-specific dependency exists in `agent/channels/eve.ts`: `vercelOidc()` is enabled for trusted service callers. Before self-hosting, enumerate those callers and either remove the Vercel OIDC path if unused or replace it with a host-neutral, short-lived service identity. Do not accept a client-supplied service identity or trust unsigned headers.
+
 The current execution-provider contract has only one enabled implementation: Vercel Sandbox. Moving the app server alone would therefore not complete the Vercel exit.
 
 Evaluate and implement an alternate provider behind the existing ExecutionProvider interface. Daytona is the first candidate already recorded in ADR-0002, but it must pass the full conformance suite before use:
@@ -87,7 +93,7 @@ Do not leave a hidden Vercel Sandbox dependency in production execution paths. D
 
 ### 6. Replace Vercel AI Gateway
 
-The current model catalog includes OpenAI and Anthropic model IDs routed through Vercel AI Gateway. A Vercel-independent release must not silently retain this as a required runtime service. Evaluate direct provider integrations (for example, the OpenAI and Anthropic AI SDK providers) or a separate provider-neutral gateway. Preserve the reviewed model allowlist, user preference resolution, usage attribution, budget enforcement, rate limits, and server-only credential handling. Verify model availability, streaming, tool-call compatibility, retries, and cost reporting before switching. Do not add provider credentials, activate paid credits, or create a paid gateway account without explicit approval.
+The current model catalog includes OpenAI and Anthropic model IDs routed through Vercel AI Gateway. A Vercel-independent release must not silently retain this as a required runtime service. Evaluate direct provider integrations (for example, the OpenAI and Anthropic AI SDK providers) or a separate provider-neutral gateway. Preserve the reviewed model allowlist, user preference resolution, usage attribution, budget enforcement, rate limits, and server-only credential handling. Verify model availability, streaming, tool-call compatibility, retries, and cost reporting before switching. Do not add provider credentials, activate paid credits, or create a paid gateway account without explicit approval. Also inventory every remaining `@vercel/*` runtime import and environment variable before declaring the Vercel exit complete; the repository still imports `@vercel/sandbox` directly and uses Vercel OIDC for one Eve channel authenticator.
 
 ### 7. APK build and distribution
 
