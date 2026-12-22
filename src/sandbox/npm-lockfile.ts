@@ -173,25 +173,25 @@ export function analyzeNpmLockfile(content: string): NpmLockfileReport {
       const checked = validIntegrity(raw.integrity);
       if (!checked.valid) {
         integrity = "malformed";
-        malformedIntegrityCount += 1;
+        if (!linked) malformedIntegrityCount += 1;
       } else if (checked.weak) {
         integrity = "weak-sha1";
-        weakIntegrityCount += 1;
+        if (!linked) weakIntegrityCount += 1;
       } else {
         integrity = "strong";
       }
-    } else {
+    } else if (!linked) {
       missingIntegrityCount += 1;
     }
 
     if (resolved.source === "missing" && !linked) {
       addWarning("One or more package entries have no resolved tarball URL.");
     }
-    if (integrity === "missing") {
+    if (integrity === "missing" && !linked) {
       addWarning("One or more package entries have no integrity hash.");
-    } else if (integrity === "malformed") {
+    } else if (integrity === "malformed" && !linked) {
       addWarning("One or more package entries have malformed integrity metadata.");
-    } else if (integrity === "weak-sha1") {
+    } else if (integrity === "weak-sha1" && !linked) {
       addWarning("One or more package entries rely on SHA-1 integrity metadata.");
     }
     if (resolved.source === "non-https" || resolved.source === "invalid-url") {
