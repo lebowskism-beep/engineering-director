@@ -177,7 +177,7 @@ describe("stageRepositoryFile", () => {
         setBaseline: vi.fn(),
         assertCapacity: async () => undefined,
       },
-    )).rejects.toThrow("does not match trusted session metadata");
+    )).rejects.toThrow("matches trusted session metadata");
     await expect(stageRepositoryFile(
       { repository, path: pathName, commitSha },
       {
