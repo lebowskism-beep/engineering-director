@@ -110,6 +110,7 @@ function setup(options: {
     cwd: string;
     env?: Record<string, string>;
     timeoutMs: number;
+    signal?: AbortSignal;
   }> = [];
   const stop = vi.fn(async () => undefined);
 
@@ -187,7 +188,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       installExitCode: 0,
       testExitCode: 0,
     });
-    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001");
+    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001", undefined);
     expect(fixture.commands.map((command) => [command.cmd, command.args])).toEqual([
       ["sha256sum", [`/vercel/sandbox/project/.engineering-director/artifacts/${sha256}.tgz`]],
       ["node", ["--version"]],
@@ -219,6 +220,20 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     );
     expect(result.warnings).toContain("Root package lifecycle scripts were skipped.");
     expect(fixture.stop).toHaveBeenCalledOnce();
+  });
+
+  it("forwards the abort signal to sandbox creation and every bounded command", async () => {
+    const controller = new AbortController();
+    const fixture = setup();
+    const result = await installNpmDependenciesInIsolatedSandbox(
+      input({ signal: controller.signal }),
+      fixture.dependencies,
+    );
+
+    expect(result.status).toBe("passed");
+    expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001", controller.signal);
+    expect(fixture.commands.length).toBeGreaterThan(0);
+    expect(fixture.commands.every((command) => command.signal === controller.signal)).toBe(true);
   });
 
   it("reports cancellation during test execution and stops the sandbox only once", async () => {
