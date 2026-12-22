@@ -12,7 +12,8 @@
     "build": "eve build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "db:migrate": "node scripts/apply-migrations.mjs"
   },
   "dependencies": {
     "eve": "1.24.0",
