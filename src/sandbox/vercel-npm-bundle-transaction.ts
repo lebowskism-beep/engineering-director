@@ -182,12 +182,14 @@ export async function beginVercelNpmBundleTransaction(
 
   try {
     throwIfAborted(input.signal);
-    sandbox = await dependencies.createSandbox(input.signal);
+    const createdSandbox = await dependencies.createSandbox(input.signal);
+    sandbox = createdSandbox;
     if (abortRequested || input.signal?.aborted) {
       await stopSandbox().catch(() => undefined);
       throwIfAborted(input.signal);
+      throw new Error("The npm dependency bundle transaction was cancelled.");
     }
-    const activeSandbox = sandbox;
+    const activeSandbox = createdSandbox;
     const runtimeFiles = await dependencies.loadRuntimeFiles();
     throwIfAborted(input.signal);
     await activeSandbox.mkDir("project/node_modules/tar/dist/esm", { signal: input.signal });
