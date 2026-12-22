@@ -141,7 +141,7 @@ describe("workspace snapshot storage saga", () => {
     expect(f.putArchive).not.toHaveBeenCalled();
   });
 
-  it("classifies reservation failures as safe to release without storage reconciliation", async () => {
+  it("quarantines ambiguous reservation failures until reconciliation", async () => {
     const f = fixture();
     f.createIntent.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
