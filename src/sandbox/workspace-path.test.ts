@@ -13,7 +13,7 @@ describe("sandbox workspace path validation", () => {
     });
   });
 
-  it.each(["../secrets", "/etc/passwd", "src\\..\\secret", "src//index.ts", "src/./index.ts", ".git/config"])(
+  it.each(["../secrets", "/etc/passwd", "src\\..\\secret", "src//index.ts", "src/./index.ts", ".git/config", ".engineering-director/baseline/README.md"])(
     "rejects unsafe path %s",
     (path) => expect(() => workspaceFilePath("acme/app", path)).toThrow(),
   );
