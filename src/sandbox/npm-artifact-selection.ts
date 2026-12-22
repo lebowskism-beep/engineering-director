@@ -117,7 +117,7 @@ export function selectLockedNpmArtifact(
     const code = character.charCodeAt(0);
     return code <= 32 || code === 127;
   }))) {
-    throw new Error("The selected npm package name or version contains control characters.");
+    throw new Error("The selected npm package name or version contains whitespace or control characters.");
   }
 
   const url = validateNpmTarballUrl(resolved);
