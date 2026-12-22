@@ -30,13 +30,13 @@
 
 ## Latest code CI evidence
 
-The latest npm dependency-plan CI run completed successfully:
+The latest offline npm lockfile CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **163 passed across 21 test files**.
+- Unit tests: **171 passed across 23 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51108722607
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51111902576
 
 
 ## Not yet verified
