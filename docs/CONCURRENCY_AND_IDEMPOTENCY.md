@@ -37,7 +37,7 @@ Add a provider-neutral identity adapter around a selected, verified end-user ide
 
 Persist ownership for every session and workspace. On every session read, stream, resume, cancel, approval, and tool action, verify that the authenticated subject is authorized for the owning tenant and resource. A session ID is an identifier, not an authorization credential. Cross-tenant lookups must not reveal whether another tenant's resource exists.
 
-Keep Vercel OIDC service authentication separate from visitor authentication. Service-to-service callers and end users are different principals with different permissions.
+Keep Vercel OIDC service authentication separate from visitor authentication. Service-to-service callers and end users are different principals with different permissions. Vercel Passport is an option for protected internal applications but currently requires a Vercel Enterprise plan; do not make it a prerequisite for this public product. Vercel's Eve guidance supports a custom `AuthFn` for an application's own users. The implementation should verify the application's existing signed session/token and map its issuer plus stable subject to the Eve principal. An application auth framework such as Auth.js may own sign-in and session records; the Eve adapter must still enforce tenant and resource ownership. Do not trust email addresses or browser-supplied IDs as the stable principal key.
 
 ### 2. Transactional operation ledger
 
@@ -116,7 +116,9 @@ Until these criteria pass, keep the current prototype behind its existing servic
 
 ## References
 
-- [Eve on Vercel: durable sessions, retries, and approvals](https://vercel.com/docs/frameworks/agents/eve)
+- [Eve on Vercel: durable sessions, retries, approvals, and custom AuthFn guidance](https://vercel.com/docs/frameworks/agents/eve)
+- [Vercel Passport availability and identity verification](https://vercel.com/docs/passport)
+- [Auth.js versus Passport for application sessions](https://domains.vercel.com/docs/connect/frameworks/authjs)
 - [Running Eve agents durably on Vercel](https://examples.vercel.com/docs/agent-harnesses/eve)
 - [Vercel Workflows: durable steps and replay](https://vercel.com/docs/workflows)
 - [Vercel Knowledge Base: making external actions safe to retry](https://changelog.vercel.com/kb/guide/durable-ai-agents)
