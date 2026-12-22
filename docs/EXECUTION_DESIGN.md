@@ -53,7 +53,7 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 - Reject absolute paths, parent traversal, backslashes, control characters, empty segments, and invalid path segments.
 - Limit each text file to 100 KB and unified diff output to 220 KB.
 - Apply a best-effort aggregate ceiling of 20 MB and 400 files per repository workspace before writes and staging. Usage is measured from the sandbox filesystem and malformed or failed measurements block the write.
-- These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
+- These application-level checks are not atomic across concurrent tool calls. Eve's `defineState.update()` is a read/replace operation, not a transactional lock. Eve's execution model also warns that a workflow world may redeliver a step while the earlier attempt is still running, so both attempts can execute and interrupted side effects may repeat. Agent instructions to serialize mutations are only a mitigation. Before concurrent workspace mutation or project execution is enabled, use durable transactional coordination with leases/fencing tokens, stable operation IDs, and replay-safe writes. A provider-enforced hard quota is also required.
 - Store only the original file's SHA-256 digest, size, and immutable commit SHA in trusted Eve session state. Never store original contents in the executable workspace.
 - Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
 - Stage regular UTF-8 files only; reject symlinks, submodules, and binary files.
@@ -110,6 +110,10 @@ Before expanding command support:
 - Pin runtimes and dependency artifacts; keep install lifecycle scripts disabled.
 - Add account-level concurrency and spend budgets; Vercel provides per-sandbox CPU/memory and runtime limits, while disk is provisioned as an isolated 64 GB ephemeral volume.
 - Complete independent security review and live hosted sandbox verification before enabling dependency installation or broader build commands.
+
+## Concurrency and replay safety
+
+Eve session state is durable per session, but it is not a transactional coordination service. The workspace revision counter is useful for detecting ordinary stale approvals; it is not a mutex and cannot fence overlapping workflow attempts. Model instructions require one workspace mutation at a time and prohibit starting tests while a mutation is active, but this is not a correctness boundary. Eve documents that a workflow world may redeliver a step while an earlier attempt is still running and that interrupted tool side effects may repeat. Any future write-capable or execution workflow must use stable operation IDs and a durable transactional coordination mechanism with lease expiry and fencing tokens. Until that exists, live concurrent execution remains disabled.
 
 ## Recovery and change control
 
