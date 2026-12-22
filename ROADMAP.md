@@ -38,7 +38,8 @@
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
-- [ ] Implement durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
+- [x] Implement database-level workspace operation claims, lease renewal, completion, idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. These primitives are unit-tested but not yet wired into workspace mutation tools.
+- [ ] Enforce fencing tokens at every workspace mutation/snapshot sink; add durable reconciliation, pre-work quota reservation, artifact garbage collection, and live concurrency/fault-injection tests.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [ ] Commit a pnpm lockfile and change CI to frozen-lockfile installs; the current workflow uses `--no-frozen-lockfile`, so dependency resolution is not yet reproducible.
