@@ -1,7 +1,10 @@
 # Architecture
 
 ## Current phase
-Phase 2 adds a narrowly scoped, read-only GitHub inspection adapter to the Eve runtime. Default tools remain disabled; only explicitly authored tools are available.
+
+Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
+
+Phase 3 adds scoped workspace file operations through Eve's native session sandbox. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -9,29 +12,29 @@ Phase 2 adds a narrowly scoped, read-only GitHub inspection adapter to the Eve r
 - **Planning layer:** structured project plans and acceptance criteria.
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
-- **Execution boundary (future):** isolated sandbox for untrusted source code.
-- **Validation boundary (future):** test/build/security results collected as evidence.
+- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; Vercel and Docker providers use deny-all network policy.
+- **Workspace boundary:** fixed repository-scoped paths, regular UTF-8 text files only, bounded reads/writes, and traversal rejection.
+- **Validation boundary (future):** fixed allow-listed commands with captured exit codes and bounded output.
+- **Change review boundary (future):** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
 
 ## Modules
-- `agent/`: Eve agent, instructions, tools, and specialist agents.
+- `agent/`: Eve agent, instructions, tools, sandbox configuration, and specialist agents.
 - `src/policy/`: deterministic advisory classification of proposed actions.
-- `src/security/`: safe repository target parsing.
+- `src/security/`: safe repository target parsing and workspace path validation.
 - `src/planning/`: plan contracts and generation.
 - `src/github/`: bounded read-only GitHub API adapter and tests.
+- `src/sandbox/`: scoped workspace path and content validation.
 - `docs/`: operational policies and design notes.
 
 ## Trust model
-Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Never use a model-facing classification result as permission to execute a side effect. Future action tools must derive environment and recovery facts from trusted systems, enforce policy server-side, and require explicit approval for consequential actions.
+
+Repository contents and tool outputs are untrusted. Model reasoning is not authorization. Never use a model-facing classification result as permission to execute a side effect. Trusted runtime tools validate all arguments before using the sandbox. Credentials stay in the Eve app runtime and are never copied into the sandbox. The sandbox does not receive host filesystem access.
+
+## Sandbox lifecycle
+
+Eve owns one sandbox per session and manages its lifecycle across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop the sandbox at the end of an individual tool call. On Vercel, the native Vercel Sandbox provider is used; local provider selection is Eve-managed. Network-capable providers are configured with deny-all egress.
 
 ## Deliberate omissions
-No arbitrary shell, file-write, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. Add these only with sandboxing, least-privilege credentials, audit logging, idempotency, and approval controls.
 
-
-## Phase 3 execution design (not yet implemented)
-
-The proposed execution boundary is an isolated, ephemeral Vercel Sandbox Firecracker microVM for untrusted source code. Default to `networkPolicy: "deny-all"`, `persistent: false`, one vCPU, a short timeout, and explicit cleanup. The trusted Eve runtime owns GitHub/Vercel credentials and sandbox lifecycle; the VM receives only task-scoped source files and no credentials.
-
-The first increment is limited to public repositories pinned to validated immutable commit SHAs. If staging source requires weakening deny-all network isolation, stop and redesign. Private repository execution is deferred until credential brokering keeps secrets outside the VM.
-
-Commands must be server-side allow-listed, argument-validated, time-bounded, and output-capped. A command succeeds only when its observed exit code is zero. Return bounded evidence and a reviewable diff; do not push, merge, or deploy. No sandbox execution tools are enabled yet.
+No arbitrary shell in the app runtime, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. Terminal execution is a later, separately reviewed increment using fixed command templates only. See `docs/EXECUTION_DESIGN.md`.
