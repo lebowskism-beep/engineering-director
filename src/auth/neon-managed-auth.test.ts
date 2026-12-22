@@ -110,6 +110,72 @@ describe("Neon Managed Better Auth verification", () => {
     await expect(auth(request)).rejects.toThrow("invalid or expired");
   });
 
+  it("adds a workspace scope only after checking active tenant membership", async () => {
+    const workspaceId = "20000000-0000-4000-8000-000000000002";
+    const resolveWorkspace = vi.fn(async () => ({
+      tenantId,
+      workspaceId,
+      userSubject,
+      role: "owner" as const,
+      status: "active" as const,
+    }));
+    const auth = neonManagedAuth({ jwks, resolveMembership, resolveWorkspace });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        "x-engineering-director-tenant": tenantId,
+        "x-engineering-director-workspace": workspaceId,
+      },
+    });
+
+    await expect(auth(request)).resolves.toMatchObject({
+      principalId: `${tenantId}:${userSubject}`,
+      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject },
+    });
+    expect(resolveWorkspace).toHaveBeenCalledWith(tenantId, workspaceId, userSubject);
+  });
+
+  it("rejects workspace selection without an explicit tenant header", async () => {
+    const resolveDefaultMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
+    const auth = neonManagedAuth({ jwks, resolveDefaultMembership });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        "x-engineering-director-workspace": "20000000-0000-4000-8000-000000000002",
+      },
+    });
+
+    await expect(auth(request)).rejects.toThrow("Select a valid organization");
+    expect(resolveDefaultMembership).not.toHaveBeenCalled();
+  });
+
+  it("rejects archived or quarantined workspace selections", async () => {
+    const auth = neonManagedAuth({
+      jwks,
+      resolveMembership,
+      resolveWorkspace: vi.fn(async () => ({
+        tenantId,
+        workspaceId: "20000000-0000-4000-8000-000000000002",
+        userSubject,
+        role: "owner" as const,
+        status: "quarantined" as const,
+      })),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        "x-engineering-director-tenant": tenantId,
+        "x-engineering-director-workspace": "20000000-0000-4000-8000-000000000002",
+      },
+    });
+
+    await expect(auth(request)).rejects.toThrow("active workspace");
+  });
+
   it("rejects users without an active tenant membership", async () => {
     const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => null) });
     const request = new Request("https://agent.example.test/eve/v1/session", {
