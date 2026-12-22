@@ -24,7 +24,7 @@
 - Trusted npm downloader primitive: fixed registry-origin validation, credentials/query/fragment/backslash/custom-port rejection, manual redirect refusal, HTTP status handling, declared and streamed byte limits, response-body cancellation, content-length mismatch, empty responses, preflight rejection of malformed/missing/SHA-1-only metadata before network access, byte-level SRI mismatch, and pre-aborted caller cancellation.
 - npm lockfile artifact selector: v2/v3 selection, scoped and nested package keys, traversal/whitespace rejection, missing entries, linked packages, malformed package metadata, external/custom-port URLs, missing/malformed/SHA-1-only integrity, install-script metadata, control characters, unsupported versions, invalid JSON, and oversized lockfiles.
 - Immutable npm artifact broker: full commit SHA enforcement, exact GitHub repository/path/ref provenance, lockfile size consistency, package-key selection, no download on unsafe/missing entries, independent byte-integrity verification, and downloader byte-count consistency.
-- npm install plan: exact npm patch version pin, immutable package.json/package-lock provenance, matching root metadata, npm v2/v3 only, 100-package cap, strong SRI and fixed registry origin for every entry, linked-package rejection, install-script warnings, deterministic plan ID, and no download/install side effects.
+- npm install plan: exact npm patch version pin, immutable package.json/package-lock provenance, matching root metadata, npm v2/v3 only, 100-package cap, strong SRI metadata format and fixed registry origin for every entry, linked-package rejection, install-script warnings, deterministic plan ID, and no download/install side effects.
 
 ## Latest code CI evidence
 
