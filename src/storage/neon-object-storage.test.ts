@@ -14,7 +14,7 @@ function objectKeyFor(body: Buffer): string {
   return (
     "tenants/11000000-0000-4000-8000-000000000001/workspaces/33000000-0000-4000-8000-000000000003/snapshots/" +
     digest +
-    ".tar.gz"
+    ".snapshot.gz"
   );
 }
 const objectKey = objectKeyFor(Buffer.from("placeholder"));
