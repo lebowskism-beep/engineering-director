@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { beginWorkspaceMutation } from "../lib/workspace-revisions.js";
 import { beginWorkspaceOperation } from "../lib/workspace-operation.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 import { z } from "zod";
 import {
   assertWorkspaceCapacity,
@@ -24,10 +25,11 @@ export default defineTool({
   }),
   async execute({ repository, path, content }, ctx) {
     const target = workspaceFilePath(repository, path);
+    requireWorkspaceRepository(ctx, target.repository);
     const finishMutation = beginWorkspaceMutation(target.repository);
     let operation: Awaited<ReturnType<typeof beginWorkspaceOperation>> | undefined;
     try {
-      operation = await beginWorkspaceOperation(ctx, "write_workspace_file", {
+      operation = await beginWorkspaceOperation(ctx, "write_workspace_file", target.repository, {
         repository: target.repository,
         path,
         content,
