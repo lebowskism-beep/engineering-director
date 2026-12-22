@@ -13,7 +13,7 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
 - **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
-- **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
+- **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection. Trusted per-repository revision state marks mutations in progress and invalidates prior approvals; test runners require the caller's current revision and recheck it after collecting the complete in-memory snapshot.
 - **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, writes only the working copy into the sandbox, and stores baseline digest/commit metadata in Eve's trusted session state.
 - **Diff boundary:** trusted runtime re-fetches the original file at the stored immutable commit, verifies its digest, then passes the original content to a fixed `diff -u` command without writing a baseline file into the workspace; new files are compared against an empty baseline and output is capped at 220 KB.
 - **Execution boundary:** a fresh `@vercel/sandbox` microVM receives only registered working files for one selected repository. It has deny-all network, no credentials, 1 vCPU/2 GB memory, a 30-second Node test command timeout, bounded output, and is deleted after the run.
