@@ -43,7 +43,8 @@
 - [x] Complete CI verification for the integrated checkpoint workflow: PostgreSQL schema tests, TypeScript typecheck, 424 unit tests across 55 files, and application build passed on the current feature branch.
 - [x] Apply migration `0003_workspace_snapshots.sql` to the isolated Neon Preview branch and verify its migration record/checksum plus the snapshot table and workspace checkpoint column. The production branch remains untouched.
 - [ ] Run a controlled Vercel Preview deployment when the deployment API quota permits, then verify real object upload/download/integrity against the private bucket.
-- [ ] Implement checkpoint restore, interrupted-operation reconciliation, orphan-object cleanup, and lifecycle garbage collection. Keep verified npm artifacts on temporary snapshots until a durable artifact registry is designed.
+- [x] Add approval-gated checkpoint restore for the latest committed checkpoint into an empty session workspace, with tenant/repository/revision checks, bounded archive verification, sensitive-path/secret checks, workspace-capacity preflight, file read-back verification, baseline metadata restoration, and a durable fenced operation.
+- [ ] Extend restore to non-empty workspaces with a durable pre-restore safety checkpoint and rollback; implement interrupted-operation reconciliation, workspace unquarantine, orphan-object cleanup, and lifecycle garbage collection. Keep verified npm artifacts on temporary snapshots until a durable artifact registry is designed.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.

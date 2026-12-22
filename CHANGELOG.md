@@ -110,3 +110,10 @@
 - Created a protected Vercel Preview from that exact commit after resolving the previous deployment-quota blocker. The Next.js app and Eve/Nitro server both built successfully.
 - Live unauthenticated smoke checks: homepage returned HTTP 200; Neon auth session endpoint returned HTTP 200 with no session; tenant, workspace, and model-preference APIs returned HTTP 401 as expected.
 - Browser sign-up/sign-in, authenticated JWT-to-Eve session startup, human approval click-through, and live model invocation remain unverified. No production deployment, merge, or production database migration occurred.
+
+
+## Approval-gated workspace checkpoint restore (2026-12-22)
+- Added `get_workspace_checkpoint` for tenant-scoped latest-checkpoint metadata and a server-side load/verify path for committed archives.
+- Added `restore_workspace_checkpoint`, requiring Eve human approval and limiting the first increment to an empty session workspace. It binds the request to the selected repository, checkpoint ID, checkpoint revision, session revision, and durable workspace revision; verifies the committed archive and manifest; rejects sensitive paths and high-confidence secrets; checks workspace capacity; writes files with read-back verification; restores trusted baseline metadata; and finalizes a fenced `workspace_restore` operation.
+- Restore does not publish to GitHub or overwrite existing files. Non-empty restore, a durable pre-restore safety checkpoint, rollback after partial writes, interrupted-operation reconciliation, unquarantine, and orphan-object cleanup remain unimplemented.
+- The restore code and operation-claim tests are in CI. Live hosted approval, Neon Object Storage upload/download, and end-to-end restore have not been verified.
