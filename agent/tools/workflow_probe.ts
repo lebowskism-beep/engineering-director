@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { defineDynamic } from "eve";
 import { defineWorkflowTool } from "eve/tools";
 import { getWorkflowMetadata, sleep } from "eve/workflow";
@@ -15,6 +16,7 @@ const workflowProbe = defineWorkflowTool({
 
     const { workflowRunId } = getWorkflowMetadata();
     const started = await recordCheckpoint(probeId, workflowRunId, "started");
+    await signalProbeStarted(probeId, workflowRunId);
     await sleep(sleepMs);
     const completed = await recordCheckpoint(probeId, workflowRunId, "completed");
 
@@ -26,6 +28,17 @@ const workflowProbe = defineWorkflowTool({
     };
   },
 });
+
+async function signalProbeStarted(probeId: string, workflowRunId: string) {
+  "use step";
+  const signalFile = process.env.WORKFLOW_PROBE_SIGNAL_FILE;
+  if (signalFile) {
+    await writeFile(signalFile, JSON.stringify({ probeId, workflowRunId }), {
+      encoding: "utf8",
+      flag: "w",
+    });
+  }
+}
 
 async function recordCheckpoint(
   probeId: string,
