@@ -29,6 +29,8 @@
 - [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
 - [x] Use Eve's native per-session sandbox API for file staging/editing; add the direct Vercel Sandbox SDK only for disposable per-invocation code execution.
 - [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
+- [x] Introduce a provider-neutral execution contract and isolate Vercel SDK creation behind one adapter for test execution, dependency bundle creation, snapshot-backed installation, cancellation, and cleanup.
+- [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
