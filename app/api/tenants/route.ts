@@ -1,5 +1,8 @@
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
-import { createTenantForUser } from "../../../src/db/tenant-provisioning";
+import {
+  createTenantForUser,
+  TenantProvisioningError,
+} from "../../../src/db/tenant-provisioning";
 import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
 
 const FIRST_PERSONAL_TENANT_REQUEST_KEY = "first-personal-tenant-v1";
@@ -97,7 +100,57 @@ export async function POST(request: Request): Promise<Response> {
   const auth = await identityOrResponse(request);
   if (auth.response) return auth.response;
 
+  let body: unknown = null;
+  const raw = await request.text();
+  if (raw.length > 2048) {
+    return Response.json({ error: "The request is too large." }, { status: 413 });
+  }
+  if (raw.length > 0) {
+    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+      return Response.json({ error: "A JSON request is required." }, { status: 415 });
+    }
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return Response.json({ error: "The request body is invalid." }, { status: 400 });
+    }
+  }
+
+  const organizationName =
+    typeof body === "object" && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>).name
+      : undefined;
+
   try {
+    if (organizationName !== undefined) {
+      if (typeof organizationName !== "string") {
+        return Response.json({ error: "Organization name is invalid." }, { status: 400 });
+      }
+      const requestKey = request.headers.get("idempotency-key");
+      if (
+        !requestKey ||
+        requestKey.length > 200 ||
+        requestKey !== requestKey.trim() ||
+        /[\\u0000-\\u001f\\u007f]/.test(requestKey)
+      ) {
+        return Response.json({ error: "A valid idempotency key is required." }, { status: 400 });
+      }
+      const created = await withDatabaseTransaction((client) =>
+        createTenantForUser(client, {
+          userSubject: auth.identity.userSubject,
+          requestKey,
+          name: organizationName,
+        }),
+      );
+      const tenants = await withDatabaseTransaction((client) =>
+        readTenantOptions(client, auth.identity.userSubject),
+      );
+      return Response.json(
+        { tenants, createdTenantId: created.tenantId },
+        { status: created.created ? 201 : 200 },
+      );
+    }
+
     const tenants = await withDatabaseTransaction(async (client) => {
       const existing = await readTenantOptions(client, auth.identity.userSubject);
       if (existing.length > 0) return existing;
@@ -110,7 +163,14 @@ export async function POST(request: Request): Promise<Response> {
       return readTenantOptions(client, auth.identity.userSubject);
     });
     return Response.json({ tenants });
-  } catch {
-    return Response.json({ error: "Your personal organization could not be created." }, { status: 503 });
+  } catch (error) {
+    if (error instanceof TenantProvisioningError) {
+      const status =
+        error.code === "invalid_input" ? 400 :
+        error.code === "idempotency_conflict" || error.code === "tenant_creation_incomplete" ? 409 :
+        error.code === "not_authorized" ? 403 : 503;
+      return Response.json({ error: error.message }, { status });
+    }
+    return Response.json({ error: "The organization could not be created." }, { status: 503 });
   }
 }
