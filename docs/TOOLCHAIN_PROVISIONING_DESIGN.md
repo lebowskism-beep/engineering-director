@@ -2,7 +2,7 @@
 
 ## Status
 
-Design phase. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. The next capability should provision the exact npm CLI version from a verified registry artifact without enabling network access or lifecycle scripts inside the project-execution VM.
+Design phase with a tested metadata-validation component. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. A new bounded resolver now fetches and validates exact-version npm registry metadata, but artifact download, isolated archive preflight, bundle storage, safe unpacking, and CLI invocation are not yet integrated.
 
 ## Requirements
 
