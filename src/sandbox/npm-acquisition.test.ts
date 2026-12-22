@@ -93,18 +93,18 @@ describe("fetchVerifiedNpmArtifact", () => {
   });
 
   it("enforces the streaming limit when Content-Length is absent", async () => {
-    const first = new Uint8Array(MAX_NPM_ARTIFACT_BYTES);
-    const second = new Uint8Array(1);
+    const oversizedChunk = new Uint8Array(MAX_NPM_ARTIFACT_BYTES + 1);
+    const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(first);
-        controller.enqueue(second);
-        controller.close();
+        controller.enqueue(oversizedChunk);
       },
+      cancel,
     });
     await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
       fetchImpl: fetchStub(new Response(body, { status: 200 })),
     })).rejects.toThrow("streaming download limit");
+    expect(cancel).toHaveBeenCalled();
   });
 
   it("rejects incorrect declared lengths and empty bodies", async () => {
