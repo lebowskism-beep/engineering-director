@@ -146,6 +146,7 @@ No production deployment is configured or permitted by default. A human must exp
 - [x] Validate the existing `withEve` Next.js integration on a self-hosted Node process: CI runs `eve build`, `next build`, `next start`, and checks `/eve/v1/health` successfully. Durable Postgres world, restart recovery, callbacks, and schedules remain pending.
 - [ ] Evaluate Render as a single Node Web Service for Next.js + embedded Eve. Free instances spin down and are not a durable-agent production target; obtain explicit approval for any paid service before provisioning.
 - [ ] Implement and verify a non-Vercel isolated execution provider behind ExecutionProvider. Vercel Sandbox remains the only current enabled provider; moving the web server alone is not a full Vercel exit.
+- [ ] Replace the Vercel OIDC authenticator used by the Eve channel with host-neutral short-lived service authentication after enumerating trusted service callers.
 - [ ] Replace the current Vercel AI Gateway dependency with direct provider SDKs or an independent gateway while preserving model allowlists, per-user preferences, server-only credentials, streaming/tool compatibility, and spend controls.
 - [ ] Complete end-to-end Android install, authentication, workspace selection, Eve chat, approvals, and session recovery tests.
 - [ ] Obtain explicit approval before creating paid hosting/execution resources, configuring signing credentials, or publishing a release APK.
