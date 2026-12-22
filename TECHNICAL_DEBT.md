@@ -18,6 +18,11 @@ This register reflects the implementation on feat/product-app as of 2026-12-22. 
 | TD-014 | Live Neon Object Storage verification is pending | The SigV4 canonical-request defect is fixed and covered by a deterministic regression vector, but the corrected code has not been deployed against the private bucket | Deploy the exact current feature-branch head to protected Preview after the Vercel quota permits; verify real PUT/GET/read-back/integrity/delete and checkpoint creation |
 | TD-015 | Workspace and account quotas are not provider-enforced | Current aggregate workspace checks are bounded safeguards, not atomic tenant/account budgets; per-user concurrency, storage, package-download, sandbox-runtime, and spend reservations are not fully enforced before billable work | Add transactional reservations and provider-enforced hard limits before public multi-user release |
 
+
+| TD-016 | Android client and mobile auth are not implemented | No Android project or APK workflow exists. Neon Managed Better Auth mobile token retrieval, refresh, and deep-link compatibility have not been proven against the actual managed service; existing application APIs accept Bearer JWTs. | Complete the Expo compatibility spike, prove secure JWT acquisition/refresh and API authorization, then implement the native client and APK CI in small increments. |
+| TD-017 | Vercel-independent hosting and execution are not implemented | The current Next.js/Eve integration and enabled execution adapter are Vercel-dependent. A provider-neutral contract exists, but Vercel Sandbox is still the only enabled provider. | Prove a self-hosted Eve + Next.js topology, implement a conformance-tested alternate execution provider, and obtain explicit approval before creating external resources. See ADR-0003. |
+
+
 ## Resolved implementation gaps
 
 | ID | Resolution | Evidence |
