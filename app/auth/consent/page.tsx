@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { authClient } from "../../../lib/auth/client";
+import { getRedirectDestination } from "../../../lib/auth/oauth";
 
 type PublicClient = {
   name?: string;
@@ -74,7 +75,7 @@ export default function OAuthConsentPage() {
             <div className="oauth-details">
               <div><span>Requested permissions</span><strong>{scope || "Not specified"}</strong></div>
               <div><span>Protected resource</span><strong>{resource || "Not specified"}</strong></div>
-              <div><span>Redirect destinations</span><strong>{client.redirect_uris?.length ? client.redirect_uris.map((uri) => new URL(uri).host).join(", ") : "Managed by the authorization server"}</strong></div>
+              <div><span>Redirect destinations</span><strong>{client.redirect_uris?.length ? client.redirect_uris.map(getRedirectDestination).join(", ") : "Managed by the authorization server"}</strong></div>
             </div>
             <p className="muted">Only approve this request if you recognize the application and intended to connect it.</p>
           </>
