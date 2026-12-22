@@ -192,6 +192,12 @@ export async function applySqlMigrations(
       }
 
       await client.query(migration.sql);
+      await client.query(
+        `INSERT INTO app.schema_migrations (migration_id)
+         VALUES ($1)
+         ON CONFLICT (migration_id) DO NOTHING`,
+        [migration.id],
+      );
       await persistChecksum(client, migration);
     }
 
