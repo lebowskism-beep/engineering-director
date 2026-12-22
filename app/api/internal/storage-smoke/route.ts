@@ -9,6 +9,16 @@ export const revalidate = 0;
 
 const PREVIEW_STORAGE_BRANCH_ID = "br-morning-bar-bm4iwmge";
 
+function safeFailureDetails(error: unknown): { errorName: string; httpStatus: number | null } {
+  const errorName = error instanceof Error ? error.name : "UnknownError";
+  const message = error instanceof Error ? error.message : "";
+  const match = /HTTP (\d{3})/.exec(message);
+  return {
+    errorName,
+    httpStatus: match ? Number(match[1]) : null,
+  };
+}
+
 export async function GET(): Promise<Response> {
   if (process.env.VERCEL_ENV !== "preview") {
     return new Response(null, { status: 404 });
@@ -37,9 +47,11 @@ export async function GET(): Promise<Response> {
   let verified = false;
   let cleanupSucceeded = true;
   let uploadAttempted = false;
+  let stage: "upload" | "readback" = "upload";
   try {
     uploadAttempted = true;
     await storage.putArchive({ objectKey, body, sha256 });
+    stage = "readback";
     const [head, stored] = await Promise.all([
       storage.headArchive(objectKey),
       storage.getArchive(objectKey),
@@ -51,14 +63,25 @@ export async function GET(): Promise<Response> {
       stored.contentLength === body.byteLength &&
       stored.body.equals(body),
     );
-  } catch {
+    if (!verified) {
+      console.error("[storage-smoke] read-back mismatch", {
+        headFound: Boolean(head),
+        archiveFound: Boolean(stored),
+        headLengthMatches: head?.contentLength === body.byteLength,
+        archiveLengthMatches: stored?.contentLength === body.byteLength,
+        bodyMatches: stored?.body.equals(body) ?? false,
+      });
+    }
+  } catch (error) {
     verified = false;
+    console.error(`[storage-smoke] ${stage} failed`, safeFailureDetails(error));
   } finally {
     if (uploadAttempted) {
       try {
         await storage.deleteArchive(objectKey);
-      } catch {
+      } catch (error) {
         cleanupSucceeded = false;
+        console.error("[storage-smoke] cleanup failed", safeFailureDetails(error));
       }
     }
   }
