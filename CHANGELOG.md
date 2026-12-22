@@ -6,7 +6,7 @@
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
 - Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
 - Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
-- Added scoped workspace file read/write tools, path/content validation, and immutable-commit GitHub file staging without forwarding credentials to the sandbox.
+- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
