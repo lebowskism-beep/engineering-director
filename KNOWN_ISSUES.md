@@ -1,7 +1,9 @@
 # Known Issues
 
-- Phase 1 is a safe foundation, not yet a full autonomous coding agent.
-- GitHub repository inspection and modification tools are not connected to eve yet.
+- Phase 2 tools are implemented but live Eve runtime access has not been exercised; a fine-grained read-only `GITHUB_READ_TOKEN` must be configured first.
+- Directory inspection returns at most 100 entries and does not paginate.
+- File inspection supports UTF-8 text files up to 100 KB only.
+- The adapter does not yet enumerate branches, commit history, manifests automatically, or produce an architecture inventory.
 - Isolated code execution is not implemented.
 - Persistent project memory and durable task ledger are not implemented.
 - Human approval is specified, but no side-effecting tools or approval workflows exist yet.

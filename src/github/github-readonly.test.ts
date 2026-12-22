@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  inspectRepository,
+  listRepositoryFiles,
+  readRepositoryFile,
+  type GitHubReadOptions,
+} from "./github-readonly.js";
+
+function mockFetch(payload: unknown, status = 200) {
+  return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(payload), { status }));
+}
+
+const options = (fetchImpl: typeof fetch): GitHubReadOptions => ({
+  token: "test-read-token",
+  fetchImpl,
+});
+
+describe("read-only GitHub adapter", () => {
+  it("inspects repository metadata using GET and a bearer token", async () => {
+    const fetchImpl = mockFetch({
+      full_name: "acme/app",
+      html_url: "https://github.com/acme/app",
+      description: "Example",
+      visibility: "private",
+      private: true,
+      archived: false,
+      default_branch: "main",
+      language: "TypeScript",
+      updated_at: "2026-12-22T00:00:00Z",
+    });
+    const result = await inspectRepository("acme/app", options(fetchImpl));
+    expect(result.defaultBranch).toBe("main");
+    expect(result.primaryLanguage).toBe("TypeScript");
+    expect(fetchImpl.mock.calls[0]?.[1]?.method).toBe("GET");
+    expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get("authorization"))
+      .toBe("Bearer test-read-token");
+  });
+
+  it("rejects non-GitHub repository targets before making a request", async () => {
+    const fetchImpl = mockFetch({});
+    await expect(inspectRepository("https://evil.example/acme/app", options(fetchImpl))).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("lists directory entries and marks truncated results", async () => {
+    const payload = Array.from({ length: 101 }, (_, index) => ({
+      name: `file-${index}.ts`,
+      path: `src/file-${index}.ts`,
+      type: "file",
+      size: 12,
+      html_url: "https://github.com/acme/app",
+    }));
+    const result = await listRepositoryFiles("acme/app", "src", "main", options(mockFetch(payload)));
+    expect(result.entries).toHaveLength(100);
+    expect(result.truncated).toBe(true);
+  });
+
+  it("rejects traversal paths without making a request", async () => {
+    const fetchImpl = mockFetch([]);
+    await expect(listRepositoryFiles("acme/app", "../secrets", undefined, options(fetchImpl))).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("rejects a file when a directory listing was requested", async () => {
+    await expect(listRepositoryFiles("acme/app", "README.md", undefined,
+      options(mockFetch({ type: "file" })))).rejects.toThrow("not a directory");
+  });
+
+  it("reads UTF-8 file contents from GitHub's base64 response", async () => {
+    const content = "export const answer = 42;\n";
+    const result = await readRepositoryFile("acme/app", "src/index.ts", "main",
+      options(mockFetch({ type: "file", encoding: "base64", content: Buffer.from(content).toString("base64"), path: "src/index.ts" })));
+    expect(result.content).toBe(content);
+    expect(result.sizeBytes).toBe(Buffer.byteLength(content));
+  });
+
+  it("rejects files over the 100 KB limit", async () => {
+    const content = Buffer.alloc(100_001, 65).toString("base64");
+    await expect(readRepositoryFile("acme/app", "large.txt", undefined,
+      options(mockFetch({ type: "file", encoding: "base64", content })))).rejects.toThrow("100 KB");
+  });
+
+  it("rejects non-text or invalid file responses", async () => {
+    await expect(readRepositoryFile("acme/app", "image.png", undefined,
+      options(mockFetch({ type: "file", encoding: "none", content: "" })))).rejects.toThrow("regular file");
+    await expect(readRepositoryFile("acme/app", "bad.txt", undefined,
+      options(mockFetch({ type: "file", encoding: "base64", content: Buffer.from([0xff]).toString("base64") })))).rejects.toThrow("UTF-8");
+  });
+
+  it("handles missing token without making a request", async () => {
+    const fetchImpl = mockFetch({});
+    await expect(inspectRepository("acme/app", { token: "", fetchImpl })).rejects.toThrow("GITHUB_READ_TOKEN");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("maps permission and not-found failures without exposing response bodies", async () => {
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 403))))
+      .rejects.toThrow("GitHub denied the read request");
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 404))))
+      .rejects.toThrow("not found");
+  });
+});

@@ -4,20 +4,23 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-**Phase 1 foundation committed on `feat/phase-1-agent-foundation`.** The private repository began empty. The first commit is preserved on `main` as the recovery anchor; all implementation work is isolated on the feature branch.
+**Phase 2 read-only GitHub inspection is implemented on `feat/phase-2-readonly-github-intelligence`.** Phase 1 remains available in its separate draft pull request and `main` remains the original recovery anchor.
 
-The initial eve agent exposes three non-destructive tools:
+The Eve agent exposes:
 - Create a structured engineering plan.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
+- Inspect repository metadata.
+- List files and folders in a repository directory.
+- Read UTF-8 text files from a repository.
 
-Two specialist agent definitions are included: Architecture Reviewer and Independent QA Reviewer.
+GitHub inspection requires a fine-grained token configured as `GITHUB_READ_TOKEN`, with Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. No GitHub write operations, shell execution, local file mutation, or deployment tools are available.
 
-**This is not yet a full coding agent.** GitHub repository access, sandboxed execution, controlled file editing, durable task storage, and actual human approval workflows remain future phases. Default eve tools are disabled to prevent premature shell or filesystem access.
+Directory results are capped at 100 entries, API responses at 1 MB, and file reads at 100 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
 ## Technology
 
-- Vercel eve for durable agent sessions, typed tools, and specialist agents.
+- Vercel Eve for durable agent sessions, typed tools, and specialist agents.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
 - GitHub Actions for CI.
