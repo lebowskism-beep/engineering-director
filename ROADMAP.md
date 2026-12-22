@@ -45,6 +45,9 @@
 - [ ] Verify the latest Node 24.x feature-branch preview and run a live Eve session/sandbox smoke test; a READY build alone does not prove runtime behavior.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
 - [ ] Confirm Neon region, default branch, backup/retention settings, and Preview-to-branch mapping.
+- [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
+- [ ] Add and verify a controlled migration runner and apply the initial schema to Neon Preview only after connection-mode and backup checks.
+- [ ] Add a transactional Neon database adapter and integration tests for tenant constraints, operation idempotency, fencing tokens, and lease claims.
 - [ ] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, including issuer/audience checks, key rotation, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
