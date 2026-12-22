@@ -39,7 +39,10 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
 - [ ] Implement durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
-- [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing `main` baseline; no feature branch was merged or released.
+- [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
+- [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
+- [ ] Commit a pnpm lockfile and change CI to frozen-lockfile installs; the current workflow uses `--no-frozen-lockfile`, so dependency resolution is not yet reproducible.
+- [ ] Verify the latest Node 24.x feature-branch preview and run a live Eve session/sandbox smoke test; a READY build alone does not prove runtime behavior.
 - [ ] Review available Neon Marketplace plans, pricing, region, retention, backups, and connection limits before provisioning a database.
 - [ ] Implement a Better Auth-backed Eve AuthFn with verified tenant membership and tenant-scoped principal identity; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
