@@ -2,6 +2,7 @@ import {
   commitWorkspaceSnapshot,
   createWorkspaceSnapshotIntent,
   markWorkspaceSnapshotNeedsReconciliation,
+  WorkspaceSnapshotError,
 } from "../db/workspace-snapshots.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
@@ -42,12 +43,24 @@ export class WorkspaceSnapshotPersistenceError extends Error {
   }
 }
 
+export class WorkspaceSnapshotReconciliationRequiredError extends Error {
+  constructor(
+    readonly operationId: string,
+    readonly snapshotId: string | null,
+    readonly originalError: unknown,
+  ) {
+    super("The workspace snapshot operation requires reconciliation before the workspace can be used again.");
+    this.name = "WorkspaceSnapshotReconciliationRequiredError";
+  }
+}
+
 export interface PersistWorkspaceSnapshotInput {
   tenantId: string;
   workspaceId: string;
   userSubject: string;
   operationId: string;
   archive: WorkspaceSnapshotArchive;
+  renewLease(): Promise<void>;
   signal?: AbortSignal;
 }
 
@@ -107,13 +120,16 @@ export async function persistWorkspaceSnapshot(
   }
 
   const activeDependencies = dependencies ?? createDefaultDependencies();
-  let intent: Awaited<ReturnType<typeof createWorkspaceSnapshotIntent>>;
+  await input.renewLease();
+
+  let intent;
   try {
     intent = await activeDependencies.withTransaction((client) =>
       activeDependencies.repository.createIntent(client, {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
         userSubject: input.userSubject,
+        repository: decoded.manifest.repository,
         operationId: input.operationId,
         workspaceRevision: decoded.manifest.workspaceRevision,
         sourceCommit: decoded.manifest.sourceCommit,
@@ -124,11 +140,8 @@ export async function persistWorkspaceSnapshot(
       }),
     );
   } catch (error) {
-    throw new WorkspaceSnapshotPersistenceError(
-      "The workspace snapshot intent could not be reserved.",
-      false,
-      { cause: error },
-    );
+    if (error instanceof WorkspaceSnapshotError) throw error;
+    throw new WorkspaceSnapshotReconciliationRequiredError(input.operationId, null, error);
   }
 
   if (intent.status === "delete_pending" || intent.status === "deleted") {
@@ -139,8 +152,10 @@ export async function persistWorkspaceSnapshot(
     if (input.signal?.aborted) {
       throw new Error("Workspace snapshot was cancelled after reservation.");
     }
+    await input.renewLease();
     let stored = await activeDependencies.storage.getArchive(intent.objectKey, input.signal);
     if (!stored) {
+      await input.renewLease();
       await activeDependencies.storage.putArchive({
         objectKey: intent.objectKey,
         body: input.archive.body,
@@ -173,6 +188,7 @@ export async function persistWorkspaceSnapshot(
     if (input.signal?.aborted) {
       throw new Error("Workspace snapshot was cancelled before metadata commit.");
     }
+    await input.renewLease();
     const committed = await activeDependencies.withTransaction((client) =>
       activeDependencies.repository.commit(client, {
         tenantId: input.tenantId,
