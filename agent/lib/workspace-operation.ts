@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
-import { findWorkspaceAccess, getWorkspaceDatabaseRevision } from "../../src/db/workspaces.js";
+import {
+  findWorkspaceAccess,
+  getWorkspaceDatabaseRevision,
+  getWorkspaceDatabaseRevisionState,
+} from "../../src/db/workspaces.js";
 import {
   claimOperation,
   completeOperation,
@@ -251,4 +255,18 @@ export async function withWorkspaceSnapshotLock<T>(
     }
     return collectSnapshot();
   }, { statementTimeoutMs: 10_000, lockTimeoutMs: 5_000 });
+}
+
+export async function getCallerWorkspaceDatabaseRevisionState(
+  ctx: SessionContext,
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null }> {
+  const caller = requireWorkspaceCaller(ctx);
+  return withDatabaseTransaction((client) =>
+    getWorkspaceDatabaseRevisionState(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    ),
+  );
 }
