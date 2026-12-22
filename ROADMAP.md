@@ -62,7 +62,7 @@
 - [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact npm toolchain provisioning, workspace/baseline provenance review, durable artifact lifecycle, and account-level controls remain open.
 
 ## Phase 4: approvals and durable delivery
-- [ ] Add durable approval workflow and audit trail.
+- [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify the approval prompts end-to-end in a live hosted session.
 - [ ] Add specialist review orchestration and bounded retries.
 - [ ] Add release readiness checks.
 - [ ] Add GitHub write tools behind exact-action human approval.
