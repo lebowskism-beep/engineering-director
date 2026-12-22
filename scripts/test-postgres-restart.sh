@@ -42,8 +42,9 @@ start_server() {
   return 1
 }
 
-export WORKFLOW_PROBE_SIGNAL_FILE=/tmp/engineering-director-postgres-restart-probe.json
-rm -f "$WORKFLOW_PROBE_SIGNAL_FILE"
+signal_file=/tmp/engineering-director-postgres-restart-probe.json
+export WORKFLOW_PROBE_SIGNAL_FILE="$signal_file"
+rm -f "$signal_file"
 start_server /tmp/engineering-director-eve-before-restart.log
 initial_server_pid="$server_pid"
 
@@ -54,7 +55,7 @@ pnpm exec eve eval offline/postgres-restart \
 eval_pid=$!
 
 for attempt in $(seq 1 60); do
-  if [[ -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
+  if [[ -s "$signal_file" ]]; then
     break
   fi
   if ! kill -0 "$eval_pid" 2>/dev/null; then
@@ -64,9 +65,10 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 
-if [[ ! -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
+if [[ ! -s "$signal_file" ]]; then
   cat "$eval_log"
-  echo "The workflow did not reach its persisted started checkpoint within 60 seconds."
+  echo "The workflow did not reach its persisted started checkpoint within 60 seconds. Eve server log:"
+  cat /tmp/engineering-director-eve-before-restart.log
   exit 1
 fi
 
