@@ -115,7 +115,7 @@ describe("getWorkspaceDatabaseRevision", () => {
       { rows: [{ workspaceId, status: "active", role: "owner" }], rowCount: 1 },
       { rows: [{ revision: "12", repository: "acme/engineering-director" }], rowCount: 1 },
     ];
-    const query = vi.fn(async () => {
+    const query = vi.fn(async (_queryText: string, _values?: unknown[]) => {
       const response = responses.shift();
       if (!response) throw new Error("Unexpected workspace revision query.");
       return response;
