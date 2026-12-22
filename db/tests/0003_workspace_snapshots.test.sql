@@ -13,6 +13,7 @@ DECLARE
   workspace_b uuid := '44000000-0000-4000-8000-000000000004';
   session_a uuid := '55000000-0000-4000-8000-000000000005';
   operation_a uuid := '66000000-0000-4000-8000-000000000006';
+  operation_b uuid := '66000000-0000-4000-8000-00000000000b';
   snapshot_a uuid := '77000000-0000-4000-8000-000000000007';
   archive_hash text := repeat('a', 64);
   manifest_hash text := repeat('b', 64);
@@ -37,7 +38,8 @@ BEGIN
   INSERT INTO app.operations
     (id, tenant_id, workspace_id, session_id, initiated_by_subject, operation_key, payload_hash, kind)
   VALUES
-    (operation_a, tenant_a, workspace_a, session_a, user_a, 'snapshot-create-a', repeat('c', 64), 'workspace_snapshot');
+    (operation_a, tenant_a, workspace_a, session_a, user_a, 'snapshot-create-a', repeat('c', 64), 'workspace_snapshot'),
+    (operation_b, tenant_a, workspace_a, session_a, user_a, 'snapshot-create-b', repeat('d', 64), 'workspace_snapshot');
 
   INSERT INTO app.workspace_snapshots (
     id, tenant_id, workspace_id, operation_id, created_by_subject,
@@ -108,7 +110,7 @@ BEGIN
       manifest_sha256, byte_count, file_count, status
     ) VALUES (
       'aa000000-0000-4000-8000-00000000000a', tenant_a, workspace_a,
-      operation_a, user_a, 9, 'engineering-workspaces',
+      operation_b, user_a, 9, 'engineering-workspaces',
       'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || repeat('7', 64) || '.tar.gz',
       repeat('7', 64), repeat('6', 64), 512, 1, 'committed'
     );
