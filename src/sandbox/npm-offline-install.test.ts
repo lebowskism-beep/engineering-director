@@ -175,6 +175,8 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       planId,
       bundleId: "snapshot-bundle-001",
       packageCount: 1,
+      installScriptPackageCount: 0,
+      rootLifecycleScriptsSkipped: [],
       nodeVersion: "24.11.1",
       npmVersion: "10.8.2",
       installExitCode: 0,
