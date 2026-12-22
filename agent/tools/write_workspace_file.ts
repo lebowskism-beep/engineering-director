@@ -41,6 +41,7 @@ export default defineTool({
           location: string;
         };
       }
+      const claimedOperation = operation;
 
       const sizeBytes = validateWorkspaceText(content);
       const sandbox = await ctx.getSandbox();
@@ -62,7 +63,7 @@ export default defineTool({
       if (!registered) {
         registerWorkspaceFile(target.repository, path);
       }
-      await operation.renewBeforeWrite();
+      await claimedOperation.renewBeforeWrite();
       await sandbox.writeTextFile({ path: target.path, content });
       const result = {
         repository: target.repository,
@@ -71,7 +72,7 @@ export default defineTool({
         written: true as const,
         location: target.path,
       };
-      await operation.complete(result);
+      await claimedOperation.complete(result);
       return result;
     } catch (error) {
       if (operation?.status === "claimed") {
