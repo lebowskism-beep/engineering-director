@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { findWorkspaceAccess, listActiveWorkspaces } from "./workspaces.js";
+import {
+  findWorkspaceAccess,
+  getWorkspaceDatabaseRevision,
+  listActiveWorkspaces,
+} from "./workspaces.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -103,3 +107,41 @@ describe("listActiveWorkspaces", () => {
     ).rejects.toThrow("invalid record");
   });
 });
+
+describe("getWorkspaceDatabaseRevision", () => {
+  it("reads the durable revision only after active membership is verified", async () => {
+    const query = vi.fn(async (queryText: string) => ({
+      rows: queryText.includes("SELECT revision")
+        ? [{ revision: "12" }]
+        : [{ workspaceId, status: "active", role: "owner" }],
+      rowCount: 1,
+    }));
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(
+      getWorkspaceDatabaseRevision(client, tenantId, workspaceId, userSubject),
+    ).resolves.toBe(12);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[0]?.[0]).toContain("membership.status = 'active'");
+    expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE");
+  });
+
+  it("rejects inactive workspace access and malformed revision values", async () => {
+    const denied = createClient([]);
+    await expect(
+      getWorkspaceDatabaseRevision(denied.asClient, tenantId, workspaceId, userSubject),
+    ).rejects.toThrow("active workspace membership");
+    expect(denied.query).toHaveBeenCalledOnce();
+
+    const query = vi.fn(async (queryText: string) => ({
+      rows: queryText.includes("SELECT revision")
+        ? [{ revision: "not-a-number" }]
+        : [{ workspaceId, status: "active", role: "owner" }],
+      rowCount: 1,
+    }));
+    const malformed = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(
+      getWorkspaceDatabaseRevision(malformed, tenantId, workspaceId, userSubject),
+    ).rejects.toThrow("revision is invalid");
+  });
+});
+
