@@ -215,7 +215,7 @@ export async function beginVercelNpmBundleTransaction(
         }
         if (
           artifact.name !== "npm" ||
-          !/^\\d+\\.\\d+\\.\\d+$/.test(artifact.version) ||
+          !/^\d+\.\d+\.\d+$/.test(artifact.version) ||
           artifact.byteLength !== artifact.bytes.byteLength ||
           artifact.byteLength <= 0 ||
           artifact.byteLength > 50 * 1024 * 1024 ||
