@@ -4,6 +4,7 @@ import {
   type AcquiredNpmArtifact,
 } from "./npm-acquisition.js";
 import {
+  MAX_NPM_ARTIFACT_BYTES,
   verifyNpmArtifactIntegrity,
 } from "./npm-integrity.js";
 import {
@@ -50,6 +51,9 @@ export async function acquireNpmCliArtifact(
   },
   options: NpmCliAcquisitionOptions = {},
 ): Promise<AcquiredNpmCliArtifact> {
+  if (!/^\\d+\\.\\d+\\.\\d+$/.test(requestedVersion)) {
+    throw new Error("The npm CLI toolchain requires an exact major.minor.patch version.");
+  }
   if (options.signal?.aborted) {
     const error = new Error("The npm CLI artifact acquisition was cancelled.");
     error.name = "AbortError";
@@ -62,6 +66,11 @@ export async function acquireNpmCliArtifact(
   if (metadata.version !== requestedVersion) {
     throw new Error("The npm CLI registry metadata version does not match the requested exact version.");
   }
+  if (options.signal?.aborted) {
+    const error = new Error("The npm CLI artifact acquisition was cancelled.");
+    error.name = "AbortError";
+    throw error;
+  }
 
   const downloaded = await dependencies.download(
     metadata.tarballUrl,
@@ -70,11 +79,17 @@ export async function acquireNpmCliArtifact(
   );
   if (
     downloaded.byteLength !== downloaded.bytes.byteLength ||
-    downloaded.byteLength <= 0
+    downloaded.byteLength <= 0 ||
+    downloaded.byteLength > MAX_NPM_ARTIFACT_BYTES
   ) {
     throw new Error("The npm CLI downloader returned an invalid artifact byte count.");
   }
 
+  if (options.signal?.aborted) {
+    const error = new Error("The npm CLI artifact acquisition was cancelled.");
+    error.name = "AbortError";
+    throw error;
+  }
   const verification = verifyNpmArtifactIntegrity(metadata.integrity, downloaded.bytes);
   if (
     verification.status !== "verified" ||
