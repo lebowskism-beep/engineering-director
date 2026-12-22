@@ -18,6 +18,7 @@ export interface StageRepositoryFileDependencies {
   readFile(repository: string, path: string, ref: string): Promise<RepositoryFileContent>;
   readWorkspaceFile(path: string): Promise<string | null>;
   writeFile(input: { path: string; content: string }): Promise<void>;
+  assertCapacity(input: { additionalBytes: number; additionalFiles: number }): Promise<void>;
 }
 
 export async function stageRepositoryFile(
@@ -52,6 +53,10 @@ export async function stageRepositoryFile(
   if (existingWorkingFile !== null && existingWorkingFile !== existingBaseline) {
     throw new Error("Workspace file has local edits; refusing to overwrite them during restaging.");
   }
+
+  const additionalFiles = Number(existingBaseline === null) + Number(existingWorkingFile === null);
+  const additionalBytes = sizeBytes * additionalFiles;
+  await dependencies.assertCapacity({ additionalBytes, additionalFiles });
 
   if (existingBaseline === null) {
     await dependencies.writeFile({ path: baseline.path, content: source.content });

@@ -42,6 +42,8 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 - All paths are relative to a fixed repository workspace root.
 - Reject absolute paths, parent traversal, backslashes, control characters, empty segments, and invalid path segments.
 - Limit each text file to 100 KB and unified diff output to 220 KB.
+- Apply a best-effort aggregate ceiling of 20 MB and 400 files per repository workspace before writes and staging. Usage is measured from the sandbox filesystem and malformed or failed measurements block the write.
+- These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
 - Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
 - Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
 - Stage regular UTF-8 files only; reject symlinks, submodules, and binary content.
@@ -80,6 +82,8 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Verify local fallback behavior is accurately documented; just-bash is not a full Linux execution environment.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Reject traversal, absolute paths, backslashes, control characters, invalid segments, NUL-containing text, and oversized content.
+- [x] Measure aggregate workspace usage and fail closed above 20 MB or 400 files per repository workspace.
+- [ ] Replace best-effort aggregate checks with concurrency-safe, provider-enforced quotas before public multi-user release.
 - [ ] No credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [ ] Add fixed-command validation tools only in a later increment.

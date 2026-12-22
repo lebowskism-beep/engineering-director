@@ -7,6 +7,7 @@
 - Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
 - Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
 - Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
+- Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.

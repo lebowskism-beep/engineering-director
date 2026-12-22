@@ -11,7 +11,7 @@ describe("stageRepositoryFile", () => {
 
     const result = await stageRepositoryFile(
       { repository: "acme/app", path: "src/index.ts", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     );
 
     expect(readFile).toHaveBeenCalledWith("acme/app", "src/index.ts", commitSha);
@@ -43,7 +43,7 @@ describe("stageRepositoryFile", () => {
 
     const result = await stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     );
 
     expect(writeFile).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("local edits");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -75,7 +75,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("different baseline");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe("stageRepositoryFile", () => {
 
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("already exists");
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha: "main" },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("40-character commit SHA");
     expect(readFile).not.toHaveBeenCalled();
     expect(readWorkspaceFile).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "../secrets", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow();
     expect(readFile).not.toHaveBeenCalled();
   });
@@ -124,9 +124,44 @@ describe("stageRepositoryFile", () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "large.txt", commitSha },
-      { readFile, readWorkspaceFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
     )).rejects.toThrow("100 KB");
     expect(readWorkspaceFile).not.toHaveBeenCalled();
     expect(writeFile).not.toHaveBeenCalled();
   });
+  it("checks aggregate quota for both the baseline and working copy before writing", async () => {
+    const source = "source";
+    const events: string[] = [];
+    const assertCapacity = vi.fn(async () => { events.push("quota"); });
+    const writeFile = vi.fn(async () => { events.push("write"); });
+    await stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      {
+        readFile: async () => ({ content: source }),
+        readWorkspaceFile: async () => null,
+        writeFile,
+        assertCapacity,
+      },
+    );
+    expect(assertCapacity).toHaveBeenCalledWith({
+      additionalBytes: Buffer.byteLength(source, "utf8") * 2,
+      additionalFiles: 2,
+    });
+    expect(events).toEqual(["quota", "write", "write"]);
+  });
+
+  it("does not write staged files when the aggregate quota rejects the stage", async () => {
+    const writeFile = vi.fn();
+    await expect(stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      {
+        readFile: async () => ({ content: "source" }),
+        readWorkspaceFile: async () => null,
+        writeFile,
+        assertCapacity: async () => { throw new Error("Workspace storage limit reached"); },
+      },
+    )).rejects.toThrow("Workspace storage limit");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
 });
