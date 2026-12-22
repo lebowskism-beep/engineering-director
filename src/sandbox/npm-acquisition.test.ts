@@ -34,7 +34,7 @@ describe("validateNpmTarballUrl", () => {
     expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.tgz?")).toThrow();
     expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.tgz#")).toThrow();
     expect(() => validateNpmTarballUrl("https://@registry.npmjs.org/example.tgz")).toThrow();
-    expect(() => validateNpmTarballUrl("https://registry.npmjs.org\\\\example.tgz")).toThrow();
+    expect(() => validateNpmTarballUrl("https://registry.npmjs.org\\example.tgz")).toThrow();
     expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.zip")).toThrow();
   });
 });
