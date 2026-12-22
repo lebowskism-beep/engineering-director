@@ -1,0 +1,83 @@
+# ADR-0002: Execution Provider Portability
+
+- Status: Proposed
+- Date: 2026-12-22
+- Owners: Engineering Director
+- Supersedes: none
+
+## Context
+
+Engineering Director currently uses Vercel for the customer-facing Next.js application, Eve orchestration, and disposable project-code execution. Vercel remains useful for the application and orchestration, but execution-provider limits and deployment/API quotas should not determine the product's workspace lifecycle, concurrency model, or long-running coding capability.
+
+The first portability increment introduces `ExecutionProvider` in `src/sandbox/execution-provider.ts`. Test execution, npm artifact bundle creation, and snapshot-backed offline installation now depend on that contract. The Vercel Sandbox SDK is contained in the Vercel adapter. No second provider is enabled yet.
+
+## Decision
+
+1. Keep Vercel for the current application, preview hosting, and Eve orchestration while it remains operationally useful.
+2. Keep Neon Postgres as the application-owned source of truth for tenants, memberships, workspaces, approvals, operations, audit, and durable references.
+3. Treat all execution infrastructure as replaceable behind `ExecutionProvider`. Provider-specific SDKs and credentials must not leak into agent tools or policy code.
+4. Evaluate Daytona as the first alternate execution adapter. Do not provision an account, create billable resources, or add its SDK until the security and operational evaluation is complete and the user explicitly authorizes any external account/credential setup.
+5. Keep Fly Machines as a self-managed alternative if provider economics, isolation requirements, or portability favor operating our own execution control plane.
+6. Keep E2B as a comparison candidate for pause/resume and sandbox lifecycle behavior, not as a selected provider.
+
+## Candidate assessment
+
+### Daytona: preferred first alternate-adapter candidate
+
+Daytona documents isolated sandbox environments, including Firecracker-based VM sandboxes, filesystem and memory persistence, snapshot workflows, and per-sandbox outbound firewall controls. Its documented firewall option `networkBlockAll` can deny all outbound traffic on eligible organization tiers. The TypeScript SDK 2.x uses the `@daytona/sdk` package and `daytona.v0` API namespace.
+
+Published pay-as-you-go rates at the time of this ADR are $0.0504 per vCPU-hour, $0.0162 per GiB-hour of memory, and $0.000108 per GiB-hour of storage after the first five free GiB. The published page advertises $200 in free compute, but credit eligibility and account limits must be verified before relying on it.
+
+**Blocking questions before implementation:**
+- Confirm the exact VM sandbox creation parameters and that the selected organization tier permits explicit `networkBlockAll: true`.
+- Prove the sandbox is a dedicated VM, not a shared-kernel container, for every untrusted-code execution path.
+- Verify process/command timeout enforcement, cancellation, file-transfer limits, deletion semantics, snapshot behavior, and API idempotency.
+- Establish organization-level and per-tenant quotas, concurrency limits, spend alarms, and hard spending controls.
+- Confirm data location, retention, support, contractual terms, and the provider's treatment of uploaded source code.
+- Verify the maximum disk and resource allocations needed for representative real repositories.
+
+Official references:
+- https://www.daytona.io/docs/en/sandboxes/
+- https://www.daytona.io/docs/en/network-limits/
+- https://www.daytona.io/docs/en/typescript-sdk/
+- https://www.daytona.io/docs/snapshots
+- https://www.daytona.io/pricing
+
+### Fly Machines: self-managed control-plane candidate
+
+Fly Machines use Firecracker microVMs and can be created or destroyed through an API. Persistent volumes are local to one machine/host, are not automatically replicated, and require explicit recovery/replication design. This option offers control over the execution protocol and deployment lifecycle, but Engineering Director would own more orchestration, scheduling, cleanup, security testing, and persistent-workspace operations.
+
+Official references:
+- https://fly.io/machines/
+- https://fly.io/volumes/
+- https://fly.io/pricing/
+
+### E2B: managed sandbox comparison candidate
+
+E2B supports pause/resume and sandbox persistence. Its documented Hobby tier has a one-hour maximum continuous runtime and ten concurrent sandboxes; Pro is published at $150/month with a 24-hour continuous runtime and higher concurrency. Network egress policy and exact plan limits must be validated before use.
+
+Official references:
+- https://docs.e2b.dev/billing
+- https://docs.e2b.dev/sandbox/persistence
+
+## Non-negotiable provider conformance requirements
+
+An alternate provider must pass all of the following before it can receive production workloads:
+
+- Dedicated VM/kernel isolation for untrusted code; container-only execution is insufficient for the current threat model.
+- Outbound network deny-all enforced outside the guest and verified with positive and negative connectivity tests.
+- No application, database, model-provider, GitHub, or tenant credentials injected into untrusted execution environments.
+- Fresh disposable execution environments for test/install jobs, with bounded CPU, memory, disk, wall-clock time, process count, file count, transfer size, and output.
+- Cancellation reaches the provider API and terminates the actual guest process/VM, not just the caller's wait.
+- Cleanup is idempotent and independently reconcilable after caller interruption.
+- Snapshot identifiers and artifact references are durable, tenant-scoped, immutable, and garbage-collectable.
+- Workspace files are copied from a verified immutable snapshot; no host paths or sibling tenant workspaces are exposed.
+- Concurrency and spend reservations are enforced before billable side effects.
+- Fault-injection tests cover retries, timeout, cancellation, network denial, cleanup failure, stale leases, and snapshot consistency.
+
+## Consequences
+
+- The initial provider-neutral contract is useful but does not itself remove Vercel as a runtime dependency. Vercel remains the only enabled provider until an alternate adapter is implemented and proven.
+- Persistent user workspaces should ultimately be stored independently of disposable execution VMs. The database records ownership and revisions; object or volume storage holds durable workspace content; disposable VMs receive only bounded, immutable working snapshots.
+- Provider-specific resource IDs must be stored as opaque references with provider identity and tenant ownership. Do not expose raw provider IDs to the model as authority.
+- No migration is complete until a representative real repository can be inspected, edited, dependency-provisioned, tested, interrupted, resumed, and cleaned up with verified isolation and recoverable state.
