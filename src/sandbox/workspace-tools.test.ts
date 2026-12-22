@@ -6,7 +6,7 @@ describe("sandbox workspace tools", () => {
   it("writes only the validated repository-scoped path after checking workspace capacity", async () => {
     const writeTextFile = vi.fn(async () => undefined);
     const readTextFile = vi.fn(async () => null);
-    const run = vi.fn(async () => ({ exitCode: 0, stdout: "0\\tprojects/acme/app\\n0\\n", stderr: "" }));
+    const run = vi.fn(async () => ({ exitCode: 0, stdout: "0\tprojects/acme/app\n0\n", stderr: "" }));
     const ctx = { getSandbox: async () => ({ writeTextFile, readTextFile, run }) } as never;
     const result = await writeWorkspaceFile.execute(
       { repository: "acme/app", path: "src/index.ts", content: "export {};" },
@@ -26,7 +26,7 @@ describe("sandbox workspace tools", () => {
     const readTextFile = vi.fn(async () => null);
     const run = vi.fn(async () => ({
       exitCode: 0,
-      stdout: "20000000\\tprojects/acme/app\\n1\\n",
+      stdout: "20000000\tprojects/acme/app\n1\n",
       stderr: "",
     }));
     const ctx = { getSandbox: async () => ({ writeTextFile, readTextFile, run }) } as never;
