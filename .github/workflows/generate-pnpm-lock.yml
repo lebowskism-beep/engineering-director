@@ -1,0 +1,42 @@
+name: Generate pnpm lockfile artifact
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "package.json"
+      - "pnpm-workspace.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generate-pnpm-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.0.0
+      - name: Regenerate lockfile without executing package scripts
+        run: pnpm install --lockfile-only --ignore-scripts
+      - name: Validate lockfile importer
+        run: pnpm install --lockfile-only --frozen-lockfile --ignore-scripts
+      - name: Upload generated lockfile for explicit review
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock-${{ github.sha }}
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 7
