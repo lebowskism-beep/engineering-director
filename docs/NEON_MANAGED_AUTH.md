@@ -28,6 +28,20 @@ The Eve principal ID is `<tenant UUID>:<user subject>`. This keeps the same pers
 
 Eve's built-in session-member guard remains enabled. A user switching tenants receives a different principal identity and cannot reuse a session created under another tenant scope.
 
+## Browser SDK and Eve bearer-token transport
+
+The browser integration must use Neon's current React SPA SDK rather than implementing the Managed Better Auth protocol manually:
+
+- Install the current Neon JS SDK and initialize `createAuthClient(import.meta.env.VITE_NEON_AUTH_URL)` from `@neon/neon-js/auth`.
+- The sign-in/sign-up SDK calls create a session and expose a short-lived JWT as `session.access_token`. The SDK manages the underlying HTTP-only session cookie and refresh behavior.
+- Requests to the Eve API must explicitly send `Authorization: Bearer <session.access_token>` and the selected `x-engineering-director-tenant` header. The cookie alone is not the Eve AuthFn contract.
+- Retrieve the current session/token through the SDK when preparing an API request; do not persist the JWT in local storage or put it in URLs.
+- The selected tenant header remains an untrusted scope selector. The AuthFn verifies active membership before creating the tenant-scoped Eve principal.
+
+References:
+- Neon React quick start: https://neon.com/docs/auth/quick-start/react
+- Neon authentication flow and `session.access_token`: https://neon.com/docs/auth/authentication-flow
+
 ## Revocation and authorization
 
 Neon documents JWT verification against JWKS and identifies the user with the `sub` claim. A valid token can remain usable until it expires, even after sign-out or session revocation. Therefore the application membership check is performed on every route authentication. Protected database tools must repeat the membership check inside the same transaction as the protected operation so a membership change cannot race with the write.
