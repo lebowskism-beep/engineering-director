@@ -18,7 +18,21 @@ const mocks = vi.hoisted(() => {
   };
   const getConfig = vi.fn(() => ({ branchId: "br-morning-bar-bm4iwmge" }));
   const createStorage = vi.fn(() => storage);
-  const reset = () => { stored = null; };
+  const reset = () => {
+    stored = null;
+    storage.putArchive.mockImplementation(async (input) => {
+      stored = { objectKey: input.objectKey, body: input.body };
+    });
+    storage.getArchive.mockImplementation(async (objectKey) => stored?.objectKey === objectKey
+      ? { body: stored.body, contentLength: stored.body.byteLength, etag: '"etag"' }
+      : null);
+    storage.headArchive.mockImplementation(async (objectKey) => stored?.objectKey === objectKey
+      ? { contentLength: stored.body.byteLength, etag: '"etag"' }
+      : null);
+    storage.deleteArchive.mockImplementation(async (objectKey) => {
+      if (stored?.objectKey === objectKey) stored = null;
+    });
+  };
   return { storage, getConfig, createStorage, reset };
 });
 
