@@ -101,6 +101,7 @@ function setup(options: {
   installOutput?: string;
   bundleOverride?: Record<string, unknown>;
   artifactDigest?: string;
+  abortOnTest?: AbortController;
 } = {}) {
   const writes: Array<{ path: string; content: Buffer }> = [];
   const commands: Array<{
@@ -121,6 +122,7 @@ function setup(options: {
     writeFiles: vi.fn(async (items) => { writes.push(...items); }),
     runCommand: vi.fn(async (command) => {
       commands.push(command);
+      if (command.args[0] === "--test") options.abortOnTest?.abort();
       const output = (value: string) => {
         command.stdout?.write(value);
         command.stderr?.write("");
@@ -216,6 +218,19 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       "Package lifecycle scripts were disabled; packages that require generated native artifacts may not function.",
     );
     expect(result.warnings).toContain("Root package lifecycle scripts were skipped.");
+    expect(fixture.stop).toHaveBeenCalledOnce();
+  });
+
+  it("reports cancellation during test execution and stops the sandbox only once", async () => {
+    const controller = new AbortController();
+    const fixture = setup({ abortOnTest: controller });
+    const result = await installNpmDependenciesInIsolatedSandbox(
+      input({ signal: controller.signal }),
+      fixture.dependencies,
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("cancelled");
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
