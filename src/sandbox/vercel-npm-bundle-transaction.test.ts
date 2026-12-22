@@ -30,11 +30,15 @@ function report(input: {
 function setup(options: {
   reportOverride?: (value: NpmTarballPreflightReport) => NpmTarballPreflightReport;
   exitCode?: number;
+  onSnapshot?: () => void;
 } = {}) {
   const written: Array<{ path: string; content: Buffer }> = [];
   const directories: string[] = [];
   const commands: Array<{ cmd: string; args: string[]; cwd: string; timeoutMs: number }> = [];
-  const snapshots = vi.fn(async () => ({ snapshotId: "snapshot-bundle-001" }));
+  const snapshots = vi.fn(async () => {
+    options.onSnapshot?.();
+    return { snapshotId: "snapshot-bundle-001" };
+  });
   const stop = vi.fn(async () => undefined);
   let commandReport: NpmTarballPreflightReport | undefined;
 
@@ -172,6 +176,36 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(receipt.expandedBytes).toBe(1_024);
     expect(fixture.commands).toHaveLength(1);
     expect(fixture.written.filter((file) => file.path.endsWith(`${sha256}.tgz`))).toHaveLength(1);
+  });
+
+  it("does not report a bundle committed when cancellation races snapshot creation", async () => {
+    const controller = new AbortController();
+    const fixture = setup({ onSnapshot: () => controller.abort() });
+    const { transaction } = await beginVercelNpmBundleTransaction(
+      { ...transactionInput, signal: controller.signal },
+      fixture,
+    );
+    const bytes = Buffer.from("verified npm archive bytes");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    fixture.setReport(report({
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      compressedBytes: bytes.byteLength,
+    }));
+    await transaction.stageVerifiedArtifact({
+      packageKey: "node_modules/alpha",
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      bytes,
+      hasInstallScript: false,
+    });
+
+    await expect(transaction.commit()).rejects.toMatchObject({ name: "AbortError" });
+    expect(fixture.snapshots).toHaveBeenCalledOnce();
+    await transaction.rollback();
+    expect(fixture.stop).toHaveBeenCalled();
   });
 
   it("stops the disposable sandbox on rollback", async () => {
