@@ -19,9 +19,13 @@ const tenantId = "10000000-0000-4000-8000-000000000001";
 
 function createClient(
   responses: Array<{ rows?: unknown[]; rowCount?: number | null }>,
+  failOnQueryIncludes?: string,
 ) {
   const queue = [...responses];
   const query = vi.fn(async (queryText: string, _values?: unknown[]) => {
+    if (failOnQueryIncludes && queryText.includes(failOnQueryIncludes)) {
+      throw new Error("audit write failed");
+    }
     const next = queue.shift();
     if (!next) throw new Error(`Unexpected query: ${queryText}`);
     return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
@@ -188,30 +192,9 @@ describe("first-tenant provisioning", () => {
       { rows: [], rowCount: 1 },
       { rows: [], rowCount: 1 },
       { rows: [{ tenant_id: tenantId }], rowCount: 1 },
-    ]);
-
-    query.mockImplementation(async (queryText: string) => {
-      if (queryText.includes("tenant.created")) throw new Error("audit write failed");
-      const next = [
-        { rows: [{ request_key: input.requestKey }], rowCount: 1 },
-        {
-          rows: [{
-            payloadHash,
-            status: "pending",
-            tenantId: null,
-            tenantName: null,
-            tenantStatus: null,
-            membershipStatus: null,
-          }],
-          rowCount: 1,
-        },
-        { rows: [], rowCount: 1 },
-        { rows: [], rowCount: 1 },
-        { rows: [{ tenant_id: tenantId }], rowCount: 1 },
-      ].shift();
-      return { rows: next?.rows ?? [], rowCount: next?.rowCount ?? 0 };
-    });
+    ], "tenant.created");
 
     await expect(createTenantForUser(asClient, input)).rejects.toThrow("audit write failed");
-  });
+    expect(query).toHaveBeenCalledTimes(6);
+  });;
 });
