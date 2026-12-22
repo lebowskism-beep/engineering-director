@@ -3,10 +3,12 @@ import {
   type TenantMembershipRole,
 } from "./tenant-memberships.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
+import { parseRepositoryTarget } from "../security/repository-target.js";
 
 export interface ActiveWorkspaceAccess {
   tenantId: string;
   workspaceId: string;
+  repositoryUrl: string;
   userSubject: string;
   role: TenantMembershipRole;
   status: "active" | "quarantined" | "archived";
@@ -36,6 +38,7 @@ export async function findWorkspaceAccess(
   const result = await client.query(
     `SELECT
        workspace.id AS "workspaceId",
+       workspace.repository_url AS "repositoryUrl",
        workspace.status,
        membership.role
      FROM app.workspaces AS workspace
@@ -55,6 +58,9 @@ export async function findWorkspaceAccess(
   if (!row) return null;
   if (
     row.workspaceId !== workspaceId ||
+    typeof row.repositoryUrl !== "string" ||
+    row.repositoryUrl.length < 1 ||
+    row.repositoryUrl.length > 2048 ||
     typeof row.status !== "string" ||
     !["active", "quarantined", "archived"].includes(row.status) ||
     typeof row.role !== "string" ||
@@ -63,9 +69,16 @@ export async function findWorkspaceAccess(
     throw new Error("Workspace access lookup returned an invalid record.");
   }
 
+  let repositoryUrl: string;
+  try {
+    repositoryUrl = parseRepositoryTarget(row.repositoryUrl as string).canonical;
+  } catch {
+    throw new Error("Workspace access lookup returned an invalid record.");
+  }
   return {
     tenantId,
     workspaceId,
+    repositoryUrl,
     userSubject,
     role: row.role as TenantMembershipRole,
     status: row.status as ActiveWorkspaceAccess["status"],
@@ -95,6 +108,7 @@ export async function listActiveWorkspaces(
   const result = await client.query(
     `SELECT
        workspace.id AS "workspaceId",
+       workspace.repository_url AS "repositoryUrl",
        workspace.status,
        membership.role
      FROM app.workspaces AS workspace
@@ -117,15 +131,25 @@ export async function listActiveWorkspaces(
     if (
       typeof row.workspaceId !== "string" ||
       !isValidTenantId(row.workspaceId) ||
+      typeof row.repositoryUrl !== "string" ||
+      row.repositoryUrl.length < 1 ||
+      row.repositoryUrl.length > 2048 ||
       row.status !== "active" ||
       typeof row.role !== "string" ||
       !["owner", "admin", "member", "viewer"].includes(row.role)
     ) {
       throw new Error("Workspace list returned an invalid record.");
     }
+    let repositoryUrl: string;
+    try {
+      repositoryUrl = parseRepositoryTarget(row.repositoryUrl as string).canonical;
+    } catch {
+      throw new Error("Workspace list returned an invalid record.");
+    }
     return {
       tenantId,
       workspaceId: row.workspaceId,
+      repositoryUrl,
       userSubject,
       role: row.role as TenantMembershipRole,
       status: "active",
@@ -139,9 +163,10 @@ export async function getWorkspaceDatabaseRevisionState(
   tenantId: string,
   workspaceId: string,
   userSubject: string,
+  expectedRepositoryUrl: string,
 ): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null }> {
   const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
-  if (!access || access.status !== "active") {
+  if (!access || access.status !== "active" || access.repositoryUrl !== parseRepositoryTarget(expectedRepositoryUrl).canonical) {
     throw new Error("An active workspace membership is required to read its revision.");
   }
   const result = await client.query(
@@ -176,12 +201,14 @@ export async function getWorkspaceDatabaseRevision(
   tenantId: string,
   workspaceId: string,
   userSubject: string,
+  expectedRepositoryUrl: string,
 ): Promise<number> {
   const state = await getWorkspaceDatabaseRevisionState(
     client,
     tenantId,
     workspaceId,
     userSubject,
+    expectedRepositoryUrl,
   );
   return state.revision;
 }

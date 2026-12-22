@@ -4,6 +4,7 @@ import {
   MAX_WORKSPACE_FILE_BYTES,
   workspaceFilePath,
 } from "../../src/sandbox/workspace-path.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 
 export default defineTool({
   description: "Read a UTF-8 text file from the isolated session workspace for a validated GitHub repository. Reads at most 100 KB and never accesses the host filesystem.",
@@ -12,7 +13,8 @@ export default defineTool({
     path: z.string().min(1).max(500),
   }),
   async execute({ repository, path }, ctx) {
-    const target = workspaceFilePath(repository, path);
+    const caller = requireWorkspaceRepository(ctx, repository);
+    const target = workspaceFilePath(caller.repositoryUrl, path);
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: target.path });
     if (content === null) {

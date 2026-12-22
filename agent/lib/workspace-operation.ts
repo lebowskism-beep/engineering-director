@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
-import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
 import {
   findWorkspaceAccess,
@@ -55,9 +55,10 @@ export type WorkspaceOperation =
 export async function beginWorkspaceOperation(
   ctx: SessionContext & { callId: string },
   kind: "write_workspace_file" | "stage_repository_file",
+  repository: string,
   payload: unknown,
 ): Promise<WorkspaceOperation> {
-  const caller = requireWorkspaceCaller(ctx);
+  const caller = requireWorkspaceRepository(ctx, repository);
   if (!ctx.callId || ctx.callId.length > 255) {
     throw new Error("The current Eve tool call has no valid idempotency identity.");
   }
@@ -68,6 +69,15 @@ export async function beginWorkspaceOperation(
   let claim: Awaited<ReturnType<typeof claimOperation>>;
   try {
     claim = await withDatabaseTransaction(async (client) => {
+    const access = await findWorkspaceAccess(client, caller.tenantId, caller.workspaceId, caller.userSubject);
+    if (
+      !access ||
+      access.status !== "active" ||
+      access.role === "viewer" ||
+      access.repositoryUrl !== caller.repositoryUrl
+    ) {
+      throw new Error("The selected workspace is not writable or its verified repository binding changed.");
+    }
     const session = await findRegisteredAgentSession(client, {
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
@@ -170,14 +180,16 @@ export async function beginWorkspaceOperation(
 
 export async function getCallerWorkspaceDatabaseRevision(
   ctx: SessionContext,
+  repository: string,
 ): Promise<number> {
-  const caller = requireWorkspaceCaller(ctx);
+  const caller = requireWorkspaceRepository(ctx, repository);
   return withDatabaseTransaction((client) =>
     getWorkspaceDatabaseRevision(
       client,
       caller.tenantId,
       caller.workspaceId,
       caller.userSubject,
+      caller.repositoryUrl,
     ),
   );
 }
@@ -189,13 +201,14 @@ export async function getCallerWorkspaceDatabaseRevision(
  */
 export async function withWorkspaceSnapshotLock<T>(
   ctx: SessionContext,
+  repository: string,
   expectedDatabaseRevision: number,
   collectSnapshot: () => Promise<T>,
 ): Promise<T> {
   if (!Number.isSafeInteger(expectedDatabaseRevision) || expectedDatabaseRevision < 0) {
     throw new Error("The approved durable workspace revision is invalid.");
   }
-  const caller = requireWorkspaceCaller(ctx);
+  const caller = requireWorkspaceRepository(ctx, repository);
   if (caller.tenantRole === "viewer") {
     throw new Error("An active workspace member with write access is required to run project code.");
   }
@@ -206,7 +219,7 @@ export async function withWorkspaceSnapshotLock<T>(
       caller.workspaceId,
       caller.userSubject,
     );
-    if (!access || access.status !== "active") {
+    if (!access || access.status !== "active" || access.repositoryUrl !== caller.repositoryUrl) {
       throw new Error("The selected workspace is no longer active for this user.");
     }
     if (access.role === "viewer") {
@@ -259,14 +272,16 @@ export async function withWorkspaceSnapshotLock<T>(
 
 export async function getCallerWorkspaceDatabaseRevisionState(
   ctx: SessionContext,
+  repository: string,
 ): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null }> {
-  const caller = requireWorkspaceCaller(ctx);
+  const caller = requireWorkspaceRepository(ctx, repository);
   return withDatabaseTransaction((client) =>
     getWorkspaceDatabaseRevisionState(
       client,
       caller.tenantId,
       caller.workspaceId,
       caller.userSubject,
+      caller.repositoryUrl,
     ),
   );
 }

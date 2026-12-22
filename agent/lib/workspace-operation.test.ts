@@ -4,6 +4,7 @@ const mock = vi.hoisted(() => {
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const workspaceId = "20000000-0000-4000-8000-000000000002";
   const userSubject = "neon-user-subject-123";
+  const repositoryUrl = "https://github.com/owner/repo";
   const sessionDbId = "30000000-0000-4000-8000-000000000003";
   const caller = {
     tenantId,
@@ -11,19 +12,20 @@ const mock = vi.hoisted(() => {
     userSubject,
     tenantRole: "member",
     principalId: `${tenantId}:${userSubject}`,
+    repositoryUrl,
   };
   const query = vi.fn(async () => ({
     rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
     rowCount: 1,
   }));
   const client = { query, release: vi.fn() };
-  const findWorkspaceAccess = vi.fn(async () => ({ status: "active" }));
+  const findWorkspaceAccess = vi.fn(async () => ({ status: "active", repositoryUrl }));
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
     revision: 5, stable: true, leaseValid: null,
   }));
-  const requireWorkspaceCaller = vi.fn(() => caller);
+  const requireWorkspaceRepository = vi.fn(() => caller);
   const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
   return {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
@@ -34,7 +36,7 @@ const mock = vi.hoisted(() => {
 });
 
 vi.mock("../../src/auth/tenant-caller.js", () => ({
-  requireWorkspaceCaller: mock.requireWorkspaceCaller,
+  requireWorkspaceRepository: mock.requireWorkspaceRepository,
 }));
 vi.mock("../../src/db/agent-sessions.js", () => ({
   findRegisteredAgentSession: mock.findRegisteredAgentSession,
@@ -64,8 +66,8 @@ const ctx = { session: { id: "eve-session-abc" } } as never;
 describe("workspace snapshot coordination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mock.requireWorkspaceCaller.mockReturnValue(mock.caller);
-    mock.findWorkspaceAccess.mockResolvedValue({ status: "active" });
+    mock.requireWorkspaceRepository.mockReturnValue(mock.caller);
+    mock.findWorkspaceAccess.mockResolvedValue({ status: "active", repositoryUrl: mock.caller.repositoryUrl });
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
@@ -75,7 +77,7 @@ describe("workspace snapshot coordination", () => {
 
   it("holds a shared workspace-row lock while the immutable snapshot is collected", async () => {
     const collect = vi.fn(async () => ["snapshot"]);
-    await expect(withWorkspaceSnapshotLock(ctx, 5, collect)).resolves.toEqual(["snapshot"]);
+    await expect(withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, collect)).resolves.toEqual(["snapshot"]);
     expect(mock.query).toHaveBeenCalledWith(
       expect.stringContaining("FOR SHARE"),
       [mock.tenantId, mock.workspaceId],
@@ -92,13 +94,25 @@ describe("workspace snapshot coordination", () => {
     expect(collect).toHaveBeenCalledOnce();
   });
 
+  it("rejects a workspace whose repository binding changed after authentication", async () => {
+    mock.findWorkspaceAccess.mockResolvedValue({
+      status: "active",
+      repositoryUrl: "https://github.com/another-owner/another-repo",
+    });
+    const collect = vi.fn();
+    await expect(
+      withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, collect),
+    ).rejects.toThrow("repository binding changed");
+    expect(collect).not.toHaveBeenCalled();
+  });
+
   it("rejects a stale durable revision before reading workspace files", async () => {
     mock.query.mockResolvedValue({
       rows: [{ revision: "6", activeOperationId: null, leaseValid: null }],
       rowCount: 1,
     });
     const collect = vi.fn();
-    await expect(withWorkspaceSnapshotLock(ctx, 5, collect)).rejects.toThrow("changed after approval");
+    await expect(withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, collect)).rejects.toThrow("changed after approval");
     expect(collect).not.toHaveBeenCalled();
   });
 
@@ -107,38 +121,39 @@ describe("workspace snapshot coordination", () => {
       rows: [{ revision: "5", activeOperationId: "operation-123", leaseValid: true }],
       rowCount: 1,
     });
-    await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("Another workspace operation is active");
+    await expect(withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, async () => undefined)).rejects.toThrow("Another workspace operation is active");
 
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: "operation-123", leaseValid: false }],
       rowCount: 1,
     });
-    await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("lease expired");
+    await expect(withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, async () => undefined)).rejects.toThrow("lease expired");
   });
 
   it("prevents viewers from running project code", async () => {
-    mock.requireWorkspaceCaller.mockReturnValue({
+    mock.requireWorkspaceRepository.mockReturnValue({
       ...mock.caller,
       tenantRole: "viewer",
     });
-    await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("write access");
+    await expect(withWorkspaceSnapshotLock(ctx, mock.caller.repositoryUrl, 5, async () => undefined)).rejects.toThrow("write access");
     expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
   it("returns the durable workspace revision for the verified caller", async () => {
-    await expect(getCallerWorkspaceDatabaseRevision(ctx)).resolves.toBe(5);
+    await expect(getCallerWorkspaceDatabaseRevision(ctx, mock.caller.repositoryUrl)).resolves.toBe(5);
     expect(mock.getWorkspaceDatabaseRevision).toHaveBeenCalledWith(
       expect.anything(),
       mock.tenantId,
       mock.workspaceId,
       mock.userSubject,
+      mock.caller.repositoryUrl,
     );
   });
 });
 
 describe("getCallerWorkspaceDatabaseRevisionState", () => {
   it("returns durable revision and lock state for the verified caller", async () => {
-    await expect(getCallerWorkspaceDatabaseRevisionState(ctx)).resolves.toEqual({
+    await expect(getCallerWorkspaceDatabaseRevisionState(ctx, mock.caller.repositoryUrl)).resolves.toEqual({
       revision: 5, stable: true, leaseValid: null,
     });
     expect(mock.getWorkspaceDatabaseRevisionState).toHaveBeenCalledWith(
@@ -146,6 +161,7 @@ describe("getCallerWorkspaceDatabaseRevisionState", () => {
       mock.tenantId,
       mock.workspaceId,
       mock.userSubject,
+      mock.caller.repositoryUrl,
     );
   });
 });

@@ -24,6 +24,7 @@ import {
 } from "../lib/workspace-baselines.js";
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 import { withWorkspaceSnapshotLock } from "../lib/workspace-operation.js";
+import { requireWorkspaceRepository } from "../../src/auth/tenant-caller.js";
 
 const inputSchema = z.object({
   repository: z.string().min(1).max(300),
@@ -207,7 +208,8 @@ export default defineTool({
       throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
     }
 
-    const request = { repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision };
+    const selectedRepository = requireWorkspaceRepository(ctx, repository).repositoryUrl;
+    const request = { repository: selectedRepository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision };
     const context = findInstallContext(request);
     if (!context) {
       throw new Error("The approved dependency plan or bundle no longer matches this request.");
@@ -220,6 +222,7 @@ export default defineTool({
     try {
       files = await withWorkspaceSnapshotLock(
         ctx,
+        context.repository,
         workspaceDatabaseRevision,
         async () => {
           const paths = listRegisteredWorkspaceFiles(context.repository);
