@@ -18,7 +18,7 @@ export interface DependencyManifestReport {
   packageName: string | null;
   packageManager: string | null;
   inferredPackageManager: PackageManager | null;
-  packageManagerLockfileStatus: "matching-staged" | "mismatch" | "no-staged-lockfile" | "ambiguous";
+  packageManagerLockfileStatus: "matching-staged" | "mismatch" | "no-staged-lockfile" | "staged-without-declaration" | "ambiguous";
   stagedLockfiles: string[];
   nodeEngine: string | null;
   scripts: string[];
@@ -114,7 +114,7 @@ export function analyzeNodeDependencyManifest(
         ? "matching-staged" as const
         : parsedManager
           ? "mismatch" as const
-          : "no-staged-lockfile" as const;
+          : "staged-without-declaration" as const;
 
   if (packageManagerLockfileStatus === "ambiguous") {
     warnings.push("Multiple package-manager lockfiles are staged. Resolve the package-manager choice before dependency provisioning.");
@@ -122,6 +122,8 @@ export function analyzeNodeDependencyManifest(
     warnings.push("The declared package manager does not match the staged lockfile.");
   } else if (packageManagerLockfileStatus === "no-staged-lockfile") {
     warnings.push("No supported lockfile is staged. This does not prove the repository has no lockfile; stage the root lockfile before provisioning.");
+  } else if (packageManagerLockfileStatus === "staged-without-declaration") {
+    warnings.push("A lockfile is staged, but package.json does not declare a version-pinned packageManager field.");
   }
 
   const dependencySections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
@@ -142,7 +144,11 @@ export function analyzeNodeDependencyManifest(
         continue;
       }
       if (dependencies.length < MAX_REPORTED_DEPENDENCIES) {
-        dependencies.push({ section, name, requested });
+        dependencies.push({
+          section,
+          name: name.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200),
+          requested: requested.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200),
+        });
       }
     }
   }
