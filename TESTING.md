@@ -17,7 +17,7 @@
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
 - Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
-- npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1 integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
+- npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1-only effective integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
 
 ## Latest code CI evidence
@@ -36,7 +36,6 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Live hosted Node test execution against representative Node test fixtures.
 - General project build/test commands and dependency provisioning.
 - Browser-based end-to-end workflow.
-- Review the dependency acquisition design separately from implementation; no downloader, transfer tool, or installer is present in this increment.
 - Independent security review.
 
 ## Required before release
