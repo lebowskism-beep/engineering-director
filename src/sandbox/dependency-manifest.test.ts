@@ -88,11 +88,11 @@ describe("analyzeNodeDependencyManifest", () => {
     const result = analyzeNodeDependencyManifest(JSON.stringify({
       name: "a".repeat(500),
       packageManager: "x".repeat(500),
-      dependencies: { ["bad\\nname"]: "x".repeat(500) },
+      dependencies: { ["bad" + String.fromCharCode(10) + "name"]: "x".repeat(500) },
     }));
     expect(result.packageName).toHaveLength(200);
     expect(result.packageManager).toHaveLength(200);
-    expect(result.dependencies[0].name).not.toContain("\\n");
+    expect(result.dependencies[0].name).not.toContain(String.fromCharCode(10));
     expect(result.dependencies[0].requested).toHaveLength(200);
   });
 
