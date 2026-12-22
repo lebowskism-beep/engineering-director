@@ -1,121 +1,126 @@
 # Concurrency, Replay Safety, and Tenant Ownership
 
-## Status
+## Current implementation status
 
-Neon Postgres and Neon Managed Better Auth are connected. The initial application schema migration is committed but not yet applied; the transactional adapter and customer identity verification are not implemented. The current workspace revision counter is only a stale-approval hint. It is not a lock, a quota reservation, or a replay-safety mechanism.
+Neon Postgres and Neon Managed Better Auth are connected. Migrations `0001_application_foundation.sql` and `0002_user_model_preferences.sql` are applied and checksum-verified on the isolated `engineering-director-preview` Neon branch. The Neon primary/production branch has not been modified.
 
-Eve sessions run as durable workflows on Vercel. Completed steps reuse recorded results, but interrupted steps may execute again. A workflow delivery may also be redelivered while an earlier attempt is still running. Eve's `always()` approval policy asks on each tool call, but approval does not prevent duplicate side effects. See the official references below.
+The application has a request-scoped transactional database adapter and a customer AuthFn. It verifies Neon Managed Better Auth EdDSA JWTs against the configured JWKS, issuer, and audience; resolves active tenant membership; derives a tenant-scoped Eve principal; and enforces workspace selection and membership. Eve's built-in session-member guard remains enabled. The browser sign-up/sign-in and API flows are implemented, but live browser authentication, cookie/JWT transport, key rotation, and hosted Eve session behavior have not yet been verified end to end.
+
+Workspace file writes and GitHub staging use the durable PostgreSQL operation ledger. The operation claim locks the tenant-owned workspace row, binds an idempotency key to a canonical payload hash, allocates a monotonic fencing token, and records a lease and audit event. Successful/failed completion is bound to the initiating user and current fencing token. Terminal retries return the stored result; conflicting payload reuse is rejected; expired leases are quarantined rather than silently reassigned.
+
+Approved Node test and npm install tools read both the session-local workspace revision and the durable database revision. They verify the approved durable revision and hold a shared workspace-row lock while collecting the complete in-memory file snapshot. Workspace writers require the corresponding durable operation claim, so they cannot mutate the workspace during snapshot collection. The isolated runner receives only that immutable snapshot after the database lock is released.
+
+The Eve `defineState` revision remains a useful per-session change detector, but it is not a distributed lock. Cross-session correctness is provided by the durable database operation and row-lock protocol, not by session state.
+
+## Remaining release blockers
+
+The implementation is materially safer, but it is not yet ready to expose as an unrestricted public multi-user coding service:
+
+- The operation ledger is wired into workspace writes and staging, but not every external side effect. Dependency bundle acquisition still has a snapshot-commit-to-reference persistence gap; retries can leave orphan snapshots.
+- npm bundle acquisition, offline installation, and isolated test execution do not yet share a complete durable operation/reconciliation ledger. Human approval is not a substitute for idempotency.
+- Artifact references are temporary Vercel snapshots, not a durable artifact registry. Durable reconciliation and garbage collection are missing.
+- Account-level and tenant-level quotas are not atomically reserved before billable work. Current workspace file-count/size checks are bounded safeguards, not a complete provider-enforced multi-tenant budget.
+- A disposable test VM has a 64 GB ephemeral disk; the current execution boundary does not enforce a smaller disk quota for untrusted tests.
+- Live concurrent PostgreSQL/Neon fault-injection tests have not yet proven writer exclusion, lease expiry, fencing, replay, cancellation, and snapshot consistency under real overlapping workflows.
+- Hosted Vercel microVM execution, real npm CLI acquisition, and the complete dependency install/test flow still need live verification.
+- Real customer sign-in, tenant switching, membership revocation, and workspace selection need browser-level end-to-end verification.
 
 ## Failure model
 
 The design must assume all of the following:
 
-1. A tool performs an external side effect successfully, then the function stops before the workflow records the result.
-2. The interrupted step is retried and performs the same operation again.
-3. A delivery is redelivered while the earlier attempt is still running, so both attempts overlap.
-4. A function stops before its `finally` block runs. In-memory or session-state mutation counters may never be decremented.
+1. A tool performs an external side effect successfully, then stops before the workflow records the result.
+2. The interrupted step is retried and may perform the same operation again.
+3. A delivery is redelivered while an earlier attempt is still running, so both attempts may overlap.
+4. A function stops before its `finally` block runs. In-memory or session-state counters may never be decremented.
 5. The client disconnects after an operation starts and later reconnects or resubmits.
 6. Two users or two sessions attempt to access the same logical workspace.
 7. A user approves an action, but the workspace changes before execution starts.
+8. A lease expires while the original worker or sandbox may still be alive.
 
-## Current risks
+## Required architecture and invariants
 
-- `agent/lib/workspace-revisions.ts` stores a revision and active-mutation count using Eve `defineState.update()`. It is a read/replace state update, not a transactional compare-and-set. Concurrent updates can race, and an interrupted operation can leave the active count stale.
-- Agent instructions to issue workspace mutations sequentially reduce ordinary overlap but cannot control workflow redelivery or independently concurrent callers.
-- Workspace writes modify the Eve sandbox and update trusted baseline/index state in separate operations. A process interruption can leave the filesystem and metadata out of sync.
-- The workspace capacity check measures current filesystem usage before writing. Concurrent writes can both pass the check and exceed the intended aggregate limit.
-- Dependency acquisition commits a Vercel Sandbox snapshot before the tool stores its bundle reference in Eve state. If the workflow is interrupted in that gap, a retry can create another snapshot and leave the first one unreferenced. The bounded session-state record is not a durable idempotency ledger.
-- The acquisition and install approval prompts bind user consent to inputs, but do not by themselves deduplicate repeated external work.
+### 1. Verified identity and tenant ownership
 
-These are release blockers for concurrent workspace mutation and project execution, not merely documentation concerns.
+- Derive user identity only from a verified Neon Managed Better Auth credential.
+- Resolve tenant membership from the application-owned database on every authenticated request.
+- Derive the Eve principal as `tenantId:userSubject`; never trust tenant, user, workspace, or session identifiers supplied in model arguments.
+- Keep Vercel OIDC service callers separate from end-user principals.
+- Preserve Eve's built-in member-only guard for session read, stream, continue, and control routes.
+- Include tenant scope in every application-owned database predicate. A session ID is an identifier, not an authorization credential.
+- Re-check membership and role inside the same transaction as protected workspace operations. A browser-supplied tenant/workspace header may select an existing authorized resource; it never grants access.
 
-## Required architecture
+### 2. Durable workspace operation ledger
 
-### 1. Verified user and tenant identity
+Every workspace mutation must claim a durable operation before its first side effect. The claim must bind:
 
-Add a provider-neutral identity adapter around a selected, verified end-user identity provider. The adapter must produce a stable subject identifier and, where applicable, a tenant/organization identifier from a verified credential. Never accept user or tenant IDs supplied only in model tool arguments or client-controlled session metadata.
+- tenant, verified subject, Eve session, and workspace;
+- stable operation key and canonical action-payload hash;
+- operation kind and repository/path/content identity;
+- approval record and exact approved action hash when approval is required;
+- status, attempt count, timestamps, lease expiry, and monotonic fencing token.
 
-Eve already enforces member-only access on its built-in session read, stream, continue, and control routes. Preserve and rely on that guard rather than duplicating it. The application must authenticate each customer as a distinct Eve user principal and verify tenant membership on every request. Use a tenant-scoped principal identity derived from the durable user+tenant membership, while preserving the global user ID as the principal subject and the verified tenant ID as an attribute. This ensures the same human operating in two organizations is not treated as the same session member across tenants. For custom routes and workspace/resource lookups, persist tenant ownership and include tenant scope in every database predicate. A session ID is an identifier, not an authorization credential. Cross-tenant lookups must not reveal whether another tenant's resource exists.
+The database enforces workspace-level serialization and idempotency. Reusing an operation key with a different payload must fail closed. A retry with the same key and payload must return the existing result or an explicit reconciliation state, never hand a second worker the same active fencing token.
 
-Keep Vercel OIDC service authentication separate from visitor authentication. Service-to-service callers and end users are different principals with different permissions. Vercel Passport is an option for protected internal applications but currently requires a Vercel Enterprise plan; do not make it a prerequisite for this public product. Vercel's Eve guidance supports a custom `AuthFn` for an application's own users. The implementation should verify the application's existing signed session/token and map its issuer, global subject, and verified tenant membership to an Eve user principal. Eve's built-in member check then protects its session routes. A separate application ownership table is still required for workspace and other resources. Do not trust email addresses or browser-supplied IDs as the stable principal key. The proposed provider pairing and runtime constraints are recorded in docs/ADR-0001-IDENTITY-AND-STORAGE.md.
+Only a writer holding the current lease and fencing token may mutate workspace files or trusted staging metadata. Expired leases are quarantined; do not silently grant a new writer while an old actor may still be active. Reconcile or recreate the sandbox from a known-good checkpoint before resuming.
 
-### 2. Transactional operation ledger
-
-Use PostgreSQL or an equivalent transactional datastore as the authority for ownership, workspace coordination, idempotency, approvals, quotas, and audit events. Eve session state may cache convenient conversational state, but it must not be the source of truth for these guarantees.
-
-Each consequential operation receives a stable operation ID before its first side effect. Store at least:
-
-- tenant ID, authenticated subject ID, session ID, workspace ID;
-- operation ID and canonical action-payload hash;
-- operation kind, target repository and immutable commit where relevant;
-- approval record ID and the exact approved action hash;
-- status: `pending`, `running`, `succeeded`, `failed`, `cancelled`, or `needs_reconciliation`;
-- monotonic fencing token, attempt count, timestamps, and bounded result/artifact references.
-
-Enforce a unique constraint on `(tenant_id, workspace_id, operation_id)`. A retry with the same operation ID and same payload hash must return or reconcile the existing operation. Reusing the ID with a different payload hash must fail closed. Use stable business operation IDs across separate workflow runs when the intent is the same; a workflow step ID alone only deduplicates retries of that step.
-
-### 3. Serialized workspace writer
-
-Represent each workspace with a durable row containing its current revision, next fencing token, active operation, lease expiry, and last durable checkpoint.
-
-Acquire the writer using a database transaction and row-level lock or an equivalent atomic conditional update. Never implement the lock with `defineState.update()`, process memory, or a best-effort Redis check-then-set.
-
-A lease alone is insufficient: an old worker may continue after its lease expires. Every mutation must carry a monotonically increasing fencing token. Only one writer actor may hold the sandbox handle. If a lease expires while the previous actor's termination cannot be proven, quarantine and stop/recreate the workspace from its last known-good checkpoint before granting a new writer. Do not let a stale actor continue writing to a sandbox now owned by a newer actor.
-
-Route all filesystem mutations, staging, baseline/index updates, and snapshot barriers through this serialized writer. Make same-operation retries idempotent and reconcile filesystem state with trusted metadata before marking an operation complete.
-
-### 4. Immutable execution snapshots
+### 3. Immutable execution snapshots
 
 Do not execute directly from a mutable workspace while writes may occur.
 
-Execution must request a snapshot barrier from the workspace writer. The writer waits for prior mutations to complete, blocks new mutations for the short capture window, captures a complete immutable file manifest and content digest at revision N, then releases the workspace. The execution VM receives only that immutable snapshot. The approval must bind to the snapshot digest, repository, commit provenance, tool/command, dependency bundle ID, and resource limits.
+- Read the exact durable revision covered by approval.
+- Acquire a shared workspace-row lock and verify that the revision still matches and no active/expired operation lease needs reconciliation.
+- Collect the complete bounded file snapshot while the lock is held.
+- Release the lock only after the immutable in-memory snapshot is complete.
+- Execute only that snapshot in the disposable isolated VM.
+- Bind approval to repository, commit provenance, durable workspace revision, snapshot content, tool/command, dependency bundle, and resource limits.
 
-If any bound input changes, require new approval. Recheck the snapshot identity immediately before execution. This avoids relying on a revision counter sampled before an asynchronous file-by-file copy.
+Any changed input requires fresh approval. Session-local revision checks supplement, but never replace, the durable revision and lock.
 
-### 5. Idempotent external resources
+### 4. Idempotent external resources
 
-- **Sandbox writes:** use operation IDs and deterministic path/content hashes. On retry, inspect the expected file digest and either return the prior success or safely complete the same write.
-- **GitHub staging:** bind to immutable commit and path; reconcile the target file digest and trusted baseline record before retrying.
-- **Dependency acquisition:** derive a stable acquisition operation ID from tenant/workspace, approved plan, and approval record. Persist the intent before snapshot creation. Store the committed snapshot reference atomically with the operation result where possible. If snapshot creation succeeds but recording fails, reconcile by operation metadata or clean up the orphan before retrying.
-- **Execution:** bind each run to an immutable snapshot and operation ID. Repeated requests must return the existing run result or an explicit reconciliation state, not silently create duplicate billable sandboxes.
-- **Cancellation:** persist the cancellation request and final resource state. Cancellation is not proof that an external sandbox stopped; verify cleanup before releasing concurrency reservations.
+The following work still needs durable operation identity and reconciliation:
 
-### 6. Atomic quotas and audit
+- **Dependency acquisition:** persist intent before creating a Vercel snapshot. Reconcile or delete an orphan if snapshot creation succeeds but reference persistence fails.
+- **Dependency installation:** bind each attempt to the approved immutable bundle and workspace snapshot; retries must not silently create duplicate billable work.
+- **Execution:** persist run identity and terminal result; repeated requests must return the existing result or explicit reconciliation state.
+- **Cancellation:** verify that the external sandbox stopped before releasing concurrency reservations.
+- **GitHub staging:** bind to immutable commit, path, content digest, operation key, and trusted baseline; reconcile after interruption.
 
-Reserve per-tenant and per-user concurrency, storage, package-download, sandbox-runtime, and spend budgets transactionally before starting billable work. Release reservations only after the operation reaches a verified terminal state. Keep bounded output and resource evidence in durable audit records.
+### 5. Atomic quotas and audit
 
-Record approval requested, approved/denied, operation started, side effect committed, cleanup confirmed, and final result as separate events. Do not log credentials or unbounded project output.
+Reserve per-tenant and per-user concurrency, storage, package-download, sandbox-runtime, and spend budgets transactionally before starting billable work. Release reservations only after verified terminal completion or confirmed cleanup. Workspace-local file caps do not replace account-level quota enforcement.
 
-## Required verification before enabling concurrent execution
+Record approval requested, approval decision, operation claim, side effect committed, cleanup confirmed, and final result as separate audit events. Never log credentials or unbounded project output.
 
-- Many simultaneous mutation requests for one workspace produce exactly one active writer.
-- Requests for different workspaces do not block each other unnecessarily.
-- A repeated operation ID with the same payload returns one logical result and causes no duplicate side effect.
-- Reusing an operation ID with a changed payload is rejected.
-- Inject a crash after each external side effect but before result persistence; recovery reconciles rather than duplicates.
+## Required verification before public multi-user release
+
+- Simultaneous writes to one workspace produce exactly one active writer.
+- Different workspaces do not block each other unnecessarily.
+- Same operation key and payload returns one logical result without duplicate side effects.
+- Reusing an operation key with a changed payload is rejected.
+- Inject a crash after every external side effect but before result persistence; recovery reconciles instead of duplicating.
 - Expire a lease while an old worker is paused; the stale fencing token cannot mutate the workspace.
-- Interrupt a mutation before cleanup; recovery does not rely on a `finally` block having run.
+- Interrupt a mutation before cleanup; recovery does not rely on `finally`.
 - Snapshot capture cannot contain a partial write or omit a completed write.
 - A mutation after approval invalidates the approval-bound snapshot.
-- A user who belongs to two tenants cannot use a session created under tenant A while presenting tenant B; Eve's member check must reject the tenant-scoped principal, including stream, resume, cancel, and approval responses.
+- A user in two tenants cannot use a session created under tenant A while presenting tenant B.
 - Revoked tenant membership is rejected on the next authenticated request.
-- Cross-tenant custom workspace/resource reads and writes are denied by tenant-scoped database predicates.
-- Concurrent quota reservations cannot exceed configured tenant limits.
-- Run these tests against the actual transactional datastore and hosted workflow runtime, not only synchronous mocks.
+- Cross-tenant workspace reads and writes are denied by tenant-scoped database predicates.
+- Concurrent quota reservations cannot exceed configured tenant/account limits.
+- Run concurrency, replay, cancellation, and fault-injection tests against PostgreSQL/Neon and the hosted workflow runtime, not only synchronous mocks.
 
 ## Implementation sequence
 
-1. Connect Neon Postgres and Neon Managed Better Auth through the Vercel Marketplace; confirm plan, region, branch mapping, backup, retention, and operational ownership.
-2. Review and apply `db/migrations/0001_application_foundation.sql` through a controlled migration runner. This migration is committed but has not yet been applied.
-3. Implement a transactional database adapter and integration tests against Neon for tenant membership, operation claims, fencing, idempotency, and recovery.
-4. Verify Managed Better Auth JWT claims, JWKS validation, tenant switching, and membership revocation before replacing the fail-closed customer-auth placeholder.
-5. Move workspace mutation and snapshot capture behind the serialized writer.
-6. Bind approval and execution to immutable snapshots and operation IDs.
-6. Map verified Better Auth identities to tenant-scoped Eve principals; preserve Eve's built-in session-member guard and enforce tenant ownership on custom routes and workspace/resource queries.
-7. Run hosted fault-injection and cross-tenant authorization tests.
-8. Only then enable concurrent workspace operations or broaden project execution.
+1. **Completed:** connect Neon Managed Better Auth and Neon Postgres; apply and checksum-verify the application schema on the isolated Preview branch.
+2. **Completed in code and CI:** transactional database adapter, tenant-scoped identity, durable workspace operation ledger, fencing leases, and audit events.
+3. **Completed in code and unit tests:** durable workspace revisions, approved snapshot row-lock barrier, immutable test/install snapshots, and stale-approval rejection.
+4. **Remaining:** live Neon concurrency/fault-injection verification and browser sign-in/session tests.
+5. **Remaining:** durable artifact registry, snapshot reconciliation/garbage collection, and operation-ledger coverage for bundle acquisition, install, execution, and cancellation.
+6. **Remaining:** atomic account-level quotas and stronger disk/resource enforcement.
+7. **Remaining:** complete independent security review before enabling unrestricted public multi-user access.
 
-Until these criteria pass, keep the current prototype behind its existing service-level access boundary. Do not expose it as a public multi-user coding service.
+Until the remaining release gates pass, keep the service behind its existing authentication and approval boundaries. Do not describe the current implementation as fully production-ready.
 
 ## References
 
@@ -125,22 +130,3 @@ Until these criteria pass, keep the current prototype behind its existing servic
 - [Running Eve agents durably on Vercel](https://examples.vercel.com/docs/agent-harnesses/eve)
 - [Vercel Workflows: durable steps and replay](https://vercel.com/docs/workflows)
 - [Vercel Knowledge Base: making external actions safe to retry](https://changelog.vercel.com/kb/guide/durable-ai-agents)
-
-## Implemented database claim primitive (not yet enabled in tools)
-
-`src/db/operations.ts` now contains transaction-scoped `claimOperation`, `renewOperationLease`, and `completeOperation` primitives:
-
-- Locks the active tenant membership for the duration of the transaction and rejects viewer-role callers.
-- Locks the tenant-owned workspace row before checking the operation key, so competing claims for one workspace serialize.
-- Enforces the tenant/workspace idempotency key and rejects reuse with a different payload hash or approval.
-- Locks the approval record and requires an unexpired approval whose action hash matches the operation payload hash.
-- Allocates the next monotonic fencing token and writes the workspace lease and operation record in the same transaction.
-- Returns an existing running/terminal state on replay without handing a second worker the active fencing token.
-- Quarantines a workspace when a lease has expired instead of automatically assigning a new writer. An old worker may still be alive outside the database.
-- Records operation-claim, completion, and quarantine audit events.
-- Renews only a still-live lease without changing its fencing token; an expired lease cannot be revived.
-- Binds lease renewal and completion to the operation's initiating user, preventing another member of the same tenant from finalizing a guessed operation ID and fencing token.
-- Completes only the operation that still owns the workspace pointer with the exact fencing token; completion, workspace release, quota finalization, and audit insertion commit atomically.
-
-The primitive is unit-tested with a mocked transaction client and the migration is exercised against PostgreSQL 17 in CI. It is not yet wired into the workspace tools. The lifecycle primitives are unit-tested with a mocked transaction client, but are not yet wired into workspace tools. Stale-fence checks at every workspace mutation/snapshot sink, quota reservation before work begins, durable recovery/reconciliation, and live concurrency tests remain required before concurrent project execution is safe. No live Neon test has been performed and the migration remains unapplied to Neon.
-
