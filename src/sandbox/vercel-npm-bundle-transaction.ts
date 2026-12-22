@@ -16,6 +16,7 @@ const SANDBOX_PROJECT_ROOT = "/vercel/sandbox/project";
 const SANDBOX_ARTIFACT_DIRECTORY = ".engineering-director/artifacts";
 const SANDBOX_BUNDLE_MANIFEST = ".engineering-director/bundle-manifest.json";
 const SANDBOX_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+const ARCHIVE_PREFLIGHT_TIMEOUT_MS = 30_000;
 const MAX_PREFLIGHT_OUTPUT_BYTES = 16 * 1024;
 
 export interface VercelNpmBundleTransactionOptions {
@@ -49,6 +50,7 @@ export interface VercelNpmSandbox {
     cmd: string;
     args: string[];
     cwd: string;
+    timeoutMs: number;
   }): Promise<VercelNpmSandboxCommandResult>;
   snapshot(): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
@@ -237,6 +239,7 @@ export async function beginVercelNpmBundleTransaction(
             absoluteArtifactPath,
           ],
             cwd: SANDBOX_PROJECT_ROOT,
+            timeoutMs: ARCHIVE_PREFLIGHT_TIMEOUT_MS,
           });
         const [stdout, stderr] = command
           ? await Promise.all([command.stdout(), command.stderr()])
