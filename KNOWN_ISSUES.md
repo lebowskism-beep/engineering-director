@@ -21,5 +21,6 @@
 - Neither the Eve session sandbox nor the disposable test microVM has been exercised in a live deployment; no Vercel deployment or real sandbox creation has been performed.
 - Persistent project memory and a durable task ledger are not implemented.
 - The npm acquisition and installation tools require fresh human approval on every call, but approval prompts have not been exercised in a live hosted session. No side-effecting GitHub write or deployment tools exist yet.
+- **Approval snapshot binding remains incomplete for the dependency-free `run_node_tests` tool.** Its approval prompt previews registered workspace paths, and execution rechecks path/size/sensitivity constraints, but the approved input does not include a content fingerprint. If workspace contents change while approval is pending, the tool can execute the newer contents under the earlier path-level approval. Before release, bind approval to a deterministic workspace snapshot digest (or immutable workspace revision) and reject execution if it changes. The dependency-enabled installer separately re-derives the package plan from transferred manifest/lockfile contents and validates the source-bound bundle.
 - A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.
 - No browser-based end-to-end test has been implemented.
