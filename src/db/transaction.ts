@@ -1,0 +1,127 @@
+import { Pool } from "@neondatabase/serverless";
+
+type NeonPool = InstanceType<typeof Pool>;
+export type DatabaseTransactionClient = Awaited<ReturnType<NeonPool["connect"]>>;
+
+type PoolLike = Pick<NeonPool, "connect" | "end">;
+type PoolFactory = (connectionString: string) => PoolLike;
+
+export interface DatabaseTransactionOptions {
+  statementTimeoutMs?: number;
+  lockTimeoutMs?: number;
+}
+
+const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
+const DEFAULT_LOCK_TIMEOUT_MS = 1_500;
+const MAX_TIMEOUT_MS = 60_000;
+
+export function getDatabaseConnectionString(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const connectionString = env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("Database is not configured: DATABASE_URL is missing.");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    throw new Error("Database is not configured: DATABASE_URL is invalid.");
+  }
+
+  if (
+    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
+    !parsed.hostname ||
+    !parsed.username ||
+    !parsed.password
+  ) {
+    throw new Error("Database is not configured: DATABASE_URL is invalid.");
+  }
+
+  return connectionString;
+}
+
+function validateTimeout(name: string, value: number): number {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_TIMEOUT_MS) {
+    throw new RangeError(`${name} must be an integer between 1 and ${MAX_TIMEOUT_MS}.`);
+  }
+  return value;
+}
+
+/**
+ * Creates a request-scoped transaction runner.
+ *
+ * A new single-connection pool is created for each call and closed before
+ * returning. Do not retain pools or clients across Eve workflow steps.
+ * The callback must perform database work only: external side effects belong
+ * after a durable operation intent has committed.
+ */
+export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
+  return async function withDatabaseTransaction<T>(
+    work: (client: DatabaseTransactionClient) => Promise<T>,
+    options: DatabaseTransactionOptions = {},
+  ): Promise<T> {
+    const statementTimeoutMs = validateTimeout(
+      "statementTimeoutMs",
+      options.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS,
+    );
+    const lockTimeoutMs = validateTimeout(
+      "lockTimeoutMs",
+      options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS,
+    );
+
+    const connectionString = getDatabaseConnectionString();
+    const pool = poolFactory(connectionString);
+    let client: DatabaseTransactionClient | undefined;
+    let committed = false;
+
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      await client.query("SELECT set_config('statement_timeout', $1, true)", [
+        `${statementTimeoutMs}ms`,
+      ]);
+      await client.query("SELECT set_config('lock_timeout', $1, true)", [
+        `${lockTimeoutMs}ms`,
+      ]);
+
+      const result = await work(client);
+      await client.query("COMMIT");
+      committed = true;
+      return result;
+    } catch (error) {
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          // Preserve the original failure. Closing the pool below is the
+          // final connection cleanup attempt.
+        }
+      }
+      throw error;
+    } finally {
+      client?.release();
+      try {
+        await pool.end();
+      } catch (error) {
+        // A close failure after COMMIT must not turn a committed operation
+        // into an apparent failure that a durable workflow might repeat.
+        if (!committed) throw error;
+      }
+    }
+  };
+}
+
+const runTransaction = createDatabaseTransactionRunner((connectionString) =>
+  new Pool({
+    connectionString,
+    max: 1,
+    maxUses: 1,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 1_000,
+    allowExitOnIdle: true,
+  }),
+);
+
+export const withDatabaseTransaction = runTransaction;
