@@ -64,6 +64,9 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
+      if (process.env.VERCEL !== "1") {
+        return { type: "denied", reason: "This approved workflow is available only in the hosted Vercel runtime." };
+      }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) {
         return { type: "denied", reason: "The npm acquisition request is invalid." };
@@ -89,6 +92,9 @@ export default defineTool({
     prompt: ({ input }) => approvalPrompt(input),
   },
   async execute({ repository, commitSha, planId }, ctx) {
+    if (process.env.VERCEL !== "1") {
+      throw new Error("npm dependency acquisition is available only in the hosted Vercel runtime.");
+    }
     const canonicalRepository = parseRepositoryTarget(repository).canonical;
     const normalizedCommit = commitSha.toLowerCase();
     const normalizedPlanId = planId.toLowerCase();
