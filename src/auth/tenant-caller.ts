@@ -3,6 +3,7 @@ import {
   isValidTenantId,
   type TenantMembershipRole,
 } from "../db/tenant-memberships.js";
+import { parseRepositoryTarget } from "../security/repository-target.js";
 
 export interface TenantCaller {
   tenantId: string;
@@ -47,6 +48,7 @@ export function requireTenantCaller(ctx: SessionContext): TenantCaller {
 
 export interface WorkspaceCaller extends TenantCaller {
   workspaceId: string;
+  repositoryUrl: string;
 }
 
 /** Requires a workspace that the route AuthFn already verified for this user. */
