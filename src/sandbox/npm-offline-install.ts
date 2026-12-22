@@ -24,6 +24,9 @@ import {
 const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+const VERSION_COMMAND_TIMEOUT_MS = 5_000;
+const NPM_INSTALL_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
+const NODE_TEST_COMMAND_TIMEOUT_MS = 30_000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
 const MAX_BUNDLE_MANIFEST_BYTES = 256 * 1024;
 
@@ -44,6 +47,7 @@ export interface OfflineInstallSandbox {
     args: string[];
     cwd: string;
     env?: Record<string, string>;
+    timeoutMs: number;
     stdout?: Writable;
     stderr?: Writable;
   }): Promise<OfflineInstallSandboxCommandResult>;
@@ -377,7 +381,7 @@ function validateBundleAgainstPlan(
 
 async function runBoundedCommand(
   sandbox: OfflineInstallSandbox,
-  command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string> },
+  command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string>; timeoutMs: number },
 ): Promise<CommandOutput> {
   const stdout = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const stderr = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
@@ -576,12 +580,14 @@ export async function installNpmDependenciesInIsolatedSandbox(
       cmd: "node",
       args: ["--version"],
       cwd: PROJECT_ROOT,
+      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
     });
     const npmCommand = await runBoundedCommand(sandbox, {
       cmd: "npm",
       args: ["--version"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
+      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
     });
     const nodeVersion = valid(nodeCommand.stdout.trim());
     const npmVersion = valid(npmCommand.stdout.trim());
@@ -625,6 +631,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
+      timeoutMs: NPM_INSTALL_COMMAND_TIMEOUT_MS,
     });
     if (install.exitCode !== 0) {
       return failed(
@@ -662,6 +669,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       args: ["--test", "--test-reporter=dot"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
+      timeoutMs: NODE_TEST_COMMAND_TIMEOUT_MS,
     });
 
     return {
