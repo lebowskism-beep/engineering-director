@@ -1,5 +1,7 @@
-import { verifyNpmArtifactIntegrity } from "./npm-integrity.js";
-import { MAX_NPM_ARTIFACT_BYTES } from "./npm-integrity.js";
+import {
+  MAX_NPM_ARTIFACT_BYTES,
+  verifyNpmArtifactIntegrity,
+} from "./npm-integrity.js";
 
 export const NPM_ARTIFACT_REQUEST_TIMEOUT_MS = 30_000;
 const NPM_REGISTRY_ORIGIN = "https://registry.npmjs.org";
