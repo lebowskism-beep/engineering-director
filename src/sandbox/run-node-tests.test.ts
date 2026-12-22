@@ -44,7 +44,7 @@ describe("run_node_tests tool", () => {
     vi.stubEnv("VERCEL", "1");
     const spawn = vi.fn(async (_input: unknown) => child(0, "tests passed"));
     const ctx = {
-      getSandbox: async () => ({ spawn }),
+      getSandbox: async () => ({ spawn, resolvePath: (path: string) => `/workspace/${path}` }),
       abortSignal: new AbortController().signal,
     } as never;
 
@@ -53,7 +53,7 @@ describe("run_node_tests tool", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
       command: "node --test --test-reporter=dot",
-      workingDirectory: "projects/acme/app",
+      workingDirectory: "/workspace/projects/acme/app",
     }));
     expect(spawn.mock.calls[0][0]).toHaveProperty("signal");
     expect(result).toMatchObject({
@@ -68,7 +68,7 @@ describe("run_node_tests tool", () => {
     vi.stubEnv("VERCEL", "1");
     const spawn = vi.fn(async (_input: unknown) => child(1, "failed", "assertion error"));
     const ctx = {
-      getSandbox: async () => ({ spawn }),
+      getSandbox: async () => ({ spawn, resolvePath: (path: string) => `/workspace/${path}` }),
       abortSignal: new AbortController().signal,
     } as never;
 
@@ -80,7 +80,7 @@ describe("run_node_tests tool", () => {
     vi.stubEnv("VERCEL", "1");
     const spawn = vi.fn(async (_input: unknown) => child(0, "x".repeat(20_000), "y".repeat(20_000)));
     const ctx = {
-      getSandbox: async () => ({ spawn }),
+      getSandbox: async () => ({ spawn, resolvePath: (path: string) => `/workspace/${path}` }),
       abortSignal: new AbortController().signal,
     } as never;
 
@@ -108,7 +108,7 @@ describe("run_node_tests tool", () => {
       throw new Error("sandbox internals");
     });
     const ctx = {
-      getSandbox: async () => ({ spawn }),
+      getSandbox: async () => ({ spawn, resolvePath: (path: string) => `/workspace/${path}` }),
       abortSignal: controller.signal,
     } as never;
 
