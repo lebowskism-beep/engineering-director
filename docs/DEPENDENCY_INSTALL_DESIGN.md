@@ -45,7 +45,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
 - `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
-- No install tool, archive extractor, artifact store, sandbox transfer, or live hosted installation has been enabled.
+- No install tool, archive extractor, or live hosted installation has been enabled. The current snapshot is a temporary bundle store, not a durable artifact registry; lifecycle/garbage collection, idempotent recovery, account-level concurrency/spend controls, and live hosted verification remain open.
 
 ## References
 
