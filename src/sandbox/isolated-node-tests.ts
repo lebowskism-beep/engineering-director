@@ -99,7 +99,7 @@ const HIGH_CONFIDENCE_SECRET_PATTERNS = [
   /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b/,
 ];
 
-function containsHighConfidenceSecret(content: string): boolean {
+export function containsHighConfidenceSecret(content: string): boolean {
   return HIGH_CONFIDENCE_SECRET_PATTERNS.some((pattern) => pattern.test(content));
 }
 
@@ -133,7 +133,7 @@ export function isSensitiveWorkspacePath(path: string): boolean {
   return false;
 }
 
-function isNodeTestFile(path: string): boolean {
+export function isNodeTestFile(path: string): boolean {
   const normalized = path.replace(/\\/g, "/");
   const base = normalized.split("/").at(-1) ?? "";
   if (!/\.(?:cjs|mjs|js)$/.test(base)) return false;
