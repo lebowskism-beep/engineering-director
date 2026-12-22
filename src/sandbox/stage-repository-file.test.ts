@@ -296,8 +296,9 @@ describe("stageRepositoryFile", () => {
         readWorkspaceFile: async () => null,
         writeFile,
         getBaseline: () => undefined,
-        setBaseline: () => { throw new Error("400-file baseline tracking limit"); },
+        setBaseline: vi.fn(),
         registerWorkspaceFile: vi.fn(),
+        assertTrackingCapacity: () => { throw new Error("400-file baseline tracking limit"); },
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("400-file baseline tracking limit");
