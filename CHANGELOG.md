@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Added docs/ADR-0001-IDENTITY-AND-STORAGE.md proposing Neon Postgres via Vercel Marketplace and Better Auth as the initial identity/transactional-storage pairing. Recorded the required interactive-transaction driver, Eve custom AuthFn integration, tenant-scoped principal mapping, and provisioning/release gates. No project, integration, database, or deployment was created.
+- Corrected the multi-tenant security design to use Eve's existing built-in session-member enforcement. Customer identity must map to a tenant-scoped Eve principal; custom workspace/resource queries still require explicit tenant ownership checks.
 - Added `docs/CONCURRENCY_AND_IDEMPOTENCY.md` defining the failure model and required durable architecture for tenant identity, transactional operation records, serialized workspace writers, fencing, immutable execution snapshots, idempotent sandbox/bundle operations, atomic quotas, audit events, and hosted fault-injection tests. This records a design and release gate; no database or identity provider was provisioned.
 - Pin Eve to 1.24.0 and its AI SDK peer to the published 7.1.15 release. This prevents pnpm from auto-resolving the peer range to an unavailable `ai@7.1.18` tarball observed in CI.
 - Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.

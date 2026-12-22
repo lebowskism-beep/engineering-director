@@ -39,7 +39,9 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
 - [ ] Implement durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
-- [ ] Select and provision an end-user identity provider and transactional datastore; enforce tenant ownership across session lifecycle and channel endpoints.
+- [ ] Approve and provision the proposed Neon Postgres + Better Auth pairing; no project or integration currently exists.
+- [ ] Implement a Better Auth-backed Eve AuthFn with verified tenant membership and tenant-scoped principal identity; preserve Eve's built-in session-member guard.
+- [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
 - [x] Build a disposable per-invocation Vercel microVM that receives only the selected repository's tracked working files and cannot access trusted baselines or sibling workspaces.

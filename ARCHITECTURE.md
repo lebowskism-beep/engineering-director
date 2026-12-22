@@ -33,7 +33,7 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 
 ## Authentication and session ownership
 
-`agent/channels/eve.ts` explicitly retains Eve's generated fail-closed authentication policy: verified Vercel OIDC callers and local development are accepted; `placeholderAuth()` rejects unauthenticated production requests. This is service-level authentication, not end-user identity. A public multi-user product still needs an application identity provider and explicit per-user session ownership/authorization before customer access is enabled.
+`agent/channels/eve.ts` explicitly retains Eve's generated fail-closed authentication policy: verified Vercel OIDC callers and local development are accepted; `placeholderAuth()` rejects unauthenticated production requests. This is service-level authentication, not customer sign-in. Eve's built-in session routes already enforce authenticated session-member access. The public multi-user layer must add a verified application identity, map each user+tenant membership to a tenant-scoped Eve principal, and enforce tenant ownership on custom routes and workspace/resource queries. The proposed Neon Postgres + Better Auth architecture is documented in docs/ADR-0001-IDENTITY-AND-STORAGE.md; it has not been provisioned or implemented.
 
 ## Trust model
 

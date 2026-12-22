@@ -35,9 +35,9 @@ These are release blockers for concurrent workspace mutation and project executi
 
 Add a provider-neutral identity adapter around a selected, verified end-user identity provider. The adapter must produce a stable subject identifier and, where applicable, a tenant/organization identifier from a verified credential. Never accept user or tenant IDs supplied only in model tool arguments or client-controlled session metadata.
 
-Persist ownership for every session and workspace. On every session read, stream, resume, cancel, approval, and tool action, verify that the authenticated subject is authorized for the owning tenant and resource. A session ID is an identifier, not an authorization credential. Cross-tenant lookups must not reveal whether another tenant's resource exists.
+Eve already enforces member-only access on its built-in session read, stream, continue, and control routes. Preserve and rely on that guard rather than duplicating it. The application must authenticate each customer as a distinct Eve user principal and verify tenant membership on every request. Use a tenant-scoped principal identity derived from the durable user+tenant membership, while preserving the global user ID as the principal subject and the verified tenant ID as an attribute. This ensures the same human operating in two organizations is not treated as the same session member across tenants. For custom routes and workspace/resource lookups, persist tenant ownership and include tenant scope in every database predicate. A session ID is an identifier, not an authorization credential. Cross-tenant lookups must not reveal whether another tenant's resource exists.
 
-Keep Vercel OIDC service authentication separate from visitor authentication. Service-to-service callers and end users are different principals with different permissions. Vercel Passport is an option for protected internal applications but currently requires a Vercel Enterprise plan; do not make it a prerequisite for this public product. Vercel's Eve guidance supports a custom `AuthFn` for an application's own users. The implementation should verify the application's existing signed session/token and map its issuer plus stable subject to the Eve principal. An application auth framework such as Auth.js may own sign-in and session records; the Eve adapter must still enforce tenant and resource ownership. Do not trust email addresses or browser-supplied IDs as the stable principal key.
+Keep Vercel OIDC service authentication separate from visitor authentication. Service-to-service callers and end users are different principals with different permissions. Vercel Passport is an option for protected internal applications but currently requires a Vercel Enterprise plan; do not make it a prerequisite for this public product. Vercel's Eve guidance supports a custom `AuthFn` for an application's own users. The implementation should verify the application's existing signed session/token and map its issuer, global subject, and verified tenant membership to an Eve user principal. Eve's built-in member check then protects its session routes. A separate application ownership table is still required for workspace and other resources. Do not trust email addresses or browser-supplied IDs as the stable principal key. The proposed provider pairing and runtime constraints are recorded in docs/ADR-0001-IDENTITY-AND-STORAGE.md.
 
 ### 2. Transactional operation ledger
 
@@ -97,18 +97,20 @@ Record approval requested, approved/denied, operation started, side effect commi
 - Interrupt a mutation before cleanup; recovery does not rely on a `finally` block having run.
 - Snapshot capture cannot contain a partial write or omit a completed write.
 - A mutation after approval invalidates the approval-bound snapshot.
-- Cross-user and cross-tenant session, stream, resume, cancel, and approval attempts are denied.
+- A user who belongs to two tenants cannot use a session created under tenant A while presenting tenant B; Eve's member check must reject the tenant-scoped principal, including stream, resume, cancel, and approval responses.
+- Revoked tenant membership is rejected on the next authenticated request.
+- Cross-tenant custom workspace/resource reads and writes are denied by tenant-scoped database predicates.
 - Concurrent quota reservations cannot exceed configured tenant limits.
 - Run these tests against the actual transactional datastore and hosted workflow runtime, not only synchronous mocks.
 
 ## Implementation sequence
 
-1. Select and provision the transactional datastore and identity provider; document cost, retention, backup, and operational ownership.
+1. Approve and provision the proposed Neon Postgres + Better Auth pairing; document cost, retention, backup, and operational ownership.
 2. Add migrations and repository interfaces for tenants, principals, sessions, workspaces, operation ledger, approvals, quota reservations, and audit events.
 3. Implement and integration-test atomic operation claims, fencing, idempotency, and recovery.
 4. Move workspace mutation and snapshot capture behind the serialized writer.
 5. Bind approval and execution to immutable snapshots and operation IDs.
-6. Add authenticated session ownership and tenant isolation across every channel/API entry point.
+6. Map verified Better Auth identities to tenant-scoped Eve principals; preserve Eve's built-in session-member guard and enforce tenant ownership on custom routes and workspace/resource queries.
 7. Run hosted fault-injection and cross-tenant authorization tests.
 8. Only then enable concurrent workspace operations or broaden project execution.
 
