@@ -341,6 +341,7 @@ export async function extractVerifiedNpmCliArchive(input) {
       entryCount,
       fileCount,
       directoryCount,
+      maxPathDepth,
     };
   } catch (error) {
     await rm(destination, { recursive: true, force: true }).catch(() => undefined);
