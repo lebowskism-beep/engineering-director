@@ -44,6 +44,7 @@ function fixture() {
   const createIntent = vi.fn(async () => intent);
   const commit = vi.fn(async () => ({ snapshot: committed, isLatestCheckpoint: true }));
   const markNeedsReconciliation = vi.fn(async () => undefined);
+  const renewLease = vi.fn(async () => undefined);
   let objectExists = false;
   const putArchive = vi.fn(async (_input: Parameters<NeonObjectStorage["putArchive"]>[0]) => {
     objectExists = true;
@@ -66,7 +67,7 @@ function fixture() {
   };
   const renewLease = vi.fn(async () => undefined);
   const dependencies: WorkspaceSnapshotServiceDependencies = {
-    withTransaction,
+    withTransaction: withTransaction as unknown as WorkspaceSnapshotServiceDependencies["withTransaction"],
     repository: { createIntent, commit, markNeedsReconciliation },
     storage,
   };
@@ -80,6 +81,7 @@ function fixture() {
     createIntent,
     commit,
     markNeedsReconciliation,
+    renewLease,
     putArchive,
     getArchive,
   };
@@ -89,7 +91,7 @@ describe("workspace snapshot storage saga", () => {
   it("reserves metadata, uploads, downloads for verification, then commits", async () => {
     const f = fixture();
     const result = await persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies);
 
@@ -105,6 +107,7 @@ describe("workspace snapshot storage saga", () => {
     expect(f.withTransaction).toHaveBeenCalledTimes(2);
     expect(f.createIntent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       tenantId, workspaceId, userSubject, operationId,
+      repository,
       workspaceRevision: 7,
       archiveSha256: f.archive.archiveSha256,
       manifestSha256: f.archive.manifestSha256,
@@ -134,7 +137,7 @@ describe("workspace snapshot storage saga", () => {
       etag: '"existing"',
     }));
     const result = await persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies);
     expect(result.snapshotId).toBe(snapshotId);
@@ -146,7 +149,7 @@ describe("workspace snapshot storage saga", () => {
     const f = fixture();
     f.createIntent.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
@@ -161,7 +164,7 @@ describe("workspace snapshot storage saga", () => {
     const f = fixture();
     f.putArchive.mockRejectedValue(new Error("network timeout"));
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
@@ -178,7 +181,7 @@ describe("workspace snapshot storage saga", () => {
     const missing = fixture();
     missing.getArchive.mockImplementation(async () => null);
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: missing.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: missing.archive, renewLease: missing.renewLease,
       renewLease: missing.renewLease,
     }, missing.dependencies)).rejects.toMatchObject({ intentCreated: true });
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
@@ -192,7 +195,7 @@ describe("workspace snapshot storage saga", () => {
         etag: null,
       }));
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: tampered.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: tampered.archive, renewLease: tampered.renewLease,
       renewLease: tampered.renewLease,
     }, tampered.dependencies)).rejects.toMatchObject({
       intentCreated: true,
@@ -206,7 +209,7 @@ describe("workspace snapshot storage saga", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       signal: controller.signal,
     }, f.dependencies)).rejects.toThrow("cancelled before reservation");
     expect(f.createIntent).not.toHaveBeenCalled();
@@ -217,7 +220,7 @@ describe("workspace snapshot storage saga", () => {
     const f = fixture();
     f.commit.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       intentCreated: true,
@@ -233,7 +236,7 @@ describe("workspace snapshot storage saga", () => {
       byteCount: f.archive.byteCount + 1,
     };
     await expect(persistWorkspaceSnapshot({
-      tenantId, workspaceId, userSubject, operationId, archive: invalidArchive,
+      tenantId, workspaceId, userSubject, operationId, archive: invalidArchive, renewLease: f.renewLease,
       renewLease: f.renewLease,
     }, f.dependencies)).rejects.toThrow("metadata does not match");
     expect(f.createIntent).not.toHaveBeenCalled();
