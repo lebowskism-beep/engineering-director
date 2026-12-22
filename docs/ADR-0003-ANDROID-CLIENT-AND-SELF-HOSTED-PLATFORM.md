@@ -20,21 +20,20 @@ Build the first mobile client with **Expo + React Native + TypeScript**, using n
 Reasons:
 - It creates an Android APK while allowing existing TypeScript product contracts and validation schemas to be reused where practical.
 - React Native provides native text input, navigation, scrolling, keyboard handling, accessibility, and secure device storage.
-- Better Auth documents an Expo client integration that stores session cookies in secure device storage and supports authenticated requests.
+- Neon documents a Managed Better Auth token() method for obtaining a JWT; Better Auth also documents an Expo client integration with secure session storage, but its generic server-plugin requirements may not apply to Neon Managed Better Auth.
 - GitHub Actions can build the Android artifact from the repository without requiring a Vercel deployment.
 
 The initial release is Android-first. Do not add iOS scope until requested.
 
 ### 2. Authentication and API security
 
-Keep Neon Managed Better Auth as the identity provider unless a verified incompatibility blocks the mobile flow. The mobile client must:
-- Use the official Better Auth Expo client integration where compatible with the configured Neon Managed Better Auth service.
-- Store session cookies only in platform-backed secure storage.
-- Attach the session cookie to authenticated API requests; never place a long-lived secret or service credential in the APK.
+Keep Neon Managed Better Auth as the identity provider unless a verified incompatibility blocks the mobile flow. The current backend authentication code accepts a Neon JWT in the Authorization: Bearer header, not a session cookie. The mobile client must therefore retrieve a short-lived JWT through a supported Neon Auth SDK/API, store refresh/session material only in platform-backed secure storage, and attach the JWT as a Bearer token to application API requests. Never place a long-lived secret or service credential in the APK.
+
+Neon's current documentation describes the Managed Better Auth SDK token() method for obtaining a JWT, and its Data API guide documents the short-lived JWT flow. Verify the exact API and refresh behavior of the pinned @neon/auth 0.9.0 SDK in a React Native runtime before implementation. Do not copy raw token values into logs, analytics, crash reports, or model context.
 - Support sign-out, expired sessions, refresh/re-authentication, and OAuth deep-link callbacks.
 - Call the existing authenticated application APIs. The server continues to verify the JWT, derive user identity from the verified session, resolve active tenant membership, and enforce workspace authorization.
 
-**Blocking compatibility check:** the generic Better Auth Expo guide requires a server-side Expo plugin and trusted-origin configuration. Neon Managed Better Auth is a managed service, so verify whether its current configuration supports the required mobile scheme and callback behavior before implementing login. Do not assume the generic self-hosted Better Auth server instructions can be applied to Neon's managed service. If the managed service cannot support the flow, design a narrowly scoped, server-verified session bridge or evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
+**Blocking compatibility check:** the generic Better Auth Expo guide requires a server-side Expo plugin and trusted-origin configuration, while Neon Managed Better Auth is operated by Neon and does not expose its server configuration to this application. The current app uses @neon/auth/next on the web and verifies Bearer JWTs server-side with Neon JWKS. First test whether @neon/auth 0.9.0 exposes token() and session refresh correctly in Expo/React Native, and whether Neon Managed Better Auth accepts the app's custom deep-link callback/trusted-origin flow. Do not assume the generic self-hosted Better Auth server plugin can be installed into Neon's managed service. If token retrieval works but OAuth/deep links do not, scope the first mobile release to email/password only rather than weakening auth. If no supported secure session flow exists, evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
 
 ### 3. Backend hosting without Vercel
 
