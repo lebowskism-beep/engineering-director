@@ -1,167 +1,260 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { stageRepositoryFile } from "./stage-repository-file.js";
+import { stageRepositoryFile, type RepositoryFileContent } from "./stage-repository-file.js";
+import type { WorkspaceBaselineRecord } from "../../agent/lib/workspace-baselines.js";
 
 const commitSha = "a".repeat(40);
+const oldCommitSha = "b".repeat(40);
+const repository = "acme/app";
+const pathName = "src/index.ts";
+
+function source(
+  ref: string,
+  content: string,
+  overrides: Partial<RepositoryFileContent> = {},
+): RepositoryFileContent {
+  return {
+    repository,
+    path: pathName,
+    ref,
+    sizeBytes: Buffer.byteLength(content, "utf8"),
+    content,
+    ...overrides,
+  };
+}
+
+function record(ref: string, content: string): WorkspaceBaselineRecord {
+  return {
+    commitSha: ref,
+    sha256: createHash("sha256").update(content, "utf8").digest("hex"),
+    sizeBytes: Buffer.byteLength(content, "utf8"),
+  };
+}
 
 describe("stageRepositoryFile", () => {
-  it("fetches at an immutable commit and preserves baseline plus working copy", async () => {
-    const readFile = vi.fn(async () => ({ content: "export const answer = 42;\n" }));
+  it("stages one working copy and stores only baseline metadata in trusted state", async () => {
+    const content = "export const answer = 42;\n";
+    const readFile = vi.fn(async () => source(commitSha, content));
     const readWorkspaceFile = vi.fn(async () => null);
     const writeFile = vi.fn(async () => undefined);
+    const setBaseline = vi.fn();
 
     const result = await stageRepositoryFile(
-      { repository: "acme/app", path: "src/index.ts", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
+      { repository, path: pathName, commitSha },
+      {
+        readFile,
+        readWorkspaceFile,
+        writeFile,
+        getBaseline: () => undefined,
+        setBaseline,
+        assertCapacity: async () => undefined,
+      },
     );
 
-    expect(readFile).toHaveBeenCalledWith("acme/app", "src/index.ts", commitSha);
-    expect(writeFile).toHaveBeenNthCalledWith(1, {
-      path: "projects/acme/app/.engineering-director/baseline/src/index.ts",
-      content: "export const answer = 42;\n",
-    });
-    expect(writeFile).toHaveBeenNthCalledWith(2, {
-      path: "projects/acme/app/src/index.ts",
-      content: "export const answer = 42;\n",
-    });
-    expect(result).toMatchObject({
-      repository: "acme/app",
-      commitSha,
-      staged: true,
-      sizeBytes: 26,
-      location: "projects/acme/app/src/index.ts",
-      baselineLocation: "projects/acme/app/.engineering-director/baseline/src/index.ts",
-    });
-  });
-
-  it("recovers an interrupted stage when the baseline exists but the working copy does not", async () => {
-    const source = "source";
-    const readFile = vi.fn(async () => ({ content: source }));
-    const readWorkspaceFile = vi.fn()
-      .mockResolvedValueOnce(source)
-      .mockResolvedValueOnce(null);
-    const writeFile = vi.fn(async () => undefined);
-
-    const result = await stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    );
-
+    expect(readFile).toHaveBeenCalledWith(repository, pathName, commitSha);
     expect(writeFile).toHaveBeenCalledTimes(1);
     expect(writeFile).toHaveBeenCalledWith({
-      path: "projects/acme/app/README.md",
-      content: source,
+      path: "projects/acme/app/src/index.ts",
+      content,
     });
-    expect(result.staged).toBe(true);
+    expect(setBaseline).toHaveBeenCalledWith(repository, pathName, record(commitSha, content));
+    expect(result).toMatchObject({
+      repository,
+      commitSha,
+      staged: true,
+      sizeBytes: Buffer.byteLength(content, "utf8"),
+      location: "projects/acme/app/src/index.ts",
+    });
+    expect(result).not.toHaveProperty("baselineLocation");
   });
 
-  it("refuses to overwrite an existing working file with local edits", async () => {
-    const readFile = vi.fn(async () => ({ content: "original" }));
-    const readWorkspaceFile = vi.fn()
-      .mockResolvedValueOnce("original")
-      .mockResolvedValueOnce("edited");
+  it("recovers an interrupted stage when the working file already equals the requested source", async () => {
+    const content = "source";
+    const setBaseline = vi.fn();
     const writeFile = vi.fn();
+    await stageRepositoryFile(
+      { repository, path: "README.md", commitSha },
+      {
+        readFile: async (_repository, path, ref) => ({
+          repository,
+          path,
+          ref,
+          sizeBytes: Buffer.byteLength(content),
+          content,
+        }),
+        readWorkspaceFile: async () => content,
+        writeFile,
+        getBaseline: () => undefined,
+        setBaseline,
+        assertCapacity: async () => undefined,
+      },
+    );
+    expect(setBaseline).toHaveBeenCalledWith(repository, "README.md", record(commitSha, content));
+    expect(writeFile).toHaveBeenCalledWith({
+      path: "projects/acme/app/README.md",
+      content,
+    });
+  });
 
+  it("restages only when the current working file still matches the previous immutable baseline", async () => {
+    const previous = "old source";
+    const next = "new source";
+    const readFile = vi.fn(async (_repository: string, path: string, ref: string) =>
+      source(ref, ref === oldCommitSha ? previous : next, { path }),
+    );
+    const writeFile = vi.fn();
+    const setBaseline = vi.fn();
+    const result = await stageRepositoryFile(
+      { repository, path: pathName, commitSha },
+      {
+        readFile,
+        readWorkspaceFile: async () => previous,
+        writeFile,
+        getBaseline: () => record(oldCommitSha, previous),
+        setBaseline,
+        assertCapacity: async () => undefined,
+      },
+    );
+    expect(readFile).toHaveBeenNthCalledWith(1, repository, pathName, commitSha);
+    expect(readFile).toHaveBeenNthCalledWith(2, repository, pathName, oldCommitSha);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(writeFile).toHaveBeenCalledWith({
+      path: "projects/acme/app/src/index.ts",
+      content: next,
+    });
+    expect(setBaseline).toHaveBeenCalledWith(repository, pathName, record(commitSha, next));
+    expect(result.commitSha).toBe(commitSha);
+  });
+
+  it("refuses to overwrite local edits relative to the trusted previous baseline", async () => {
+    const previous = "old source";
+    const readFile = vi.fn(async (_repository: string, path: string, ref: string) =>
+      source(ref, ref === oldCommitSha ? previous : "new source", { path }),
+    );
+    const writeFile = vi.fn();
     await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
+      { repository, path: pathName, commitSha },
+      {
+        readFile,
+        readWorkspaceFile: async () => "locally edited",
+        writeFile,
+        getBaseline: () => record(oldCommitSha, previous),
+        setBaseline: vi.fn(),
+        assertCapacity: async () => undefined,
+      },
     )).rejects.toThrow("local edits");
     expect(writeFile).not.toHaveBeenCalled();
   });
 
-  it("rejects a different source revision when a baseline already exists", async () => {
-    const readFile = vi.fn(async () => ({ content: "new source" }));
-    const readWorkspaceFile = vi.fn(async () => "old source");
-    const writeFile = vi.fn();
-
-    await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    )).rejects.toThrow("different baseline");
-    expect(writeFile).not.toHaveBeenCalled();
-  });
-
-  it("refuses to overwrite an unstaged workspace file", async () => {
-    const readFile = vi.fn(async () => ({ content: "source" }));
-    const readWorkspaceFile = vi.fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce("local file");
-    const writeFile = vi.fn();
-
-    await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    )).rejects.toThrow("already exists");
-    expect(writeFile).not.toHaveBeenCalled();
-  });
-
-  it("rejects branch names and abbreviated commit hashes before fetching", async () => {
-    const readFile = vi.fn();
-    const readWorkspaceFile = vi.fn();
+  it("refuses to overwrite an untracked workspace file", async () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha: "main" },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    )).rejects.toThrow("40-character commit SHA");
-    expect(readFile).not.toHaveBeenCalled();
-    expect(readWorkspaceFile).not.toHaveBeenCalled();
-    expect(writeFile).not.toHaveBeenCalled();
-  });
-
-  it("rejects unsafe paths before fetching", async () => {
-    const readFile = vi.fn();
-    const readWorkspaceFile = vi.fn();
-    const writeFile = vi.fn();
-    await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "../secrets", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    )).rejects.toThrow();
-    expect(readFile).not.toHaveBeenCalled();
-  });
-
-  it("rejects oversized content and does not write it", async () => {
-    const readFile = vi.fn(async () => ({ content: "x".repeat(100_001) }));
-    const readWorkspaceFile = vi.fn();
-    const writeFile = vi.fn();
-    await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "large.txt", commitSha },
-      { readFile, readWorkspaceFile, writeFile, assertCapacity: async () => undefined },
-    )).rejects.toThrow("100 KB");
-    expect(readWorkspaceFile).not.toHaveBeenCalled();
-    expect(writeFile).not.toHaveBeenCalled();
-  });
-  it("checks aggregate quota for both the baseline and working copy before writing", async () => {
-    const source = "source";
-    const events: string[] = [];
-    const assertCapacity = vi.fn(async () => { events.push("quota"); });
-    const writeFile = vi.fn(async () => { events.push("write"); });
-    await stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
+      { repository, path: pathName, commitSha },
       {
-        readFile: async () => ({ content: source }),
+        readFile: async (_repository, path, ref) => source(ref, "source", { path }),
+        readWorkspaceFile: async () => "different local file",
+        writeFile,
+        getBaseline: () => undefined,
+        setBaseline: vi.fn(),
+        assertCapacity: async () => undefined,
+      },
+    )).rejects.toThrow("without trusted baseline metadata");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("rejects tampered trusted baseline metadata or mismatched GitHub source", async () => {
+    const content = "source";
+    const readFile = vi.fn(async (_repository: string, path: string, ref: string) =>
+      source(ref, content, { path }),
+    );
+    await expect(stageRepositoryFile(
+      { repository, path: pathName, commitSha },
+      {
+        readFile,
+        readWorkspaceFile: async () => content,
+        writeFile: vi.fn(),
+        getBaseline: () => ({ ...record(oldCommitSha, content), sha256: "0".repeat(64) }),
+        setBaseline: vi.fn(),
+        assertCapacity: async () => undefined,
+      },
+    )).rejects.toThrow("does not match trusted session metadata");
+    await expect(stageRepositoryFile(
+      { repository, path: pathName, commitSha },
+      {
+        readFile: async () => source("c".repeat(40), content),
+        readWorkspaceFile: async () => null,
+        writeFile: vi.fn(),
+        getBaseline: () => undefined,
+        setBaseline: vi.fn(),
+        assertCapacity: async () => undefined,
+      },
+    )).rejects.toThrow("immutable commit");
+  });
+
+  it("rejects branch names, unsafe paths, and oversized content before writing", async () => {
+    const readFile = vi.fn();
+    const writeFile = vi.fn();
+    const deps = {
+      readFile,
+      readWorkspaceFile: vi.fn(),
+      writeFile,
+      getBaseline: () => undefined,
+      setBaseline: vi.fn(),
+      assertCapacity: async () => undefined,
+    };
+    await expect(stageRepositoryFile(
+      { repository, path: pathName, commitSha: "main" },
+      deps,
+    )).rejects.toThrow("40-character commit SHA");
+    await expect(stageRepositoryFile(
+      { repository, path: "../secrets", commitSha },
+      deps,
+    )).rejects.toThrow();
+    await expect(stageRepositoryFile(
+      { repository, path: "large.txt", commitSha },
+      {
+        ...deps,
+        readFile: async (_repository, path, ref) => source(ref, "x".repeat(100_001), { path }),
+      },
+    )).rejects.toThrow("100 KB");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("checks quota for only the working copy before writing", async () => {
+    const content = "source";
+    const assertCapacity = vi.fn(async () => undefined);
+    const writeFile = vi.fn(async () => undefined);
+    await stageRepositoryFile(
+      { repository, path: "README.md", commitSha },
+      {
+        readFile: async (_repository, path, ref) => source(ref, content, { path }),
         readWorkspaceFile: async () => null,
         writeFile,
+        getBaseline: () => undefined,
+        setBaseline: vi.fn(),
         assertCapacity,
       },
     );
     expect(assertCapacity).toHaveBeenCalledWith({
-      additionalBytes: Buffer.byteLength(source, "utf8") * 2,
-      additionalFiles: 2,
+      additionalBytes: Buffer.byteLength(content, "utf8"),
+      additionalFiles: 1,
     });
-    expect(events).toEqual(["quota", "write", "write"]);
+    expect(writeFile).toHaveBeenCalledTimes(1);
   });
 
-  it("does not write staged files when the aggregate quota rejects the stage", async () => {
+  it("does not write when aggregate workspace quota rejects the stage", async () => {
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
-      { repository: "acme/app", path: "README.md", commitSha },
+      { repository, path: "README.md", commitSha },
       {
-        readFile: async () => ({ content: "source" }),
+        readFile: async (_repository, path, ref) => source(ref, "source", { path }),
         readWorkspaceFile: async () => null,
         writeFile,
+        getBaseline: () => undefined,
+        setBaseline: vi.fn(),
         assertCapacity: async () => { throw new Error("Workspace storage limit reached"); },
       },
     )).rejects.toThrow("Workspace storage limit");
     expect(writeFile).not.toHaveBeenCalled();
   });
-
 });
