@@ -60,7 +60,8 @@ export default defineTool({
           getBaseline: getWorkspaceBaseline,
           setBaseline: setWorkspaceBaseline,
           registerWorkspaceFile,
-          assertTrackingCapacity: assertWorkspaceTrackingCapacity,
+          assertTrackingCapacity: ({ repository: targetRepository, path: targetPath, hasBaseline }) =>
+            assertWorkspaceTrackingCapacity(targetRepository, targetPath, hasBaseline),
           async assertCapacity({ additionalBytes, additionalFiles }) {
             const sandbox = await ctx.getSandbox();
             const usage = await measureWorkspaceUsage(sandbox, repository);
