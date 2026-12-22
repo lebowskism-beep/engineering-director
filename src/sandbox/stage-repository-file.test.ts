@@ -46,7 +46,8 @@ describe("stageRepositoryFile", () => {
       { readFile, readWorkspaceFile, writeFile },
     );
 
-    expect(writeFile).toHaveBeenCalledExactlyOnceWith({
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(writeFile).toHaveBeenCalledWith({
       path: "projects/acme/app/README.md",
       content: source,
     });
