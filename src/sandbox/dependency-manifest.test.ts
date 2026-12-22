@@ -30,6 +30,11 @@ describe("analyzeNodeDependencyManifest", () => {
     expect(result.warnings.join(" ")).toContain("does not prove the repository has no lockfile");
   });
 
+  it("reports a staged lockfile without a pinned package manager declaration", () => {
+    const result = analyzeNodeDependencyManifest('{"name":"app"}', ["pnpm-lock.yaml"]);
+    expect(result.packageManagerLockfileStatus).toBe("staged-without-declaration");
+  });
+
   it("flags conflicting package manager lockfiles", () => {
     const result = analyzeNodeDependencyManifest(
       '{"packageManager":"pnpm@10.0.0"}',
