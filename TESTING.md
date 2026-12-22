@@ -32,7 +32,7 @@
 
 ## Latest code CI evidence
 
-The latest npm tarball preflight CI run completed successfully:
+The latest npm dependency bundle acquisition CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
 - Unit tests: **194 passed across 25 test files**.
