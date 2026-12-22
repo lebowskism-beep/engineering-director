@@ -21,7 +21,7 @@ const packageLock = JSON.stringify({
   version: "1.0.0",
   lockfileVersion: 3,
   packages: {
-    "": { name: "fixture", version: "1.0.0" },
+    "": { name: "fixture", version: "1.0.0", dependencies: { example: "^1.0.0" } },
     "node_modules/example": {
       name: "example",
       version: "1.0.0",
