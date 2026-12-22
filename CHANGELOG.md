@@ -47,3 +47,4 @@
 - Added engineering workflow, approval policy, security model, and project documentation.
 - Added GitHub Actions CI for typecheck, unit tests, and Eve build.
 - Verified Phase 1 CI successfully on the feature branch.
+\n## Infrastructure update\n- Connected the Neon Marketplace Free plan to the Engineering Director Vercel project. Verified that database connection variables and Neon Managed Better Auth URL/JWKS variables are present for Preview and Production without reading secret values. Updated the identity ADR and roadmap: use Neon-managed Better Auth rather than deploying a second auth server. Application database access, JWT verification, and tenant authorization remain unimplemented.\n
