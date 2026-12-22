@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   claimOperation,
+  completeOperation,
   OperationClaimError,
+  renewOperationLease,
   type ClaimOperationInput,
 } from "./operations.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -221,5 +223,160 @@ describe("claimOperation", () => {
       claimOperation(client, { ...input, payloadHash: "not-a-hash" }),
     ).rejects.toBeInstanceOf(OperationClaimError);
     expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+
+const fenceInput = {
+  tenantId,
+  workspaceId,
+  userSubject,
+  operationId: "70000000-0000-4000-8000-000000000007",
+  fencingToken: "1",
+};
+
+function activeFenceResponses() {
+  return [
+    { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+    {
+      rows: [{
+        status: "active",
+        activeOperationId: fenceInput.operationId,
+        leaseValid: true,
+      }],
+      rowCount: 1,
+    },
+    {
+      rows: [{ status: "running", fencingToken: "1", sessionId: input.sessionId }],
+      rowCount: 1,
+    },
+  ];
+}
+
+describe("operation lease lifecycle", () => {
+  it("renews only the current live fencing token", async () => {
+    const client = createClient([
+      ...activeFenceResponses(),
+      { rows: [{ leaseExpiresAt: "2026-12-22 19:05:00+00" }], rowCount: 1 },
+    ]);
+
+    await expect(renewOperationLease(client, fenceInput)).resolves.toEqual({
+      status: "renewed",
+      leaseExpiresAt: "2026-12-22 19:05:00+00",
+    });
+    expect(client.query.mock.calls[3]?.[0]).toContain("lease_expires_at = now()");
+  });
+
+  it("rejects stale fencing tokens without changing workspace state", async () => {
+    const responses = activeFenceResponses();
+    responses[2] = {
+      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId }],
+      rowCount: 1,
+    };
+    const client = createClient(responses);
+
+    await expect(renewOperationLease(client, fenceInput)).resolves.toEqual({
+      status: "stale_fence",
+    });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("quarantines an operation whose lease expired before renewal", async () => {
+    const responses = activeFenceResponses();
+    responses[1] = {
+      rows: [{
+        status: "active",
+        activeOperationId: fenceInput.operationId,
+        leaseValid: false,
+      }],
+      rowCount: 1,
+    };
+    responses.push(
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    );
+    const client = createClient(responses);
+
+    await expect(renewOperationLease(client, fenceInput)).resolves.toEqual({
+      status: "needs_reconciliation",
+      operationId: fenceInput.operationId,
+    });
+    expect(client.query.mock.calls[5]?.[0]).toContain("workspace.quarantined");
+  });
+
+  it("completes the operation, releases the workspace, finalizes quota, and audits atomically", async () => {
+    const client = createClient([
+      ...activeFenceResponses(),
+      { rows: [{ id: fenceInput.operationId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    await expect(
+      completeOperation(client, {
+        ...fenceInput,
+        outcome: "succeeded",
+        resultRef: { artifactId: "artifact-123" },
+      }),
+    ).resolves.toEqual({
+      status: "completed",
+      operationId: fenceInput.operationId,
+      terminalStatus: "succeeded",
+    });
+
+    expect(client.query).toHaveBeenCalledTimes(7);
+    expect(client.query.mock.calls[3]?.[0]).toContain("completed_at = now()");
+    expect(client.query.mock.calls[4]?.[0]).toContain("active_operation_id = NULL");
+    expect(client.query.mock.calls[5]?.[0]).toContain("status = $3");
+    expect(client.query.mock.calls[6]?.[0]).toContain("operation.completed");
+  });
+
+  it("returns an already-finalized result on a replay", async () => {
+    const responses = activeFenceResponses();
+    responses[2] = {
+      rows: [{ status: "succeeded", fencingToken: "1", sessionId: input.sessionId }],
+      rowCount: 1,
+    };
+    const client = createClient(responses);
+
+    await expect(
+      completeOperation(client, { ...fenceInput, outcome: "succeeded" }),
+    ).resolves.toEqual({
+      status: "terminal",
+      operationId: fenceInput.operationId,
+      terminalStatus: "succeeded",
+    });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not complete an operation with a stale fence", async () => {
+    const responses = activeFenceResponses();
+    responses[2] = {
+      rows: [{ status: "running", fencingToken: "2", sessionId: input.sessionId }],
+      rowCount: 1,
+    };
+    const client = createClient(responses);
+
+    await expect(
+      completeOperation(client, { ...fenceInput, outcome: "succeeded" }),
+    ).resolves.toEqual({ status: "stale_fence" });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects oversized result references", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+    ]);
+
+    await expect(
+      completeOperation(client, {
+        ...fenceInput,
+        outcome: "succeeded",
+        resultRef: { value: "x".repeat(17_000) },
+      }),
+    ).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).toHaveBeenCalledOnce();
   });
 });
