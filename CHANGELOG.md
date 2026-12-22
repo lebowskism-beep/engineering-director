@@ -121,5 +121,5 @@
 - Diagnosed the Preview S3 `SignatureDoesNotMatch` response to a malformed SigV4 canonical request: the canonical-header block omitted its required trailing newline.
 - Corrected canonical-header construction and updated the deterministic signature regression vector. This is a code-level correction; live S3 upload/download remains unverified.
 - Rotated the isolated Preview branch's least-privilege storage credential and updated both sensitive Vercel Preview environment variables without exposing either secret.
-- GitHub Actions run #1931 passed on the preceding source revision. The new SigV4 correction is awaiting CI.
+- GitHub Actions run #1938 passed on commit `b8ddfb9`: PostgreSQL schema/migration checks, TypeScript typecheck, all 437 tests across 56 files, and both Next.js and Eve/Nitro production builds.
 - A replacement Preview deployment was blocked by Vercel's HTTP 402 free-tier limit of 100 deployments per day. No billing or plan changes were made; deployment must wait for quota reset.
