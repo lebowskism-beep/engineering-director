@@ -96,7 +96,7 @@ async function readBoundedBody(response: Response): Promise<Uint8Array> {
     if (reader) {
       await reader.cancel().catch(() => undefined);
     } else {
-      await body.cancel().catch(() => undefined);
+      await body?.cancel().catch(() => undefined);
     }
     throw error;
   } finally {
