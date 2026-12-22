@@ -3,6 +3,10 @@ import type { DatabaseTransactionClient } from "./transaction.js";
 const TENANT_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export function isValidTenantId(value: string): boolean {
+  return TENANT_ID_PATTERN.test(value);
+}
+
 const MEMBERSHIP_ROLES = ["owner", "admin", "member", "viewer"] as const;
 
 export type TenantMembershipRole = (typeof MEMBERSHIP_ROLES)[number];
@@ -24,7 +28,7 @@ export async function findActiveTenantMembership(
   tenantId: string,
   userSubject: string,
 ): Promise<ActiveTenantMembership | null> {
-  if (!TENANT_ID_PATTERN.test(tenantId)) {
+  if (!isValidTenantId(tenantId)) {
     throw new Error("Tenant membership lookup requires a valid tenant ID.");
   }
   if (userSubject.length < 1 || userSubject.length > 255) {
