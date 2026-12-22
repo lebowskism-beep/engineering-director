@@ -38,21 +38,22 @@
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
-- [x] Implement database-level workspace operation claims, lease renewal, completion, idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. These primitives are unit-tested but not yet wired into workspace mutation tools.
+- [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. These primitives are unit-tested but not yet wired into workspace mutation tools.
 - [ ] Enforce fencing tokens at every workspace mutation/snapshot sink; add durable reconciliation, pre-work quota reservation, artifact garbage collection, and live concurrency/fault-injection tests.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
-- [ ] Commit a pnpm lockfile and change CI to frozen-lockfile installs; the current workflow uses `--no-frozen-lockfile`, so dependency resolution is not yet reproducible.
+- [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
 - [ ] Verify the latest Node 24.x feature-branch preview and run a live Eve session/sandbox smoke test; a READY build alone does not prove runtime behavior.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
-- [ ] Confirm Neon region, default branch, backup/retention settings, and Preview-to-branch mapping.
+- [ ] Confirm Neon region, selected Production branch, backup/retention settings, and Preview-to-branch mapping.
 - [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
-- [ ] Add and verify a controlled migration runner and apply the initial schema to Neon Preview only after connection-mode and backup checks.
+- [x] Add a guarded, checksum-aware migration runner with a session advisory lock, explicit non-production target, direct-connection requirement, and dry-run default; CI verifies the dry-run path.
+- [ ] Verify Neon Preview branch identity, backup/retention settings, and connection mode, then apply the initial schema to Preview only.
 - [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
 - [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
 - [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
 - [x] Add a helper that reads tenant identity only from Eve's verified session context, never from model tool arguments.
-- [ ] Verify real Managed Better Auth tokens and JWKS rotation against the connected Neon Preview branch; test browser bearer-token transport and tenant switching. CI run #1121 passes unit coverage and build, but does not use live Neon credentials.
+- [ ] Verify real Managed Better Auth tokens and JWKS rotation against the connected Neon Preview branch; test browser bearer-token transport and tenant switching. CI run #1197 validates local-key JWT tests and the build, but does not use live Neon credentials.
 - [ ] Add tenant-scoped repository methods and integration tests against Neon for membership checks, operation idempotency, fencing tokens, and lease claims.
 - [x] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, required subject/expiration claims, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
@@ -78,6 +79,13 @@
 - [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction.
 - [x] Add an internal npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter with deny-network execution, content-addressed artifacts, archive preflight, aggregate budgets, and rollback on pre-commit failure.
 - [x] Forward cancellation through the npm bundle acquisition microVM lifecycle, including creation, setup, artifact staging, archive preflight, and snapshot creation; add signal-forwarding regression coverage.
+
+## Phase 5: customer-facing platform
+- [ ] Build the browser application shell and sign-in/sign-up flow using the current Neon Managed Better Auth SDK.
+- [ ] Add first-tenant onboarding, workspace creation, repository connection, and session-to-tenant persistence.
+- [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
+- [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
+- [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify approval prompts end-to-end in a live hosted session.
