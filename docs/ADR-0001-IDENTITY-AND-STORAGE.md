@@ -18,11 +18,11 @@ A Vercel project has now been created and linked to this repository:
 - The initial Git-linked deployment built the existing `main` baseline and became READY with a production target. This was an unintended consequence of the project-creation action's default deployment behavior. Do not treat it as approval to deploy future feature branches or promote releases. No feature-branch code has been merged or released.
 - Neon Marketplace is connected to the Vercel project. The Vercel project has database connection variables (`DATABASE_URL`, `POSTGRES_URL`, and non-pooled variants) plus Managed Better Auth URLs/JWKS variables for Preview and Production. The installed integration reports the Free plan. Secret values were not read. The Neon resource configuration listing did not expose project metadata, so region, branch identity, retention, and backup configuration still require confirmation.
 
-## Proposed default
+## Selected implementation direction
 
 ### Database: Neon Postgres through Vercel Marketplace
 
-Use Neon Postgres as the transactional source of truth, provisioned through the Vercel Marketplace after reviewing the actual available plans, region, retention, backups, connection limits, and price with the account owner.
+Use the connected Neon Postgres project as the intended transactional source of truth. The Vercel Marketplace Free plan is connected; the database is not yet used by application code. Confirm the actual region, branch mapping, retention, backups, connection limits, and operational behavior before production use.
 
 Reasons:
 - Native Vercel Marketplace path and automatic project environment-variable wiring.
@@ -74,9 +74,9 @@ Keep vercelOidc() as a separate service principal for trusted Vercel-to-Vercel o
 
 ## Data model boundaries
 
-Initial migrations should cover:
+Neon Managed Better Auth owns its provider-managed identity tables in `neon_auth`. Do not recreate, modify, or couple application migrations to undocumented provider table internals. The first application migration is `db/migrations/0001_application_foundation.sql`; it creates:
 
-- users, sessions, accounts, verifications, and organization/membership tables required by Better Auth.
+- tenants and application-owned tenant memberships keyed by the verified Better Auth subject.
 - workspaces: tenant owner, repository binding, revision, fencing counter, active operation, lease expiry, and last known-good checkpoint.
 - agent_sessions: Eve session ID, tenant ID, creator user ID, tenant-scoped principal ID, workspace ID, and lifecycle status. Session access remains additionally guarded by Eve's built-in member check.
 - operations: stable operation ID, canonical payload hash, tenant/workspace/session, approval reference, status, attempt count, fencing token, timestamps, and bounded result/artifact references. Unique key on tenant + workspace + operation ID.
