@@ -213,7 +213,7 @@ export async function runNodeTestsInIsolatedSandbox(
       stdoutTruncated: false,
       stderrTruncated: false,
       filesTransferred: 0,
-      bytesTransferred: validation.bytes,
+      bytesTransferred: 0,
       durationMs: Date.now() - startedAt,
       reason: validation.reason,
     };
