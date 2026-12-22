@@ -236,6 +236,7 @@ export function createNpmInstallPlan(
     ...(manifestReport.nodeEngine
       ? ["The isolated runtime must satisfy the declared Node.js engine range before installation or tests."]
       : []),
+    "Tarball sizes and aggregate download size are not estimated; this plan performs no downloads.",
     "This is a read-only plan. Artifact acquisition and installation require separate explicit user approval.",
   ];
   const planId = sha256(JSON.stringify({
