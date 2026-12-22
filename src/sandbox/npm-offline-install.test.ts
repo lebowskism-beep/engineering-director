@@ -327,6 +327,34 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
+  it("blocks when the npm CLI archive digest differs from the approved bundle", async () => {
+    const fixture = setup({ npmCliDigest: "f".repeat(64) });
+    const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("pinned npm CLI archive");
+    expect(fixture.commands.some((command) => command.args[1] === "ci")).toBe(false);
+  });
+
+  it("blocks when the isolated npm CLI extraction rejects the archive", async () => {
+    const fixture = setup({ npmCliExtractionExitCode: 1 });
+    const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("failed isolated extraction");
+    expect(fixture.commands.some((command) => command.args[1] === "ci")).toBe(false);
+  });
+
+  it("blocks a bundle whose npm CLI version does not match the immutable packageManager pin", async () => {
+    const fixture = setup({
+      bundleOverride: {
+        npmCli: { ...bundleManifest.npmCli, version: "10.8.3" },
+      },
+    });
+    const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("stored dependency bundle");
+    expect(fixture.commands).toHaveLength(0);
+  });
+
   it("blocks when the sandbox npm version differs from the exact packageManager pin", async () => {
     const fixture = setup({ npmVersion: "11.0.0\n" });
     const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
