@@ -26,13 +26,15 @@
 - Immutable npm artifact broker: full commit SHA enforcement, exact GitHub repository/path/ref provenance, lockfile size consistency, package-key selection, no download on unsafe/missing entries, independent byte-integrity verification, and downloader byte-count consistency.
 
 ## Latest code CI evidence
-The latest npm-lockfile-artifact-selection CI run completed successfully:
+
+The latest isolated-test-runner CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **133 passed across 17 test files**.
+- Unit tests: **149 passed across 19 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51099881349
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51106344697
+
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
