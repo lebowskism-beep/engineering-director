@@ -116,6 +116,12 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  if (
+    raw.length > 0 &&
+    (typeof body !== "object" || body === null || Array.isArray(body) || !("name" in body))
+  ) {
+    return Response.json({ error: "The organization request is invalid." }, { status: 400 });
+  }
   const organizationName =
     typeof body === "object" && body !== null && !Array.isArray(body)
       ? (body as Record<string, unknown>).name
@@ -130,8 +136,7 @@ export async function POST(request: Request): Promise<Response> {
       if (
         !requestKey ||
         requestKey.length > 200 ||
-        requestKey !== requestKey.trim() ||
-        /[\\u0000-\\u001f\\u007f]/.test(requestKey)
+        requestKey !== requestKey.trim()
       ) {
         return Response.json({ error: "A valid idempotency key is required." }, { status: 400 });
       }
