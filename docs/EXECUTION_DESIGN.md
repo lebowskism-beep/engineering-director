@@ -113,5 +113,5 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Verify isolated per-repository test execution in a live hosted Eve session.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Complete independent security review.
-- [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
+- [x] Preserve source-baseline integrity in trusted session state and return bounded unified diffs for human review; do not push or merge.
 - [ ] Human approval remains required before any external mutation.
