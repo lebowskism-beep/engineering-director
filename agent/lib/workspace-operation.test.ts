@@ -21,7 +21,7 @@ const mock = vi.hoisted(() => {
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
-    revision: 5, stable: true, leaseValid: null,
+    revision: 5, stable: true, leaseValid: null, repository: "acme/engineering-director", repository: "acme/engineering-director",
   }));
   const requireWorkspaceCaller = vi.fn(() => caller);
   const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
