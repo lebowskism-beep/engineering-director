@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added `create_workspace`, an authenticated tenant-scoped Eve tool for idempotent GitHub workspace creation. AuthFn automatically selects the only active workspace and requires explicit selection when several exist; `register_current_session` persists the verified session-to-workspace binding before repository operations.
 - Added an idempotent tenant-scoped Eve session registry and `register_current_session` tool. It verifies the selected active workspace and binds the Eve session to the verified tenant principal; it never accepts identity or workspace IDs from model input.
 
 - Added a tenant-scoped workspace provisioning service with canonical GitHub repository normalization, viewer-role denial, idempotent request reservations, workspace audit events, and fail-closed incomplete-reservation handling. The service is not yet exposed through an authenticated API or UI.
