@@ -1,10 +1,8 @@
 import { defineState } from "eve/context";
-
-export interface WorkspaceBaselineRecord {
-  commitSha: string;
-  sha256: string;
-  sizeBytes: number;
-}
+import {
+  workspaceBaselineKey,
+  type WorkspaceBaselineRecord,
+} from "../../src/sandbox/workspace-baseline.js";
 
 const MAX_TRACKED_BASELINES = 400;
 
@@ -12,10 +10,6 @@ export const workspaceBaselines = defineState<Record<string, WorkspaceBaselineRe
   "engineering-director.workspace-baselines",
   () => ({}),
 );
-
-export function workspaceBaselineKey(repository: string, path: string): string {
-  return JSON.stringify([repository, path]);
-}
 
 export function getWorkspaceBaseline(
   repository: string,
