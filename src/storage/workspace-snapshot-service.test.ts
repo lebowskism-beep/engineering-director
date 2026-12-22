@@ -3,6 +3,7 @@ import { createWorkspaceSnapshotArchive } from "../sandbox/workspace-snapshot-ar
 import type { NeonObjectStorage } from "./neon-object-storage.js";
 import {
   persistWorkspaceSnapshot,
+  WorkspaceSnapshotPersistenceError,
   type WorkspaceSnapshotServiceDependencies,
 } from "./workspace-snapshot-service.js";
 
@@ -126,7 +127,11 @@ describe("workspace snapshot storage saga", () => {
     f.putArchive.mockRejectedValue(new Error("network timeout"));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive,
-    }, f.dependencies)).rejects.toThrow("network timeout");
+    }, f.dependencies)).rejects.toMatchObject({
+      name: "WorkspaceSnapshotPersistenceError",
+      intentCreated: true,
+      cause: expect.objectContaining({ message: "network timeout" }),
+    });
     expect(f.markNeedsReconciliation).toHaveBeenCalledWith(expect.anything(), {
       tenantId, workspaceId, userSubject, snapshotId, errorCode: "snapshot_storage_uncertain",
     });
@@ -138,7 +143,7 @@ describe("workspace snapshot storage saga", () => {
     missing.getArchive.mockResolvedValue(null);
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: missing.archive,
-    }, missing.dependencies)).rejects.toThrow("could not be verified");
+    }, missing.dependencies)).rejects.toMatchObject({ intentCreated: true });
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
 
     const tampered = fixture();
@@ -151,7 +156,10 @@ describe("workspace snapshot storage saga", () => {
       });
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive,
-    }, tampered.dependencies)).rejects.toThrow("archive integrity");
+    }, tampered.dependencies)).rejects.toMatchObject({
+      intentCreated: true,
+      cause: expect.objectContaining({ message: expect.stringContaining("archive integrity") }),
+    });
     expect(tampered.markNeedsReconciliation).toHaveBeenCalledOnce();
   });
 
@@ -172,7 +180,10 @@ describe("workspace snapshot storage saga", () => {
     f.commit.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive,
-    }, f.dependencies)).rejects.toThrow("database unavailable");
+    }, f.dependencies)).rejects.toMatchObject({
+      intentCreated: true,
+      cause: expect.objectContaining({ message: "database unavailable" }),
+    });
     expect(f.markNeedsReconciliation).toHaveBeenCalledOnce();
   });
 
