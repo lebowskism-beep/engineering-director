@@ -273,7 +273,7 @@ export async function claimOperation(
       status: "terminal",
       operationId: existing.id,
       terminalStatus: existing.status as OperationTerminalStatus,
-      resultRef: existing.resultRef ?? null,
+      ...(existing.resultRef ? { resultRef: existing.resultRef } : {}),
     };
   }
   if (existing?.status === "needs_reconciliation") {
