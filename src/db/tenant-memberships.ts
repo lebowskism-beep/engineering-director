@@ -47,7 +47,8 @@ export async function findActiveTenantMembership(
        AND membership.user_subject = $2
        AND membership.status = 'active'
        AND tenant.status = 'active'
-     LIMIT 1`,
+     LIMIT 1
+     FOR SHARE OF membership, tenant`,
     [tenantId, userSubject],
   );
 
