@@ -49,7 +49,7 @@ function validIntegrity(value: string): { valid: boolean; weak: boolean } {
     sha384: 48,
     sha512: 64,
   };
-  const tokens = value.trim().split(/\\s+/);
+  const tokens = value.trim().split(/\s+/);
   if (tokens.length === 0) return { valid: false, weak: false };
 
   let weak = false;
