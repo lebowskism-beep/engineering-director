@@ -43,6 +43,11 @@ Before any side-effecting tools are introduced:
 - The npm lockfile analyzer supports npm lockfile v2/v3 only. It inspects staged tarball URL classes, non-default HTTPS origins and ports, integrity metadata base64 encoding and algorithm-specific digest length, linked packages, and install-script flags. It does not download artifacts or verify integrity hashes against package bytes. A default npm registry URL or syntactically valid integrity field is not a trust decision.
 - The npm artifact integrity verifier accepts already-supplied bytes and SRI metadata, computes the strongest supported digest, and compares digests using a constant-time comparison. SHA-1-only integrity is marked weak; a stronger supplied digest takes precedence. It rejects inputs above 50 MiB, but callers must enforce a streaming limit before buffering. It performs no network access, source authorization, package installation, or lifecycle execution.
 
+## Dependency acquisition implementation boundary
+- The internal single-artifact downloader accepts URL and integrity metadata only as library inputs. It is not exposed as a model-facing tool; a future caller must derive both from an authoritative immutable lockfile in trusted code.
+- It pins the default npm registry origin, omits credentials, refuses redirects, enforces a 50 MiB streaming byte cap and 30-second timeout, and verifies SRI before returning bytes.
+- It does not transfer bytes to the sandbox, install or extract packages, or authorize a package origin based on model-supplied data.
+
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
 - Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
