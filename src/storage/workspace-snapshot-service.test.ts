@@ -92,7 +92,6 @@ describe("workspace snapshot storage saga", () => {
     const f = fixture();
     const result = await persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies);
 
     expect(result).toEqual({
@@ -138,7 +137,6 @@ describe("workspace snapshot storage saga", () => {
     }));
     const result = await persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies);
     expect(result.snapshotId).toBe(snapshotId);
     expect(f.getArchive).toHaveBeenCalledOnce();
@@ -150,7 +148,6 @@ describe("workspace snapshot storage saga", () => {
     f.createIntent.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
       intentCreated: false,
@@ -165,7 +162,6 @@ describe("workspace snapshot storage saga", () => {
     f.putArchive.mockRejectedValue(new Error("network timeout"));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
       intentCreated: true,
@@ -182,7 +178,6 @@ describe("workspace snapshot storage saga", () => {
     missing.getArchive.mockImplementation(async () => null);
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: missing.archive, renewLease: missing.renewLease,
-      renewLease: missing.renewLease,
     }, missing.dependencies)).rejects.toMatchObject({ intentCreated: true });
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
 
@@ -196,7 +191,6 @@ describe("workspace snapshot storage saga", () => {
       }));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive, renewLease: tampered.renewLease,
-      renewLease: tampered.renewLease,
     }, tampered.dependencies)).rejects.toMatchObject({
       intentCreated: true,
       cause: expect.objectContaining({ message: expect.stringContaining("archive integrity") }),
@@ -221,7 +215,6 @@ describe("workspace snapshot storage saga", () => {
     f.commit.mockRejectedValue(new Error("database unavailable"));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       intentCreated: true,
       cause: expect.objectContaining({ message: "database unavailable" }),
@@ -237,7 +230,6 @@ describe("workspace snapshot storage saga", () => {
     };
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: invalidArchive, renewLease: f.renewLease,
-      renewLease: f.renewLease,
     }, f.dependencies)).rejects.toThrow("metadata does not match");
     expect(f.createIntent).not.toHaveBeenCalled();
   });
