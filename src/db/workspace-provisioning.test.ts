@@ -26,13 +26,28 @@ function createClient(
   failOnQueryIncludes?: string,
 ) {
   const queue = [...responses];
-  const query = vi.fn(async (queryText: string, _values?: unknown[]) => {
+  let reservedPayloadHash: unknown;
+  const query = vi.fn(async (queryText: string, values?: unknown[]) => {
+    if (queryText.includes("INSERT INTO app.workspace_creation_requests")) {
+      reservedPayloadHash = values?.[3];
+    }
     if (failOnQueryIncludes && queryText.includes(failOnQueryIncludes)) {
       throw new Error("audit write failed");
     }
     const next = queue.shift();
     if (!next) throw new Error(`Unexpected query: ${queryText}`);
-    return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
+    const rows = (next.rows ?? []).map((row) => {
+      if (
+        typeof row === "object" &&
+        row !== null &&
+        "payloadHash" in row &&
+        row.payloadHash === "__RESERVED_PAYLOAD_HASH__"
+      ) {
+        return { ...row, payloadHash: reservedPayloadHash };
+      }
+      return row;
+    });
+    return { rows, rowCount: next.rowCount ?? 0 };
   });
   return {
     query,
@@ -51,7 +66,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [{ request_key: requestKey }], rowCount: 1 },
       {
         rows: [{
-          payloadHash,
+          payloadHash: "__RESERVED_PAYLOAD_HASH__",
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
@@ -75,6 +90,7 @@ describe("tenant-scoped workspace provisioning", () => {
     expect(query).toHaveBeenCalledTimes(6);
     expect(query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
     expect(query.mock.calls[1]?.[0]).toContain("ON CONFLICT (tenant_id, user_subject, request_key) DO NOTHING");
+    expect(query.mock.calls[1]?.[1]?.[3]).toBe(payloadHash);
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF r");
     expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.workspaces");
     expect(query.mock.calls[3]?.[1]?.[3]).toBe(repositoryUrl);
@@ -88,7 +104,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [], rowCount: 0 },
       {
         rows: [{
-          payloadHash,
+          payloadHash: "__RESERVED_PAYLOAD_HASH__",
           status: "completed",
           workspaceId,
           repositoryUrl,
@@ -162,7 +178,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [], rowCount: 0 },
       {
         rows: [{
-          payloadHash,
+          payloadHash: "__RESERVED_PAYLOAD_HASH__",
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
@@ -183,7 +199,7 @@ describe("tenant-scoped workspace provisioning", () => {
       { rows: [{ request_key: requestKey }], rowCount: 1 },
       {
         rows: [{
-          payloadHash,
+          payloadHash: "__RESERVED_PAYLOAD_HASH__",
           status: "pending",
           workspaceId: null,
           repositoryUrl: null,
