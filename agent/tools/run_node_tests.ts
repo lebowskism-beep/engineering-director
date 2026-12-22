@@ -1,4 +1,4 @@
-import { Sandbox } from "@vercel/sandbox";
+import { getExecutionProvider } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import {
@@ -155,13 +155,7 @@ export default defineTool({
       return runNodeTestsInIsolatedSandbox(
         { repository, files },
         {
-          createSandbox: async (options) => Sandbox.create({
-            persistent: options.persistent,
-            networkPolicy: options.networkPolicy,
-            timeout: options.timeout,
-            resources: options.resources,
-            signal: options.signal,
-          }),
+          createSandbox: async (options) => getExecutionProvider().create(options),
         },
         ctx.abortSignal,
       );
