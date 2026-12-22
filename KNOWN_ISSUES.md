@@ -1,43 +1,18 @@
-# Testing
+# Known Issues
 
-## Commands
-- `pnpm typecheck`: TypeScript static checks.
-- `pnpm test`: deterministic unit tests.
-- `pnpm build`: Eve agent compilation and sandbox template initialization.
-- `pnpm check`: all checks in sequence.
-
-## Automated coverage
-- Action policy: routine reads, production approval, destructive recovery gate, external spending, missing targets, and invalid cost estimates.
-- Repository target parser: canonical GitHub identifiers, hostile hosts, nested paths, embedded credentials, and empty targets.
-- Project planning: phased plan generation, canonical repository normalization, invalid repository rejection, and required input validation.
-- GitHub adapter: public unauthenticated requests, optional bearer-token authentication, permission failures, traversal, response limits, base64, and UTF-8 handling.
-- Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
-- Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
-- Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
-- Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
-- Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
-
-## Latest code CI evidence
-The latest code CI run for the previous increment completed successfully:
-- Dependency installation: passed.
-- TypeScript typecheck: passed.
-- Unit tests: **57 passed across 8 test files**.
-- Eve build: passed; all three sandbox templates initialized.
-
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51089830131
-
-## Not yet verified
-- Live public-repository inspection inside an Eve session.
-- Live Vercel Sandbox provisioning and workspace tool calls.
-- Private-repository staging with an optional fine-grained token.
-- Live hosted Node test execution against representative Node test fixtures.
-- General project build/test commands and dependency provisioning.
-- Browser-based end-to-end workflow.
-- Independent security review.
-
-## Required before release
-- Review the complete diff.
-- Verify no secrets or production credentials are present.
-- Verify the Vercel sandbox remains deny-all network and receives no trusted credentials.
-- Complete an independent security review.
-- Record checks not performed; never infer success from a successful build alone.
+- GitHub inspection and sandbox tools compile and pass unit tests, but a live Eve session has not yet exercised them end to end.
+- Public GitHub repositories can be inspected without a token; private access requires the optional fine-grained read-only `GITHUB_READ_TOKEN` in the trusted runtime.
+- Directory inspection returns at most 100 entries and does not paginate.
+- GitHub file inspection and staging support UTF-8 text files up to 100 KB only.
+- The adapter does not yet enumerate branches, commit history, manifests automatically, or produce a complete architecture inventory.
+- The sandbox can stage individual files at immutable commit SHAs, preserve protected originals, read/write working copies, and return bounded unified diffs.
+- Workspace operations check a 20 MB / 400-file aggregate limit using fixed filesystem measurements. This is best-effort and not atomic under concurrent tool calls; hard per-tenant quotas and serialized mutations are required before public multi-user use.
+- A read-only Node dependency analyzer inventories a staged `package.json` and staged text lockfiles. It does not resolve transitive dependencies, verify package integrity, install packages, or execute lifecycle scripts.
+- A fixed hosted Node test tool runs `node --test --test-reporter=dot` with a 30-second abort timeout and 16 KB returned output caps. It is disabled in the local just-bash fallback, does not install dependencies, and does not run package scripts. It has not yet been tested in a live hosted Eve session.
+- Test files are untrusted executable code. The hosted sandbox uses deny-all network egress and receives no trusted credentials, but hard CPU/memory/process/output quotas and independent security review remain required before broader execution.
+- General project builds and third-party test frameworks are not yet supported because dependencies are not provisioned in the sandbox.
+- The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.
+- Persistent project memory and a durable task ledger are not implemented.
+- Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
+- A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.
+- No browser-based end-to-end test has been implemented.
