@@ -188,6 +188,71 @@ function WorkspaceCreator({
   );
 }
 
+function OrganizationCreator({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (tenants: Tenant[], selectedTenantId: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [requestKey, setRequestKey] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    const stableRequestKey = requestKey || crypto.randomUUID();
+    setRequestKey(stableRequestKey);
+    try {
+      const result = await apiRequest<{ tenants: Tenant[]; createdTenantId: string }>(
+        "/api/tenants",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": stableRequestKey,
+          },
+          body: JSON.stringify({ name }),
+        },
+      );
+      onCreated(result.tenants, result.createdTenantId);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Organization creation failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="workspace-create organization-create" onSubmit={submit}>
+      <div>
+        <p className="eyebrow">NEW ORGANIZATION</p>
+        <h2>Create an organization</h2>
+        <p className="muted">Create a separate space for a team, client, or project group. You will be its owner.</p>
+      </div>
+      <label>
+        Organization name
+        <input
+          required
+          value={name}
+          onChange={(event) => { setName(event.target.value); setRequestKey(""); }}
+          minLength={1}
+          maxLength={160}
+          placeholder="Acme Engineering"
+        />
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="button-row">
+        <button className="primary-button" type="submit" disabled={pending}>{pending ? "Creating…" : "Create organization"}</button>
+        <button className="quiet-button" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 function WorkspaceDashboard({ email }: { email: string }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [tenantId, setTenantId] = useState("");
@@ -196,6 +261,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [loading, setLoading] = useState(true);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(false);
   const [showCreator, setShowCreator] = useState(false);
+  const [showOrganizationCreator, setShowOrganizationCreator] = useState(false);
   const [error, setError] = useState("");
   const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
@@ -323,15 +389,33 @@ function WorkspaceDashboard({ email }: { email: string }) {
             <h1>What are we building?</h1>
             <p className="muted">Connect a repository, choose a workspace, and give your engineering agent a task.</p>
           </div>
-          {tenants.length > 1 && (
-            <label className="tenant-select">
-              Organization
-              <select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
-                {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name} · {tenant.role}</option>)}
-              </select>
-            </label>
-          )}
+          <div className="heading-actions">
+            {tenants.length > 1 && (
+              <label className="tenant-select">
+                Organization
+                <select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+                  {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name} · {tenant.role}</option>)}
+                </select>
+              </label>
+            )}
+            <button className="quiet-button" type="button" onClick={() => setShowOrganizationCreator((value) => !value)}>
+              New organization
+            </button>
+          </div>
         </div>
+        {showOrganizationCreator && (
+          <OrganizationCreator
+            onCreated={(nextTenants, createdTenantId) => {
+              setTenants(nextTenants);
+              setTenantId(createdTenantId);
+              setWorkspaceId("");
+              setWorkspaces([]);
+              setShowOrganizationCreator(false);
+              setShowCreator(false);
+            }}
+            onCancel={() => setShowOrganizationCreator(false)}
+          />
+        )}
         {error && <p className="form-error banner-error" role="alert">{error}</p>}
         {workspaceId ? (
           <section className="workspace-selected">
