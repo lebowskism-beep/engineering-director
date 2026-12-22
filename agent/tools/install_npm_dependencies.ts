@@ -52,11 +52,24 @@ function approvalPrompt(input: InstallInput): string {
     return "Approve offline npm installation? The matching dependency plan or verified bundle is unavailable; this call should be denied.";
   }
   const { repository, commitSha, plan, bundle } = context;
+  const workspacePaths = listRegisteredWorkspaceFiles(repository);
+  const packageLines = plan.packages
+    .slice(0, 12)
+    .map((item) =>
+      `- ${item.name}@${item.version}${item.hasInstallScript ? " (install script disabled)" : ""}`,
+    );
+  const remaining = plan.packages.length - packageLines.length;
+  if (remaining > 0) packageLines.push(`- ...and ${remaining} more packages`);
   return [
     `Approve installing and testing the staged project ${repository}@${commitSha}?`,
     `Dependency plan: ${plan.planId}`,
     `Verified bundle: ${bundle.bundleId}`,
     `Packages: ${bundle.packageCount}`,
+    `Registered workspace files to transfer: ${workspacePaths.length}`,
+    "",
+    "Packages:",
+    ...packageLines,
+    "",
     `Bundle size: ${bundle.compressedBytes} compressed bytes; ${bundle.expandedBytes} expanded bytes`,
     `Package manager: ${plan.packageManager}`,
     `Node engine: ${plan.nodeEngine ?? "not specified"}`,
@@ -115,12 +128,25 @@ export default defineTool({
         return { type: "denied", reason: "The offline npm install request is invalid." };
       }
       try {
-        return findInstallContext(parsed.data)
-          ? "user-approval"
-          : {
-              type: "denied",
-              reason: "No matching source-bound npm plan and verified bundle exist in this session. Acquire a bundle first.",
-            };
+        const context = findInstallContext(parsed.data);
+        if (!context) {
+          return {
+            type: "denied",
+            reason: "No matching source-bound npm plan and verified bundle exist in this session. Acquire a bundle first.",
+          };
+        }
+        const paths = listRegisteredWorkspaceFiles(context.repository);
+        if (
+          paths.length > MAX_ISOLATED_TEST_FILES ||
+          paths.some(isSensitiveWorkspacePath) ||
+          paths.some((path) => path.split("/").some((segment) => segment.toLowerCase() === "node_modules"))
+        ) {
+          return {
+            type: "denied",
+            reason: "The registered workspace contains too many files, sensitive paths, or pre-existing node_modules content.",
+          };
+        }
+        return "user-approval";
       } catch {
         return { type: "denied", reason: "The repository target or stored dependency bundle is invalid." };
       }
