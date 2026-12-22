@@ -25,16 +25,18 @@
 - npm lockfile artifact selector: v2/v3 selection, scoped and nested package keys, traversal/whitespace rejection, missing entries, linked packages, malformed package metadata, external/custom-port URLs, missing/malformed/SHA-1-only integrity, install-script metadata, control characters, unsupported versions, invalid JSON, and oversized lockfiles.
 - Immutable npm artifact broker: full commit SHA enforcement, exact GitHub repository/path/ref provenance, lockfile size consistency, package-key selection, no download on unsafe/missing entries, independent byte-integrity verification, and downloader byte-count consistency.
 - npm install plan: exact npm patch version pin, immutable package.json/package-lock provenance, matching root metadata, npm v2/v3 only, 100-package cap, strong SRI metadata format and fixed registry origin for every entry, linked-package rejection, install-script warnings, deterministic plan ID, and no download/install side effects.
+- Offline npm lockfile rewrite: npm v3 only, one verified SHA-256 reference per locked package, deterministic internal artifact paths, preservation of SRI and package metadata, unknown/duplicate/missing reference rejection, fixed registry validation, and 100-package cap.
+- Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
 
 ## Latest code CI evidence
 
-The latest npm dependency-plan CI run completed successfully:
+The latest offline npm lockfile CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **163 passed across 21 test files**.
+- Unit tests: **171 passed across 23 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51108722607
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51111902576
 
 
 ## Not yet verified

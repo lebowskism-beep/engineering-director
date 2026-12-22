@@ -54,6 +54,7 @@ Before any side-effecting tools are introduced:
 - It pins the default npm registry origin, omits credentials, refuses redirects, enforces a 50 MiB streaming byte cap and 30-second timeout, and verifies SRI before returning bytes.
 - It does not transfer bytes to the sandbox, install or extract packages, or authorize a package origin based on model-supplied data.
 - The read-only `plan_npm_dependencies` tool fetches package.json and package-lock.json from the same immutable commit, validates an exact npm version pin, all package entries, fixed registry origins, strong SRI metadata format, and a 100-package cap. Artifact bytes are not downloaded or verified. Its deterministic plan ID binds the repository, commit, and both file digests. It reports lifecycle scripts but does not download or install packages; the plan requires explicit user approval before any future acquisition.
+- The offline npm lockfile transformer supports v3 only. It accepts a complete set of package-key/SHA-256 references, revalidates each original entry, and changes only `resolved` fields in a disposable copy to deterministic local `file:` paths. It does not verify artifact bytes itself; callers must pass references from the trusted verifier and stage matching bytes. It is not exposed as an agent tool.
 
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
