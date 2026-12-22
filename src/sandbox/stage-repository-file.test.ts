@@ -129,4 +129,38 @@ describe("stageRepositoryFile", () => {
     expect(readWorkspaceFile).not.toHaveBeenCalled();
     expect(writeFile).not.toHaveBeenCalled();
   });
+  it("checks aggregate quota for both the baseline and working copy before writing", async () => {
+    const source = "source";
+    const assertCapacity = vi.fn(async () => undefined);
+    const writeFile = vi.fn(async () => undefined);
+    await stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      {
+        readFile: async () => ({ content: source }),
+        readWorkspaceFile: async () => null,
+        writeFile,
+        assertCapacity,
+      },
+    );
+    expect(assertCapacity).toHaveBeenCalledWith({
+      additionalBytes: Buffer.byteLength(source, "utf8") * 2,
+      additionalFiles: 2,
+    });
+    expect(assertCapacity).toHaveBeenCalledBefore(writeFile);
+  });
+
+  it("does not write staged files when the aggregate quota rejects the stage", async () => {
+    const writeFile = vi.fn();
+    await expect(stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      {
+        readFile: async () => ({ content: "source" }),
+        readWorkspaceFile: async () => null,
+        writeFile,
+        assertCapacity: async () => { throw new Error("Workspace storage limit reached"); },
+      },
+    )).rejects.toThrow("Workspace storage limit");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
 });
