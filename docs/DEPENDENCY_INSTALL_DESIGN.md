@@ -2,9 +2,9 @@
 
 ## Status
 
-Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer and an integration test proving that npm can install locally staged tarballs with network access disabled and lifecycle scripts ignored.
+Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, and a bounded archive preflight that inspects npm tarballs without extracting them.
 
-This does **not** add an agent-facing install tool, acquire a dependency graph, or execute project code. The existing single-artifact broker remains an internal trusted-runtime component.
+This does **not** add an agent-facing install tool, acquire a dependency graph, or execute project code. The existing single-artifact broker remains an internal trusted-runtime component. The archive parser is a library-only capability and must be run in a disposable isolated environment when processing untrusted artifacts; it is not exposed to the agent.
 
 ## Intended flow
 
