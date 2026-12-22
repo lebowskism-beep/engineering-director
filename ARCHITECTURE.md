@@ -1,10 +1,12 @@
 # Architecture
 
 ## Current phase
-
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
 Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, isolated Node test execution, immutable npm dependency planning, offline lockfile preparation, bounded archive preflight, and transactional graph acquisition. Verified artifacts are stored in a deny-network Vercel Sandbox snapshot. An internal installer can restore that snapshot, revalidate the source-bound plan and artifact hashes, check exact Node/npm versions, run `npm ci --offline --ignore-scripts`, and execute the fixed Node test command in a fresh deny-network microVM. The acquisition and installation workflows are exposed as separate agent tools, each with an always-required human approval prompt. Live hosted verification, durable artifact lifecycle, exact toolchain provisioning, approval-flow verification, and account-level quotas remain outstanding. Arbitrary shell, general project build commands, Git writes, GitHub writes, merge, and deployment remain out of scope.
+
+## Vercel project and deployment boundary
+The repository is linked to the `engineering-director` project in the `KungFuDrew` Vercel team. The Git integration uses `main` as the production branch. Project creation unexpectedly triggered a production-target deployment of the existing `main` baseline; that deployment is READY. This does not authorize future production releases. Feature work remains on the draft pull request branch and must be reviewed and verified before any merge or production promotion. GitHub remains the source of truth. Do not use Vercel snapshots as the only recovery path.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
