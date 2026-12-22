@@ -64,6 +64,7 @@ export interface NpmDependencyBundleDependencies {
     expectedPackageCount: number;
     maxCompressedBytes: number;
     maxExpandedBytes: number;
+    signal?: AbortSignal;
   }): Promise<NpmDependencyBundleTransaction>;
 }
 
@@ -260,6 +261,13 @@ export async function acquireNpmDependencyBundle(
       expandedBytes: 0,
     };
   }
+  if (!plan.requiresUserApproval) {
+    return blocked(
+      target.canonical,
+      commitSha,
+      "The immutable npm plan is not marked for explicit human approval.",
+    );
+  }
   if (plan.planId !== input.planId.toLowerCase()) {
     return blocked(
       target.canonical,
@@ -301,6 +309,7 @@ export async function acquireNpmDependencyBundle(
     expectedPackageCount: plan.packageCount,
     maxCompressedBytes,
     maxExpandedBytes,
+    signal: options.signal,
   });
 
   let committed = false;
@@ -386,6 +395,11 @@ export async function acquireNpmDependencyBundle(
       });
     }
 
+    if (options.signal?.aborted) {
+      const error = new Error("npm dependency acquisition was cancelled before commit.");
+      error.name = "AbortError";
+      throw error;
+    }
     const receipt = await transaction.commit();
     committed = true;
     if (
