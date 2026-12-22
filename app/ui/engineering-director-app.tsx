@@ -5,6 +5,12 @@ import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { authClient } from "../../lib/auth/client";
+import {
+  AGENT_MODELS,
+  DEFAULT_AGENT_MODEL,
+  isSupportedAgentModel,
+  type AgentModelId,
+} from "../../src/ai/model-catalog";
 
 type Tenant = {
   tenantId: string;
@@ -191,6 +197,42 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(false);
   const [showCreator, setShowCreator] = useState(false);
   const [error, setError] = useState("");
+  const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelSaving, setModelSaving] = useState(false);
+  const [modelError, setModelError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ modelId: string }>("/api/preferences/model")
+      .then((result) => {
+        if (active && isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+      })
+      .catch((reason) => {
+        if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function updateModelPreference(value: string) {
+    if (!isSupportedAgentModel(value) || modelSaving) return;
+    const previous = modelId;
+    setModelId(value);
+    setModelSaving(true);
+    setModelError("");
+    try {
+      const result = await apiRequest<{ modelId: AgentModelId }>("/api/preferences/model", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ modelId: value }),
+      });
+      setModelId(result.modelId);
+    } catch (reason) {
+      setModelId(previous);
+      setModelError(reason instanceof Error ? reason.message : "Model preference could not be saved.");
+    } finally {
+      setModelSaving(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -263,11 +305,18 @@ function WorkspaceDashboard({ email }: { email: string }) {
       <header className="topbar">
         <a className="wordmark" href="/" aria-label="Engineering Director home"><span className="brand-mark small">ED</span><span>Engineering Director</span></a>
         <div className="account-area">
+          <label className="model-select">
+            <span>Model for new sessions</span>
+            <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+            </select>
+          </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
       </header>
       <section className="dashboard-wrap">
+        {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
         <div className="dashboard-heading">
           <div>
             <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
