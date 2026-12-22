@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Created an isolated Neon `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) from the primary branch, applied and verified the initial application schema there only, and recorded the migration checksum. The primary/production branch was not modified.
+- Added branch-specific Preview environment variables for the database, Neon Managed Better Auth base/JWKS URLs, client URL, and a dedicated cookie-signing secret; restricted them to `feat/product-app`. Added the exact stable feature-branch Preview origin to the Preview branch's Neon Auth trusted origins.
+- Integrated the exact pinned npm CLI archive into approved dependency bundle acquisition and offline installation, including separate toolchain provenance, isolated archive preflight, safe extraction, and exact-version invocation. Current CI for the integrated branch is still running.
 - Added a Next.js customer-facing application shell with Neon Managed Better Auth sign-up/sign-in, same-origin auth proxy, authenticated tenant/workspace APIs, repository workspace selection, and an Eve chat interface with session persistence and approval prompts. Live browser/hosted verification remains pending.
 - Strengthened Neon JWT verification to require EdDSA and the exact issuer and audience derived from the configured HTTPS Managed Better Auth base URL; added wrong-issuer regression coverage.
 - Added a verified tenant-selection helper and authenticated workspace listing/creation routes. Browser-provided tenant IDs are only selection hints and must match the verified user's active membership.
