@@ -1,16 +1,31 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Pool } from "@neondatabase/serverless";
 import { applySqlMigrations } from "../src/db/migration-runner.ts";
 
-const migrationId = "0001_application_foundation";
-const migrationUrl = new URL("../db/migrations/0001_application_foundation.sql", import.meta.url);
+const migrationDirectory = new URL("../db/migrations/", import.meta.url);
+
+async function loadMigrations() {
+  const names = (await readdir(migrationDirectory))
+    .filter((name) => /^\\d{4}_[a-z0-9_]+\\.sql$/.test(name))
+    .sort();
+  if (names.length === 0) {
+    throw new Error("No numbered SQL migrations were found.");
+  }
+  return Promise.all(names.map(async (name) => {
+    const sql = await readFile(new URL(name, migrationDirectory), "utf8");
+    return {
+      id: name.slice(0, -4),
+      checksum: createHash("sha256").update(sql, "utf8").digest("hex"),
+      sql,
+    };
+  }));
+}
 
 async function main() {
   const target = process.env.MIGRATION_TARGET ?? "";
   const connectionString = process.env.POSTGRES_URL_NON_POOLING ?? "";
-  const sql = await readFile(migrationUrl, "utf8");
-  const checksum = createHash("sha256").update(sql, "utf8").digest("hex");
+  const migrations = await loadMigrations();
   const applyRequested = process.env.APPLY_MIGRATIONS === "true";
   const acknowledgement =
     process.env.MIGRATION_ACK === "I_HAVE_VERIFIED_THE_NEON_BRANCH";
@@ -20,7 +35,7 @@ async function main() {
     connectionString,
     target,
     apply,
-    migrations: [{ id: migrationId, checksum, sql }],
+    migrations,
     poolFactory: (url) =>
       new Pool({
         connectionString: url,
