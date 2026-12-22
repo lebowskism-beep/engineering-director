@@ -68,12 +68,44 @@ export async function GET(request: Request): Promise<Response> {
         auth.identity.userSubject,
         tenantId,
       );
-      const active = await listActiveWorkspaces(
-        client,
-        membership.tenantId,
-        auth.identity.userSubject,
+      const result = await client.query(
+        `SELECT
+           workspace.id AS "workspaceId",
+           workspace.repository_url AS "repositoryUrl",
+           workspace.status,
+           membership.role
+         FROM app.workspaces AS workspace
+         INNER JOIN app.tenant_memberships AS membership
+           ON membership.tenant_id = workspace.tenant_id
+         INNER JOIN app.tenants AS tenant
+           ON tenant.id = workspace.tenant_id
+         WHERE workspace.tenant_id = $1::uuid
+           AND membership.user_subject = $2
+           AND membership.status = 'active'
+           AND tenant.status = 'active'
+           AND workspace.status = 'active'
+         ORDER BY workspace.created_at ASC, workspace.id ASC
+         FOR SHARE OF workspace, membership, tenant`,
+        [membership.tenantId, auth.identity.userSubject],
       );
-      return active;
+      return result.rows.map((value) => {
+        const row = value as Record<string, unknown>;
+        if (
+          typeof row.workspaceId !== "string" ||
+          typeof row.repositoryUrl !== "string" ||
+          row.status !== "active" ||
+          typeof row.role !== "string"
+        ) {
+          throw new Error("Workspace lookup returned an invalid record.");
+        }
+        return {
+          tenantId: membership.tenantId,
+          workspaceId: row.workspaceId,
+          repositoryUrl: row.repositoryUrl,
+          status: "active" as const,
+          role: row.role,
+        };
+      });
     });
     return Response.json({ workspaces });
   } catch (error) {
