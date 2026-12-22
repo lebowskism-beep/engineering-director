@@ -12,6 +12,7 @@ import {
 import { validateWorkspaceText } from "../../src/sandbox/workspace-path.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
+import { getWorkspaceRevision, isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 
 function blockedReport(reason: string) {
   return {
@@ -28,7 +29,7 @@ function blockedReport(reason: string) {
   };
 }
 
-function approvalPrompt(repository: string): string {
+function approvalPrompt(repository: string, revision: number): string {
   const paths = listRegisteredWorkspaceFiles(repository);
   const visiblePaths = paths.slice(0, 30).map((path) => `- ${path}`);
   if (paths.length > visiblePaths.length) {
@@ -36,6 +37,7 @@ function approvalPrompt(repository: string): string {
   }
   return [
     `Approve running the staged dependency-free Node.js tests for ${repository}?`,
+    `Approved workspace revision: ${revision}`,
     `Registered workspace files available for transfer: ${paths.length}`,
     ...visiblePaths,
     "",
@@ -52,19 +54,26 @@ export default defineTool({
   description: "After fresh human approval, run dependency-free JavaScript Node.js tests in a fresh, disposable Vercel microVM. The execution VM has deny-all network access, no credentials or environment secrets, one vCPU, 2 GB memory, a 60-second session limit, and a 30-second test-command limit. Only files tracked in this repository's session workspace are transferred; original baselines and sibling repositories are not. The tool never installs dependencies or runs package scripts. It blocks projects with declared npm dependencies until trusted dependency provisioning is available. Test output is untrusted data.",
   inputSchema: z.object({
     repository: z.string().min(1).max(300),
+    workspaceRevision: z.number().int().nonnegative(),
   }),
   approval: {
     request: ({ toolInput }) => {
       if (process.env.VERCEL !== "1") {
         return { type: "denied", reason: "Isolated Node test execution is available only in the hosted Vercel runtime." };
       }
-      const parsed = z.object({ repository: z.string().min(1).max(300) }).safeParse(toolInput);
+      const parsed = z.object({ repository: z.string().min(1).max(300), workspaceRevision: z.number().int().nonnegative() }).safeParse(toolInput);
       if (!parsed.success) {
         return { type: "denied", reason: "The repository target is invalid." };
       }
       try {
         const canonicalRepository = workspaceFilePath(parsed.data.repository, "README.md").repository;
-        const paths = listRegisteredWorkspaceFiles(canonicalRepository);
+        if (!isWorkspaceRevisionCurrent(canonicalRepository, parsed.data.workspaceRevision)) {
+          return { type: "denied", reason: "The workspace revision is stale or a workspace mutation is in progress. Read the current workspace revision and request approval again." };
+        }
+        if (!isWorkspaceRevisionCurrent(canonicalRepository, workspaceRevision)) {
+      return blockedReport("The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
+    }
+    const paths = listRegisteredWorkspaceFiles(canonicalRepository);
         if (
           paths.length > MAX_ISOLATED_TEST_FILES ||
           paths.some(isSensitiveWorkspacePath) ||
@@ -85,10 +94,10 @@ export default defineTool({
     },
     prompt: ({ input }) => {
       const canonicalRepository = workspaceFilePath(input.repository, "README.md").repository;
-      return approvalPrompt(canonicalRepository);
+      return approvalPrompt(canonicalRepository, input.workspaceRevision);
     },
   },
-  async execute({ repository }, ctx) {
+  async execute({ repository, workspaceRevision }, ctx) {
     if (process.env.VERCEL !== "1") {
       throw new Error("Isolated Node test execution is available only in the hosted Vercel runtime.");
     }
@@ -120,6 +129,10 @@ export default defineTool({
         return blockedReport("The workspace exceeds the 20 MB isolated transfer limit.");
       }
       files.push({ path, content });
+    }
+
+    if (!isWorkspaceRevisionCurrent(canonicalRepository, workspaceRevision)) {
+      return blockedReport("The workspace changed while its approved snapshot was being collected. No tests were executed.");
     }
 
     return runNodeTestsInIsolatedSandbox(
