@@ -99,6 +99,8 @@ Do not expose installation until artifact storage, aggregate transfer budgets, w
 
 The v3 offline-lockfile transformer has a CI integration test proving that a locally staged tarball can be installed with `npm ci --offline --ignore-scripts` and that a package postinstall script does not run. This validates one installation mechanism only; it does not enable dependency installation. See `docs/DEPENDENCY_INSTALL_DESIGN.md` for the proposed end-to-end controls and remaining blockers.
 
+The internal `acquireNpmDependencyBundle` coordinator recomputes the immutable plan, downloads one package at a time, independently verifies SRI, and calls an injected transaction to stage each artifact and return isolated archive-preflight metadata. It enforces 200 MiB compressed and 500 MiB expanded aggregate budgets, checks package identity, and rolls back pre-commit failures. There is no production transaction adapter, approval-wrapped Eve tool, or live end-to-end acquisition path yet.
+
 The trusted npm archive preflight uses `tar@8.1.12` to enumerate entries without extraction. Gzip is decompressed through a bounded stream before parsing; the preflight rejects oversized expansion, excessive decompression ratio, unsafe paths, duplicate/case-colliding paths, links, special files, and unsupported entry layouts. It reads only the bounded `package/package.json` to report package name/version for comparison with lockfile metadata. No archive bytes are written to disk by this step.
 
 Before dependency provisioning, the system must separately validate the transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Untrusted project code must never receive registry credentials or unrestricted network access.
