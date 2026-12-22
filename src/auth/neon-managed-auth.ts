@@ -23,7 +23,7 @@ import {
 } from "../db/workspaces.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
 import { getUserModelPreference } from "../db/model-preferences.js";
-import type { AgentModelId } from "../ai/model-catalog.js";
+import { DEFAULT_AGENT_MODEL, type AgentModelId } from "../ai/model-catalog.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -342,7 +342,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       }
     }
 
-    let modelId: AgentModelId;
+    let modelId: AgentModelId = DEFAULT_AGENT_MODEL;
     try {
       modelId = options.resolveModelPreference
         ? await options.resolveModelPreference(userSubject)
@@ -350,10 +350,9 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
             getUserModelPreference(client, userSubject),
           );
     } catch {
-      throw new HttpError(503, {
-        code: "authorization_unavailable",
-        message: "Your agent model preference could not be verified. Try again shortly.",
-      });
+      // Model choice is optional. Keep authenticated sessions available on the
+      // reviewed default if the preference table or lookup is temporarily unavailable.
+      modelId = DEFAULT_AGENT_MODEL;
     }
 
     return {
