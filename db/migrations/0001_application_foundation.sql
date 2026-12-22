@@ -186,8 +186,8 @@ CREATE TABLE IF NOT EXISTS app.audit_events (
   event_type text NOT NULL CHECK (length(event_type) BETWEEN 1 AND 120),
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (tenant_id, session_id)
-    REFERENCES app.agent_sessions (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, session_id)
+    REFERENCES app.agent_sessions (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, operation_id)
