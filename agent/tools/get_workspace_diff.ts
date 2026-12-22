@@ -5,7 +5,7 @@ import { getWorkspaceDiff } from "../../src/sandbox/workspace-diff.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import {
   getWorkspaceBaseline,
-  isWorkspaceFileRegistered,
+  getWorkspaceFileRecord,
 } from "../lib/workspace-baselines.js";
 
 export default defineTool({
@@ -16,10 +16,15 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
-    if (!isWorkspaceFileRegistered(target.repository, path)) {
+    const fileRecord = getWorkspaceFileRecord(target.repository, path);
+    if (!fileRecord) {
       throw new Error("The file must be staged or created in the workspace before a diff can be generated.");
     }
-    const baseline = getWorkspaceBaseline(target.repository, path) ?? null;
+    const storedBaseline = getWorkspaceBaseline(target.repository, path);
+    if (fileRecord.hasBaseline && !storedBaseline) {
+      throw new Error("Trusted baseline metadata is missing for a baseline-backed workspace file.");
+    }
+    const baseline = fileRecord.hasBaseline ? storedBaseline! : null;
 
     const sandbox = await ctx.getSandbox();
     return getWorkspaceDiff(
