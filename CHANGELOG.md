@@ -7,7 +7,7 @@
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
 - Defined the Phase 3 controlled-execution contract using Eve's native per-session sandbox API, deny-all network policy, no credentials in the sandbox, scoped workspace paths, and human-reviewed diffs.
 - Added Eve sandbox configuration with one-vCPU Vercel resources and deny-all network policy; local development uses constrained just-bash.
-- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
+- Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, trusted session-state baseline metadata, and bounded unified diff review.
 - Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
 - Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
 - Removed the hosted Node test runner after a security audit found that untrusted tests shared a filesystem with baseline files and sibling repository workspaces. Project-code execution is disabled until a separate per-repository sandbox provides filesystem isolation.
