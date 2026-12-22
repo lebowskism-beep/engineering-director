@@ -205,6 +205,9 @@ export async function withWorkspaceSnapshotLock<T>(
     if (!access || access.status !== "active") {
       throw new Error("The selected workspace is no longer active for this user.");
     }
+    if (access.role === "viewer") {
+      throw new Error("An active workspace member with write access is required to run project code.");
+    }
 
     const workspaceResult = await client.query(
       `SELECT
