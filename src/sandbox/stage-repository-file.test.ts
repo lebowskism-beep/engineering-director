@@ -4,17 +4,22 @@ import { stageRepositoryFile } from "./stage-repository-file.js";
 const commitSha = "a".repeat(40);
 
 describe("stageRepositoryFile", () => {
-  it("fetches a file at an immutable commit and writes it into the scoped workspace", async () => {
+  it("fetches at an immutable commit and preserves baseline plus working copy", async () => {
     const readFile = vi.fn(async () => ({ content: "export const answer = 42;\n" }));
+    const readWorkspaceFile = vi.fn(async () => null);
     const writeFile = vi.fn(async () => undefined);
 
     const result = await stageRepositoryFile(
       { repository: "acme/app", path: "src/index.ts", commitSha },
-      { readFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile },
     );
 
     expect(readFile).toHaveBeenCalledWith("acme/app", "src/index.ts", commitSha);
-    expect(writeFile).toHaveBeenCalledWith({
+    expect(writeFile).toHaveBeenNthCalledWith(1, {
+      path: "projects/acme/app/.engineering-director/baseline/src/index.ts",
+      content: "export const answer = 42;\n",
+    });
+    expect(writeFile).toHaveBeenNthCalledWith(2, {
       path: "projects/acme/app/src/index.ts",
       content: "export const answer = 42;\n",
     });
@@ -23,37 +28,70 @@ describe("stageRepositoryFile", () => {
       commitSha,
       staged: true,
       sizeBytes: 26,
+      location: "projects/acme/app/src/index.ts",
+      baselineLocation: "projects/acme/app/.engineering-director/baseline/src/index.ts",
     });
+  });
+
+  it("refuses to overwrite an existing working file with local edits", async () => {
+    const readFile = vi.fn(async () => ({ content: "original" }));
+    const readWorkspaceFile = vi.fn()
+      .mockResolvedValueOnce("original")
+      .mockResolvedValueOnce("edited");
+    const writeFile = vi.fn();
+
+    await expect(stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      { readFile, readWorkspaceFile, writeFile },
+    )).rejects.toThrow("local edits");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different source revision when a baseline already exists", async () => {
+    const readFile = vi.fn(async () => ({ content: "new source" }));
+    const readWorkspaceFile = vi.fn(async () => "old source");
+    const writeFile = vi.fn();
+
+    await expect(stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      { readFile, readWorkspaceFile, writeFile },
+    )).rejects.toThrow("different baseline");
+    expect(writeFile).not.toHaveBeenCalled();
   });
 
   it("rejects branch names and abbreviated commit hashes before fetching", async () => {
     const readFile = vi.fn();
+    const readWorkspaceFile = vi.fn();
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "README.md", commitSha: "main" },
-      { readFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile },
     )).rejects.toThrow("40-character commit SHA");
     expect(readFile).not.toHaveBeenCalled();
+    expect(readWorkspaceFile).not.toHaveBeenCalled();
     expect(writeFile).not.toHaveBeenCalled();
   });
 
   it("rejects unsafe paths before fetching", async () => {
     const readFile = vi.fn();
+    const readWorkspaceFile = vi.fn();
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "../secrets", commitSha },
-      { readFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile },
     )).rejects.toThrow();
     expect(readFile).not.toHaveBeenCalled();
   });
 
   it("rejects oversized content and does not write it", async () => {
     const readFile = vi.fn(async () => ({ content: "x".repeat(100_001) }));
+    const readWorkspaceFile = vi.fn();
     const writeFile = vi.fn();
     await expect(stageRepositoryFile(
       { repository: "acme/app", path: "large.txt", commitSha },
-      { readFile, writeFile },
+      { readFile, readWorkspaceFile, writeFile },
     )).rejects.toThrow("100 KB");
+    expect(readWorkspaceFile).not.toHaveBeenCalled();
     expect(writeFile).not.toHaveBeenCalled();
   });
 });
