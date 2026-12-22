@@ -51,7 +51,7 @@ function setup(options: {
     runCommand: vi.fn(async (input) => {
       commands.push(input);
       const result: VercelNpmSandboxCommandResult = {
-        exitCode: options.exitCode ?? 0,
+        exitCode: input.args[0]?.includes("npm-cli-extract-cli.mjs") ? 0 : options.exitCode ?? 0,
         stdout: async () => JSON.stringify(input.args[0]?.includes("npm-cli-extract-cli.mjs") ? cliCommandReport : commandReport),
         stderr: async () => "preflight rejected",
       };
@@ -228,7 +228,7 @@ describe("beginVercelNpmBundleTransaction", () => {
     const receipt = await transaction.commit();
     expect(receipt.artifactCount).toBe(2);
     expect(receipt.expandedBytes).toBe(2_048);
-    expect(fixture.commands).toHaveLength(1);
+    expect(fixture.commands).toHaveLength(2);
     expect(fixture.written.filter((file) => file.path.endsWith(`${sha256}.tgz`))).toHaveLength(1);
   });
 
@@ -270,7 +270,6 @@ describe("beginVercelNpmBundleTransaction", () => {
       { ...transactionInput, signal: controller.signal },
       fixture,
     );
-    await stageNpmCli(transaction, fixture);
     await stageNpmCli(transaction, fixture);
     const bytes = Buffer.from("verified npm archive bytes");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
