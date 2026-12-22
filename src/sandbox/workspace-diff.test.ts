@@ -49,7 +49,7 @@ describe("getWorkspaceDiff", () => {
   });
 
   it("shell-quotes baseline content and working paths containing apostrophes", async () => {
-    const run = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
+    const run = vi.fn(async (_command: string) => ({ exitCode: 0, stdout: "", stderr: "" }));
     await getWorkspaceDiff(
       { repository, path: "notes/owner's file.md", baseline: baseline("it's safe\n") },
       {
