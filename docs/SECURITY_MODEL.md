@@ -41,3 +41,21 @@ Before any side-effecting tools are introduced:
 
 ## Current boundary
 The agent exposes planning, validation, and read-only GitHub inspection tools only. It does not expose arbitrary shell, filesystem mutation, Git writes, secrets, database mutation, or deployment.
+
+
+## Planned sandbox boundary (design only)
+
+Phase 3 requires generated or repository-provided code to run in a separate Vercel Sandbox Firecracker microVM, never in the Eve application runtime.
+
+- Default to `networkPolicy: "deny-all"`; no broad outbound network access.
+- Use `persistent: false`, one vCPU, and a short execution timeout.
+- Never place GitHub, Vercel, model-provider, or production credentials in the VM.
+- Pin public repository input to a validated immutable commit SHA.
+- Enforce a server-side command allow-list, argument validation, wall-clock limits, and output caps.
+- Check every command's exit code; SDK resolution alone does not mean command success.
+- Stop the sandbox on success, failure, timeout, and cancellation.
+- Return bounded evidence and a reviewable diff. No automatic push, merge, or deploy.
+- If repository staging requires weakening deny-all network policy, stop until a safe transfer design exists.
+- Defer private repository execution until credential brokering keeps secrets outside the VM.
+
+Sandbox execution remains design-only. No sandbox tools or external write capabilities are enabled.
