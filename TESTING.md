@@ -31,10 +31,10 @@
 
 ## Latest code CI evidence
 
-The latest offline npm lockfile CI run completed successfully:
+The latest npm tarball preflight CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **171 passed across 23 test files**.
+- Unit tests: **180 passed across 24 test files**.
 - Eve build: passed.
 
 Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51111902576
