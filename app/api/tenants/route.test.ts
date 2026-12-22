@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => {
     client,
     authenticateNeonUser: vi.fn(),
     createTenantForUser: vi.fn(),
-    withDatabaseTransaction: vi.fn(async (work: (client: typeof client) => Promise<unknown>) => work(client)),
+    withDatabaseTransaction: vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client)),
   };
 });
 
