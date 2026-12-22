@@ -53,7 +53,7 @@
 - [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
 - [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
 - [x] Add a helper that reads tenant identity only from Eve's verified session context, never from model tool arguments.
-- [x] Require Neon Managed Better Auth JWTs to use EdDSA and the issuer origin derived from the configured HTTPS auth URL; local tests reject wrong issuers and expired tokens.
+- [x] Require Neon Managed Better Auth JWTs to use EdDSA and the exact issuer and audience derived from the configured HTTPS auth base URL; local tests reject wrong issuers and expired tokens.
 - [ ] Verify real Managed Better Auth tokens, JWKS rotation, same-origin cookie/JWT transport, trusted-domain configuration, and tenant switching against the connected Neon Preview branch.
 - [ ] Add tenant-scoped repository methods and integration tests against Neon for membership checks, operation idempotency, fencing tokens, and lease claims.
 - [x] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, required subject/expiration claims, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
