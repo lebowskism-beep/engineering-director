@@ -16,7 +16,11 @@ import {
   getNpmDependencyBundle,
   getNpmInstallPlan,
 } from "../lib/npm-dependency-state.js";
-import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
+import {
+  getWorkspaceBaseline,
+  getWorkspaceFileRecord,
+  listRegisteredWorkspaceFiles,
+} from "../lib/workspace-baselines.js";
 
 const inputSchema = z.object({
   repository: z.string().min(1).max(300),
@@ -45,6 +49,27 @@ function findInstallContext(input: InstallInput) {
     return null;
   }
   return { repository, commitSha, planId, plan, bundle };
+}
+
+function validateWorkspaceProvenance(
+  repository: string,
+  commitSha: string,
+  paths: string[],
+): string | undefined {
+  for (const path of paths) {
+    const record = getWorkspaceFileRecord(repository, path);
+    if (!record || record.repository !== repository || record.path !== path) {
+      return "A registered workspace file has inconsistent repository provenance.";
+    }
+    const baseline = getWorkspaceBaseline(repository, path);
+    if (record.hasBaseline && !baseline) {
+      return "A workspace file is missing its trusted baseline metadata.";
+    }
+    if (baseline && baseline.commitSha.toLowerCase() !== commitSha.toLowerCase()) {
+      return "The workspace mixes files staged from different immutable commits.";
+    }
+  }
+  return undefined;
 }
 
 function approvalPrompt(input: InstallInput): string {
@@ -137,7 +162,13 @@ export default defineTool({
           };
         }
         const paths = listRegisteredWorkspaceFiles(context.repository);
+        const provenanceError = validateWorkspaceProvenance(
+          context.repository,
+          context.commitSha,
+          paths,
+        );
         if (
+          provenanceError ||
           paths.length > MAX_ISOLATED_TEST_FILES ||
           paths.some(isSensitiveWorkspacePath) ||
           paths.some((path) => path.split("/").some((segment) => segment.toLowerCase() === "node_modules")) ||
@@ -169,6 +200,14 @@ export default defineTool({
     }
 
     const paths = listRegisteredWorkspaceFiles(context.repository);
+    const provenanceError = validateWorkspaceProvenance(
+      context.repository,
+      context.commitSha,
+      paths,
+    );
+    if (provenanceError) {
+      return blockedReport(request, context.repository, provenanceError);
+    }
     if (paths.length > MAX_ISOLATED_TEST_FILES) {
       return blockedReport(request, context.repository, "The workspace exceeds the 400-file isolated transfer limit.");
     }
