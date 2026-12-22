@@ -17,7 +17,8 @@
     "dev:eve": "eve dev",
     "start": "next start",
     "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline/postgres-workflow",
-    "test:postgres-restart": "bash scripts/test-postgres-restart.sh"
+    "test:postgres-restart": "bash scripts/test-postgres-restart.sh",
+    "build:oauth-pages": "next build apps/oauth-pages --webpack"
   },
   "dependencies": {
     "eve": "1.24.0",
