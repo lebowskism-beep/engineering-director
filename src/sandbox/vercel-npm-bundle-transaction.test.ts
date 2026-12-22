@@ -162,7 +162,7 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(fixture.createSandbox).toHaveBeenCalledOnce();
     expect(fixture.loadRuntimeFiles).toHaveBeenCalledOnce();
     expect(fixture.directories).toContain("project/.engineering-director/artifacts");
-    expect(fixture.commands).toHaveLength(1);
+    expect(fixture.commands).toHaveLength(2);
     expect(fixture.commands[0].cmd).toBe("node");
     expect(fixture.commands[0].timeoutMs).toBe(30_000);
     expect(fixture.written.some((file) => file.path.endsWith(`${sha256}.tgz`))).toBe(true);
@@ -227,7 +227,7 @@ describe("beginVercelNpmBundleTransaction", () => {
     }
     const receipt = await transaction.commit();
     expect(receipt.artifactCount).toBe(2);
-    expect(receipt.expandedBytes).toBe(1_024);
+    expect(receipt.expandedBytes).toBe(2_048);
     expect(fixture.commands).toHaveLength(1);
     expect(fixture.written.filter((file) => file.path.endsWith(`${sha256}.tgz`))).toHaveLength(1);
   });
@@ -270,6 +270,8 @@ describe("beginVercelNpmBundleTransaction", () => {
       { ...transactionInput, signal: controller.signal },
       fixture,
     );
+    await stageNpmCli(transaction, fixture);
+    await stageNpmCli(transaction, fixture);
     const bytes = Buffer.from("verified npm archive bytes");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     fixture.setReport(report({
