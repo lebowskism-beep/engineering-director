@@ -109,7 +109,7 @@ function toRecord(row: Record<string, unknown>): WorkspaceSnapshotRecord {
       (typeof row.sourceCommit === "string" && SOURCE_COMMIT_PATTERN.test(row.sourceCommit))) ||
     !isValidTenantId(String(row.tenantId)) ||
     !isValidTenantId(String(row.workspaceId)) ||
-    row.objectKey !== `tenants/${String(row.tenantId)}/workspaces/${String(row.workspaceId)}/snapshots/${row.archiveSha256}.tar.gz` ||
+    row.objectKey !== `tenants/${String(row.tenantId)}/workspaces/${String(row.workspaceId)}/snapshots/${row.archiveSha256}.snapshot.gz` ||
     byteCount < 1 || byteCount > MAX_ARCHIVE_BYTES ||
     fileCount < 1 || fileCount > MAX_FILES ||
     !["pending", "committed", "needs_reconciliation", "delete_pending", "deleted"].includes(String(row.status))
@@ -236,7 +236,7 @@ export async function createWorkspaceSnapshotIntent(
   }
 
   const objectKey =
-    `tenants/${input.tenantId}/workspaces/${input.workspaceId}/snapshots/${input.archiveSha256}.tar.gz`;
+    `tenants/${input.tenantId}/workspaces/${input.workspaceId}/snapshots/${input.archiveSha256}.snapshot.gz`;
   const existingResult = await client.query(
     `SELECT ${SNAPSHOT_COLUMNS}
      FROM app.workspace_snapshots
