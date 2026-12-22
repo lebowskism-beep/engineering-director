@@ -20,15 +20,16 @@
 - npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1-only effective integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
 - Trusted npm downloader primitive: fixed registry-origin validation, credentials/query/fragment/backslash/custom-port rejection, manual redirect refusal, HTTP status handling, declared and streamed byte limits, response-body cancellation, content-length mismatch, empty responses, preflight rejection of malformed/missing/SHA-1-only metadata before network access, byte-level SRI mismatch, and pre-aborted caller cancellation.
+- npm lockfile artifact selector: v2/v3 selection, scoped and nested package keys, traversal/whitespace rejection, missing entries, linked packages, malformed package metadata, external/custom-port URLs, missing/malformed/SHA-1-only integrity, install-script metadata, control characters, unsupported versions, invalid JSON, and oversized lockfiles.
 
 ## Latest code CI evidence
-The latest npm-streaming-downloader CI run completed successfully:
+The latest npm-lockfile-artifact-selection CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **123 passed across 16 test files**.
+- Unit tests: **133 passed across 17 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51098760932
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51099881349
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
