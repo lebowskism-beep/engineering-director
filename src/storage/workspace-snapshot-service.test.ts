@@ -42,12 +42,18 @@ function fixture() {
   const createIntent = vi.fn(async () => intent);
   const commit = vi.fn(async () => ({ snapshot: committed, isLatestCheckpoint: true }));
   const markNeedsReconciliation = vi.fn(async () => undefined);
-  const putArchive = vi.fn(async () => undefined);
-  const getArchive = vi.fn(async () => ({
-    body: archive.body,
-    contentLength: archive.byteCount,
-    etag: '"etag"',
-  }));
+  let objectExists = false;
+  const putArchive = vi.fn(async (_input: Parameters<NeonObjectStorage["putArchive"]>[0]) => {
+    objectExists = true;
+  });
+  const getArchive = vi.fn(async (
+    _objectKey: string,
+    _signal?: AbortSignal,
+  ): Promise<{ body: Buffer; contentLength: number; etag: string | null } | null> =>
+    objectExists
+      ? { body: archive.body, contentLength: archive.byteCount, etag: '"etag"' }
+      : null
+  );
   const headArchive = vi.fn(async () => ({ contentLength: archive.byteCount, etag: '"etag"' }));
   const deleteArchive = vi.fn(async () => undefined);
   const storage: NeonObjectStorage = {
@@ -104,7 +110,9 @@ describe("workspace snapshot storage saga", () => {
       sha256: f.archive.archiveSha256,
       signal: undefined,
     });
-    expect(f.getArchive).toHaveBeenCalledWith(f.intent.objectKey, undefined);
+    expect(f.getArchive).toHaveBeenNthCalledWith(1, f.intent.objectKey, undefined);
+    expect(f.getArchive).toHaveBeenNthCalledWith(2, f.intent.objectKey, undefined);
+    expect(f.putArchive).toHaveBeenCalledOnce();
     expect(f.commit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       snapshotId,
       verifiedArchiveSha256: f.archive.archiveSha256,
@@ -134,11 +142,13 @@ describe("workspace snapshot storage saga", () => {
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
 
     const tampered = fixture();
-    tampered.getArchive.mockResolvedValue({
-      body: Buffer.from("tampered"),
-      contentLength: 8,
-      etag: null,
-    });
+    tampered.getArchive
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({
+        body: Buffer.from("tampered"),
+        contentLength: 8,
+        etag: null,
+      });
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive,
     }, tampered.dependencies)).rejects.toThrow("archive integrity");
