@@ -48,7 +48,7 @@
 - [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
 - [x] Apply and verify the initial tenant/workspace/session/approval/operation/quota/audit schema on the isolated Neon Preview branch only; the production branch remains unchanged.
 - [x] Add a guarded, checksum-aware migration runner with a session advisory lock, explicit non-production target, direct-connection requirement, and dry-run default; CI verifies the dry-run path.
-- [x] Applied `0001_application_foundation` to the isolated Neon Preview branch only; verified all 11 `app` tables and recorded the migration checksum. The primary `main`/production branch was not modified.
+- [x] Applied `0001_application_foundation` and `0002_user_model_preferences` to the isolated Neon Preview branch only; verified all 12 `app` tables and both SHA-256 migration checksums. The primary `main`/production branch was not modified.
 - [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
 - [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
 - [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
