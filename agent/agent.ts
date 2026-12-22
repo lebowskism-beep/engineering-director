@@ -6,14 +6,13 @@ import {
 } from "../src/ai/model-catalog.js";
 
 export default defineAgent({
-  model: MOCK_MODELS
-    ? SCRIPTED_MODEL
-    : defineDynamic((ctx) => {
-        const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
-        return isSupportedAgentModel(selectedModel)
-          ? selectedModel
-          : DEFAULT_AGENT_MODEL;
-      }),
+  model: defineDynamic((ctx) => {
+    if (MOCK_MODELS) return SCRIPTED_MODEL;
+    const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
+    return isSupportedAgentModel(selectedModel)
+      ? selectedModel
+      : DEFAULT_AGENT_MODEL;
+  }),
   experimental: {
     workflow: {
       ...(process.env.WORKFLOW_TARGET_WORLD === "@workflow/world-postgres"
