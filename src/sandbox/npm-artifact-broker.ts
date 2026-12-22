@@ -71,7 +71,10 @@ export async function acquireLockedNpmArtifact(
   ) {
     throw new Error("GitHub did not return the package lockfile from the requested immutable commit.");
   }
-  validateWorkspaceText(source.content);
+  const lockfileSizeBytes = validateWorkspaceText(source.content);
+  if (source.sizeBytes !== lockfileSizeBytes) {
+    throw new Error("GitHub lockfile size metadata did not match the returned content.");
+  }
 
   const selected = selectLockedNpmArtifact(source.content, input.packageKey);
   const downloaded = await dependencies.download(
