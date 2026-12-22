@@ -5,7 +5,8 @@
 - Neon Postgres is connected to the Vercel project through the Marketplace Free plan.
 - The first application migration is `db/migrations/0001_application_foundation.sql`.
 - The migration is committed to Git but **has not been applied** to Neon.
-- No migration runner, application database adapter, runtime database role, row-level security policy, or live transaction test is implemented.
+- A request-scoped transaction adapter and Neon Managed Better Auth AuthFn are implemented, but neither has been exercised against the connected Neon database.
+- No migration runner, runtime database role, row-level security policy, or live Neon transaction test is implemented.
 - Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
 
 ## Migration safety requirements
@@ -40,7 +41,7 @@ The initial migration does not itself provide:
 - automatic idempotency reconciliation after interrupted external side effects;
 - row-level security or least-privilege runtime roles;
 - append-only audit enforcement through database grants;
-- Neon Managed Better Auth JWT verification or Eve AuthFn integration;
+- Live Neon Managed Better Auth token/JWKS verification or browser sign-in integration;
 - backup verification, migration rollback, or live Neon integration tests.
 
 Do not enable customer traffic, concurrent workspace writes, or project execution based only on the presence of these tables.
