@@ -31,7 +31,8 @@
 - [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
-- [x] Add direct tool-contract tests with a mocked sandbox context.
+- [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
+- [x] Add unit tests for path validation, staging, and mocked sandbox tool contracts.
 - [ ] Add fixed server-side validation command templates with timeout, cancellation, output caps, and exit-code checks.
 - [ ] Return bounded diffs and test evidence for human review; do not push or merge.
 - [ ] Complete independent security review and CI verification.
