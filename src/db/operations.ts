@@ -398,3 +398,319 @@ export async function claimOperation(
     leaseExpiresAt: lease.leaseExpiresAt,
   };
 }
+
+
+export interface OperationFenceInput {
+  tenantId: string;
+  workspaceId: string;
+  operationId: string;
+  userSubject: string;
+  fencingToken: string;
+}
+
+export type OperationLifecycleResult =
+  | { status: "renewed"; leaseExpiresAt: string }
+  | { status: "completed"; operationId: string; terminalStatus: OperationTerminalStatus }
+  | { status: "terminal"; operationId: string; terminalStatus: OperationTerminalStatus }
+  | { status: "stale_fence" }
+  | { status: "needs_reconciliation"; operationId: string }
+  | { status: "workspace_quarantined" };
+
+function validateFenceInput(input: OperationFenceInput): void {
+  requireUuid(input.tenantId, "tenantId");
+  requireUuid(input.workspaceId, "workspaceId");
+  requireUuid(input.operationId, "operationId");
+  if (input.userSubject.length < 1 || input.userSubject.length > 255) {
+    throw new OperationClaimError("invalid_input", "userSubject is invalid.");
+  }
+  if (!/^[1-9][0-9]{0,18}$/.test(input.fencingToken)) {
+    throw new OperationClaimError("invalid_input", "fencingToken is invalid.");
+  }
+  if (BigInt(input.fencingToken) > 9_223_372_036_854_775_807n) {
+    throw new OperationClaimError("invalid_input", "fencingToken exceeds the database range.");
+  }
+}
+
+async function requireOperationWriter(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  userSubject: string,
+): Promise<void> {
+  const membership = await findActiveTenantMembership(client, tenantId, userSubject);
+  if (!membership || membership.role === "viewer") {
+    throw new OperationClaimError(
+      "not_authorized",
+      "An active workspace member with write access is required.",
+    );
+  }
+}
+
+interface LockedWorkspaceRow extends WorkspaceRow {}
+
+interface LockedOperationRow {
+  status: string;
+  fencingToken: string | null;
+  sessionId: string | null;
+}
+
+async function lockOperationAndWorkspace(
+  client: DatabaseTransactionClient,
+  input: OperationFenceInput,
+): Promise<{ workspace: LockedWorkspaceRow; operation: LockedOperationRow }> {
+  const workspaceResult = await client.query(
+    `SELECT
+       status,
+       active_operation_id AS "activeOperationId",
+       (lease_expires_at > now()) AS "leaseValid"
+     FROM app.workspaces
+     WHERE tenant_id = $1::uuid
+       AND id = $2::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId],
+  );
+  const workspace = workspaceResult.rows[0] as LockedWorkspaceRow | undefined;
+  if (!workspace) {
+    throw new OperationClaimError("workspace_not_found", "Workspace does not exist.");
+  }
+
+  const operationResult = await client.query(
+    `SELECT
+       status,
+       fencing_token::text AS "fencingToken",
+       session_id AS "sessionId"
+     FROM app.operations
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.operationId],
+  );
+  const operation = operationResult.rows[0] as LockedOperationRow | undefined;
+  if (!operation) {
+    throw new OperationClaimError("operation_state_conflict", "Operation does not exist.");
+  }
+
+  return { workspace, operation };
+}
+
+/**
+ * Extends a live lease without changing its fencing token. Expired leases are
+ * quarantined, never revived. Call inside withDatabaseTransaction().
+ */
+export async function renewOperationLease(
+  client: DatabaseTransactionClient,
+  input: OperationFenceInput & { leaseDurationMs?: number },
+): Promise<OperationLifecycleResult> {
+  validateFenceInput(input);
+  const leaseDurationMs = input.leaseDurationMs ?? 60_000;
+  if (
+    !Number.isInteger(leaseDurationMs) ||
+    leaseDurationMs < MIN_LEASE_MS ||
+    leaseDurationMs > MAX_LEASE_MS
+  ) {
+    throw new OperationClaimError(
+      "invalid_input",
+      `leaseDurationMs must be between ${MIN_LEASE_MS} and ${MAX_LEASE_MS}.`,
+    );
+  }
+
+  await requireOperationWriter(client, input.tenantId, input.userSubject);
+  const { workspace, operation } = await lockOperationAndWorkspace(client, input);
+
+  if (workspace.status !== "active") return { status: "workspace_quarantined" };
+  if (operation.fencingToken !== input.fencingToken) return { status: "stale_fence" };
+  if (operation.status === "needs_reconciliation") {
+    return { status: "needs_reconciliation", operationId: input.operationId };
+  }
+  if (operation.status !== "running") {
+    throw new OperationClaimError(
+      "operation_state_conflict",
+      "Only a running operation can renew its lease.",
+    );
+  }
+  if (workspace.activeOperationId !== input.operationId) {
+    return { status: "stale_fence" };
+  }
+  if (!workspace.leaseValid) {
+    await quarantineWorkspace(
+      client,
+      input.tenantId,
+      input.workspaceId,
+      input.operationId,
+      input.userSubject,
+    );
+    return { status: "needs_reconciliation", operationId: input.operationId };
+  }
+
+  const result = await client.query(
+    `UPDATE app.workspaces
+     SET lease_expires_at = now() + ($4::integer * interval '1 millisecond'),
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND id = $2::uuid
+       AND active_operation_id = $3::uuid
+     RETURNING lease_expires_at::text AS "leaseExpiresAt"`,
+    [input.tenantId, input.workspaceId, input.operationId, leaseDurationMs],
+  );
+  const row = result.rows[0] as { leaseExpiresAt: string } | undefined;
+  if (!row) return { status: "stale_fence" };
+  return { status: "renewed", leaseExpiresAt: row.leaseExpiresAt };
+}
+
+export interface CompleteOperationInput extends OperationFenceInput {
+  outcome: OperationTerminalStatus;
+  resultRef?: Record<string, unknown> | null;
+  errorCode?: string | null;
+}
+
+/**
+ * Finalizes a claimed operation only while its lease and fencing token are
+ * current. The operation, workspace release, quota finalization, and audit
+ * event commit atomically. Call inside withDatabaseTransaction().
+ */
+export async function completeOperation(
+  client: DatabaseTransactionClient,
+  input: CompleteOperationInput,
+): Promise<OperationLifecycleResult> {
+  validateFenceInput(input);
+  await requireOperationWriter(client, input.tenantId, input.userSubject);
+
+  let resultJson: string | null = null;
+  if (input.resultRef !== undefined && input.resultRef !== null) {
+    try {
+      resultJson = JSON.stringify(input.resultRef);
+    } catch {
+      throw new OperationClaimError("invalid_input", "resultRef must be valid JSON.");
+    }
+    if (
+      resultJson === undefined ||
+      new TextEncoder().encode(resultJson).byteLength > 16_384
+    ) {
+      throw new OperationClaimError("invalid_input", "resultRef exceeds the 16KB limit.");
+    }
+  }
+
+  const errorCode = input.errorCode ?? null;
+  if (errorCode !== null && !/^[a-z0-9_.-]{1,100}$/.test(errorCode)) {
+    throw new OperationClaimError("invalid_input", "errorCode is invalid.");
+  }
+  if (input.outcome === "succeeded" && errorCode !== null) {
+    throw new OperationClaimError(
+      "invalid_input",
+      "Successful operations cannot include an errorCode.",
+    );
+  }
+
+  const { workspace, operation } = await lockOperationAndWorkspace(client, input);
+  if (operation.fencingToken !== input.fencingToken) return { status: "stale_fence" };
+
+  if (["succeeded", "failed", "cancelled"].includes(operation.status)) {
+    if (operation.status !== input.outcome) {
+      throw new OperationClaimError(
+        "operation_state_conflict",
+        "The operation was already finalized with a different outcome.",
+      );
+    }
+    return {
+      status: "terminal",
+      operationId: input.operationId,
+      terminalStatus: operation.status as OperationTerminalStatus,
+    };
+  }
+  if (operation.status === "needs_reconciliation") {
+    return { status: "needs_reconciliation", operationId: input.operationId };
+  }
+  if (operation.status !== "running") {
+    throw new OperationClaimError(
+      "operation_state_conflict",
+      "Only a running operation can be completed.",
+    );
+  }
+  if (workspace.status !== "active") return { status: "workspace_quarantined" };
+  if (workspace.activeOperationId !== input.operationId) return { status: "stale_fence" };
+  if (!workspace.leaseValid) {
+    await quarantineWorkspace(
+      client,
+      input.tenantId,
+      input.workspaceId,
+      input.operationId,
+      input.userSubject,
+    );
+    return { status: "needs_reconciliation", operationId: input.operationId };
+  }
+
+  const updated = await client.query(
+    `UPDATE app.operations
+     SET status = $4,
+         completed_at = now(),
+         result_ref = $5::jsonb,
+         error_code = $6,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND id = $2::uuid
+       AND fencing_token = $3::bigint
+       AND status = 'running'
+     RETURNING id`,
+    [
+      input.tenantId,
+      input.operationId,
+      input.fencingToken,
+      input.outcome,
+      resultJson,
+      errorCode,
+    ],
+  );
+  if (updated.rowCount !== 1) return { status: "stale_fence" };
+
+  await client.query(
+    `UPDATE app.workspaces
+     SET active_operation_id = NULL,
+         lease_expires_at = NULL,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND id = $2::uuid
+       AND active_operation_id = $3::uuid`,
+    [input.tenantId, input.workspaceId, input.operationId],
+  );
+
+  await client.query(
+    `UPDATE app.quota_reservations
+     SET status = $3,
+         finalized_at = now()
+     WHERE tenant_id = $1::uuid
+       AND operation_id = $2::uuid
+       AND status = 'reserved'`,
+    [
+      input.tenantId,
+      input.operationId,
+      input.outcome === "succeeded" ? "consumed" : "released",
+    ],
+  );
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, session_id, workspace_id, operation_id,
+       event_type, details
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+       'operation.completed',
+       jsonb_build_object('outcome', $6, 'fencingToken', $7, 'errorCode', $8)
+     )`,
+    [
+      input.tenantId,
+      input.userSubject,
+      operation.sessionId,
+      input.workspaceId,
+      input.operationId,
+      input.outcome,
+      input.fencingToken,
+      errorCode,
+    ],
+  );
+
+  return {
+    status: "completed",
+    operationId: input.operationId,
+    terminalStatus: input.outcome,
+  };
+}
