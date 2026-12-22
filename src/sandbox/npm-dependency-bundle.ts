@@ -387,6 +387,7 @@ export async function acquireNpmDependencyBundle(
     }
 
     const receipt = await transaction.commit();
+    committed = true;
     if (
       typeof receipt.bundleId !== "string" ||
       receipt.bundleId.length === 0 ||
@@ -395,9 +396,8 @@ export async function acquireNpmDependencyBundle(
       receipt.compressedBytes !== totalCompressedBytes ||
       receipt.expandedBytes !== totalExpandedBytes
     ) {
-      throw new Error("The artifact transaction returned an inconsistent commit receipt.");
+      throw new Error("The committed artifact transaction returned an inconsistent receipt.");
     }
-    committed = true;
 
     return {
       status: "acquired",
