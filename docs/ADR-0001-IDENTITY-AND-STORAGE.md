@@ -1,6 +1,6 @@
 # ADR 0001: Identity and Transactional Storage
 
-- **Status:** Neon Postgres and Neon Managed Better Auth connected to the Vercel project; application integration not yet implemented
+- **Status:** Neon Postgres and Managed Better Auth connected; initial schema and AuthFn implementation committed, but schema unapplied and live authentication not yet verified
 - **Date:** 2026-12-22
 - **Scope:** Customer identity, tenant isolation, operation ledger, workspace coordination, approvals, quotas, and audit
 
