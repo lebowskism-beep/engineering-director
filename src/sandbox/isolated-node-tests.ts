@@ -95,7 +95,17 @@ export function isSensitiveWorkspacePath(path: string): boolean {
   if (segments.some((segment) =>
     [".aws", ".ssh", ".azure", ".kube", ".docker"].includes(segment)
   )) return true;
-  if ([".npmrc", ".pypirc", ".netrc"].includes(base)) return true;
+  if (
+    segments.includes(".config") &&
+    segments.some((segment) => ["gcloud", "gh", "azure"].includes(segment))
+  ) return true;
+  if ([
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".git-credentials",
+    "application_default_credentials.json",
+  ].includes(base)) return true;
   if (base === ".env" || (
     base.startsWith(".env.") &&
     ![".env.example", ".env.sample", ".env.template"].includes(base)
