@@ -1,7 +1,10 @@
 # Changelog
 
 ## Unreleased
-- Added authenticated tenant API route tests for organization listing, owner creation, idempotency, first-personal-tenant bootstrap, same-origin enforcement, malformed requests, and oversized request bodies. CI now runs 389 tests across 50 files.\n- Disabled automatic Vercel Git deployments in `vercel.json`; Preview deployments are now deliberately requested after verification to preserve the free deployment quota.\n- Reconciled the concurrency, architecture, known-issues, and roadmap documentation with the implemented tenant auth, durable workspace operation leases, snapshot row locks, and remaining release gates.\n- Added named organization creation to the dashboard. The authenticated tenant API creates the organization and owner membership atomically, requires a stable idempotency key, and returns the user's refreshed organization list.
+- Added authenticated tenant API route tests for organization listing, owner creation, idempotency, first-personal-tenant bootstrap, same-origin enforcement, malformed requests, and oversized request bodies. CI now runs 389 tests across 50 files.
+- Disabled automatic Vercel Git deployments in `vercel.json`; Preview deployments are now deliberately requested after verification to preserve the free deployment quota.
+- Reconciled the concurrency, architecture, known-issues, and roadmap documentation with the implemented tenant auth, durable workspace operation leases, snapshot row locks, and remaining release gates.
+- Added named organization creation to the dashboard. The authenticated tenant API creates the organization and owner membership atomically, requires a stable idempotency key, and returns the user's refreshed organization list.
 - Added durable cross-session workspace revisions: successful and failed workspace operations increment `app.workspaces.revision`; the revision tool returns both local and durable values. Approved test/install tools verify the approved durable revision and hold a shared workspace-row lock while collecting immutable snapshots, so fenced writers cannot modify the workspace mid-collection.
 - Wired durable operation-ledger claims into sandbox workspace file writes and GitHub staging. The tools now require the registered user-owned Eve session, derive a stable idempotency key from the Eve call ID and payload hash, acquire and renew a fenced workspace lease before the write, and persist the successful result for safe replay. Dependency and snapshot operations remain a separate concurrency gate.
 - Added per-user model preferences backed by Neon Postgres, a same-origin authenticated preference API, a browser model selector for new sessions, and Eve dynamic model routing. The server only accepts the live-verified AI Gateway allowlist: GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5.
@@ -75,7 +78,10 @@
 - Added engineering workflow, approval policy, security model, and project documentation.
 - Added GitHub Actions CI for typecheck, unit tests, and Eve build.
 - Verified Phase 1 CI successfully on the feature branch.
-\n## Infrastructure update\n- Connected the Neon Marketplace Free plan to the Engineering Director Vercel project. Verified that database connection variables and Neon Managed Better Auth URL/JWKS variables are present for Preview and Production without reading secret values. Updated the identity ADR and roadmap: use Neon-managed Better Auth rather than deploying a second auth server. Application database access, JWT verification, and tenant authorization remain unimplemented.\n
+
+## Infrastructure update
+- Connected the Neon Marketplace Free plan to the Engineering Director Vercel project. Verified that database connection variables and Neon Managed Better Auth URL/JWKS variables are present for Preview and Production without reading secret values. Updated the identity ADR and roadmap: use Neon-managed Better Auth rather than deploying a second auth server. Application database access, JWT verification, and tenant authorization remain unimplemented.
+
 ## Application database foundation
 - Added the first PostgreSQL migration for tenant membership, tenant-scoped workspaces and sessions, approvals, idempotent operation records, quota reservations, and bounded audit events. The migration deliberately leaves Neon Managed Better Auth's provider-owned `neon_auth` schema untouched. Added static schema-contract tests. The migration has not been applied to Neon and no database adapter or live transaction tests are claimed.
 
