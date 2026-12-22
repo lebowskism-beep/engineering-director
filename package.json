@@ -15,7 +15,8 @@
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "db:migrate": "node scripts/apply-migrations.mjs",
     "dev:eve": "eve dev",
-    "start": "next start"
+    "start": "next start",
+    "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline"
   },
   "dependencies": {
     "eve": "1.24.0",
