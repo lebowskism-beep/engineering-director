@@ -104,3 +104,9 @@
 ## Fenced operation lifecycle
 - Added transaction-scoped workspace operation claim, lease renewal, and completion functions. Claims lock active tenant membership, workspace, and approval rows; bind idempotency keys to payload, actor, session, kind, and approval; allocate monotonic fencing tokens; and quarantine expired leases. Renewal refuses expired leases. Completion requires the active fencing token and atomically finalizes the operation, releases the workspace, finalizes quota reservations, and writes an audit event. Unit tests cover replay, stale fences, renewal, completion, and quarantine. The primitives are not yet connected to workspace mutation tools or live Neon.
 - GitHub Actions run #1163 passed frozen dependency installation, PostgreSQL 17 schema/integration checks, TypeScript typecheck, unit tests, and Eve build.
+
+## Integrated Preview verification
+- CI run #1822 / workflow #51174384354 passed PostgreSQL migration/schema checks, migration dry-run safety, TypeScript typecheck, 424 tests across 55 files, and the Next.js/Eve build on commit `8eda1f59419c61ed64ad5b8d9d2d0f09d979ed6a`.
+- Created a protected Vercel Preview from that exact commit after resolving the previous deployment-quota blocker. The Next.js app and Eve/Nitro server both built successfully.
+- Live unauthenticated smoke checks: homepage returned HTTP 200; Neon auth session endpoint returned HTTP 200 with no session; tenant, workspace, and model-preference APIs returned HTTP 401 as expected.
+- Browser sign-up/sign-in, authenticated JWT-to-Eve session startup, human approval click-through, and live model invocation remain unverified. No production deployment, merge, or production database migration occurred.
