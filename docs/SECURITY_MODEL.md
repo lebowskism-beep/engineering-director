@@ -52,8 +52,11 @@ Before any side-effecting tools are introduced:
 - Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
 - Staging preserves the original content in a protected internal baseline path and refuses to overwrite existing local edits or a conflicting baseline.
 - Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
-- The only command execution currently exposed is a fixed read-only `diff -u` invocation plus fixed workspace-usage measurement commands (`du`/`find`/`wc`). Project-command tools are not exposed. Any later project-command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
+- The only project-code execution tool is a fixed `node --test --test-reporter=dot` command, available only in hosted Vercel sessions. It runs test discovery from a validated repository workspace root, does not invoke package scripts, and does not install dependencies.
+- Node tests are untrusted code. They run inside the Vercel Sandbox with deny-all egress and no trusted credentials. The tool applies a 30-second abort timeout, forwards turn cancellation, and caps stdout/stderr returned to the model at 16 KB each.
+- The tool does not provide a hard CPU, memory, process-count, or output-capture quota. Provider-enforced resource limits and live hosted verification are required before broader use or public release.
+- No arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment is exposed.
 
 ## Current boundary
 
-The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, and bounded diff review only. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, bounded diff review, static syntax validation, and the narrow hosted Node.js test runner. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
