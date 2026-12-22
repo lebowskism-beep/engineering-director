@@ -1,13 +1,17 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { authClient } from "../../../lib/auth/client";
 
+type AuthMode = "sign-in" | "sign-up";
+
 export default function OAuthSignInPage() {
+  const [mode, setMode] = useState<AuthMode>("sign-in");
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const resumed = useRef(false);
 
@@ -35,11 +39,43 @@ export default function OAuthSignInPage() {
     };
   }, []);
 
+  function switchMode(nextMode: AuthMode) {
+    setMode(nextMode);
+    setError(null);
+    setMessage(null);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setBusy(true);
     try {
+      if (mode === "sign-up") {
+        const result = await authClient.signUp.email({
+          email: email.trim(),
+          password,
+          name: name.trim() || email.trim().split("@")[0] || "Developer",
+        });
+        if (result.error) {
+          setError(result.error.message || "Account creation failed.");
+          return;
+        }
+
+        const session = await authClient.getSession();
+        if (session.data?.user) {
+          const continuation = await authClient.oauth2.continue({ selected: true });
+          if (continuation.error) {
+            setError("Your account was created, but this authorization request expired. Return to the app and try again.");
+          }
+        } else {
+          setPassword("");
+          setMessage("Your account was created. If email verification is required, verify your address, then sign in here to continue.");
+          setMode("sign-in");
+        }
+        return;
+      }
+
       const result = await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) {
         setError(result.error.message || "Sign-in failed. Check your credentials.");
@@ -54,7 +90,7 @@ export default function OAuthSignInPage() {
         }
       }
     } catch {
-      setError("Unable to sign in right now. Please try again.");
+      setError(mode === "sign-up" ? "Unable to create an account right now. Please try again." : "Unable to sign in right now. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -64,23 +100,33 @@ export default function OAuthSignInPage() {
     <main className="oauth-page">
       <section className="oauth-card" aria-labelledby="oauth-title">
         <p className="eyebrow">ENGINEERING DIRECTOR</p>
-        <h1 id="oauth-title">Sign in to continue</h1>
-        <p className="muted">Sign in to your account to continue authorizing the connected application.</p>
+        <h1 id="oauth-title">{mode === "sign-in" ? "Sign in to continue" : "Create your account"}</h1>
+        <p className="muted">Sign in or create an account to continue authorizing the connected application.</p>
+        <div className="auth-tabs" role="tablist" aria-label="Account access">
+          <button className={mode === "sign-in" ? "active" : ""} type="button" role="tab" aria-selected={mode === "sign-in"} onClick={() => switchMode("sign-in")}>Sign in</button>
+          <button className={mode === "sign-up" ? "active" : ""} type="button" role="tab" aria-selected={mode === "sign-up"} onClick={() => switchMode("sign-up")}>Create account</button>
+        </div>
         <form className="oauth-form" onSubmit={submit}>
+          {mode === "sign-up" && (
+            <label>
+              Name
+              <input autoComplete="name" type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
+            </label>
+          )}
           <label>
             Email
-            <input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            <input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required />
           </label>
           <label>
             Password
-            <input autoComplete="current-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <input autoComplete={mode === "sign-in" ? "current-password" : "new-password"} type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={128} required />
           </label>
           {error && <p className="oauth-error" role="alert">{error}</p>}
+          {message && <p className="muted" role="status">{message}</p>}
           <button className="primary-button" type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? (mode === "sign-in" ? "Signing in…" : "Creating account…") : mode === "sign-in" ? "Sign in" : "Create account"}
           </button>
         </form>
-        <p className="muted oauth-footnote">Need an account? <Link href="/">Create one from Engineering Director.</Link></p>
       </section>
     </main>
   );
