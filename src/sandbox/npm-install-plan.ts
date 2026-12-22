@@ -16,6 +16,7 @@ export interface NpmInstallPlanPackage {
 export interface NpmInstallPlanReport {
   status: "ready" | "blocked" | "no-dependencies";
   packageManager: string | null;
+  nodeEngine: string | null;
   lockfileVersion: 2 | 3 | null;
   directDependencyCount: number;
   packageCount: number;
@@ -47,6 +48,7 @@ function blocked(
   return {
     status: "blocked",
     packageManager: null,
+    nodeEngine: null,
     lockfileVersion: null,
     directDependencyCount: 0,
     packageCount: 0,
@@ -185,6 +187,7 @@ export function createNpmInstallPlan(
     return {
       status: "no-dependencies",
       packageManager: manifestReport.packageManager,
+      nodeEngine: manifestReport.nodeEngine,
       lockfileVersion: lockReport.lockfileVersion,
       directDependencyCount: 0,
       packageCount: 0,
@@ -230,12 +233,16 @@ export function createNpmInstallPlan(
     ...(manifestReport.lifecycleScripts.length > 0
       ? ["The root package defines lifecycle scripts. They must not run during dependency acquisition."]
       : []),
+    ...(manifestReport.nodeEngine
+      ? ["The isolated runtime must satisfy the declared Node.js engine range before installation or tests."]
+      : []),
     "This is a read-only plan. Artifact acquisition and installation require separate explicit user approval.",
   ];
   const planId = sha256(JSON.stringify({
     packageJsonSha256,
     packageLockSha256,
     packageManager: manifestReport.packageManager,
+    nodeEngine: manifestReport.nodeEngine,
     lockfileVersion: lockReport.lockfileVersion,
     packages: packages.map(({ packageKey, name, version }) => ({ packageKey, name, version })),
   }));
@@ -243,6 +250,7 @@ export function createNpmInstallPlan(
   return {
     status: "ready",
     packageManager: manifestReport.packageManager,
+    nodeEngine: manifestReport.nodeEngine,
     lockfileVersion: lockReport.lockfileVersion,
     directDependencyCount: manifestReport.dependencyCount,
     packageCount: packages.length,
