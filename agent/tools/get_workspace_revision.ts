@@ -13,6 +13,9 @@ export default defineTool({
     const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
     const state = getWorkspaceRevision(canonicalRepository);
     const databaseState = await getCallerWorkspaceDatabaseRevisionState(ctx);
+    if (canonicalRepository !== databaseState.repository) {
+      throw new Error("The requested repository does not match the selected workspace.");
+    }
     return {
       repository: canonicalRepository,
       revision: state.revision,
@@ -21,7 +24,6 @@ export default defineTool({
       durableStable: databaseState.stable,
       activeOperationLeaseValid: databaseState.leaseValid,
       sourceCommit: databaseState.repositoryCommit,
-      repository: databaseState.repository,
       activeMutations: state.activeMutations,
     };
   },
