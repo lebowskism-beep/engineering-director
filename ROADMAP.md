@@ -54,7 +54,7 @@
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 149 unit tests across 19 files, and Eve build; live hosted microVM execution remains unverified.
+- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 150 unit tests across 19 files, and Eve build; live hosted microVM execution remains unverified.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
