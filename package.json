@@ -18,7 +18,8 @@
     "eve": "1.24.0",
     "zod": "^4.1.12",
     "just-bash": "^3.6.5",
-    "ai": "7.1.15"
+    "ai": "7.1.15",
+    "@vercel/sandbox": "5.4.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

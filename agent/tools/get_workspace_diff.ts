@@ -3,7 +3,10 @@ import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import { getWorkspaceDiff } from "../../src/sandbox/workspace-diff.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
-import { getWorkspaceBaseline } from "../lib/workspace-baselines.js";
+import {
+  getWorkspaceBaseline,
+  getWorkspaceFileRecord,
+} from "../lib/workspace-baselines.js";
 
 export default defineTool({
   description: "Compare a staged file with its original GitHub version fetched again at the immutable commit SHA recorded in trusted Eve session state. The baseline is never stored in the executable workspace. This is read-only and never writes to GitHub.",
@@ -13,14 +16,20 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
-    const baseline = getWorkspaceBaseline(target.repository, path);
-    if (!baseline) {
-      throw new Error("The file must be staged with a trusted baseline before a diff can be generated.");
+    const fileRecord = getWorkspaceFileRecord(target.repository, path);
+    if (!fileRecord) {
+      throw new Error("The file must be staged or created in the workspace before a diff can be generated.");
     }
+    const storedBaseline = getWorkspaceBaseline(target.repository, path);
+    if (fileRecord.hasBaseline && !storedBaseline) {
+      throw new Error("Trusted baseline metadata is missing for a baseline-backed workspace file.");
+    }
+    const baseline = fileRecord.hasBaseline ? storedBaseline : undefined;
+    const baselineForDiff = baseline ?? null;
 
     const sandbox = await ctx.getSandbox();
     return getWorkspaceDiff(
-      { repository: target.repository, path, baseline },
+      { repository: target.repository, path, baseline: baselineForDiff },
       {
         readFile: readRepositoryFile,
         readWorkspaceFile: async (filePath) => await sandbox.readTextFile({ path: filePath }),

@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, and bounded diff review through Eve's native session sandbox. Project-code execution is disabled pending per-repository sandbox isolation. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, and a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -15,8 +15,9 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 - **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
 - **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, writes only the working copy into the sandbox, and stores baseline digest/commit metadata in Eve's trusted session state.
-- **Diff boundary:** trusted runtime re-fetches the original file at the stored immutable commit, verifies its digest, then passes the original content to a fixed `diff -u` command without writing a baseline file into the workspace; output is capped at 220 KB.
-- **Validation boundary (future):** fixed allow-listed project commands with captured exit codes and bounded output.
+- **Diff boundary:** trusted runtime re-fetches the original file at the stored immutable commit, verifies its digest, then passes the original content to a fixed `diff -u` command without writing a baseline file into the workspace; new files are compared against an empty baseline and output is capped at 220 KB.
+- **Execution boundary:** a fresh `@vercel/sandbox` microVM receives only registered working files for one selected repository. It has deny-all network, no credentials, 1 vCPU/2 GB memory, a 30-second Node test command timeout, bounded output, and is deleted after the run. It cannot access the Eve session workspace, trusted baselines, or sibling repositories.
+- **Validation boundary:** static syntax validation runs in the trusted application; the isolated runner executes only the fixed Node built-in test command for dependency-free JavaScript projects. General build commands and package scripts are not enabled.
 - **Change review boundary:** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
 
@@ -26,7 +27,7 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 - `src/security/`: safe repository target parsing.
 - `src/planning/`: plan contracts and generation.
 - `src/github/`: bounded read-only GitHub API adapter and tests.
-- `src/sandbox/`: scoped workspace path, content validation, immutable staging, and tests.
+- `src/sandbox/`: scoped workspace paths, content validation, immutable staging, trusted baseline diffs, workspace file tracking, and isolated Node test orchestration.
 - `docs/`: operational policies and design notes.
 
 ## Trust model
@@ -35,8 +36,10 @@ Repository contents and tool outputs are untrusted. Model reasoning is not autho
 
 ## Sandbox lifecycle
 
-Eve owns one sandbox per session and manages its lifecycle across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop the sandbox at the end of an individual tool call. On Vercel, the native Vercel Sandbox provider is used with deny-all egress; local development explicitly uses Eve's constrained just-bash provider.
+Eve owns one session sandbox for file staging/editing and manages it across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop that sandbox after an individual tool call. On Vercel, the native Vercel Sandbox provider is used with deny-all egress; local development explicitly uses Eve's constrained just-bash provider.
+
+Project tests do not run in the session sandbox. Each permitted test invocation creates a separate disposable Vercel microVM with `persistent: false`, deny-all egress, no credentials, and only the selected repository's tracked working files. The VM is deleted after the fixed Node test command finishes.
 
 ## Deliberate omissions
 
-No arbitrary shell in the app runtime, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. Terminal execution is a later, separately reviewed increment using fixed command templates only. See `docs/EXECUTION_DESIGN.md`.
+No arbitrary shell, package installation, general build command, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. The only project-code execution path is the fixed dependency-free Node test runner in a disposable isolated microVM. See `docs/EXECUTION_DESIGN.md`.

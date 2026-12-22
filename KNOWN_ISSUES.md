@@ -8,14 +8,14 @@
 - Directory inspection returns at most 100 entries and does not paginate.
 - GitHub file inspection and staging support UTF-8 text files up to 100 KB only.
 - The adapter does not yet enumerate branches, commit history, manifests automatically, or produce a complete architecture inventory.
-- The sandbox can stage individual files at immutable commit SHAs, preserve protected originals, read/write working copies, and return bounded unified diffs.
+- The Eve session workspace can stage individual files at immutable commit SHAs, store original-file digests in trusted session state, track new files, read/write working copies, and return bounded diffs for both changed and newly created files.
 - Workspace operations check a 20 MB / 400-file aggregate limit using fixed filesystem measurements. This is best-effort and not atomic under concurrent tool calls; hard per-tenant quotas and serialized mutations are required before public multi-user use.
 - A read-only Node dependency analyzer inventories a staged `package.json` and staged text lockfiles. It does not resolve transitive dependencies, verify package integrity, install packages, or execute lifecycle scripts.
 - The npm lockfile analyzer supports only staged npm lockfile v2/v3 JSON files. It inspects URL classes and integrity metadata shape but does not download artifacts or verify their hashes. The 100 KB workspace file limit excludes many real-world lockfiles; pnpm, Yarn, Bun, npm v1, and larger lockfiles remain unsupported for detailed lockfile inspection.
-- Project-code execution is disabled. A security audit found the former Node test runner could read sibling repository workspaces and modify baseline files because it shared the Eve session filesystem. The tool was removed. Re-enable only after a separate per-repository sandbox isolates project files from trusted state and sibling workspaces.
-- Test files are untrusted executable code. The hosted sandbox uses deny-all network egress and receives no trusted credentials, but hard CPU/memory/process/output quotas and independent security review remain required before broader execution.
+- The only project-code execution path is a fixed dependency-free Node test runner in a fresh disposable Vercel microVM. It receives only the selected repository's tracked working files, not baselines or sibling workspaces. It has deny-all network, no credentials, one vCPU/2 GB memory, a 30-second command timeout, 16 KB output caps, and is deleted after each invocation. Known credential paths are blocked before reading and high-confidence private-key/token patterns are blocked before transfer; this is not comprehensive secret detection.
+- Test files remain untrusted executable code. The disposable microVM isolates their filesystem and network from the Eve runtime and sibling sandboxes. Vercel provisions 64 GB of isolated ephemeral disk; the runner does not currently enforce a smaller disk quota. Account-level concurrency/spend budgets and independent security review remain required before broader execution.
 - General project builds and third-party test frameworks are not yet supported because dependencies are not provisioned in the sandbox.
-- The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.
+- Neither the Eve session sandbox nor the disposable test microVM has been exercised in a live deployment; no Vercel deployment or real sandbox creation has been performed.
 - Persistent project memory and a durable task ledger are not implemented.
 - Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
 - A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.

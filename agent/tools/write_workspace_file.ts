@@ -5,6 +5,10 @@ import {
   measureWorkspaceUsage,
 } from "../../src/sandbox/workspace-usage.js";
 import {
+  isWorkspaceFileRegistered,
+  registerWorkspaceFile,
+} from "../lib/workspace-baselines.js";
+import {
   validateWorkspaceText,
   workspaceFilePath,
 } from "../../src/sandbox/workspace-path.js";
@@ -21,6 +25,10 @@ export default defineTool({
     const sizeBytes = validateWorkspaceText(content);
     const sandbox = await ctx.getSandbox();
     const existing = await sandbox.readTextFile({ path: target.path });
+    const registered = isWorkspaceFileRegistered(target.repository, path);
+    if (existing !== null && !registered) {
+      throw new Error("Refusing to overwrite an untracked workspace file.");
+    }
     const existingSizeBytes = existing === null ? 0 : Buffer.byteLength(existing, "utf8");
     const usage = await measureWorkspaceUsage(sandbox, target.repository);
     assertWorkspaceCapacity({
@@ -31,6 +39,9 @@ export default defineTool({
       additionalBytes: sizeBytes,
       additionalFiles: existing === null ? 1 : 0,
     });
+    if (!registered) {
+      registerWorkspaceFile(target.repository, path);
+    }
     await sandbox.writeTextFile({ path: target.path, content });
     return {
       repository: target.repository,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import {
   getWorkspaceBaseline,
+  registerWorkspaceFile,
   setWorkspaceBaseline,
 } from "../lib/workspace-baselines.js";
 import {
@@ -33,6 +34,7 @@ export default defineTool({
         },
         getBaseline: getWorkspaceBaseline,
         setBaseline: setWorkspaceBaseline,
+        registerWorkspaceFile,
         async assertCapacity({ additionalBytes, additionalFiles }) {
           const sandbox = await ctx.getSandbox();
           const usage = await measureWorkspaceUsage(sandbox, repository);

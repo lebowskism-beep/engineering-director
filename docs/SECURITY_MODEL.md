@@ -9,7 +9,7 @@
 ## Controls
 - Least-privilege credentials scoped to repository and operation.
 - Separate read-only and write-capable tools.
-- Eve session sandbox for scoped project workspace files; project-code execution is disabled until per-repository filesystem isolation is available.
+- Eve session sandbox for scoped file staging/editing, plus a separate disposable Vercel microVM for the fixed dependency-free Node test command.
 - No production credentials in development sessions or sandbox environments.
 - Explicit approval for consequential actions.
 - Deterministic tool-argument and target validation.
@@ -66,10 +66,13 @@ Before any side-effecting tools are introduced:
 - Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
 - Staging stores only a SHA-256 digest, size, and immutable commit SHA in trusted Eve session state. Original content is re-fetched from GitHub for diff review and verified against that metadata; no baseline file exists in the executable workspace.
 - Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
-- No project-code execution tool is currently exposed. The previous fixed Node test runner was removed after an audit found that test code could access trusted baseline files and sibling repository workspaces in the shared session sandbox. Network denial alone did not prevent filesystem access.
-- Re-enable execution only in a separate per-repository sandbox that receives only the selected project's working files, cannot access trusted Eve session state or sibling workspaces, has no credentials and deny-all egress, and enforces provider-level CPU, memory, disk, process, and time limits.
+- The only project-code execution tool is a fixed Node built-in test runner that creates a fresh disposable Vercel microVM per invocation. It transfers only the selected repository's registered working files; trusted baselines and sibling workspaces remain in the Eve session sandbox.
+- Each microVM uses `persistent: false`, deny-all network egress, no credentials or environment secrets, one vCPU (2 GB memory), a 60-second sandbox timeout, and a 30-second command timeout. Vercel provisions 64 GB of ephemeral disk per sandbox; the disk is isolated to that microVM and is not a configurable per-run quota.
+- The runner executes only `node --test --test-reporter=dot`, caps stdout/stderr at 16 KB each, forwards cancellation, and deletes the sandbox after the invocation. It blocks known credential-bearing paths before reading their contents and high-confidence credential patterns before transfer, dependency-bearing package manifests, unsupported test layouts, and oversized workspaces.
+- These path and high-confidence token checks are not a general secret scanner. Do not stage credentials or secret-bearing files. The runner does not install dependencies, run package scripts, build projects, or enable network access.
+- Broader execution remains blocked until trusted dependency acquisition/installation is designed, account-level concurrency and spend budgets exist, and independent security review plus live hosted verification are complete.
 - No arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment is exposed.
 
 ## Current boundary
 
-The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped sandbox workspace file operations, bounded diff review backed by trusted session state, and static syntax validation. Project-code execution is disabled pending per-repository sandbox isolation. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped session workspace operations, bounded diff review backed by trusted session state, static syntax validation, and a narrowly scoped dependency-free Node test runner in disposable isolated microVMs. It does not expose arbitrary shell, package installation, Git writes, GitHub writes, secrets, database mutation, or deployment.
