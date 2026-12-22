@@ -152,3 +152,10 @@
 - Added `.env.example` guidance for the self-hosted Postgres world and conservative connection sizing. CI uses 2 workers / 4 connections; the initial single-instance production recommendation is 4 workers / 6 connections.
 - This verifies initial integration and startup only. A real Eve session/approval/stream has not yet been written to Postgres and recovered after a process restart; callback, schedule, multi-replica, and production route-protection tests remain release gates.
 - Production encryption keys, Neon connection strings, external hosting, and proxy rules have not been provisioned or changed. CI uses an ephemeral test-only key and an isolated disposable database.
+
+## Postgres Workflow process-restart recovery checkpoint (2026-12-22)
+
+- Added a CI-only restart eval that starts an unfinished Workflow run, waits for its persisted start signal, terminates the entire Eve development process group, and starts a fresh Eve process against the same PostgreSQL service. The probe's signal path is passed explicitly in the workflow input so the durable step does not depend on process environment propagation.
+- GitHub Actions push run #51200491297 and PR run #51200499308 passed on commit `0af0538`: PostgreSQL schema/migration checks, TypeScript, unit tests, Eve/Nitro and Next.js production builds, self-hosted `/eve/v1/health` smoke test, ordinary Postgres Workflow eval, and forced-process-restart recovery eval.
+- The restart eval reports one passed test and all three gates passed after the fresh Eve process starts. This verifies recovery of one deterministic in-flight Workflow run on the Postgres world. It does not verify customer session/approval/stream persistence, callbacks, schedules, graceful shutdown, production ingress security, or multi-replica behavior.
+- Added GitHub Actions masking for the generated test encryption key and CI-only bearer token. No production keys, external hosting, OAuth settings, or paid resources were created or changed.
