@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findWorkspaceAccess } from "./workspaces.js";
+import { findWorkspaceAccess, listActiveWorkspaces } from "./workspaces.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -58,6 +58,48 @@ describe("findWorkspaceAccess", () => {
     const client = createClient([{ workspaceId: "not-a-uuid", status: "active", role: "owner" }]);
     await expect(
       findWorkspaceAccess(client.asClient, tenantId, workspaceId, userSubject),
+    ).rejects.toThrow("invalid record");
+  });
+});
+
+
+describe("listActiveWorkspaces", () => {
+  it("returns only active workspaces in deterministic order", async () => {
+    const secondWorkspaceId = "30000000-0000-4000-8000-000000000003";
+    const client = createClient([
+      { workspaceId, status: "active", role: "owner" },
+      { workspaceId: secondWorkspaceId, status: "active", role: "owner" },
+    ]);
+    await expect(
+      listActiveWorkspaces(client.asClient, tenantId, userSubject),
+    ).resolves.toEqual([
+      { tenantId, workspaceId, userSubject, role: "owner", status: "active" },
+      { tenantId, workspaceId: secondWorkspaceId, userSubject, role: "owner", status: "active" },
+    ]);
+    const [query, values] = client.query.mock.calls[0] as [string, unknown[]];
+    expect(query).toContain("workspace.status = 'active'");
+    expect(query).toContain("ORDER BY workspace.created_at ASC, workspace.id ASC");
+    expect(query).toContain("FOR SHARE OF workspace, membership, tenant");
+    expect(values).toEqual([tenantId, userSubject]);
+  });
+
+  it("returns an empty list when no active workspace is available", async () => {
+    const client = createClient([]);
+    await expect(
+      listActiveWorkspaces(client.asClient, tenantId, userSubject),
+    ).resolves.toEqual([]);
+  });
+
+  it("rejects invalid identifiers and malformed database rows", async () => {
+    const invalid = createClient([]);
+    await expect(
+      listActiveWorkspaces(invalid.asClient, "not-a-uuid", userSubject),
+    ).rejects.toThrow("valid tenant");
+    expect(invalid.query).not.toHaveBeenCalled();
+
+    const malformed = createClient([{ workspaceId: "not-a-uuid", status: "active", role: "owner" }]);
+    await expect(
+      listActiveWorkspaces(malformed.asClient, tenantId, userSubject),
     ).rejects.toThrow("invalid record");
   });
 });
