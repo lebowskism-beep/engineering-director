@@ -40,7 +40,8 @@
 - [x] Implement the Postgres snapshot intent/commit lifecycle and server-side storage saga, including existing-object verification and reconciliation marking after uncertain side effects.
 - [x] Add the approval-gated `checkpoint_workspace` tool using the durable workspace operation lease; it excludes sensitive paths and high-confidence credential patterns.
 - [x] Apply `0003_workspace_snapshots` to the isolated Neon Preview branch and verify the stored migration checksum, snapshot table, latest-checkpoint column, foreign key, and indexes; production remains unchanged.
-- [ ] Complete CI verification for the integrated checkpoint workflow and run a live upload/download/integrity test against the isolated Preview bucket after a controlled Preview deployment.
+- [x] Complete CI verification for the integrated checkpoint workflow: PostgreSQL schema tests, TypeScript typecheck, 424 unit tests across 55 files, and application build passed on the current feature branch.
+- [ ] Apply migration `0003_workspace_snapshots.sql` to the isolated Neon Preview branch, then run a controlled Vercel Preview deployment and verify real upload/download/integrity against the private bucket. The production branch remains untouched.
 - [ ] Implement checkpoint restore, interrupted-operation reconciliation, orphan-object cleanup, and lifecycle garbage collection. Keep verified npm artifacts on temporary snapshots until a durable artifact registry is designed.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
