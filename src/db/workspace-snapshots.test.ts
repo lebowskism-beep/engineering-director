@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DatabaseTransactionClient } from "./transaction.js";
+import {
+  commitWorkspaceSnapshot,
+  createWorkspaceSnapshotIntent,
+  markWorkspaceSnapshotNeedsReconciliation,
+  type CreateWorkspaceSnapshotIntentInput,
+} from "./workspace-snapshots.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const operationId = "30000000-0000-4000-8000-000000000003";
+const snapshotId = "40000000-0000-4000-8000-000000000004";
+const userSubject = "managed-auth-subject-a";
+const archiveSha256 = "a".repeat(64);
+const manifestSha256 = "b".repeat(64);
+const objectKey = `tenants/${tenantId}/workspaces/${workspaceId}/snapshots/${archiveSha256}.tar.gz`;
+
+const createInput: CreateWorkspaceSnapshotIntentInput = {
+  tenantId,
+  workspaceId,
+  userSubject,
+  operationId,
+  workspaceRevision: 7,
+  sourceCommit: null,
+  archiveSha256,
+  manifestSha256,
+  byteCount: 1024,
+  fileCount: 3,
+};
+
+function record(status: string = "pending") {
+  return {
+    id: snapshotId,
+    tenantId,
+    workspaceId,
+    operationId,
+    createdBySubject: userSubject,
+    workspaceRevision: "7",
+    sourceCommit: null,
+    storageProvider: "neon_object_storage",
+    bucketName: "engineering-workspaces",
+    objectKey,
+    archiveSha256,
+    manifestSha256,
+    byteCount: "1024",
+    fileCount: 3,
+    status,
+  };
+}
+
+function createClient(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
+  const queue = [...responses];
+  const query = vi.fn(async () => {
+    const next = queue.shift();
+    if (!next) throw new Error("Unexpected database query.");
+    return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
+  });
+  return {
+    client: { query, release: vi.fn() } as unknown as DatabaseTransactionClient,
+    query,
+  };
+}
+
+describe("workspace snapshot lifecycle repository", () => {
+  it("creates a pending intent with a server-generated tenant-scoped object key", async () => {
+    const { client, query } = createClient([
+      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
+      { rows: [] },
+      { rows: [record()] },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    const result = await createWorkspaceSnapshotIntent(client, createInput);
+
+    expect(result).toMatchObject({
+      tenantId,
+      workspaceId,
+      operationId,
+      createdBySubject: userSubject,
+      objectKey,
+      bucketName: "engineering-workspaces",
+      storageProvider: "neon_object_storage",
+      status: "pending",
+    });
+    expect(query.mock.calls[3]?.[1]).toEqual([
+      expect.any(String), tenantId, workspaceId, operationId, userSubject, 7, null,
+      "neon_object_storage", "engineering-workspaces", objectKey,
+      archiveSha256, manifestSha256, 1024, 3,
+    ]);
+    expect(query.mock.calls[4]?.[0]).toContain("workspace.snapshot.pending");
+  });
+
+  it("replays the same snapshot intent without inserting another row", async () => {
+    const { client, query } = createClient([
+      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
+      { rows: [record()] },
+    ]);
+
+    await expect(createWorkspaceSnapshotIntent(client, createInput)).resolves.toMatchObject({
+      id: snapshotId,
+      status: "pending",
+    });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects a stale workspace revision before creating an intent", async () => {
+    const { client, query } = createClient([
+      { rows: [{ revision: "8", repositoryCommit: null, status: "active", role: "owner" }] },
+    ]);
+    await expect(createWorkspaceSnapshotIntent(client, createInput)).rejects.toThrow("revision changed");
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("rejects viewers and operations that are not approved and running", async () => {
+    const viewer = createClient([
+      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "viewer" }] },
+    ]);
+    await expect(createWorkspaceSnapshotIntent(viewer.client, createInput)).rejects.toThrow("write access");
+
+    const operation = createClient([
+      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ status: "pending", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
+    ]);
+    await expect(createWorkspaceSnapshotIntent(operation.client, createInput)).rejects.toThrow("running, approved");
+  });
+
+  it("rejects idempotency replay with different content", async () => {
+    const { client } = createClient([
+      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
+      { rows: [{ ...record(), archiveSha256: "c".repeat(64) }] },
+    ]);
+    await expect(createWorkspaceSnapshotIntent(client, createInput)).rejects.toThrow("different content");
+  });
+
+  it("commits only after the uploaded object digest and size are verified", async () => {
+    const committed = record("committed");
+    const { client, query } = createClient([
+      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+      { rows: [committed], rowCount: 1 },
+      { rows: [{ id: workspaceId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    const result = await commitWorkspaceSnapshot(client, {
+      tenantId, workspaceId, userSubject, snapshotId,
+      verifiedArchiveSha256: archiveSha256,
+      verifiedByteCount: 1024,
+    });
+
+    expect(result).toMatchObject({ snapshot: { status: "committed" }, isLatestCheckpoint: true });
+    expect(query.mock.calls[1]?.[0]).toContain("status = 'committed'");
+    expect(query.mock.calls[2]?.[0]).toContain("last_checkpoint_id");
+    expect(query.mock.calls[3]?.[0]).toContain("workspace.snapshot.committed");
+  });
+
+  it("refuses a digest mismatch and refuses another member committing the snapshot", async () => {
+    const mismatch = createClient([
+      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+    ]);
+    await expect(commitWorkspaceSnapshot(mismatch.client, {
+      tenantId, workspaceId, userSubject, snapshotId,
+      verifiedArchiveSha256: "c".repeat(64),
+      verifiedByteCount: 1024,
+    })).rejects.toThrow("integrity check");
+
+    const otherMember = createClient([
+      { rows: [{ ...record(), createdBySubject: "another-member", currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+    ]);
+    await expect(commitWorkspaceSnapshot(otherMember.client, {
+      tenantId, workspaceId, userSubject, snapshotId,
+      verifiedArchiveSha256: archiveSha256,
+      verifiedByteCount: 1024,
+    })).rejects.toThrow("write access");
+  });
+
+  it("marks an uncertain pending upload for reconciliation", async () => {
+    const { client, query } = createClient([{ rows: [{ id: snapshotId }], rowCount: 1 }]);
+    await expect(markWorkspaceSnapshotNeedsReconciliation(client, {
+      tenantId, workspaceId, userSubject, snapshotId, errorCode: "upload_timeout",
+    })).resolves.toBeUndefined();
+    expect(query.mock.calls[0]?.[0]).toContain("status = 'needs_reconciliation'");
+    expect(query.mock.calls[0]?.[1]).toEqual([tenantId, workspaceId, snapshotId, userSubject, "upload_timeout"]);
+  });
+});
