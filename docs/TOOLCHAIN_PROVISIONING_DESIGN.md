@@ -2,7 +2,7 @@
 
 ## Status
 
-Design phase with a tested metadata-validation component. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. A new bounded resolver now fetches and validates exact-version npm registry metadata, but artifact download, isolated archive preflight, bundle storage, safe unpacking, and CLI invocation are not yet integrated.
+Design phase with tested metadata-validation and trusted artifact-acquisition components. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. A bounded resolver fetches and validates exact-version npm registry metadata; a separate acquisition primitive downloads the registry-selected archive and independently verifies SRI. Isolated archive preflight, bundle storage, safe unpacking, and CLI invocation are not yet integrated.
 
 ## Requirements
 
