@@ -41,13 +41,13 @@ Before any side-effecting tools are introduced:
 - No branch, commit, file, issue, pull request, workflow, or deployment mutation is exposed.
 
 ## Eve sandbox boundary
-- Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve app runtime.
+- Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
 - Eve owns the per-session sandbox lifecycle. Tools must not stop it after an individual call.
 - Vercel and Docker providers are configured with `networkPolicy: "deny-all"`; do not enable broad egress for convenience.
-- Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide network isolation primitives or a real package-install/build environment.
+- Local just-bash fallback is a constrained interpreter, not a full Linux VM. It does not provide a real package-install/build environment.
 - GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
 - Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, and invalid segments.
-- Only regular UTF-8 text files within the size limit are accepted. Symlinks, submodules, and binary content are not staged through the workspace file tools.
+- Workspace tools accept text only and cap writes and reads at 100 KB. The current tools do not stage symlinks, submodules, or binary files.
 - Terminal execution is not yet exposed. Any later command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
 
 ## Current boundary
