@@ -35,6 +35,8 @@
 - [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
 - [x] Add bounded unified diff review using a fixed command and shell-quoted validated paths.
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
+- [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
 - [x] CI typecheck, all 57 unit tests, and Eve build pass.
 - [ ] Complete independent security review.
