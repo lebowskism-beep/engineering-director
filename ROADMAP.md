@@ -27,7 +27,7 @@
 
 ## Phase 3: controlled workspace and execution
 - [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
-- [x] Use Eve's native per-session sandbox API rather than adding a separate sandbox SDK.
+- [x] Use Eve's native per-session sandbox API for file staging/editing; add the direct Vercel Sandbox SDK only for disposable per-invocation code execution.
 - [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
@@ -39,11 +39,12 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
-- [ ] Build a separate per-repository execution sandbox with no access to trusted session state or sibling workspaces.
+- [x] Build a disposable per-invocation Vercel microVM that receives only the selected repository's tracked working files and cannot access trusted baselines or sibling workspaces.
 - [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
 - [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
-- [ ] Reintroduce project test execution only after per-repository filesystem isolation and provider resource quotas pass independent review.
+- [x] Reintroduce a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
+- [ ] Support dependency-bearing projects only after trusted dependency provisioning, artifact transfer, install-script policy, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
@@ -53,7 +54,7 @@
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest bounded command-runner CI passed.
+- [ ] Verify the isolated runner through CI typecheck, unit tests, and Eve build; live hosted microVM execution remains unverified.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
