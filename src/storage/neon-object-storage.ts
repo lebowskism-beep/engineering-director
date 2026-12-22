@@ -98,7 +98,7 @@ function signRequest(input: {
   const canonicalHeaders =
     `host:${input.url.host.toLowerCase()}\n` +
     `x-amz-content-sha256:${input.payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
+    `x-amz-date:${amzDate}`;
   const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
   const canonicalRequest = [
     input.method,
