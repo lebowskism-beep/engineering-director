@@ -1,0 +1,139 @@
+# ADR-0003: Android-first native client and Vercel-independent hosting
+
+- Status: Proposed architecture; implementation not started
+- Date: 2026-12-22
+- Owners: Engineering Director
+- Supersedes: none
+
+## Context
+
+The product direction is an installable Android application with a real mobile interface, distributed as an APK. The current repository is a Next.js 16 / React 19 web application integrated with Eve, Neon Managed Better Auth, Neon Postgres, and a Vercel Sandbox execution adapter. There is no Android project, Gradle wrapper, or mobile build workflow today.
+
+An APK is a client artifact, not a replacement for server-side services. The application still needs authenticated APIs, durable agent orchestration, model-provider access, tenant/workspace persistence, approvals, and isolated execution. The user has asked to move away from Vercel rather than use Vercel as the host for those services.
+
+## Decision
+
+### 1. Android client
+
+Build the first mobile client with **Expo + React Native + TypeScript**, using native React Native components and navigation. This is an installable native Android application, not a WebView wrapper.
+
+Reasons:
+- It creates an Android APK while allowing existing TypeScript product contracts and validation schemas to be reused where practical.
+- React Native provides native text input, navigation, scrolling, keyboard handling, accessibility, and secure device storage.
+- Better Auth documents an Expo client integration that stores session cookies in secure device storage and supports authenticated requests.
+- GitHub Actions can build the Android artifact from the repository without requiring a Vercel deployment.
+
+The initial release is Android-first. Do not add iOS scope until requested.
+
+### 2. Authentication and API security
+
+Keep Neon Managed Better Auth as the identity provider unless a verified incompatibility blocks the mobile flow. The mobile client must:
+- Use the official Better Auth Expo client integration where compatible with the configured Neon Managed Better Auth service.
+- Store session cookies only in platform-backed secure storage.
+- Attach the session cookie to authenticated API requests; never place a long-lived secret or service credential in the APK.
+- Support sign-out, expired sessions, refresh/re-authentication, and OAuth deep-link callbacks.
+- Call the existing authenticated application APIs. The server continues to verify the JWT, derive user identity from the verified session, resolve active tenant membership, and enforce workspace authorization.
+
+**Blocking compatibility check:** the generic Better Auth Expo guide requires a server-side Expo plugin and trusted-origin configuration. Neon Managed Better Auth is a managed service, so verify whether its current configuration supports the required mobile scheme and callback behavior before implementing login. Do not assume the generic self-hosted Better Auth server instructions can be applied to Neon's managed service. If the managed service cannot support the flow, design a narrowly scoped, server-verified session bridge or evaluate a controlled self-hosted Better Auth migration as a separate decision. Do not weaken JWT verification or invent a client-trusted identity header.
+
+### 3. Backend hosting without Vercel
+
+Keep the current backend responsibilities server-side:
+- Next.js application APIs for tenants, workspaces, model preferences, and app-specific operations.
+- Eve's durable agent runtime and callback routes.
+- Neon Postgres, Managed Better Auth, and Object Storage as currently configured, subject to separate production-readiness review.
+- A replaceable isolated execution provider for untrusted repository code.
+
+**Hosting candidate:** Render is the first host to evaluate for the Node.js services. Its documentation supports full Next.js applications as Node web services, and Eve documents a self-hosted Nitro Node service using eve build / eve start. This is a compatibility candidate, not an approved deployment or a claim that the current combined application already runs there.
+
+Before selecting a Render topology, prove:
+- The current Next.js + withEve integration can be split or run under a supported self-hosted process model.
+- Eve workflow storage, callbacks, schedules, session recovery, and scaling work across restarts.
+- Runtime environment variables and Neon auth cookie/JWT validation work on the new public origins.
+- WebSocket/streaming behavior, timeouts, background execution, and graceful shutdown meet product requirements.
+- The deployment can be operated within an explicitly approved cost ceiling.
+
+No Render service, paid resource, domain, or production environment is to be created until the design is validated and the user approves the resource and expected cost. Free Render web services can spin down after inactivity and are not assumed suitable for production.
+
+### 4. Remove the Vercel execution dependency
+
+The current execution-provider contract has only one enabled implementation: Vercel Sandbox. Moving the app server alone would therefore not complete the Vercel exit.
+
+Evaluate and implement an alternate provider behind the existing ExecutionProvider interface. Daytona is the first candidate already recorded in ADR-0002, but it must pass the full conformance suite before use:
+- Dedicated VM/kernel isolation appropriate for untrusted code.
+- Provider-enforced deny-all outbound network access.
+- No application, model, GitHub, database, or tenant credentials in the guest.
+- Resource, disk, process, file, time, output, and transfer bounds.
+- Cancellation that terminates the actual guest workload.
+- Idempotent cleanup and interruption reconciliation.
+- Snapshot integrity, tenant isolation, quota reservation, and spend controls.
+
+Do not leave a hidden Vercel Sandbox dependency in production execution paths. Do not provision Daytona or another paid execution account until security, pricing, quotas, and user approval are complete.
+
+### 5. APK build and distribution
+
+Use GitHub Actions to:
+- Install the pinned Node/pnpm and Expo dependencies.
+- Generate Android native project files reproducibly.
+- Run TypeScript checks, unit tests, and mobile-specific tests.
+- Build an APK with the Android Gradle toolchain.
+- Publish a test APK as a GitHub Actions artifact during development.
+- Publish a release APK through a GitHub Release only after release checks and explicit release approval.
+
+Signing:
+- Never commit Android signing keystores, passwords, API keys, or service credentials.
+- A debug APK may be used for internal installation/testing.
+- A production-signed APK requires user-approved signing-key custody and GitHub encrypted secrets. Do not create or rotate signing credentials without approval.
+
+## Proposed client structure
+
+- apps/android/: Expo application, navigation, screens, native components, app configuration, and Android build configuration.
+- packages/contracts/: only genuinely shared, platform-neutral API schemas and typed contracts; avoid a premature monorepo-wide refactor.
+- Existing app/, agent/, src/, and lib/ remain the server/backend implementation until an independently reviewed extraction is justified.
+
+The mobile experience should initially cover:
+1. Sign-in, sign-up, sign-out, and session recovery.
+2. Personal workspace and organization selection.
+3. Repository/workspace selection.
+4. Agent conversation with streaming responses and reconnect/resume.
+5. Clear plan, approval, execution, test, and review states.
+6. Model selection and account/workspace settings.
+7. Safe handling of backgrounding, network loss, retries, and expired sessions.
+
+Do not expose arbitrary shell execution, secrets, database access, Git writes, or deployment controls in the mobile client. The client is a presentation and API-consumption layer; all authorization remains server-side.
+
+## Incremental implementation plan
+
+1. **Compatibility spike:** verify Neon Managed Better Auth mobile cookies/deep links, existing API session acceptance, Eve browser transport from a React Native client, and current stream/reconnect behavior. No product code changes until the protocol is understood.
+2. **Mobile foundation:** create Expo app, pinned toolchain, navigation, design tokens, error/loading/empty states, and CI typecheck/test/build.
+3. **Authentication:** implement secure sign-in/session storage/deep links and prove API authorization with a real test account.
+4. **Workspace shell:** tenant selection, workspace list/create, repository selection, and account settings.
+5. **Agent transport:** connect to Eve using supported client transport; prove streaming, approval interactions, interruption recovery, and session resume.
+6. **Execution portability:** complete alternate sandbox provider evaluation and conformance tests; remove Vercel Sandbox from enabled runtime path.
+7. **Self-hosted backend:** build and run the current server on a local/container target, validate Render topology, then request approval before creating external resources.
+8. **APK pipeline:** reproducible unsigned/debug APK, install and smoke-test on Android, then separately establish production signing and GitHub Release flow.
+
+Each increment requires a recoverable Git checkpoint, independent tests, updated documentation, and a reviewed diff. The existing draft PR #26 remains open and unmerged.
+
+## Acceptance criteria
+
+- A user can install the APK on a supported Android device without a browser wrapper.
+- Sign-in is secure, session state survives app restarts, and expired sessions recover safely.
+- Tenant/workspace authorization is enforced by the backend for every request.
+- A user can create/select a workspace and start/resume an Eve session.
+- Agent output streams correctly; approvals are explicit and bound to the exact action; interrupted sessions recover.
+- No Vercel hosting or Vercel Sandbox runtime dependency remains in the released path.
+- Untrusted code execution passes the approved provider's isolation and deny-network conformance tests.
+- GitHub Actions builds the APK reproducibly and release artifacts are traceable to a commit.
+- No paid infrastructure, production release, or signing credential is created without explicit approval.
+
+## External references
+
+- Better Auth Expo integration: https://better-auth.com/docs/integrations/expo
+- Neon Managed Better Auth: https://neon.com/auth
+- Eve self-hosting: https://github.com/vercel/eve/blob/main/docs/guides/deployment/self-hosting.md
+- Eve deployment overview: https://github.com/vercel/eve/blob/main/docs/guides/deployment/index.md
+- Render Next.js deployment: https://render.com/docs/deploy-nextjs-app
+- Render service deployment: https://render.com/docs/your-first-deploy
+- Next.js deployment options: https://nextjs.org/docs/app/getting-started/deploying
+- Daytona TypeScript SDK: https://www.daytona.io/docs/en/typescript-sdk/
