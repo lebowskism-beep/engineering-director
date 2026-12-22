@@ -132,6 +132,7 @@ function WorkspaceCreator({
   const [repository, setRepository] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [requestKey, setRequestKey] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,12 +145,13 @@ function WorkspaceCreator({
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "idempotency-key": crypto.randomUUID(),
+            "idempotency-key": requestKey || crypto.randomUUID(),
           },
           body: JSON.stringify({ repository }),
         },
         tenantId,
       );
+      setRequestKey("");
       onCreated(result.workspace);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Workspace creation failed.");
@@ -167,7 +169,7 @@ function WorkspaceCreator({
       </div>
       <label>
         Repository URL or owner/repository
-        <input required value={repository} onChange={(event) => setRepository(event.target.value)} maxLength={2048} placeholder="https://github.com/owner/repository" />
+        <input required value={repository} onChange={(event) => { setRepository(event.target.value); setRequestKey(""); }} maxLength={2048} placeholder="https://github.com/owner/repository" />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="button-row">
