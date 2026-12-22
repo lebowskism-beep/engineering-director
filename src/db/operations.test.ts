@@ -279,7 +279,7 @@ function activeFenceResponses() {
       rowCount: 1,
     },
     {
-      rows: [{ status: "running", fencingToken: "1", sessionId: input.sessionId }],
+      rows: [{ status: "running", fencingToken: "1", sessionId: input.sessionId, initiatedBySubject: userSubject }],
       rowCount: 1,
     },
   ];
@@ -379,6 +379,25 @@ describe("operation lease lifecycle", () => {
       status: "terminal",
       operationId: fenceInput.operationId,
       terminalStatus: "succeeded",
+    });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not let another tenant member renew or finalize the operation", async () => {
+    const responses = activeFenceResponses();
+    responses[2] = {
+      rows: [{
+        status: "running",
+        fencingToken: "1",
+        sessionId: input.sessionId,
+        initiatedBySubject: "different-user",
+      }],
+      rowCount: 1,
+    };
+    const client = createClient(responses);
+
+    await expect(renewOperationLease(client, fenceInput)).rejects.toMatchObject({
+      code: "not_authorized",
     });
     expect(client.query).toHaveBeenCalledTimes(3);
   });
