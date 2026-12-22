@@ -123,6 +123,8 @@ export default defineTool({
         packageCount: result.packageCount,
         compressedBytes: result.compressedBytes,
         expandedBytes: result.expandedBytes,
+        npmCliVersion: result.npmCli.version,
+        npmCliSha256: result.npmCli.sha256,
       });
     }
     return result;
