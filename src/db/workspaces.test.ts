@@ -129,7 +129,7 @@ describe("getWorkspaceDatabaseRevision", () => {
 
   it("reports whether a durable workspace operation is active", async () => {
     const query = vi.fn(async (queryText: string) => ({
-      rows: queryText.includes("SELECT")
+      rows: queryText.includes("revision::text")
         ? [{ revision: "13", activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
         : [{ workspaceId, status: "active", role: "owner" }],
       rowCount: 1,
