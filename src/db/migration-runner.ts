@@ -177,9 +177,15 @@ export async function applySqlMigrations(
     for (const migration of input.migrations) {
       const existing = applied.find((entry) => entry.migrationId === migration.id);
       if (existing) {
+        if (existing.checksum === null) {
+          // Adopt a legacy migration record only after this exact migration
+          // has been supplied by the current, reviewed migration bundle.
+          await persistChecksum(client, migration);
+          continue;
+        }
         if (existing.checksum !== migration.checksum) {
           throw new Error(
-            `Migration ${migration.id} is already recorded with a different or missing checksum.`,
+            `Migration ${migration.id} is already recorded with a different checksum.`,
           );
         }
         continue;
