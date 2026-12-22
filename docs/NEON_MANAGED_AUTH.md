@@ -28,6 +28,19 @@ The Eve principal ID is `<tenant UUID>:<user subject>`. This keeps the same pers
 
 Eve's built-in session-member guard remains enabled. A user switching tenants receives a different principal identity and cannot reuse a session created under another tenant scope.
 
+## First-tenant bootstrap and tenant selection
+
+On a valid Neon bearer token, the AuthFn resolves the application tenant as follows:
+
+1. If `x-engineering-director-tenant` is present, verify that exact active membership.
+2. If no tenant header is present and the user has exactly one active membership, select it.
+3. If the user has no active memberships, create a `Personal workspace` tenant and `owner` membership in the same serializable transaction. The stable per-user idempotency key prevents duplicate first-tenant creation on retries.
+4. If the user has multiple active memberships, return `409 tenant_selection_required`; the browser must send the selected tenant ID on subsequent Eve requests.
+
+The bootstrap request, tenant, owner membership, and audit event commit atomically. A previously committed but incomplete reservation fails closed for manual reconciliation. A revoked membership is never silently restored. The first personal workspace name is currently a server-side default; tenant renaming and organization creation UI are not yet implemented.
+
+This path depends on the application schema being applied. Until then, the AuthFn fails closed with a service-unavailable response rather than accepting an unscoped caller.
+
 ## Browser SDK and Eve bearer-token transport
 
 The browser integration must use Neon's current React SPA SDK rather than implementing the Managed Better Auth protocol manually:
