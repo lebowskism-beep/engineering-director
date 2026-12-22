@@ -186,6 +186,7 @@ describe("guarded SQL migration runner", () => {
     ]);
     client.query.mockImplementation(async (queryText) => {
       if (queryText.includes("pg_advisory_lock")) return { rows: [], rowCount: null };
+      if (queryText.includes("to_regclass")) return { rows: [{ table_name: null }], rowCount: 1 };
       if (queryText === migration.sql) throw new Error("migration failed");
       if (queryText.includes("pg_advisory_unlock")) return { rows: [{ pg_advisory_unlock: true }], rowCount: 1 };
       throw new Error(`Unexpected query: ${queryText}`);
