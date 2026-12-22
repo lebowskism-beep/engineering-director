@@ -231,9 +231,7 @@ export async function createWorkspaceSnapshotIntent(
   }
   if (
     registeredRepository !== canonicalRepository ||
-    Number(workspace.revision) !== input.workspaceRevision ||
-    (typeof workspace.repositoryCommit === "string" &&
-      input.sourceCommit !== workspace.repositoryCommit)
+    Number(workspace.revision) !== input.workspaceRevision
   ) {
     throw new WorkspaceSnapshotError("workspace_changed", "The workspace source or revision changed before the snapshot was reserved.");
   }
