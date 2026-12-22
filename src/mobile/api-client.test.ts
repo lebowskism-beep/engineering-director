@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vitest";
+import { createMobileApiClient, MobileApiError } from "./api-client.js";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+describe("Engineering Director mobile API client", () => {
+  it("lists organizations with a fresh bearer token", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({
+        tenants: [{ tenantId: "tenant-1", name: "Personal workspace", role: "owner" }],
+      }),
+    );
+    const getAccessToken = vi.fn(async () => "short-lived-jwt");
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken,
+      fetch,
+    });
+
+    await expect(client.listTenants()).resolves.toEqual([
+      { tenantId: "tenant-1", name: "Personal workspace", role: "owner" },
+    ]);
+
+    expect(getAccessToken).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/tenants");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer short-lived-jwt");
+    expect(init?.method).toBe("GET");
+  });
+
+  it("scopes workspace listing to the selected organization", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({
+        workspaces: [{
+          tenantId: "tenant-1",
+          workspaceId: "workspace-1",
+          repositoryUrl: "https://github.com/acme/project",
+          status: "active",
+          role: "owner",
+        }],
+      }),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.listWorkspaces("tenant-1")).resolves.toHaveLength(1);
+    const [, init] = fetch.mock.calls[0]!;
+    expect(new Headers(init?.headers).get("x-engineering-director-tenant")).toBe("tenant-1");
+  });
+
+  it("fails closed without an access token", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => null,
+      fetch,
+    });
+
+    await expect(client.listTenants()).rejects.toMatchObject({
+      name: "MobileApiError",
+      status: 401,
+      code: "unauthenticated",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("preserves server authorization errors without exposing token data", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({ error: "Choose an organization.", code: "tenant_selection_required" }, 409),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.listWorkspaces("tenant-1")).rejects.toBeInstanceOf(MobileApiError);
+    await expect(client.listWorkspaces("tenant-1")).rejects.toMatchObject({
+      status: 409,
+      code: "tenant_selection_required",
+    });
+  });
+
+  it("rejects malformed server records", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({ tenants: [{ tenantId: "tenant-1", name: "Invalid", role: "superuser" }] }),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.listTenants()).rejects.toThrow("invalid organization record");
+  });
+
+  it("requires HTTPS outside local development", () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const options = { getAccessToken: async () => "jwt", fetch };
+    expect(() => createMobileApiClient({ ...options, baseUrl: "http://api.example.test" }))
+      .toThrow("must use HTTPS");
+    expect(() => createMobileApiClient({ ...options, baseUrl: "http://localhost:3000" }))
+      .not.toThrow();
+  });
+});
