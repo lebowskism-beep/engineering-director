@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { validRange } from "semver";
 import { readRepositoryFile } from "../github/github-readonly.js";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 import {
   fetchVerifiedNpmArtifact,
+  validateNpmTarballUrl,
   type AcquiredNpmArtifact,
 } from "./npm-acquisition.js";
 import {
@@ -154,6 +156,14 @@ function boundedBudget(
     throw new Error(`${name} must be a positive integer no greater than ${maximum}.`);
   }
   return value;
+}
+
+function validNpmCliEngine(value: string): boolean {
+  return typeof value === "string" && value.length > 0 && value.length <= 256 &&
+    value.split("").every((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    }) && validRange(value) !== null;
 }
 
 function blocked(
@@ -358,14 +368,26 @@ export async function acquireNpmDependencyBundle(
     acquiredNpmCli = await dependencies.acquireNpmCli(expectedNpmVersion, {
       signal: options.signal,
     });
+    const expectedNpmTarballUrl = `https://registry.npmjs.org/npm/-/npm-${expectedNpmVersion}.tgz`;
+    const verifiedNpmCliIntegrity = verifyNpmArtifactIntegrity(
+      acquiredNpmCli.integrity,
+      acquiredNpmCli.bytes,
+    );
     if (
       acquiredNpmCli.version !== expectedNpmVersion ||
       acquiredNpmCli.name !== "npm" ||
       acquiredNpmCli.byteLength !== acquiredNpmCli.bytes.byteLength ||
       acquiredNpmCli.byteLength <= 0 ||
-      acquiredNpmCli.byteLength > 50 * 1024 * 1024
+      acquiredNpmCli.byteLength > 50 * 1024 * 1024 ||
+      !/^[a-f0-9]{64}$/.test(acquiredNpmCli.sha256) ||
+      createHash("sha256").update(acquiredNpmCli.bytes).digest("hex") !== acquiredNpmCli.sha256 ||
+      validateNpmTarballUrl(acquiredNpmCli.tarballUrl).href !== expectedNpmTarballUrl ||
+      verifiedNpmCliIntegrity.status !== "verified" ||
+      verifiedNpmCliIntegrity.weak ||
+      verifiedNpmCliIntegrity.algorithm !== acquiredNpmCli.integrityAlgorithm ||
+      !validNpmCliEngine(acquiredNpmCli.nodeEngine)
     ) {
-      throw new Error("The acquired npm CLI toolchain does not match the exact packageManager pin.");
+      throw new Error("The acquired npm CLI toolchain does not match the exact packageManager pin or its integrity metadata.");
     }
     npmCliReport = await transaction.stageVerifiedNpmCliArtifact({
       ...acquiredNpmCli,
@@ -379,12 +401,30 @@ export async function acquireNpmDependencyBundle(
       npmCliReport.compressedBytes !== acquiredNpmCli.byteLength ||
       !Number.isSafeInteger(npmCliReport.expandedBytes) ||
       npmCliReport.expandedBytes <= 0 ||
-      npmCliReport.expandedBytes > 100 * 1024 * 1024
+      npmCliReport.expandedBytes > 100 * 1024 * 1024 ||
+      !Number.isSafeInteger(npmCliReport.expandedFileBytes) ||
+      npmCliReport.expandedFileBytes < 0 ||
+      npmCliReport.expandedFileBytes > npmCliReport.expandedBytes ||
+      !Number.isSafeInteger(npmCliReport.entryCount) ||
+      npmCliReport.entryCount <= 0 ||
+      npmCliReport.entryCount > 10_000 ||
+      !Number.isSafeInteger(npmCliReport.fileCount) ||
+      npmCliReport.fileCount <= 0 ||
+      !Number.isSafeInteger(npmCliReport.directoryCount) ||
+      npmCliReport.directoryCount < 0 ||
+      npmCliReport.fileCount + npmCliReport.directoryCount !== npmCliReport.entryCount ||
+      npmCliReport.cliPath !== "/tmp/engineering-director-npm-cli/bin/npm-cli.js"
     ) {
       throw new Error("The isolated npm CLI extraction preflight returned invalid or mismatched metadata.");
     }
     totalCompressedBytes = acquiredNpmCli.byteLength;
     totalExpandedBytes = npmCliReport.expandedBytes;
+    if (totalCompressedBytes > maxCompressedBytes) {
+      throw new Error("The npm dependency bundle exceeds its aggregate compressed-byte budget.");
+    }
+    if (totalExpandedBytes > maxExpandedBytes) {
+      throw new Error("The npm dependency bundle exceeds its aggregate expanded-byte budget.");
+    }
 
     for (const plannedPackage of plan.packages) {
       if (options.signal?.aborted) {
