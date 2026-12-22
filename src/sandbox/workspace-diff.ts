@@ -4,7 +4,7 @@ import {
   validateWorkspaceText,
   workspaceFilePath,
 } from "./workspace-path.js";
-import type { WorkspaceBaselineRecord } from "../../agent/lib/workspace-baselines.js";
+import type { WorkspaceBaselineRecord } from "./workspace-baseline.js";
 
 export interface WorkspaceBaselineSource {
   repository: string;
