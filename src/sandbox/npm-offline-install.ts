@@ -654,10 +654,14 @@ export async function installNpmDependenciesInIsolatedSandbox(
 
     let bundle: BundleManifest;
     let offlineLockfile: ReturnType<typeof createOfflineNpmLockfile>;
+  let npmCliPath: string;
     try {
       bundle = parseBundleManifest(bundleBytes);
       validateBundleAgainstPlan(bundle, input, repository, commitSha, plan);
-      const uniqueDigests = [...new Set(bundle.artifacts.map((artifact) => artifact.sha256))];
+      const uniqueDigests = [...new Set([
+        ...bundle.artifacts.map((artifact) => artifact.sha256),
+        bundle.toolchain.npmCli.sha256,
+      ])];
       for (const digest of uniqueDigests) {
         const artifactPath = `${PROJECT_ROOT}/.engineering-director/artifacts/${digest}.tgz`;
         const verification = await runBoundedCommand(sandbox, {
@@ -686,6 +690,26 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ) {
         throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
       }
+
+      const extraction = await runBoundedCommand(sandbox, {
+        cmd: "node",
+        args: [
+          `${PROJECT_ROOT}/.engineering-director/preflight/npm-cli-extract-cli.mjs`,
+          bundle.toolchain.npmCli.sha256,
+          bundle.toolchain.npmCli.version,
+          bundle.toolchain.npmCli.nodeEngine,
+        ],
+        cwd: PROJECT_ROOT,
+        env: NPM_INSTALL_ENV,
+        timeoutMs: NPM_CLI_EXTRACTION_TIMEOUT_MS,
+      });
+      if (extraction.exitCode !== 0) {
+        throw new Error("The verified npm CLI archive could not be safely extracted in the isolated microVM.");
+      }
+      npmCliPath = parseNpmCliExtractionReport(
+        extraction.stdout,
+        bundle.toolchain.npmCli,
+      );
     } catch {
       return blocked(
         input,
@@ -716,30 +740,22 @@ export async function installNpmDependenciesInIsolatedSandbox(
       cwd: PROJECT_ROOT,
       timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
     });
-    const npmCommand = await runBoundedCommand(sandbox, {
-      cmd: "npm",
-      args: ["--version"],
-      cwd: PROJECT_ROOT,
-      env: NPM_INSTALL_ENV,
-      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
-    });
     const nodeVersion = valid(nodeCommand.stdout.trim());
-    const npmVersion = valid(npmCommand.stdout.trim());
-    if (nodeCommand.exitCode !== 0 || !nodeVersion || npmCommand.exitCode !== 0 || !npmVersion) {
+    if (nodeCommand.exitCode !== 0 || !nodeVersion) {
       return blocked(
         input,
         repository,
-        "The selected snapshot does not provide a valid Node.js and npm runtime.",
+        "The selected snapshot does not provide a valid Node.js runtime.",
         Date.now() - startedAt,
       );
     }
 
-    const expectedNpmVersion = plan.packageManager.split("@")[1].split("+")[0];
-    if (npmVersion !== expectedNpmVersion) {
+    const npmCli = bundle.toolchain.npmCli;
+    if (!satisfies(nodeVersion, npmCli.nodeEngine)) {
       return blocked(
         input,
         repository,
-        `The sandbox npm version (${npmVersion}) does not match the approved packageManager version (${expectedNpmVersion}).`,
+        `The sandbox Node.js version (${nodeVersion}) does not satisfy the npm CLI engine range.`,
         Date.now() - startedAt,
       );
     }
@@ -752,10 +768,32 @@ export async function installNpmDependenciesInIsolatedSandbox(
       );
     }
 
+    const npmCliVersionCommand = await runBoundedCommand(sandbox, {
+      cmd: "node",
+      args: [npmCliPath, "--version"],
+      cwd: PROJECT_ROOT,
+      env: NPM_INSTALL_ENV,
+      timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
+    });
+    const npmVersion = valid(npmCliVersionCommand.stdout.trim());
+    if (
+      npmCliVersionCommand.exitCode !== 0 ||
+      !npmVersion ||
+      npmVersion !== npmCli.version
+    ) {
+      return blocked(
+        input,
+        repository,
+        "The extracted npm CLI version does not match the exact approved packageManager pin.",
+        Date.now() - startedAt,
+      );
+    }
+
     throwIfAborted(input.signal);
     const install = await runBoundedCommand(sandbox, {
-      cmd: "npm",
+      cmd: "node",
       args: [
+        npmCliPath,
         "ci",
         "--offline",
         "--ignore-scripts",
