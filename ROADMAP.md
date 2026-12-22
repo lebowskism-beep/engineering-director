@@ -142,7 +142,9 @@ No production deployment is configured or permitted by default. A human must exp
 - [ ] Verify Neon Managed Better Auth sign-in, token retrieval, secure cookie/session persistence, refresh, and sign-out on a real Android runtime. The generic Better Auth Expo plugin cannot be assumed compatible with the managed Neon service.
 - [ ] Create the Expo + React Native Android application with native screens and navigation. Do not use a WebView wrapper.
 - [ ] Add GitHub Actions Android typecheck/test/build and debug APK artifact workflow. Keep signing keys out of Git.
-- [ ] Evaluate self-hosted Next.js + Eve topology. Render is a candidate only; prove workflow persistence, callbacks, streaming, restarts, and auth before selecting it.
+- [ ] Configure Eve's Postgres Workflow world (exact compatible `@workflow/world-postgres` release) and verify session/approval/event durability against isolated CI PostgreSQL.
+- [ ] Validate the existing `withEve` Next.js integration on a self-hosted Node process: `eve build` then `next build` then `next start`.
+- [ ] Evaluate Render as a single Node Web Service for Next.js + embedded Eve. Free instances spin down and are not a durable-agent production target; obtain explicit approval for any paid service before provisioning.
 - [ ] Implement and verify a non-Vercel isolated execution provider behind ExecutionProvider. Vercel Sandbox remains the only current enabled provider; moving the web server alone is not a full Vercel exit.
 - [ ] Replace the current Vercel AI Gateway dependency with direct provider SDKs or an independent gateway while preserving model allowlists, per-user preferences, server-only credentials, streaming/tool compatibility, and spend controls.
 - [ ] Complete end-to-end Android install, authentication, workspace selection, Eve chat, approvals, and session recovery tests.
