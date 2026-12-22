@@ -39,25 +39,26 @@ export interface VercelNpmBundleTransactionHandle {
 
 export interface VercelNpmSandboxCommandResult {
   exitCode: number;
-  stdout(): Promise<string>;
-  stderr(): Promise<string>;
+  stdout(options?: { signal?: AbortSignal }): Promise<string>;
+  stderr(options?: { signal?: AbortSignal }): Promise<string>;
 }
 
 export interface VercelNpmSandbox {
-  mkDir(path: string): Promise<void>;
-  writeFiles(files: Array<{ path: string; content: Buffer }>): Promise<void>;
+  mkDir(path: string, options?: { signal?: AbortSignal }): Promise<void>;
+  writeFiles(files: Array<{ path: string; content: Buffer }>, options?: { signal?: AbortSignal }): Promise<void>;
   runCommand(options: {
     cmd: string;
     args: string[];
     cwd: string;
     timeoutMs: number;
+    signal?: AbortSignal;
   }): Promise<VercelNpmSandboxCommandResult>;
-  snapshot(): Promise<{ snapshotId: string }>;
+  snapshot(options?: { signal?: AbortSignal }): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
 }
 
 export interface VercelNpmBundleTransactionDependencies {
-  createSandbox(): Promise<VercelNpmSandbox>;
+  createSandbox(signal?: AbortSignal): Promise<VercelNpmSandbox>;
   loadRuntimeFiles(): Promise<Array<{ path: string; content: Buffer }>>;
 }
 
@@ -142,12 +143,13 @@ function throwIfAborted(signal?: AbortSignal): void {
 export async function beginVercelNpmBundleTransaction(
   input: VercelNpmBundleTransactionOptions,
   dependencies: VercelNpmBundleTransactionDependencies = {
-    createSandbox: async () => Sandbox.create({
+    createSandbox: async (signal) => Sandbox.create({
       image: "vercel/sandbox/node:24",
       persistent: false,
       networkPolicy: "deny-all",
       timeout: SANDBOX_SESSION_TIMEOUT_MS,
       resources: { vcpus: 1 },
+      signal,
     }),
     loadRuntimeFiles: loadNpmPreflightRuntimeFiles,
   },
@@ -155,12 +157,12 @@ export async function beginVercelNpmBundleTransaction(
   assertWithinTransactionLimits(input);
   throwIfAborted(input.signal);
 
-  const sandbox = await dependencies.createSandbox();
-
+  let sandbox: VercelNpmSandbox | undefined;
   let finalized = false;
   let abortRequested = false;
   let stopPromise: Promise<unknown> | undefined;
   const stopSandbox = () => {
+    if (!sandbox) return Promise.resolve();
     stopPromise ??= sandbox.stop();
     return stopPromise;
   };
@@ -180,14 +182,25 @@ export async function beginVercelNpmBundleTransaction(
 
   try {
     throwIfAborted(input.signal);
+    sandbox = await dependencies.createSandbox(input.signal);
+    if (abortRequested || input.signal?.aborted) {
+      await stopSandbox().catch(() => undefined);
+      throwIfAborted(input.signal);
+    }
+    const activeSandbox = sandbox;
     const runtimeFiles = await dependencies.loadRuntimeFiles();
-    await sandbox.mkDir("project/node_modules/tar/dist/esm");
-    await sandbox.mkDir("project/.engineering-director/preflight");
-    await sandbox.mkDir(`project/${SANDBOX_ARTIFACT_DIRECTORY}`);
-    await sandbox.writeFiles(runtimeFiles.map((file) => ({
+    throwIfAborted(input.signal);
+    await activeSandbox.mkDir("project/node_modules/tar/dist/esm", { signal: input.signal });
+    throwIfAborted(input.signal);
+    await activeSandbox.mkDir("project/.engineering-director/preflight", { signal: input.signal });
+    throwIfAborted(input.signal);
+    await activeSandbox.mkDir(`project/${SANDBOX_ARTIFACT_DIRECTORY}`, { signal: input.signal });
+    throwIfAborted(input.signal);
+    await activeSandbox.writeFiles(runtimeFiles.map((file) => ({
       path: file.path.replace("/vercel/sandbox/", ""),
       content: file.content,
-    })));
+    })), { signal: input.signal });
+    throwIfAborted(input.signal);
 
     const transaction: NpmDependencyBundleTransaction = {
       async stageVerifiedArtifact(artifact) {
@@ -229,15 +242,16 @@ export async function beginVercelNpmBundleTransaction(
         const relativeArtifactPath = `${SANDBOX_ARTIFACT_DIRECTORY}/${artifact.sha256}.tgz`;
         const absoluteArtifactPath = `${SANDBOX_PROJECT_ROOT}/${relativeArtifactPath}`;
         if (!sameDigest) {
-          await sandbox.writeFiles([{
+          await activeSandbox.writeFiles([{
             path: `project/${relativeArtifactPath}`,
             content: Buffer.from(artifact.bytes),
-          }]);
+          }], { signal: input.signal });
+          throwIfAborted(input.signal);
         }
 
         const command = sameDigest
           ? null
-          : await sandbox.runCommand({
+          : await activeSandbox.runCommand({
           cmd: "node",
           args: [
             `${SANDBOX_PROJECT_ROOT}/.engineering-director/preflight/npm-tarball-preflight-cli.mjs`,
@@ -245,10 +259,16 @@ export async function beginVercelNpmBundleTransaction(
           ],
             cwd: SANDBOX_PROJECT_ROOT,
             timeoutMs: ARCHIVE_PREFLIGHT_TIMEOUT_MS,
+            signal: input.signal,
           });
+        throwIfAborted(input.signal);
         const [stdout, stderr] = command
-          ? await Promise.all([command.stdout(), command.stderr()])
+          ? await Promise.all([
+              command.stdout({ signal: input.signal }),
+              command.stderr({ signal: input.signal }),
+            ])
           : ["", ""];
+        throwIfAborted(input.signal);
         if (command && command.exitCode !== 0) {
           throw new Error(
             stderr.length > 0
@@ -329,16 +349,17 @@ export async function beginVercelNpmBundleTransaction(
             left.packageKey.localeCompare(right.packageKey)
           ),
         };
-        await sandbox.writeFiles([{
+        await activeSandbox.writeFiles([{
           path: `project/${SANDBOX_BUNDLE_MANIFEST}`,
           content: Buffer.from(JSON.stringify(manifest)),
-        }]);
+        }], { signal: input.signal });
+        throwIfAborted(input.signal);
 
         // Cancellation can arrive while the manifest is written or while
         // Vercel creates the snapshot. Check on both sides of that async work
         // so a cancelled acquisition is never reported as a committed bundle.
         throwIfAborted(input.signal);
-        const snapshot = await sandbox.snapshot();
+        const snapshot = await activeSandbox.snapshot({ signal: input.signal });
         throwIfAborted(input.signal);
         if (abortRequested) {
           throw new Error("The npm dependency bundle transaction was cancelled.");
