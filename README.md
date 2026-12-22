@@ -18,7 +18,7 @@ The Eve agent exposes:
 - Compare staged files with their protected original baseline and return a bounded unified diff.
 - Run bounded static syntax checks on staged JavaScript, TypeScript, and JSON files without executing project code.
 - Analyze a staged Node.js `package.json`, dependency declarations, package-manager selection, staged lockfiles, Node engine requirement, and install lifecycle script names without running scripts or installing packages.
-- Inspect staged npm lockfiles (v2/v3) for package counts, tarball origins, integrity metadata shape, linked packages, and install-script flags without downloading or executing packages.
+- Inspect staged npm lockfiles (v2/v3) for package counts, tarball origins, integrity metadata shape, linked packages, and install-script flags without downloading or executing packages.\n- Verify already-acquired npm artifact bytes against lockfile SRI metadata with a bounded, pure verifier; this does not fetch or install packages.
 - In hosted Vercel sessions only, run the fixed Node.js built-in test discovery command with a 30-second timeout; this does not run package scripts or install dependencies.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
