@@ -44,24 +44,16 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 - Limit each text file to 100 KB and unified diff output to 220 KB.
 - Apply a best-effort aggregate ceiling of 20 MB and 400 files per repository workspace before writes and staging. Usage is measured from the sandbox filesystem and malformed or failed measurements block the write.
 - These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
-- Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
+- Store only the original file's SHA-256 digest, size, and immutable commit SHA in trusted Eve session state. Never store original contents in the executable workspace.
 - Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
 - Stage regular UTF-8 files only; reject symlinks, submodules, and binary files.
 - Do not expose arbitrary filesystem paths or host filesystem access.
 
 ## Execution contract
 
-The workspace exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, static syntax validation for JavaScript, TypeScript, and JSON, and one restricted hosted test command:
-- `run_node_tests` invokes only `node --test --test-reporter=dot` from the validated repository workspace root.
-- The command and arguments are authored server-side. The model cannot supply a command, shell fragment, environment, path, or test filter.
-- It runs only when `VERCEL === "1"`, because the local just-bash fallback is not a Node.js runtime.
-- The command has a 30-second abort timeout and forwards the Eve turn cancellation signal.
-- It does not run `package.json` scripts, package-manager commands, dependency installation, or arbitrary shell.
-- Test files are untrusted executable code. They run only inside the hosted Vercel Sandbox with deny-all network egress and no trusted credentials.
-- Stdout and stderr returned to the model are capped at 16 KB each. The dot reporter reduces routine output; the sandbox still captures output before the tool applies the return cap.
-- A zero exit code is required for `passed`; non-zero exit codes are `failed`. Timeout and cancellation are surfaced distinctly.
-- This is a narrow first execution capability, not a general build system. It works only when the staged project has Node.js test files and any required dependencies already available in the sandbox. Dependencies are not currently provisioned.
+The workspace exposes scoped file reads/writes, immutable-commit staging, trusted session-state baseline metadata, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON. It currently exposes no project-code execution command.
 
+Project-code execution is disabled. The previous fixed Node test tool was removed after an audit found that untrusted test files ran in the same session filesystem as trusted baseline files and other staged repositories. Deny-all network egress did not prevent these filesystem accesses. Re-enable execution only after a separate per-repository sandbox receives only that repository's working files, has no access to trusted session state or sibling workspaces, and enforces provider-level resource limits.
 Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
 
 ## Dependency manifest inspection
@@ -110,9 +102,9 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Live verification that no credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [x] Add a fixed Node.js built-in test command for hosted sandbox sessions.
-- [x] Add turn cancellation, a 30-second timeout, and bounded model-visible output to the Node test tool.
-- [ ] Verify Node test execution in a live hosted Eve session.
+- [ ] Implement a separate per-repository execution sandbox that receives only project working files and cannot access trusted session state or sibling workspaces.
+- [ ] Reintroduce bounded test execution only after isolated sandbox filesystem and resource controls are verified.
+- [ ] Verify isolated per-repository test execution in a live hosted Eve session.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Complete independent security review.
 - [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
