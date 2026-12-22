@@ -14,6 +14,16 @@ const alphaBytes = Buffer.from("alpha tarball fixture");
 const betaBytes = Buffer.from("beta tarball fixture");
 const alphaIntegrity = "sha512-" + createHash("sha512").update(alphaBytes).digest("base64");
 const betaIntegrity = "sha512-" + createHash("sha512").update(betaBytes).digest("base64");
+const npmCliBytes = Buffer.from("npm CLI toolchain fixture");
+const npmCliIntegrity = "sha512-" + createHash("sha512").update(npmCliBytes).digest("base64");
+const npmCliSha256 = createHash("sha256").update(npmCliBytes).digest("hex");
+const npmCliMetadata = {
+  name: "npm" as const,
+  version: "10.8.2",
+  nodeEngine: "^18.17.0 || >=20.5.0",
+  tarballUrl: "https://registry.npmjs.org/npm/-/npm-10.8.2.tgz",
+  integrity: npmCliIntegrity,
+};
 
 const packageJson = JSON.stringify({
   name: "fixture-project",
@@ -95,7 +105,12 @@ function makeTransaction(options: {
   failStageAt?: number;
 } = {}) {
   const staged: Array<{ packageKey: string; name: string; version: string; sha256: string; bytes: Uint8Array }> = [];
+  const toolchainStaged: Array<{ name: string; version: string; sha256: string; bytes: Uint8Array }> = [];
   const transaction: NpmDependencyBundleTransaction = {
+    stageToolchainArtifact: vi.fn(async (input) => {
+      toolchainStaged.push(input);
+      return preflight(input, options.preflightOverride?.(input));
+    }),
     stageVerifiedArtifact: vi.fn(async (input) => {
       if (options.failStageAt === staged.length + 1) throw new Error("sandbox transfer failed");
       staged.push(input);
@@ -104,12 +119,13 @@ function makeTransaction(options: {
     commit: vi.fn(async () => ({
       bundleId: "bundle-fixture-001",
       artifactCount: staged.length,
-      compressedBytes: staged.reduce((total, item) => total + item.bytes.byteLength, 0),
-      expandedBytes: staged.length * 512,
+      toolchainArtifactCount: toolchainStaged.length,
+      compressedBytes: [...staged, ...toolchainStaged].reduce((total, item) => total + item.bytes.byteLength, 0),
+      expandedBytes: (staged.length + toolchainStaged.length) * 512,
     })),
     rollback: vi.fn(async () => undefined),
   };
-  return { transaction, staged };
+  return { transaction, staged, toolchainStaged };
 }
 
 function dependencies(
@@ -119,7 +135,11 @@ function dependencies(
   return {
     readFile: async (_repository, path) =>
       path === "package.json" ? sources.manifest : sources.lockfile,
+    readNpmCliMetadata: async () => npmCliMetadata,
     download: vi.fn(async (url) => {
+      if (url.includes("/npm/-/npm-")) {
+        return { bytes: npmCliBytes, byteLength: npmCliBytes.byteLength, integrityAlgorithm: "sha512" as const };
+      }
       if (url.includes("/alpha/")) {
         return { bytes: alphaBytes, byteLength: alphaBytes.byteLength, integrityAlgorithm: "sha512" as const };
       }
@@ -164,14 +184,17 @@ describe("acquireNpmDependencyBundle", () => {
       planId,
       bundleId: "bundle-fixture-001",
       packageCount: 2,
-      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
-      expandedBytes: 1_024,
+      npmCliVersion: "10.8.2",
+      toolchainArtifactCount: 1,
+      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength + npmCliBytes.byteLength,
+      expandedBytes: 1_536,
       artifacts: [
         { packageKey: "node_modules/alpha", name: "alpha", version: "1.0.0" },
         { packageKey: "node_modules/beta", name: "beta", version: "2.0.0" },
       ],
     });
     expect(staged).toHaveLength(2);
+    expect(transaction.stageToolchainArtifact).toHaveBeenCalledOnce();
     expect(downloadOrder).toHaveLength(2);
     expect(maxConcurrentDownloads).toBe(1);
     expect(transaction.commit).toHaveBeenCalledOnce();
@@ -254,6 +277,9 @@ describe("acquireNpmDependencyBundle", () => {
     const { transaction, staged } = makeTransaction();
     const deps = dependencies(transaction, {
       download: vi.fn(async (url) => {
+        if (url.includes("/npm/-/npm-")) {
+          return { bytes: npmCliBytes, byteLength: npmCliBytes.byteLength, integrityAlgorithm: "sha512" as const };
+        }
         if (url.includes("/beta/")) throw new Error("registry unavailable");
         return { bytes: alphaBytes, byteLength: alphaBytes.byteLength, integrityAlgorithm: "sha512" as const };
       }),
@@ -269,7 +295,7 @@ describe("acquireNpmDependencyBundle", () => {
 
   it("rolls back if isolated preflight reports the wrong package identity", async () => {
     const { transaction, staged } = makeTransaction({
-      preflightOverride: () => ({ packageName: "attacker-package" }),
+      preflightOverride: (input) => input.name === "npm" ? {} : ({ packageName: "attacker-package" }),
     });
     await expect(acquireNpmDependencyBundle(
       { repository, commitSha, planId },
@@ -284,7 +310,7 @@ describe("acquireNpmDependencyBundle", () => {
     await expect(acquireNpmDependencyBundle(
       { repository, commitSha, planId },
       dependencies(compressed.transaction),
-      { maxCompressedBytes: alphaBytes.byteLength },
+      { maxCompressedBytes: npmCliBytes.byteLength + alphaBytes.byteLength },
     )).rejects.toThrow("aggregate compressed-byte budget");
     expect(compressed.transaction.rollback).toHaveBeenCalledOnce();
 
@@ -300,11 +326,13 @@ describe("acquireNpmDependencyBundle", () => {
   it("rejects tampered artifact bytes before staging", async () => {
     const { transaction, staged } = makeTransaction();
     const deps = dependencies(transaction, {
-      download: async () => ({
-        bytes: Buffer.from("tampered bytes"),
-        byteLength: Buffer.byteLength("tampered bytes"),
-        integrityAlgorithm: "sha512",
-      }),
+      download: async (url) => url.includes("/npm/-/npm-")
+        ? { bytes: npmCliBytes, byteLength: npmCliBytes.byteLength, integrityAlgorithm: "sha512" }
+        : {
+            bytes: Buffer.from("tampered bytes"),
+            byteLength: Buffer.byteLength("tampered bytes"),
+            integrityAlgorithm: "sha512",
+          },
     });
     await expect(acquireNpmDependencyBundle(
       { repository, commitSha, planId },
@@ -337,8 +365,9 @@ describe("acquireNpmDependencyBundle", () => {
     vi.spyOn(transaction, "commit").mockResolvedValue({
       bundleId: "",
       artifactCount: 2,
-      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
-      expandedBytes: 1_024,
+      toolchainArtifactCount: 1,
+      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength + npmCliBytes.byteLength,
+      expandedBytes: 1_536,
     });
     await expect(acquireNpmDependencyBundle(
       { repository, commitSha, planId },
