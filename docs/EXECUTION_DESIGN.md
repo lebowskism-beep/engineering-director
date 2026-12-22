@@ -139,7 +139,9 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Add per-invocation disposable Vercel microVM execution that receives only selected repository working files, with no baseline or sibling workspace access.
-- [x] Reintroduce only dependency-free Node test discovery in the disposable microVM; dependency installation and general build commands remain disabled.
+- [x] Reintroduce dependency-free Node test discovery in the disposable microVM.
+- [x] Add an internal snapshot-backed offline npm install/test prototype with SRI-verified artifacts, deny-all network, and lifecycle scripts disabled; it is not an agent tool and has not been live-hosted-verified.
+- [ ] Provision the exact npm CLI version required by each project and integrate native every-call approval before enabling dependency-bearing execution.
 - [ ] Verify isolated per-repository test execution in a live hosted Eve session.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Complete independent security review.
