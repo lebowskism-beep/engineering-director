@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const client = {
+    query: vi.fn(async () => ({
+      rows: [{
+        tenantId: "10000000-0000-4000-8000-000000000001",
+        name: "Engineering Team",
+        role: "owner",
+      }],
+      rowCount: 1,
+    })),
+    release: vi.fn(),
+  };
+  return {
+    client,
+    authenticateNeonUser: vi.fn(),
+    createTenantForUser: vi.fn(),
+    withDatabaseTransaction: vi.fn(async (work: (client: typeof client) => Promise<unknown>) => work(client)),
+  };
+});
+
+vi.mock("../../../src/auth/neon-managed-auth", () => ({
+  authenticateNeonUser: mocks.authenticateNeonUser,
+}));
+vi.mock("../../../src/db/tenant-provisioning", () => ({
+  createTenantForUser: mocks.createTenantForUser,
+  TenantProvisioningError: class TenantProvisioningError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
+}));
+vi.mock("../../../src/db/transaction", () => ({
+  withDatabaseTransaction: mocks.withDatabaseTransaction,
+}));
+
+import { GET, POST } from "./route";
+
+const userSubject = "neon-user-subject-123";
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const origin = "https://engineering-director.example";
+const endpoint = `${origin}/api/tenants`;
+
+function request(
+  method: "GET" | "POST",
+  options: {
+    body?: string;
+    headers?: Record<string, string>;
+    includeOrigin?: boolean;
+  } = {},
+): Request {
+  const headers = new Headers(options.headers);
+  if (options.includeOrigin !== false) headers.set("origin", origin);
+  return new Request(endpoint, {
+    method,
+    headers,
+    ...(options.body !== undefined ? { body: options.body } : {}),
+  });
+}
+
+describe("tenant API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.createTenantForUser.mockResolvedValue({
+      tenantId,
+      name: "Engineering Team",
+      role: "owner",
+      created: true,
+    });
+    mocks.client.query.mockResolvedValue({
+      rows: [{ tenantId, name: "Engineering Team", role: "owner" }],
+      rowCount: 1,
+    });
+    mocks.withDatabaseTransaction.mockImplementation(async (work) => work(mocks.client));
+  });
+
+  it("lists only the authenticated user's active organizations", async () => {
+    const response = await GET(request("GET"));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
+    });
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.client.query).toHaveBeenCalledWith(
+      expect.stringContaining("membership.user_subject = $1"),
+      [userSubject],
+    );
+    expect(mocks.createTenantForUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin organization creation before authentication or database access", async () => {
+    const response = await POST(request("POST", {
+      body: JSON.stringify({ name: "Engineering Team" }),
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "request-123",
+      },
+      includeOrigin: false,
+    }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("creates an organization with the authenticated owner and stable idempotency key", async () => {
+    const response = await POST(request("POST", {
+      body: JSON.stringify({ name: "Engineering Team" }),
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "request-123",
+      },
+    }));
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({
+      tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
+      createdTenantId: tenantId,
+    });
+    expect(mocks.createTenantForUser).toHaveBeenCalledWith(mocks.client, {
+      userSubject,
+      requestKey: "request-123",
+      name: "Engineering Team",
+    });
+  });
+
+  it("requires an idempotency key for named organization creation", async () => {
+    const response = await POST(request("POST", {
+      body: JSON.stringify({ name: "Engineering Team" }),
+      headers: { "content-type": "application/json" },
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.createTenantForUser).not.toHaveBeenCalled();
+  });
+
+  it("bootstraps the first personal organization only when none exists", async () => {
+    mocks.client.query
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({
+        rows: [{ tenantId, name: "Personal workspace", role: "owner" }],
+        rowCount: 1,
+      });
+
+    const response = await POST(request("POST"));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      tenants: [{ tenantId, name: "Personal workspace", role: "owner" }],
+    });
+    expect(mocks.createTenantForUser).toHaveBeenCalledWith(mocks.client, {
+      userSubject,
+      requestKey: "first-personal-tenant-v1",
+      name: "Personal workspace",
+    });
+  });
+
+  it("rejects malformed JSON and oversized request bodies", async () => {
+    const malformed = await POST(request("POST", {
+      body: "{",
+      headers: { "content-type": "application/json" },
+    }));
+    expect(malformed.status).toBe(400);
+
+    const oversized = await POST(request("POST", {
+      body: JSON.stringify({ name: "x".repeat(3000) }),
+      headers: { "content-type": "application/json" },
+    }));
+    expect(oversized.status).toBe(413);
+    expect(mocks.createTenantForUser).not.toHaveBeenCalled();
+  });
+});
