@@ -35,7 +35,7 @@
 The latest npm tarball preflight CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **181 passed across 24 test files**.
+- Unit tests: **194 passed across 25 test files**.
 - Eve build: passed.
 
 Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51114255014
