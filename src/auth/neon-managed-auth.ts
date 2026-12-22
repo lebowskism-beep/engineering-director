@@ -101,9 +101,19 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       });
     }
 
+    let jwks: JWTVerifyGetKey;
+    try {
+      jwks = options.jwks ?? getJwks();
+    } catch {
+      throw new HttpError(503, {
+        code: "authentication_unavailable",
+        message: "Sign-in verification is temporarily unavailable. Try again shortly.",
+      });
+    }
+
     let userSubject: string;
     try {
-      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, options.jwks ?? getJwks());
+      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, jwks);
       userSubject = verifiedSubject;
     } catch {
       throw new UnauthenticatedError({
@@ -112,7 +122,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       });
     }
 
-    let membership;
+    let membership: ActiveTenantMembership | null;
     try {
       membership = options.resolveMembership
         ? await options.resolveMembership(tenantId, userSubject)
