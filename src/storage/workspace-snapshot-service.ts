@@ -14,7 +14,6 @@ import {
 import {
   createNeonObjectStorage,
   getNeonObjectStorageConfig,
-  type NeonObjectStorage,
 } from "./neon-object-storage.js";
 import type { WorkspaceObjectStorage } from "./workspace-object-storage.js";
 
