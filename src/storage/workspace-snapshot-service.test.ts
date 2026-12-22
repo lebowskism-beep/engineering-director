@@ -104,7 +104,7 @@ describe("workspace snapshot storage saga", () => {
     expect(f.withTransaction).toHaveBeenCalledTimes(2);
     expect(f.createIntent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       tenantId, workspaceId, userSubject, operationId,
-      repository,
+      repository: "acme/engineering-director",
       workspaceRevision: 7,
       archiveSha256: f.archive.archiveSha256,
       manifestSha256: f.archive.manifestSha256,
@@ -180,11 +180,13 @@ describe("workspace snapshot storage saga", () => {
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
 
     const tampered = fixture();
+    const tamperedBody = Buffer.from(tampered.archive.body);
+    tamperedBody[0] ^= 1;
     tampered.getArchive
       .mockImplementationOnce(async () => null)
       .mockImplementation(async () => ({
-        body: Buffer.from("tampered"),
-        contentLength: 8,
+        body: tamperedBody,
+        contentLength: tamperedBody.byteLength,
         etag: null,
       }));
     await expect(persistWorkspaceSnapshot({
