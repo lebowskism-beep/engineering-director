@@ -70,21 +70,45 @@ describe("Neon Managed Better Auth verification", () => {
     expect(resolveMembership).not.toHaveBeenCalled();
   });
 
-  it("rejects missing tenant selection and invalid tokens", async () => {
-    const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => null) });
-    const noTenant = new Request("https://agent.example.test/eve/v1/session", {
+  it("selects or bootstraps a personal tenant when no tenant header is supplied", async () => {
+    const resolveDefaultMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
+    const auth = neonManagedAuth({ jwks, resolveDefaultMembership });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: { authorization: `Bearer ${validToken}` },
     });
-    const badToken = new Request("https://agent.example.test/eve/v1/session", {
-      headers: {
-        authorization: "Bearer invalid.token.value",
-        "x-engineering-director-tenant": tenantId,
-      },
+
+    await expect(auth(request)).resolves.toMatchObject({
+      authenticator: "neon-managed-better-auth",
+      principalId: `${tenantId}:${userSubject}`,
+      attributes: { tenantId, tenantRole: "owner", userSubject },
+    });
+    expect(resolveDefaultMembership).toHaveBeenCalledWith(userSubject);
+  });
+
+  it("requires tenant selection when the user belongs to multiple active tenants", async () => {
+    const auth = neonManagedAuth({
+      jwks,
+      resolveDefaultMembership: vi.fn(async () => null),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: { authorization: `Bearer ${validToken}` },
     });
 
-    await expect(auth(noTenant)).rejects.toThrow("Select an organization");
-    await expect(auth(badToken)).rejects.toThrow("invalid or expired");
+    await expect(auth(request)).rejects.toThrow("Choose one of your organizations");
   });
+
+  it("rejects invalid bearer tokens even when no tenant is selected", async () => {
+    const auth = neonManagedAuth({ jwks });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: { authorization: "Bearer invalid.token.value" },
+    });
+
+    await expect(auth(request)).rejects.toThrow("invalid or expired");
+  });;
 
   it("rejects users without an active tenant membership", async () => {
     const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => null) });
