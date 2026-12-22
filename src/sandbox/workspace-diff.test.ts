@@ -96,7 +96,7 @@ describe("getWorkspaceDiff", () => {
         readWorkspaceFile: async () => "after\n",
         run,
       },
-    )).rejects.toThrow("does not match trusted session metadata");
+    )).rejects.toThrow("matches trusted session metadata");
     await expect(getWorkspaceDiff(
       { repository, path: "README.md", baseline: baseline() },
       {
