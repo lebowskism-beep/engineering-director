@@ -357,6 +357,9 @@ export function createVercelNpmDependencyBundleDependencies(): NpmDependencyBund
   return {
     ...defaultNpmDependencyBundleDependencies,
     beginTransaction: async (input) => {
+      if (process.env.VERCEL !== "1") {
+        throw new Error("Vercel npm dependency bundle acquisition is available only in the hosted Vercel runtime.");
+      }
       const handle = await beginVercelNpmBundleTransaction(input);
       return handle.transaction;
     },
