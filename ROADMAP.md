@@ -137,7 +137,9 @@ No production deployment is configured or permitted by default. A human must exp
 
 - [ ] Verify Neon Managed Better Auth JWT acquisition and refresh using the pinned SDK from an Expo/React Native runtime. Existing application APIs currently accept Bearer JWTs; do not switch them to client-supplied identity or weaken server verification.
 - [ ] Verify mobile sign-in, secure session persistence, sign-out, expiry recovery, and OAuth deep-link/trusted-origin behavior against the actual Neon Managed Better Auth service.
-- [ ] Verify the Eve client transport, streaming, approval interaction, and reconnect/resume behavior from React Native.
+- [x] Add a reusable authenticated Eve Client transport adapter with dynamic Bearer JWT, tenant/workspace scope headers, injectable fetch, HTTPS enforcement, and unit tests. CI validation is pending.
+- [ ] Verify the Expo/React Native transport, streaming, approval interaction, and reconnect/resume behavior on a real Android runtime.
+- [ ] Verify Neon Managed Better Auth sign-in, token retrieval, secure cookie/session persistence, refresh, and sign-out on a real Android runtime. The generic Better Auth Expo plugin cannot be assumed compatible with the managed Neon service.
 - [ ] Create the Expo + React Native Android application with native screens and navigation. Do not use a WebView wrapper.
 - [ ] Add GitHub Actions Android typecheck/test/build and debug APK artifact workflow. Keep signing keys out of Git.
 - [ ] Evaluate self-hosted Next.js + Eve topology. Render is a candidate only; prove workflow persistence, callbacks, streaming, restarts, and auth before selecting it.
