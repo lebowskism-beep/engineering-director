@@ -336,6 +336,7 @@ describe("Neon Managed Better Auth verification", () => {
       resolveWorkspace: vi.fn(async () => ({
         tenantId,
         workspaceId: "20000000-0000-4000-8000-000000000002",
+        repositoryUrl: "https://github.com/owner/repo",
         userSubject,
         role: "owner" as const,
         status: "quarantined" as const,
