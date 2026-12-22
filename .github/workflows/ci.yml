@@ -58,7 +58,28 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
-      - name: Build Next.js application
-        run: pnpm build
       - name: Build Eve/Nitro application
         run: pnpm exec eve build --skip-sandbox-prewarm
+      - name: Build Next.js application
+        run: pnpm build
+      - name: Smoke test self-hosted Next.js and Eve
+        env:
+          EVE_NEXT_PRODUCTION_PORT: 4274
+        run: |
+          set -euo pipefail
+          pnpm start --hostname 127.0.0.1 --port 3000 > /tmp/engineering-director-next.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:3000/eve/v1/health; then
+              exit 0
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/engineering-director-next.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/engineering-director-next.log
+          echo "Self-hosted Eve health route did not become ready."
+          exit 1
