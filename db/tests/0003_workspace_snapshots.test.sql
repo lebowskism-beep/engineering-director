@@ -48,7 +48,7 @@ BEGIN
   ) VALUES (
     snapshot_a, tenant_a, workspace_a, operation_a, user_a,
     7, repeat('d', 40), 'engineering-workspaces',
-    'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || archive_hash || '.tar.gz',
+    'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || archive_hash || '.snapshot.gz',
     archive_hash, manifest_hash, 1024, 3
   );
 
@@ -77,7 +77,7 @@ BEGIN
     ) VALUES (
       '88000000-0000-4000-8000-000000000008', tenant_a, workspace_b,
       operation_b, user_a, 8, 'engineering-workspaces',
-      'tenants/' || tenant_a::text || '/workspaces/' || workspace_b::text || '/snapshots/' || repeat('e', 64) || '.tar.gz',
+      'tenants/' || tenant_a::text || '/workspaces/' || workspace_b::text || '/snapshots/' || repeat('e', 64) || '.snapshot.gz',
       repeat('e', 64), repeat('f', 64), 512, 1
     );
     RAISE EXCEPTION 'cross-tenant snapshot unexpectedly accepted';
@@ -94,7 +94,7 @@ BEGIN
     ) VALUES (
       '99000000-0000-4000-8000-000000000009', tenant_a, workspace_a,
       operation_a, user_a, 7, 'engineering-workspaces',
-      'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || repeat('9', 64) || '.tar.gz',
+      'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || repeat('9', 64) || '.snapshot.gz',
       repeat('9', 64), repeat('8', 64), 512, 1
     );
     RAISE EXCEPTION 'duplicate operation snapshot unexpectedly accepted';
@@ -111,7 +111,7 @@ BEGIN
     ) VALUES (
       'aa000000-0000-4000-8000-00000000000a', tenant_a, workspace_a,
       operation_b, user_a, 9, 'engineering-workspaces',
-      'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || repeat('7', 64) || '.tar.gz',
+      'tenants/' || tenant_a::text || '/workspaces/' || workspace_a::text || '/snapshots/' || repeat('7', 64) || '.snapshot.gz',
       repeat('7', 64), repeat('6', 64), 512, 1, 'committed'
     );
     RAISE EXCEPTION 'committed snapshot without timestamp unexpectedly accepted';
