@@ -134,10 +134,10 @@ describe("selectLockedNpmArtifact", () => {
     }), "node_modules/example")).toThrow("install-script flag is malformed");
     expect(() => selectLockedNpmArtifact(lockfile({
       name: "bad name", version: "1.0.0", resolved, integrity: strongIntegrity,
-    }), "node_modules/example")).toThrow("control characters");
+    }), "node_modules/example")).toThrow("whitespace or control characters");
     expect(() => selectLockedNpmArtifact(lockfile({
       name: "bad\nname", version: "1.0.0", resolved, integrity: strongIntegrity,
-    }), "node_modules/example")).toThrow("control characters");
+    }), "node_modules/example")).toThrow("whitespace or control characters");
   });
 
   it("rejects unsupported lockfiles, invalid JSON, and oversized content", () => {
