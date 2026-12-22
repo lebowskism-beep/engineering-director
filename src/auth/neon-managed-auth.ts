@@ -8,7 +8,11 @@ import {
   UnauthenticatedError,
   type AuthFn,
 } from "eve/channels/auth";
-import { findActiveTenantMembership, isValidTenantId } from "../db/tenant-memberships.js";
+import {
+  findActiveTenantMembership,
+  isValidTenantId,
+  type ActiveTenantMembership,
+} from "../db/tenant-memberships.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
@@ -74,7 +78,17 @@ export async function verifyNeonAccessToken(
  * active application tenant membership. principalId includes tenant scope so
  * the same user cannot reuse a session after switching organizations.
  */
-export function neonManagedAuth(): AuthFn<Request> {
+export interface NeonManagedAuthOptions {
+  /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
+  jwks?: ReturnType<typeof createRemoteJWKSet>;
+  /** Test seam for membership lookup. Production queries Neon transactionally. */
+  resolveMembership?: (
+    tenantId: string,
+    userSubject: string,
+  ) => Promise<ActiveTenantMembership | null>;
+}
+
+export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
   return async (request) => {
     const token = readBearerToken(request);
     if (!token) return null;
@@ -88,7 +102,7 @@ export function neonManagedAuth(): AuthFn<Request> {
 
     let userSubject: string;
     try {
-      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, getJwks());
+      const { userSubject: verifiedSubject } = await verifyNeonAccessToken(token, options.jwks ?? getJwks());
       userSubject = verifiedSubject;
     } catch {
       throw new UnauthenticatedError({
@@ -99,9 +113,11 @@ export function neonManagedAuth(): AuthFn<Request> {
 
     let membership;
     try {
-      membership = await withDatabaseTransaction((client) =>
-        findActiveTenantMembership(client, tenantId, userSubject),
-      );
+      membership = options.resolveMembership
+        ? await options.resolveMembership(tenantId, userSubject)
+        : await withDatabaseTransaction((client) =>
+            findActiveTenantMembership(client, tenantId, userSubject),
+          );
     } catch {
       throw new HttpError(503, {
         code: "authorization_unavailable",
