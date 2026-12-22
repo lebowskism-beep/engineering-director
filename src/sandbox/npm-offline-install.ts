@@ -306,6 +306,8 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
     artifacts.push(raw as unknown as BundleArtifact);
   }
 
+  const compressedBytes = parsed.compressedBytes as number;
+  const expandedBytes = parsed.expandedBytes as number;
   if (
     parsed.artifactCount !== artifacts.length ||
     artifacts.length === 0 ||
@@ -316,12 +318,12 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
       artifact.expandedBytes <= 0 ||
       artifact.expandedBytes > 100 * 1024 * 1024
     ) ||
-    parsed.compressedBytes <= 0 ||
-    parsed.compressedBytes > MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES ||
-    parsed.expandedBytes <= 0 ||
-    parsed.expandedBytes > MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES ||
-    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) !== parsed.compressedBytes ||
-    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) !== parsed.expandedBytes
+    compressedBytes <= 0 ||
+    compressedBytes > MAX_NPM_DEPENDENCY_BUNDLE_COMPRESSED_BYTES ||
+    expandedBytes <= 0 ||
+    expandedBytes > MAX_NPM_DEPENDENCY_BUNDLE_EXPANDED_BYTES ||
+    artifacts.reduce((total, artifact) => total + artifact.compressedBytes, 0) !== compressedBytes ||
+    artifacts.reduce((total, artifact) => total + artifact.expandedBytes, 0) !== expandedBytes
   ) {
     throw new Error("The dependency bundle manifest exceeds limits or has inconsistent totals.");
   }
