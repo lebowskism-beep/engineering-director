@@ -60,6 +60,35 @@ BEGIN
     (workspace_b, tenant_b, user_b, 'https://github.com/example/b'),
     (workspace_c, tenant_a, user_a, 'https://github.com/example/c');
 
+  -- Workspace creation reservations bind an idempotency key to one workspace.
+  INSERT INTO app.workspace_creation_requests
+    (tenant_id, user_subject, request_key, payload_hash)
+  VALUES (tenant_a, user_a, 'workspace-create-a', repeat('a', 64));
+
+  UPDATE app.workspace_creation_requests
+  SET workspace_id = workspace_a, status = 'completed'
+  WHERE tenant_id = tenant_a
+    AND user_subject = user_a
+    AND request_key = 'workspace-create-a';
+
+  BEGIN
+    INSERT INTO app.workspace_creation_requests
+      (tenant_id, user_subject, request_key, payload_hash)
+    VALUES (tenant_a, user_a, 'workspace-create-a', repeat('b', 64));
+    RAISE EXCEPTION 'duplicate workspace creation key unexpectedly accepted';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO app.workspace_creation_requests
+      (tenant_id, user_subject, request_key, payload_hash, workspace_id, status)
+    VALUES (tenant_a, user_a, 'cross-tenant-workspace', repeat('c', 64), workspace_b, 'completed');
+    RAISE EXCEPTION 'workspace creation request accepted another tenant workspace';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+
   INSERT INTO app.agent_sessions
     (id, tenant_id, workspace_id, eve_session_id, created_by_subject, tenant_principal_id)
   VALUES
