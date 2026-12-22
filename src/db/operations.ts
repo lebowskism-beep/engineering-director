@@ -706,6 +706,7 @@ export async function completeOperation(
     `UPDATE app.workspaces
      SET active_operation_id = NULL,
          lease_expires_at = NULL,
+         revision = revision + 1,
          updated_at = now()
      WHERE tenant_id = $1::uuid
        AND id = $2::uuid
