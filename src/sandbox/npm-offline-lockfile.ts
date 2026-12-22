@@ -56,10 +56,6 @@ export function createOfflineNpmLockfile(
   if (packageEntries.length > MAX_NPM_INSTALL_PLAN_PACKAGES) {
     throw new Error(`Offline installation is capped at ${MAX_NPM_INSTALL_PLAN_PACKAGES} packages.`);
   }
-  if (artifactReferences.length !== packageEntries.length) {
-    throw new Error("Every locked package must have exactly one verified local artifact reference.");
-  }
-
   const references = new Map<string, string>();
   for (const reference of artifactReferences) {
     if (
@@ -70,6 +66,9 @@ export function createOfflineNpmLockfile(
       throw new Error("An offline artifact reference is malformed or duplicated.");
     }
     references.set(reference.packageKey, reference.sha256.toLowerCase());
+  }
+  if (artifactReferences.length !== packageEntries.length) {
+    throw new Error("Every locked package must have exactly one verified local artifact reference.");
   }
 
   const artifacts: OfflineNpmLockfile["artifacts"] = [];
