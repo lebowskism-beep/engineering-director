@@ -35,9 +35,7 @@ Allow Engineering Director to stage repository files, prepare changes, and run b
 
 ## Repository transfer
 
-The first implementation supports public GitHub repositories only. The trusted runtime fetches files through the read-only GitHub adapter and writes only validated regular text files into the session sandbox. Repository refs should be immutable commit SHAs for any future multi-file staging operation. Do not let a model-controlled URL choose an arbitrary source host.
-
-Private-repository execution is deferred until a credential-brokering design is implemented. A GitHub token must never be copied into the VM, command arguments, environment, output, or model context.
+The staging tool fetches one regular UTF-8 text file through the trusted read-only GitHub adapter at a full 40-character commit SHA, then writes it into the session sandbox. Public repositories need no token. Private repositories may be staged when the optional fine-grained read-only token is configured in the trusted runtime. The token is never copied into the VM, command arguments, environment, output, or model context. Do not let a model-controlled URL choose an arbitrary source host.
 
 ## Workspace contract
 
