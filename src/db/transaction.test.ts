@@ -9,7 +9,7 @@ const connectionString = "postgresql://app:secret@localhost:5432/engineering_dir
 
 function createHarness() {
   const client = {
-    query: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+    query: vi.fn(async (_query: string, _values?: unknown[]) => ({ rows: [], rowCount: 0 })),
     release: vi.fn(),
   };
   const pool = {
