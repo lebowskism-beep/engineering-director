@@ -86,7 +86,7 @@ function validateInput(input: ClaimOperationInput): number {
   const approvalRequired = input.approvalId !== undefined && input.approvalId !== null;
   if (approvalRequired) {
     requireUuid(input.approvalId!, "approvalId");
-  } else if (!["write_workspace_file", "stage_repository_file"].includes(input.kind)) {
+  } else if (!["write_workspace_file", "stage_repository_file", "workspace_snapshot"].includes(input.kind)) {
     throw new OperationClaimError(
       "invalid_input",
       "This operation kind requires an explicit human approval record.",
