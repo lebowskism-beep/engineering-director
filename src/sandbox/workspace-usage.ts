@@ -9,7 +9,7 @@ export interface WorkspaceUsage {
 }
 
 export interface WorkspaceUsageSandbox {
-  run(input: { command: string }): Promise<{
+  run(input: { command: string }): PromiseLike<{
     exitCode: number;
     stdout: string;
     stderr: string;
