@@ -63,7 +63,7 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 
 The Eve session workspace exposes scoped file reads/writes, immutable-commit staging, trusted session-state baseline metadata, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON.
 
-The separate isolated runner exposes one narrow project-code execution path:
+The separate isolated runners expose two narrow project-code execution workflows: dependency-free Node tests, and offline npm installation followed by the same fixed Node test command. Both require fresh human approval on every invocation.
 - It transfers only the selected repository's registered working files into a fresh disposable Vercel microVM. Original baselines and sibling repository workspaces remain outside the VM.
 - The VM has deny-all network access, no credentials or environment secrets, one vCPU (2 GB memory), a 60-second session timeout, and a 30-second Node test command timeout.
 - It runs only `node --test --test-reporter=dot`; the model cannot supply a command, shell fragment, arguments, environment, working directory, or test filter.
