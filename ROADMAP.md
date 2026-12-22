@@ -12,13 +12,18 @@
 - [x] Structured planning tool.
 - [x] Architect and QA reviewer subagents.
 - [x] Project documentation and CI workflow.
-- [x] Verify dependency installation, typecheck, unit tests, and eve build.
+- [x] Verify dependency installation, typecheck, unit tests, and Eve build.
 
 ## Phase 2: read-only project inspection
-- [ ] Add least-privilege GitHub connection.
-- [ ] Inspect repository metadata, branches, tree, manifests, and docs.
-- [ ] Generate architecture inventory and risk report.
-- [ ] Persist project/task records with provenance.
+- [x] Add a fixed-host, GET-only GitHub API adapter.
+- [x] Inspect repository metadata.
+- [x] List repository directory entries with a bounded result.
+- [x] Read bounded UTF-8 text files.
+- [x] Validate repository targets, paths, refs, permissions, and response sizes.
+- [x] Support unauthenticated reads of public repositories; keep optional fine-grained token support for private repositories.
+- [ ] Verify live public-repository inspection in an Eve session.
+- [ ] Verify live private-repository inspection with an optional fine-grained token.
+- [ ] Generate architecture inventory and risk report from inspected evidence.
 
 ## Phase 3: controlled implementation
 - [ ] Provision isolated execution sandbox.
