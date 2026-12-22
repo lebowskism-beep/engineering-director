@@ -115,7 +115,7 @@ export function selectLockedNpmArtifact(
   }
   if ([name, version].some((value) => value.split("").some((character) => {
     const code = character.charCodeAt(0);
-    return code < 32 || code === 127;
+    return code <= 32 || code === 127;
   }))) {
     throw new Error("The selected npm package name or version contains control characters.");
   }
