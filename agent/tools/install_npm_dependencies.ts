@@ -77,19 +77,20 @@ function approvalPrompt(input: InstallInput): string {
   }
   const { repository, commitSha, plan, bundle } = context;
   const workspacePaths = listRegisteredWorkspaceFiles(repository);
-  const packageLines = plan.packages
-    .slice(0, 12)
-    .map((item) =>
-      `- ${item.name}@${item.version}${item.hasInstallScript ? " (install script disabled)" : ""}`,
-    );
-  const remaining = plan.packages.length - packageLines.length;
-  if (remaining > 0) packageLines.push(`- ...and ${remaining} more packages`);
+  const packageLines = plan.packages.map((item) =>
+    `- ${item.name}@${item.version}${item.hasInstallScript ? " (install script disabled)" : ""}`,
+  );
+  const workspacePathLines = workspacePaths.slice(0, 30).map((path) => `- ${path}`);
+  if (workspacePaths.length > workspacePathLines.length) {
+    workspacePathLines.push(`- ...and ${workspacePaths.length - workspacePathLines.length} more registered files`);
+  }
   return [
     `Approve installing and testing the staged project ${repository}@${commitSha}?`,
     `Dependency plan: ${plan.planId}`,
     `Verified bundle: ${bundle.bundleId}`,
     `Packages: ${bundle.packageCount}`,
     `Registered workspace files to transfer: ${workspacePaths.length}`,
+    ...workspacePathLines,
     "",
     "Packages:",
     ...packageLines,
@@ -169,7 +170,9 @@ export default defineTool({
           provenanceError ||
           paths.length > MAX_ISOLATED_TEST_FILES ||
           paths.some(isSensitiveWorkspacePath) ||
-          paths.some((path) => path.split("/").some((segment) => segment.toLowerCase() === "node_modules")) ||
+          paths.some((path) => path.split("/").some((segment) =>
+            segment.toLowerCase() === "node_modules" || segment.toLowerCase() === ".npmrc"
+          )) ||
           !paths.includes("package.json") ||
           !paths.includes("package-lock.json") ||
           !paths.some(isNodeTestFile)
