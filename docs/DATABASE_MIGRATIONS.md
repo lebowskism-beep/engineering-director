@@ -9,6 +9,19 @@
 - No migration runner, runtime database role, row-level security policy, or live Neon transaction test is implemented.
 - Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
 
+## Guarded migration command
+
+A separate migration runner is available as `pnpm db:migrate`. It is intentionally not part of application startup or deployment.
+
+- It requires `POSTGRES_URL_NON_POOLING`; pooled endpoints are rejected.
+- It requires an explicit `MIGRATION_TARGET=development` or `MIGRATION_TARGET=preview`. Production is rejected by the runner.
+- Without `APPLY_MIGRATIONS=true`, it reports a dry-run plan and does not open a database connection.
+- Applying also requires `MIGRATION_ACK=I_HAVE_VERIFIED_THE_NEON_BRANCH`. Set this only after independently confirming the Neon project, branch, and Vercel environment mapping.
+- It takes a session-level PostgreSQL advisory lock, refuses unknown migration records, and stores a SHA-256 checksum after applying each migration. Missing or changed checksums fail closed for manual reconciliation.
+- The runner never chooses a database target, prints credentials, runs automatically during deploy, or applies migrations to Production.
+
+The migration command has not been run against Neon. CI continues to apply the SQL only to its disposable PostgreSQL 17 service.
+
 ## Migration safety requirements
 
 Before applying any migration:
