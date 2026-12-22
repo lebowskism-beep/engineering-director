@@ -106,6 +106,7 @@ describe("analyzeNpmLockfile", () => {
     }));
     expect(result.linkedPackageCount).toBe(1);
     expect(result.installScriptPackageCount).toBe(1);
+    expect(result.missingIntegrityCount).toBe(0);
   });
 
   it("supports lockfile v2 and rejects unsupported legacy formats", () => {
