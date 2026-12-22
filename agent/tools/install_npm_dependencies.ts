@@ -1,0 +1,178 @@
+import { Sandbox } from "@vercel/sandbox";
+import { defineTool } from "eve/tools";
+import { z } from "zod";
+import { parseRepositoryTarget } from "../../src/security/repository-target.js";
+import {
+  installNpmDependenciesInIsolatedSandbox,
+  type OfflineInstallReport,
+} from "../../src/sandbox/npm-offline-install.js";
+import {
+  isSensitiveWorkspacePath,
+  MAX_ISOLATED_TEST_BYTES,
+  MAX_ISOLATED_TEST_FILES,
+} from "../../src/sandbox/isolated-node-tests.js";
+import { validateWorkspaceText, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import {
+  getNpmDependencyBundle,
+  getNpmInstallPlan,
+} from "../lib/npm-dependency-state.js";
+import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
+
+const inputSchema = z.object({
+  repository: z.string().min(1).max(300),
+  commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
+  planId: z.string().regex(/^[a-f0-9]{64}$/i),
+  bundleId: z.string().min(1).max(256),
+});
+
+type InstallInput = z.infer<typeof inputSchema>;
+
+function findInstallContext(input: InstallInput) {
+  const repository = parseRepositoryTarget(input.repository).canonical;
+  const commitSha = input.commitSha.toLowerCase();
+  const planId = input.planId.toLowerCase();
+  const plan = getNpmInstallPlan(repository, commitSha, planId);
+  const bundle = getNpmDependencyBundle(repository, commitSha, planId);
+  if (
+    !plan ||
+    plan.status !== "ready" ||
+    !plan.requiresUserApproval ||
+    plan.planId !== planId ||
+    !bundle ||
+    bundle.bundleId !== input.bundleId ||
+    bundle.packageCount !== plan.packageCount
+  ) {
+    return null;
+  }
+  return { repository, commitSha, planId, plan, bundle };
+}
+
+function approvalPrompt(input: InstallInput): string {
+  const context = findInstallContext(input);
+  if (!context) {
+    return "Approve offline npm installation? The matching dependency plan or verified bundle is unavailable; this call should be denied.";
+  }
+  const { repository, commitSha, plan, bundle } = context;
+  return [
+    `Approve installing and testing the staged project ${repository}@${commitSha}?`,
+    `Dependency plan: ${plan.planId}`,
+    `Verified bundle: ${bundle.bundleId}`,
+    `Packages: ${bundle.packageCount}`,
+    `Bundle size: ${bundle.compressedBytes} compressed bytes; ${bundle.expandedBytes} expanded bytes`,
+    `Package manager: ${plan.packageManager}`,
+    `Node engine: ${plan.nodeEngine ?? "not specified"}`,
+    `Dependency packages declaring install scripts: ${plan.installScriptPackageCount}`,
+    `Root lifecycle scripts to skip: ${plan.rootLifecycleScripts.join(", ") || "none"}`,
+    "",
+    "This copies only the selected repository's registered working files into a fresh disposable microVM.",
+    "It runs npm ci offline with all lifecycle scripts disabled, then runs only node --test.",
+    "Project test code will execute as untrusted code inside the microVM with deny-all network access and no credentials.",
+    "No arbitrary shell command, npm run script, or general build command will run.",
+  ].join("\n");
+}
+
+function blockedReport(
+  input: InstallInput,
+  repository: string,
+  reason: string,
+): OfflineInstallReport {
+  return {
+    status: "blocked",
+    repository,
+    commitSha: input.commitSha.toLowerCase(),
+    planId: input.planId.toLowerCase(),
+    bundleId: input.bundleId,
+    packageCount: 0,
+    installScriptPackageCount: 0,
+    rootLifecycleScriptsSkipped: [],
+    warnings: [],
+    filesTransferred: 0,
+    bytesTransferred: 0,
+    nodeVersion: null,
+    npmVersion: null,
+    installExitCode: null,
+    testExitCode: null,
+    installStdout: "",
+    installStderr: "",
+    testStdout: "",
+    testStderr: "",
+    installOutputTruncated: false,
+    testOutputTruncated: false,
+    durationMs: 0,
+    reason,
+  };
+}
+
+export default defineTool({
+  description: "Install dependencies from a previously verified npm bundle and run the project's fixed Node test suite. This action always requires human approval. It reads only files registered in the selected repository's Eve session workspace, transfers no original baselines or sibling workspaces, restores a verified bundle snapshot into a fresh deny-network microVM, checks every artifact hash and the exact Node/npm toolchain, runs npm ci --offline --ignore-scripts, then runs node --test. Project test code is untrusted and executes only inside the disposable microVM.",
+  inputSchema,
+  approval: {
+    request: ({ toolInput }) => {
+      const parsed = inputSchema.safeParse(toolInput);
+      if (!parsed.success) {
+        return { type: "denied", reason: "The offline npm install request is invalid." };
+      }
+      try {
+        return findInstallContext(parsed.data)
+          ? "user-approval"
+          : {
+              type: "denied",
+              reason: "No matching source-bound npm plan and verified bundle exist in this session. Acquire a bundle first.",
+            };
+      } catch {
+        return { type: "denied", reason: "The repository target or stored dependency bundle is invalid." };
+      }
+    },
+    prompt: ({ input }) => approvalPrompt(input),
+  },
+  async execute({ repository, commitSha, planId, bundleId }, ctx) {
+    if (process.env.VERCEL !== "1") {
+      throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
+    }
+
+    const request = { repository, commitSha, planId, bundleId };
+    const context = findInstallContext(request);
+    if (!context) {
+      throw new Error("The approved dependency plan or bundle no longer matches this request.");
+    }
+
+    const paths = listRegisteredWorkspaceFiles(context.repository);
+    if (paths.length > MAX_ISOLATED_TEST_FILES) {
+      return blockedReport(request, context.repository, "The workspace exceeds the 400-file isolated transfer limit.");
+    }
+    if (paths.some(isSensitiveWorkspacePath)) {
+      return blockedReport(
+        request,
+        context.repository,
+        "The workspace contains a credential-bearing path; isolated execution is blocked before file contents are read.",
+      );
+    }
+
+    const parentSandbox = await ctx.getSandbox();
+    const files: Array<{ path: string; content: string }> = [];
+    let totalBytes = 0;
+    for (const path of paths) {
+      const target = workspaceFilePath(context.repository, path);
+      const content = await parentSandbox.readTextFile({ path: target.path });
+      if (content === null) {
+        throw new Error("A registered workspace file is missing; refusing to execute an incomplete project snapshot.");
+      }
+      totalBytes += validateWorkspaceText(content);
+      if (totalBytes > MAX_ISOLATED_TEST_BYTES) {
+        return blockedReport(request, context.repository, "The workspace exceeds the 20 MB isolated transfer limit.");
+      }
+      files.push({ path, content });
+    }
+
+    return installNpmDependenciesInIsolatedSandbox(
+      {
+        repository: context.repository,
+        commitSha: context.commitSha,
+        planId: context.planId,
+        bundleId: context.bundle.bundleId,
+        files,
+        signal: ctx.abortSignal,
+      },
+    );
+  },
+});
