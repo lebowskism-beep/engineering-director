@@ -274,6 +274,6 @@ describe("latest committed workspace checkpoint lookup", () => {
     await expect(getLatestCommittedWorkspaceSnapshot(client, {
       tenantId, workspaceId, userSubject,
       expectedOperationId: operationId,
-    })).rejects.toThrow("does not own the workspace lease");
+    })).rejects.toThrow("no longer owns the workspace lease");
   });
 });
