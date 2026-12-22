@@ -103,7 +103,7 @@
 
 ## Phase 5: customer-facing platform
 - [x] Implement the Next.js application shell, Neon Managed Better Auth sign-in/sign-up client and same-origin auth proxy, tenant/workspace APIs, repository workspace picker, and Eve chat interface.
-- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment. The Preview database branch, both application migrations, branch-specific Vercel environment variables, cookie-signing secret, and exact trusted origins are configured; hosted browser verification remains blocked by the Vercel deployment quota.
+- [ ] [x] Deploy the integrated app to a protected Vercel Preview from the exact current branch head; verify the Next.js and Eve builds, homepage response, Neon auth session endpoint, and unauthenticated tenant/workspace/model APIs fail closed. Complete browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery; these require a real user browser session and remain unverified.
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
 - [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
 - [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
