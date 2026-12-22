@@ -51,7 +51,7 @@ Before any side-effecting tools are introduced:
 - Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
 - Staging preserves the original content in a protected internal baseline path and refuses to overwrite existing local edits or a conflicting baseline.
 - Diff review uses a fixed `diff -u` command with validated, shell-quoted paths; output is capped at 220 KB. It does not accept model-supplied shell commands.
-- Terminal execution is not yet exposed. Any later project-command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
+- The only command execution currently exposed is a fixed read-only `diff -u` invocation. Project-command tools are not exposed. Any later project-command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
 
 ## Current boundary
 
