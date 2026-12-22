@@ -39,7 +39,8 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
 - [ ] Implement durable transactional workspace coordination with leases/fencing tokens and replay-safe operation IDs; Eve session state is not a distributed lock and workflow steps may be redelivered while an earlier attempt is still running.
-- [ ] Approve and provision the proposed Neon Postgres + Better Auth pairing; no project or integration currently exists.
+- [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing `main` baseline; no feature branch was merged or released.
+- [ ] Review available Neon Marketplace plans, pricing, region, retention, backups, and connection limits before provisioning a database.
 - [ ] Implement a Better Auth-backed Eve AuthFn with verified tenant membership and tenant-scoped principal identity; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
@@ -48,28 +49,25 @@
 - [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
 - [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
-- [x] Reintroduce a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
+- [x] Add a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
 - [ ] Enable dependency-bearing execution for general use after exact toolchain provisioning, live approval-flow and microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
 - [x] Add an internal immutable-lockfile broker that fetches package-lock.json at a full commit SHA, derives the selected package URL/hash from the lockfile, downloads it through the fixed-origin verifier, and independently verifies returned bytes.
-- [x] Add model-facing npm acquisition and offline installation tools with fresh human approval, verified temporary artifact snapshots, deny-network execution, and fixed commands. General availability remains blocked on exact toolchain provisioning, live hosted verification, durable storage, and account-level quotas.
+- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact toolchain provisioning, live hosted approval-flow verification, durable storage, and account-level quotas remain open.
 - [x] Bind dependency-free and dependency-enabled execution approvals to trusted per-repository workspace revisions; invalidate approvals during and after workspace writes/staging and recheck after complete snapshot collection.
-- [x] Integrate the fixed-origin downloader with an internal immutable-lockfile broker; it remains server-side only and is not exposed as an agent tool.
-- [ ] Verify static validation in a live Eve session against representative project files.
+- [ ] Verify static validation and project inspection in a live Eve session.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] Verify the dependency-free and dependency-enabled runner code through CI dependency installation, TypeScript typecheck, 229 automated tests across 32 files, and Eve build; live hosted approval and microVM execution remain unverified.
-- [x] Add a v3-only disposable offline-lockfile rewrite and a no-network npm integration test proving local tarball installation works with lifecycle scripts disabled; graph-wide acquisition and the agent-facing installer remain blocked.
-- [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction; artifact acquisition and installation remain disabled.
-- [x] Add an internal transactional npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter: recompute the immutable plan, download sequentially, independently verify each artifact, preflight archives inside a deny-network microVM, preserve package identity, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures.
-- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact npm toolchain provisioning, end-to-end workspace provenance verification, durable artifact lifecycle, and account-level controls remain open.
+- [x] Verify the dependency-free and dependency-enabled runner code through CI dependency installation, TypeScript typecheck, unit tests, and Eve build; live hosted approval and microVM execution remain unverified.
+- [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction.
+- [x] Add an internal npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter with deny-network execution, content-addressed artifacts, archive preflight, aggregate budgets, and rollback on pre-commit failure.
 - [x] Forward cancellation through the npm bundle acquisition microVM lifecycle, including creation, setup, artifact staging, archive preflight, and snapshot creation; add signal-forwarding regression coverage.
 
 ## Phase 4: approvals and durable delivery
-- [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify the approval prompts end-to-end in a live hosted session.
+- [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify approval prompts end-to-end in a live hosted session.
 - [ ] Add specialist review orchestration and bounded retries.
 - [ ] Add release readiness checks.
 - [ ] Add GitHub write tools behind exact-action human approval.
@@ -77,4 +75,4 @@
 - [ ] Add evaluations for security, recovery, quality, and interruption handling.
 
 ## Release policy
-No production deployment is configured or permitted by default. A human must explicitly authorize any production release.
+No production deployment is configured or permitted by default. A human must explicitly authorize any production release. The existing Git integration currently treats `main` as the production branch; preview deployments from feature branches are for review only.
