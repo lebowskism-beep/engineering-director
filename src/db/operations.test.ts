@@ -400,6 +400,22 @@ describe("operation lease lifecycle", () => {
       code: "not_authorized",
     });
     expect(client.query).toHaveBeenCalledTimes(3);
+
+    const finalizeResponses = activeFenceResponses();
+    finalizeResponses[2] = {
+      rows: [{
+        status: "running",
+        fencingToken: "1",
+        sessionId: input.sessionId,
+        initiatedBySubject: "different-user",
+      }],
+      rowCount: 1,
+    };
+    const finalizeClient = createClient(finalizeResponses);
+    await expect(
+      completeOperation(finalizeClient, { ...fenceInput, outcome: "succeeded" }),
+    ).rejects.toMatchObject({ code: "not_authorized" });
+    expect(finalizeClient.query).toHaveBeenCalledTimes(3);
   });
 
   it("does not complete an operation with a stale fence", async () => {
