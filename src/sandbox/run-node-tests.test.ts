@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import runNodeTests from "../../agent/tools/run_node_tests.js";
 
+function stream(text: string): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+}
+
+function child(exitCode: number, stdout = "", stderr = "") {
+  return {
+    stdout: stream(stdout),
+    stderr: stream(stderr),
+    wait: async () => ({ exitCode }),
+  };
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -18,45 +35,33 @@ describe("run_node_tests tool", () => {
 
   it("uses only the fixed Node test command in the repository workspace", async () => {
     vi.stubEnv("VERCEL", "1");
-    const run = vi.fn(async () => ({
-      exitCode: 0,
-      stdout: "tests passed",
-      stderr: "",
-      durationMs: 125,
-    }));
+    const spawn = vi.fn(async () => child(0, "tests passed"));
     const ctx = {
-      getSandbox: async () => ({ run }),
+      getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
     const result = await runNodeTests.execute({ repository: "acme/app" }, ctx);
 
-    expect(run).toHaveBeenCalledTimes(1);
-    const call = run.mock.calls[0][0] as Record<string, unknown>;
-    expect(call).toMatchObject({
-      command: "node",
-      args: ["--test", "--test-reporter=dot"],
-      cwd: "projects/acme/app",
-    });
-    expect(call).toHaveProperty("abortSignal");
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
+      command: "node --test --test-reporter=dot",
+      workingDirectory: "projects/acme/app",
+    }));
+    expect(spawn.mock.calls[0][0]).toHaveProperty("signal");
     expect(result).toMatchObject({
       repository: "acme/app",
       status: "passed",
       exitCode: 0,
-      durationMs: 125,
       outputTruncated: false,
     });
   });
 
   it("reports non-zero exit codes as failures", async () => {
     vi.stubEnv("VERCEL", "1");
-    const run = vi.fn(async () => ({
-      exitCode: 1,
-      stdout: "failed",
-      stderr: "assertion error",
-    }));
+    const spawn = vi.fn(async () => child(1, "failed", "assertion error"));
     const ctx = {
-      getSandbox: async () => ({ run }),
+      getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
@@ -64,21 +69,18 @@ describe("run_node_tests tool", () => {
     expect(result).toMatchObject({ status: "failed", exitCode: 1 });
   });
 
-  it("bounds returned stdout and stderr", async () => {
+  it("bounds stdout and stderr while streaming", async () => {
     vi.stubEnv("VERCEL", "1");
-    const run = vi.fn(async () => ({
-      exitCode: 0,
-      stdout: "x".repeat(20_000),
-      stderr: "",
-    }));
+    const spawn = vi.fn(async () => child(0, "x".repeat(20_000), "y".repeat(20_000)));
     const ctx = {
-      getSandbox: async () => ({ run }),
+      getSandbox: async () => ({ spawn }),
       abortSignal: new AbortController().signal,
     } as never;
 
     const result = await runNodeTests.execute({ repository: "acme/app" }, ctx);
     expect(result.outputTruncated).toBe(true);
     expect(Buffer.byteLength(result.stdout, "utf8")).toBeLessThan(16_100);
+    expect(Buffer.byteLength(result.stderr, "utf8")).toBeLessThan(16_100);
   });
 
   it("rejects unsafe repository targets before opening the sandbox", async () => {
@@ -94,12 +96,12 @@ describe("run_node_tests tool", () => {
   it("reports turn cancellation without exposing sandbox errors", async () => {
     vi.stubEnv("VERCEL", "1");
     const controller = new AbortController();
-    const run = vi.fn(async () => {
+    const spawn = vi.fn(async () => {
       controller.abort();
       throw new Error("sandbox internals");
     });
     const ctx = {
-      getSandbox: async () => ({ run }),
+      getSandbox: async () => ({ spawn }),
       abortSignal: controller.signal,
     } as never;
 
