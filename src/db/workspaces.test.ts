@@ -134,7 +134,7 @@ describe("getWorkspaceDatabaseRevision", () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("revision::text")
         ? [{ revision: "13", activeOperationId: "70000000-0000-4000-8000-000000000007", leaseValid: true }]
-        : [{ workspaceId, status: "active", role: "owner" }],
+        : [{ workspaceId, repositoryUrl, status: "active", role: "owner" }],
       rowCount: 1,
     }));
     const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
@@ -153,7 +153,7 @@ describe("getWorkspaceDatabaseRevision", () => {
     const query = vi.fn(async (queryText: string) => ({
       rows: queryText.includes("SELECT revision")
         ? [{ revision: "not-a-number" }]
-        : [{ workspaceId, status: "active", role: "owner" }],
+        : [{ workspaceId, repositoryUrl, status: "active", role: "owner" }],
       rowCount: 1,
     }));
     const malformed = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
