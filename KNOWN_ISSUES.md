@@ -1,11 +1,14 @@
 # Known Issues
 
-- Phase 2 tools are implemented but live Eve runtime access has not been exercised; a fine-grained read-only `GITHUB_READ_TOKEN` must be configured first.
+- GitHub inspection and sandbox tools compile and pass unit tests, but a live Eve session has not yet exercised them end to end.
+- Public GitHub repositories can be inspected without a token; private access requires the optional fine-grained read-only `GITHUB_READ_TOKEN` in the trusted runtime.
 - Directory inspection returns at most 100 entries and does not paginate.
-- File inspection supports UTF-8 text files up to 100 KB only.
-- The adapter does not yet enumerate branches, commit history, manifests automatically, or produce an architecture inventory.
-- Isolated code execution is not implemented.
-- Persistent project memory and durable task ledger are not implemented.
-- Human approval is specified, but no side-effecting tools or approval workflows exist yet.
+- GitHub file inspection and staging support UTF-8 text files up to 100 KB only.
+- The adapter does not yet enumerate branches, commit history, manifests automatically, or produce a complete architecture inventory.
+- The sandbox can stage individual files at immutable commit SHAs, preserve protected originals, read/write working copies, and return bounded unified diffs.
+- Arbitrary shell and project build/test commands are not exposed. The only command execution is the fixed, read-only diff operation.
+- The hosted Vercel Sandbox provider has not been provisioned or exercised in a live deployment; no Vercel deployment has been performed.
+- Persistent project memory and a durable task ledger are not implemented.
+- Human approval is specified, but no side-effecting GitHub or deployment tools exist yet.
 - A pnpm lockfile has not yet been committed; CI currently installs with `--no-frozen-lockfile`.
 - No browser-based end-to-end test has been implemented.
