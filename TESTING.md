@@ -27,16 +27,17 @@
 - npm install plan: exact npm patch version pin, immutable package.json/package-lock provenance, matching root metadata, npm v2/v3 only, 100-package cap, strong SRI metadata format and fixed registry origin for every entry, linked-package rejection, install-script warnings, deterministic plan ID, and no download/install side effects.
 - Offline npm lockfile rewrite: npm v3 only, one verified SHA-256 reference per locked package, deterministic internal artifact paths, preservation of SRI and package metadata, unknown/duplicate/missing reference rejection, fixed registry validation, and 100-package cap.
 - Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
+- npm tarball preflight: valid npm package archives, corrupt gzip/tar data, compressed/expanded size limits, decompression ratio, entry count, path length/depth, package-root and package.json identity requirements, malformed/missing name/version metadata, traversal, absolute/outside paths, duplicate/case-colliding paths, parent/child conflicts, symlinks, hard links, and special file types.
 
 ## Latest code CI evidence
 
-The latest offline npm lockfile CI run completed successfully:
+The latest npm tarball preflight CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **171 passed across 23 test files**.
+- Unit tests: **181 passed across 24 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51111902576
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51114255014
 
 
 ## Not yet verified
