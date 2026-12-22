@@ -43,3 +43,18 @@ export function requireTenantCaller(ctx: SessionContext): TenantCaller {
     principalId: current.principalId,
   };
 }
+
+
+export interface WorkspaceCaller extends TenantCaller {
+  workspaceId: string;
+}
+
+/** Requires a workspace that the route AuthFn already verified for this user. */
+export function requireWorkspaceCaller(ctx: SessionContext): WorkspaceCaller {
+  const caller = requireTenantCaller(ctx);
+  const workspaceId = ctx.session.auth.current?.attributes.workspaceId;
+  if (typeof workspaceId !== "string" || !isValidTenantId(workspaceId)) {
+    throw new Error("An authenticated workspace user is required.");
+  }
+  return { ...caller, workspaceId };
+}
