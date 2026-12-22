@@ -115,7 +115,7 @@ function isNodeTestFile(path: string): boolean {
   if (!/\.(?:cjs|mjs|js)$/.test(base)) return false;
   return (
     /\.(?:test|spec)\.(?:cjs|mjs|js)$/.test(base) ||
-    /^(?:test-|.*-test)\.(?:cjs|mjs|js)$/.test(base) ||
+    /^(?:test-.+|.+-test)\.(?:cjs|mjs|js)$/.test(base) ||
     /^(?:test|tests)\//.test(normalized)
   );
 }
@@ -133,10 +133,9 @@ function hasDeclaredDependencies(files: IsolatedTestFile[]): boolean {
   const record = parsed as Record<string, unknown>;
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     const value = record[field];
-    if (typeof value === "object" && value !== null && !Array.isArray(value) &&
-        Object.keys(value).length > 0) {
-      return true;
-    }
+    if (value === undefined) continue;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return true;
+    if (Object.keys(value).length > 0) return true;
   }
   return false;
 }
