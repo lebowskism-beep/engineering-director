@@ -8,10 +8,9 @@ import {
 } from "../lib/workspace-baselines.js";
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
-import { createWorkspaceSnapshotIntent, commitWorkspaceSnapshot, markWorkspaceSnapshotNeedsReconciliation } from "../../src/db/workspace-snapshots.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
-import { getNeonObjectStorageConfig, createNeonObjectStorage } from "../../src/storage/neon-object-storage.js";
-import { createWorkspaceSnapshotArchive, decodeWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
+import { getNeonObjectStorageConfig } from "../../src/storage/neon-object-storage.js";
+import { persistWorkspaceSnapshot } from "../../src/storage/workspace-snapshot-service.js";
+import { createWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import { containsHighConfidenceSecret, isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
 import { validateWorkspaceText, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
@@ -135,8 +134,7 @@ export default defineTool({
     );
     if (operation.status === "replay") return operation.result;
 
-    let snapshotIntent: Awaited<ReturnType<typeof createWorkspaceSnapshotIntent>> | undefined;
-    let snapshotCommitted = false;
+    let snapshotPersisted = false;
     try {
       const caller = requireWorkspaceCaller(ctx);
       const currentDatabaseRevision = await getCallerWorkspaceDatabaseRevision(ctx);
@@ -192,96 +190,34 @@ export default defineTool({
         sourceCommit,
         files,
       });
-      snapshotIntent = await withDatabaseTransaction((client) =>
-        createWorkspaceSnapshotIntent(client, {
-          tenantId: caller.tenantId,
-          workspaceId: caller.workspaceId,
-          userSubject: caller.userSubject,
-          operationId: operation.operationId,
-          workspaceRevision: input.workspaceDatabaseRevision,
-          sourceCommit,
-          archiveSha256: archive.archiveSha256,
-          manifestSha256: archive.manifestSha256,
-          byteCount: archive.byteCount,
-          fileCount: archive.fileCount,
-        }),
-      );
-
-      const storage = createNeonObjectStorage(getNeonObjectStorageConfig());
-      await storage.putArchive({
-        objectKey: snapshotIntent.objectKey,
-        body: archive.body,
-        sha256: archive.archiveSha256,
+      const persisted = await persistWorkspaceSnapshot({
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+        userSubject: caller.userSubject,
+        operationId: operation.operationId,
+        archive,
         signal: ctx.abortSignal,
       });
-      const stored = await storage.getArchive(snapshotIntent.objectKey, ctx.abortSignal);
-      if (!stored) {
-        throw new Error("The uploaded checkpoint could not be read back from private storage.");
-      }
-      if (
-        stored.contentLength !== archive.byteCount ||
-        !stored.body.equals(archive.body)
-      ) {
-        throw new Error("The stored checkpoint did not match the uploaded archive.");
-      }
-
-      const decoded = decodeWorkspaceSnapshotArchive({
-        body: stored.body,
-        expectedArchiveSha256: snapshotIntent.archiveSha256,
-        expectedManifestSha256: snapshotIntent.manifestSha256,
-        expectedRepository: repository,
-      });
-      if (
-        decoded.manifest.workspaceRevision !== input.workspaceDatabaseRevision ||
-        decoded.files.length !== snapshotIntent.fileCount
-      ) {
-        throw new Error("The stored checkpoint manifest does not match its reserved workspace revision.");
-      }
-
-      const committed = await withDatabaseTransaction((client) =>
-        commitWorkspaceSnapshot(client, {
-          tenantId: caller.tenantId,
-          workspaceId: caller.workspaceId,
-          userSubject: caller.userSubject,
-          snapshotId: snapshotIntent!.id,
-          verifiedArchiveSha256: stored ? archive.archiveSha256 : "",
-          verifiedByteCount: stored.contentLength,
-        }),
-      );
-      snapshotCommitted = true;
+      snapshotPersisted = true;
       const result = {
         status: "checkpoint_created",
-        snapshotId: committed.snapshot.id,
+        snapshotId: persisted.snapshotId,
         repository,
-        workspaceRevision: committed.snapshot.workspaceRevision,
-        fileCount: committed.snapshot.fileCount,
-        byteCount: committed.snapshot.byteCount,
-        archiveSha256: committed.snapshot.archiveSha256,
-        manifestSha256: committed.snapshot.manifestSha256,
-        isLatestCheckpoint: committed.isLatestCheckpoint,
+        workspaceRevision: input.workspaceDatabaseRevision,
+        fileCount: persisted.fileCount,
+        byteCount: persisted.byteCount,
+        archiveSha256: persisted.archiveSha256,
+        manifestSha256: persisted.manifestSha256,
+        isLatestCheckpoint: persisted.isLatestCheckpoint,
       };
       await operation.complete(result);
       return result;
     } catch (error) {
-      if (snapshotIntent && !snapshotCommitted) {
-        try {
-          await withDatabaseTransaction((client) =>
-            markWorkspaceSnapshotNeedsReconciliation(client, {
-              tenantId: snapshotIntent!.tenantId,
-              workspaceId: snapshotIntent!.workspaceId,
-              userSubject: snapshotIntent!.createdBySubject,
-              snapshotId: snapshotIntent!.id,
-              errorCode: "checkpoint_storage_uncertain",
-            }),
-          );
-        } catch {
-          // Preserve the original error; the durable pending record remains for reconciliation.
-        }
-      } else if (!snapshotIntent) {
+      if (!snapshotPersisted) {
         try {
           await operation.fail("checkpoint_creation_failed");
         } catch {
-          // Preserve the original error; the operation lease remains auditable.
+          // Preserve the original error; a committed snapshot must never be relabeled as a failed operation.
         }
       }
       throw error;
