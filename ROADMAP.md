@@ -35,7 +35,8 @@
 - [x] Add unit tests for path validation, staging, and mocked sandbox tool contracts.
 - [ ] Add fixed server-side validation command templates with timeout, cancellation, output caps, and exit-code checks.
 - [ ] Return bounded diffs and test evidence for human review; do not push or merge.
-- [ ] Complete independent security review and CI verification.
+- [x] CI typecheck, all 47 unit tests, and Eve build pass.
+- [ ] Complete independent security review.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
