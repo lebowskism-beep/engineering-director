@@ -94,7 +94,7 @@ describe("validateNpmCliRegistryMetadata", () => {
 
 describe("fetchNpmCliRegistryMetadata", () => {
   it("fetches only the exact version from the fixed registry without credentials or redirects", async () => {
-    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    const fetchImpl = vi.fn<typeof fetch>(async (_input, _init) =>
       response(JSON.stringify(metadata()))
     );
     const result = await fetchNpmCliRegistryMetadata(version, { fetchImpl });
