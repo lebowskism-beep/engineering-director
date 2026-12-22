@@ -1,40 +1,58 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { neonManagedAuth, verifyNeonAccessToken } from "./neon-managed-auth.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
+const issuer = "https://auth.example.test";
 
 describe("Neon Managed Better Auth verification", () => {
   let jwks: ReturnType<typeof createLocalJWKSet>;
   let validToken: string;
   let expiredToken: string;
+  let wrongIssuerToken: string;
 
   beforeAll(async () => {
-    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "https://auth.example.test/db/auth");
+    const { publicKey, privateKey } = await generateKeyPair("EdDSA");
     const jwk = await exportJWK(publicKey);
     jwks = createLocalJWKSet({
-      keys: [{ ...jwk, kid: "engineering-director-test", alg: "ES256", use: "sig" }],
+      keys: [{ ...jwk, kid: "engineering-director-test", alg: "EdDSA", use: "sig" }],
     });
 
     validToken = await new SignJWT({})
-      .setProtectedHeader({ alg: "ES256", kid: "engineering-director-test" })
+      .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
+      .setIssuer(issuer)
       .setSubject(userSubject)
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(privateKey);
 
     expiredToken = await new SignJWT({})
-      .setProtectedHeader({ alg: "ES256", kid: "engineering-director-test" })
+      .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
+      .setIssuer(issuer)
       .setSubject(userSubject)
       .setIssuedAt()
       .setExpirationTime("0s")
       .sign(privateKey);
+
+    wrongIssuerToken = await new SignJWT({})
+      .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
+      .setIssuer("https://attacker.example.test")
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(privateKey);
   });
 
-  it("verifies signature and requires a bounded subject and expiration", async () => {
-    await expect(verifyNeonAccessToken(validToken, jwks)).resolves.toEqual({ userSubject });
-    await expect(verifyNeonAccessToken(expiredToken, jwks)).rejects.toThrow();
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("verifies EdDSA signatures, exact issuer, bounded subject, and expiration", async () => {
+    await expect(verifyNeonAccessToken(validToken, jwks, issuer)).resolves.toEqual({ userSubject });
+    await expect(verifyNeonAccessToken(expiredToken, jwks, issuer)).rejects.toThrow();
+    await expect(verifyNeonAccessToken(wrongIssuerToken, jwks, issuer)).rejects.toThrow();
   });
 
   it("maps a verified identity to a tenant-scoped Eve user principal", async () => {
