@@ -308,7 +308,7 @@ function parseBundleManifest(bytes: Buffer): BundleManifest {
   const npmCli = parsed.npmCli;
   if (
     typeof npmCli.version !== "string" ||
-    !/^\\d+\\.\\d+\\.\\d+$/.test(npmCli.version) ||
+    !/^\d+\.\d+\.\d+$/.test(npmCli.version) ||
     typeof npmCli.nodeEngine !== "string" ||
     npmCli.nodeEngine.length === 0 ||
     npmCli.nodeEngine.length > 256 ||
