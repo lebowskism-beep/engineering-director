@@ -21,6 +21,7 @@
 - Added a pure npm lockfile artifact selector for exact v2/v3 package entries. It validates package-key structure, package metadata, the fixed registry origin, and strong SRI metadata without performing network access.
 - Added an internal npm artifact broker that fetches package-lock.json at an immutable Git commit, derives package URL and SRI metadata from the selected entry, downloads through the fixed-origin verifier, checks source provenance and lockfile size, and independently verifies returned bytes. It is not exposed as an agent tool and does not write to the sandbox.
 - Added a read-only npm dependency planning tool that validates package.json and package-lock.json from one immutable commit, exact npm patch pinning, fixed registry origins, strong SRI metadata syntax/algorithm/length, no local links, and a 100-package cap. It does not verify artifact bytes. It returns a repository/commit-bound plan ID and requires explicit user approval before future artifact acquisition.
+- Added a disposable npm lockfile v3 transformer that maps every package entry to a SHA-256-derived local tarball path while preserving SRI metadata. Added a no-network integration test for `npm ci --offline --ignore-scripts`, including proof that package `postinstall` does not run. This is not wired into the agent and does not acquire or install project dependencies.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
