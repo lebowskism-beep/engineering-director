@@ -98,6 +98,7 @@ function setup(options: {
   testExitCode?: number;
   installOutput?: string;
   bundleOverride?: Record<string, unknown>;
+  artifactDigest?: string;
 } = {}) {
   const writes: Array<{ path: string; content: Buffer }> = [];
   const commands: Array<{
@@ -126,6 +127,8 @@ function setup(options: {
         output(options.nodeVersion ?? "v24.11.1\n");
       } else if (command.cmd === "npm" && command.args[0] === "--version") {
         output(options.npmVersion ?? "10.8.2\n");
+      } else if (command.cmd === "sha256sum") {
+        output(`${options.artifactDigest ?? sha256}  ${command.args[0]}\\n`);
       } else if (command.cmd === "npm" && command.args[0] === "ci") {
         output(options.installOutput ?? "added 1 package\n");
         exitCode = options.installExitCode ?? 0;
@@ -179,6 +182,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     });
     expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001");
     expect(fixture.commands.map((command) => [command.cmd, command.args])).toEqual([
+      ["sha256sum", [`/vercel/sandbox/project/.engineering-director/artifacts/${sha256}.tgz`]],
       ["node", ["--version"]],
       ["npm", ["--version"]],
       ["npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"]],
@@ -223,6 +227,15 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     expect(result.status).toBe("blocked");
     expect(result.reason).toContain("stored dependency bundle");
     expect(fixture.commands).toHaveLength(0);
+    expect(fixture.stop).toHaveBeenCalledOnce();
+  });
+
+  it("blocks when a snapshot artifact does not match its content-addressed digest", async () => {
+    const fixture = setup({ artifactDigest: "f".repeat(64) });
+    const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toContain("stored dependency bundle");
+    expect(fixture.commands.some((command) => command.args[0] === "ci")).toBe(false);
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
