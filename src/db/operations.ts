@@ -578,14 +578,15 @@ export async function completeOperation(
   let resultJson: string | null = null;
   if (input.resultRef !== undefined && input.resultRef !== null) {
     try {
-      resultJson = JSON.stringify(input.resultRef);
+      const serialized = JSON.stringify(input.resultRef);
+      if (serialized === undefined) {
+        throw new Error("resultRef did not serialize to JSON.");
+      }
+      resultJson = serialized;
     } catch {
       throw new OperationClaimError("invalid_input", "resultRef must be valid JSON.");
     }
-    if (
-      resultJson === undefined ||
-      new TextEncoder().encode(resultJson).byteLength > 16_384
-    ) {
+    if (new TextEncoder().encode(resultJson).byteLength > 16_384) {
       throw new OperationClaimError("invalid_input", "resultRef exceeds the 16KB limit.");
     }
   }
