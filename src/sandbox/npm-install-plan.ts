@@ -254,6 +254,7 @@ export function createNpmInstallPlan(
 
   const installScriptPackageCount = packages.filter((item) => item.hasInstallScript).length;
   const warnings = [
+    "SRI metadata is syntax/algorithm/length checked only; no package bytes have been downloaded or cryptographically verified in this planning step.",
     ...(installScriptPackageCount > 0
       ? ["Some packages declare install scripts. A future installer must skip all lifecycle scripts; packages requiring generated binaries may not work."]
       : []),
