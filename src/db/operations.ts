@@ -63,6 +63,9 @@ interface ExistingOperationRow {
   payloadHash: string;
   status: string;
   approvalId: string | null;
+  kind: string;
+  sessionId: string | null;
+  initiatedBySubject: string;
 }
 
 interface LeaseRow {
@@ -201,7 +204,10 @@ export async function claimOperation(
        id,
        payload_hash AS "payloadHash",
        status,
-       approval_id AS "approvalId"
+       approval_id AS "approvalId",
+       kind,
+       session_id AS "sessionId",
+       initiated_by_subject AS "initiatedBySubject"
      FROM app.operations
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
@@ -221,6 +227,17 @@ export async function claimOperation(
     throw new OperationClaimError(
       "idempotency_conflict",
       "This operation key is already bound to a different approval.",
+    );
+  }
+  if (
+    existing &&
+    (existing.kind !== input.kind ||
+      existing.sessionId !== (input.sessionId ?? null) ||
+      existing.initiatedBySubject !== input.userSubject)
+  ) {
+    throw new OperationClaimError(
+      "idempotency_conflict",
+      "This operation key is already bound to a different actor, session, or operation kind.",
     );
   }
 
@@ -289,8 +306,9 @@ export async function claimOperation(
        AND action_hash = $4
        AND decision = 'approved'
        AND expires_at > now()
+       AND requested_by_subject = $5
      FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.approvalId, input.payloadHash],
+    [input.tenantId, input.workspaceId, input.approvalId, input.payloadHash, input.userSubject],
   );
   if (approvalResult.rows.length !== 1) {
     throw new OperationClaimError(
