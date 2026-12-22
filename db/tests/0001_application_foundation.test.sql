@@ -11,8 +11,11 @@ DECLARE
   user_b text := 'managed-auth-subject-b';
   workspace_a uuid := '30000000-0000-4000-8000-000000000003';
   workspace_b uuid := '40000000-0000-4000-8000-000000000004';
+  workspace_c uuid := '40000000-0000-4000-8000-00000000000c';
   session_a uuid := '50000000-0000-4000-8000-000000000005';
+  session_c uuid := '50000000-0000-4000-8000-00000000000d';
   approval_a uuid := '60000000-0000-4000-8000-000000000006';
+  approval_c uuid := '60000000-0000-4000-8000-00000000000e';
   operation_a uuid := '70000000-0000-4000-8000-000000000007';
   rows_inserted integer;
 BEGIN
@@ -27,17 +30,20 @@ BEGIN
   INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
   VALUES
     (workspace_a, tenant_a, user_a, 'https://github.com/example/a'),
-    (workspace_b, tenant_b, user_b, 'https://github.com/example/b');
+    (workspace_b, tenant_b, user_b, 'https://github.com/example/b'),
+    (workspace_c, tenant_a, user_a, 'https://github.com/example/c');
 
   INSERT INTO app.agent_sessions
     (id, tenant_id, workspace_id, eve_session_id, created_by_subject, tenant_principal_id)
   VALUES
-    (session_a, tenant_a, workspace_a, 'eve-session-a', user_a, 'tenant-a:user-a');
+    (session_a, tenant_a, workspace_a, 'eve-session-a', user_a, 'tenant-a:user-a'),
+    (session_c, tenant_a, workspace_c, 'eve-session-c', user_a, 'tenant-a:user-a');
 
   INSERT INTO app.approvals
     (id, tenant_id, workspace_id, approval_key, action_hash, requested_by_subject, decision, expires_at)
   VALUES
-    (approval_a, tenant_a, workspace_a, 'approval-a', repeat('a', 64), user_a, 'pending', now() + interval '5 minutes');
+    (approval_a, tenant_a, workspace_a, 'approval-a', repeat('a', 64), user_a, 'pending', now() + interval '5 minutes'),
+    (approval_c, tenant_a, workspace_c, 'approval-c', repeat('a', 64), user_a, 'pending', now() + interval '5 minutes');
 
   INSERT INTO app.operations
     (id, tenant_id, workspace_id, session_id, initiated_by_subject, operation_key, payload_hash, kind, approval_id)
@@ -78,6 +84,28 @@ BEGIN
     VALUES
       ('a0000000-0000-4000-8000-00000000000a', tenant_a, workspace_b, user_a, 'cross-tenant', repeat('c', 64), 'test');
     RAISE EXCEPTION 'cross-tenant workspace reference unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+
+  -- A session from another workspace in the same tenant cannot be reused.
+  BEGIN
+    INSERT INTO app.operations
+      (id, tenant_id, workspace_id, session_id, initiated_by_subject, operation_key, payload_hash, kind)
+    VALUES
+      ('c0000000-0000-4000-8000-00000000000c', tenant_a, workspace_a, session_c, user_a, 'wrong-session-workspace', repeat('d', 64), 'test');
+    RAISE EXCEPTION 'cross-workspace session reference unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+
+  -- An approval from another workspace in the same tenant cannot authorize work.
+  BEGIN
+    INSERT INTO app.operations
+      (id, tenant_id, workspace_id, session_id, initiated_by_subject, operation_key, payload_hash, kind, approval_id)
+    VALUES
+      ('d0000000-0000-4000-8000-00000000000d', tenant_a, workspace_a, session_a, user_a, 'wrong-approval-workspace', repeat('e', 64), 'test', approval_c);
+    RAISE EXCEPTION 'cross-workspace approval reference unexpectedly accepted';
   EXCEPTION WHEN foreign_key_violation THEN
     NULL;
   END;
