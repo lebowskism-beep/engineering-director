@@ -178,7 +178,7 @@ export default defineTool({
         ) {
           return {
             type: "denied",
-            reason: "The registered workspace is missing required package/test files or contains too many files, sensitive paths, or pre-existing node_modules content.",
+            reason: provenanceError ?? "The registered workspace is missing required package/test files or contains too many files, sensitive paths, or pre-existing node_modules content.",
           };
         }
         return "user-approval";
