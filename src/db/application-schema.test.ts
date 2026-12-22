@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const migration = readFileSync(
+  new URL("../../db/migrations/0001_application_foundation.sql", import.meta.url),
+  "utf8",
+);
+
+describe("application foundation migration contract", () => {
+  it("keeps provider-owned Neon auth tables outside the application migration", () => {
+    expect(migration).toContain("CREATE SCHEMA IF NOT EXISTS app");
+    expect(migration).toContain("Neon Managed Better Auth owns its separate neon_auth schema");
+    expect(migration).not.toMatch(/CREATE\s+TABLE[^;]*neon_auth\./i);
+  });
+
+  it("creates the required tenant and durable-operation tables", () => {
+    for (const table of [
+      "tenants",
+      "tenant_memberships",
+      "workspaces",
+      "agent_sessions",
+      "approvals",
+      "operations",
+      "quota_reservations",
+      "audit_events",
+      "schema_migrations",
+    ]) {
+      expect(migration).toContain(`CREATE TABLE IF NOT EXISTS app.${table}`);
+    }
+  });
+
+  it("uses tenant-scoped foreign keys for owned resources", () => {
+    expect(migration).toContain("FOREIGN KEY (tenant_id, workspace_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, session_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, approval_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, operation_id)");
+    expect(migration).toContain("FOREIGN KEY (tenant_id, user_subject)");
+    expect(migration).toContain("REFERENCES app.tenant_memberships (tenant_id, user_subject)");
+  });
+
+  it("enforces idempotency keys and payload hashes", () => {
+    expect(migration).toContain("UNIQUE (tenant_id, workspace_id, operation_key)");
+    expect(migration).toContain("payload_hash text NOT NULL CHECK (payload_hash ~ '^[0-9a-f]{64}$')");
+    expect(migration).toContain("'needs_reconciliation'");
+  });
+
+  it("stores fencing, lease, approval, quota, and bounded audit metadata", () => {
+    expect(migration).toContain("next_fencing_token bigint");
+    expect(migration).toContain("lease_expires_at timestamptz");
+    expect(migration).toContain("action_hash text NOT NULL");
+    expect(migration).toContain("CREATE TABLE IF NOT EXISTS app.quota_reservations");
+    expect(migration).toContain("octet_length(details::text) <= 16384");
+  });
+
+  it("records the migration in the same transaction", () => {
+    expect(migration.trimStart().startsWith("BEGIN;")).toBe(true);
+    expect(migration).toContain("VALUES ('0001_application_foundation')");
+    expect(migration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+});
