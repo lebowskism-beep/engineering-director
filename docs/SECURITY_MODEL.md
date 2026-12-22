@@ -9,7 +9,7 @@
 ## Controls
 - Least-privilege credentials scoped to repository and operation.
 - Separate read-only and write-capable tools.
-- Eve session sandbox for scoped file staging/editing, plus a separate disposable Vercel microVM for the fixed dependency-free Node test command.
+- Eve session sandbox for scoped file staging/editing, plus disposable Vercel microVMs for fixed dependency-free Node tests and the separately approved offline npm install/test workflow.
 - No production credentials in development sessions or sandbox environments.
 - Explicit approval for consequential actions.
 - Deterministic tool-argument and target validation.
