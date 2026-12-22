@@ -36,3 +36,8 @@ Directory results are capped at 100 entries, API responses at 1 MB, and file rea
 6. No production deployment is configured by default.
 
 See `ROADMAP.md` for the implementation sequence.
+
+
+## Phase 3 status
+
+Sandbox execution is in design only on `feat/phase-3-sandbox-execution-design`. No sandbox tools, GitHub write operations, or deployment capabilities have been enabled. The design requires isolated ephemeral execution, deny-all network by default, no credentials in the VM, bounded commands and outputs, and human review of diffs.
