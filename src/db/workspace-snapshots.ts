@@ -28,6 +28,7 @@ export interface WorkspaceSnapshotRecord {
   tenantId: string;
   workspaceId: string;
   operationId: string;
+  createdBySubject: string;
   workspaceRevision: number;
   sourceCommit: string | null;
   storageProvider: string;
