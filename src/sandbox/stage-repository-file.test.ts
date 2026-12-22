@@ -257,4 +257,20 @@ describe("stageRepositoryFile", () => {
     )).rejects.toThrow("Workspace storage limit");
     expect(writeFile).not.toHaveBeenCalled();
   });
+  it("does not write a workspace file when trusted baseline capacity is exhausted", async () => {
+    const writeFile = vi.fn();
+    await expect(stageRepositoryFile(
+      { repository, path: "README.md", commitSha },
+      {
+        readFile: async (_repository, path, ref) => source(ref, "source", { path }),
+        readWorkspaceFile: async () => null,
+        writeFile,
+        getBaseline: () => undefined,
+        setBaseline: () => { throw new Error("400-file baseline tracking limit"); },
+        assertCapacity: async () => undefined,
+      },
+    )).rejects.toThrow("400-file baseline tracking limit");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
 });
