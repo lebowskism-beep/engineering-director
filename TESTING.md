@@ -15,23 +15,25 @@
 - Repository staging: immutable commit SHA validation, protected baseline preservation, collision handling, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
+- Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
 
 ## Latest code CI evidence
-
-The latest verified code run completed successfully:
+The latest code CI run for the previous increment completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
 - Unit tests: **57 passed across 8 test files**.
 - Eve build: passed; all three sandbox templates initialized.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51086353273
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51089830131
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
 - Live Vercel Sandbox provisioning and workspace tool calls.
 - Private-repository staging with an optional fine-grained token.
-- Real project build/test commands; no arbitrary project command tool exists yet. Static syntax validation is parser-only and does not execute project code.
+- Live hosted Node test execution against representative Node test fixtures.
+- General project build/test commands and dependency provisioning.
 - Browser-based end-to-end workflow.
+- Independent security review.
 
 ## Required before release
 - Review the complete diff.
