@@ -29,9 +29,6 @@ export default defineTool({
     if (existing !== null && !registered) {
       throw new Error("Refusing to overwrite an untracked workspace file.");
     }
-    if (!registered) {
-      registerWorkspaceFile(target.repository, path);
-    }
     const existingSizeBytes = existing === null ? 0 : Buffer.byteLength(existing, "utf8");
     const usage = await measureWorkspaceUsage(sandbox, target.repository);
     assertWorkspaceCapacity({
@@ -42,6 +39,9 @@ export default defineTool({
       additionalBytes: sizeBytes,
       additionalFiles: existing === null ? 1 : 0,
     });
+    if (!registered) {
+      registerWorkspaceFile(target.repository, path);
+    }
     await sandbox.writeTextFile({ path: target.path, content });
     return {
       repository: target.repository,
