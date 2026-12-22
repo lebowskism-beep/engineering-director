@@ -1,10 +1,9 @@
 import { Sandbox } from "@vercel/sandbox";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { readWorkspaceFile } from "../../src/sandbox/workspace-file-reader.js";
 import {
   runNodeTestsInIsolatedSandbox,
-  ISOLATED_SANDBOX_TIMEOUT_MS,
+  type IsolatedTestFile,
 } from "../../src/sandbox/isolated-node-tests.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { listRegisteredWorkspaceFiles } from "../lib/workspace-baselines.js";
@@ -21,7 +20,7 @@ export default defineTool({
 
     const paths = listRegisteredWorkspaceFiles(repository);
     const parentSandbox = await ctx.getSandbox();
-    const files = [];
+    const files: IsolatedTestFile[] = [];
     for (const path of paths) {
       const target = workspaceFilePath(repository, path);
       const content = await parentSandbox.readTextFile({ path: target.path });
