@@ -40,6 +40,29 @@ function setup(options: {
 }
 
 describe("acquireNpmCliArtifact", () => {
+  it("rejects non-exact npm versions before metadata lookup", async () => {
+    const fixture = setup();
+    await expect(acquireNpmCliArtifact("10.8", fixture.dependencies)).rejects.toThrow("exact major.minor.patch");
+    expect(fixture.readMetadata).not.toHaveBeenCalled();
+    expect(fixture.download).not.toHaveBeenCalled();
+  });
+
+  it("stops before download when cancellation arrives after metadata lookup", async () => {
+    const controller = new AbortController();
+    const fixture = setup();
+    const dependencies: NpmCliAcquisitionDependencies = {
+      readMetadata: async () => {
+        controller.abort();
+        return metadata;
+      },
+      download: fixture.download,
+    };
+    await expect(acquireNpmCliArtifact(version, dependencies, {
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: "AbortError" });
+    expect(fixture.download).not.toHaveBeenCalled();
+  });
+
   it("acquires the exact registry-selected tarball and independently verifies SRI", async () => {
     const fixture = setup();
     const controller = new AbortController();
