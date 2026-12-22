@@ -130,7 +130,7 @@ describe("beginVercelNpmBundleTransaction", () => {
       expandedBytes: 512,
     });
     expect(fixture.snapshots).toHaveBeenCalledOnce();
-    expect(fixture.stop).not.toHaveBeenCalled();
+    expect(fixture.stop).toHaveBeenCalledOnce();
 
     const manifestFile = fixture.written.find((file) => file.path.endsWith("bundle-manifest.json"));
     expect(manifestFile).toBeDefined();
