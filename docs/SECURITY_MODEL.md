@@ -80,4 +80,4 @@ Before any side-effecting tools are introduced:
 
 ## Current boundary
 
-The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped session workspace operations, bounded diff review backed by trusted session state, static syntax validation, and a narrowly scoped dependency-free Node test runner in disposable isolated microVMs. It does not expose arbitrary shell, package installation, Git writes, GitHub writes, secrets, database mutation, or deployment.
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, scoped session workspace operations, bounded diff review backed by trusted session state, static syntax validation, and two narrowly scoped execution workflows: dependency-free Node tests and approval-gated offline npm installation followed by Node tests. It does not expose arbitrary shell, user-defined package scripts, general builds, Git writes, GitHub writes, secrets, database mutation, or deployment.
