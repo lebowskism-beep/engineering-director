@@ -7,10 +7,28 @@ import {
   type VercelNpmArtifactSandbox,
   type VercelNpmTransactionDependencies,
 } from "./vercel-npm-dependency-transaction.js";
+import type { NpmCliExtractionReport } from "./npm-cli-extract-runner.mjs";
 import type { NpmTarballPreflightReport } from "./npm-tarball-preflight.js";
 
 const bytes = Buffer.from("known verified artifact bytes");
 const sha256 = createHash("sha256").update(bytes).digest("hex");
+const npmCliBytes = Buffer.from("verified npm CLI archive fixture");
+const npmCliSha256 = createHash("sha256").update(npmCliBytes).digest("hex");
+const npmCliNodeEngine = "^18.17.0 || >=20.5.0";
+const npmCliReport: NpmCliExtractionReport = {
+  name: "npm",
+  version: "10.8.2",
+  nodeEngine: npmCliNodeEngine,
+  cliPath: "/tmp/engineering-director-npm-cli/bin/npm-cli.js",
+  archiveSha256: npmCliSha256,
+  compressedBytes: npmCliBytes.byteLength,
+  expandedBytes: 1_024,
+  expandedFileBytes: 512,
+  entryCount: 20,
+  fileCount: 15,
+  directoryCount: 5,
+};
+
 const report: NpmTarballPreflightReport = {
   packageName: "fixture",
   packageVersion: "1.0.0",
@@ -28,6 +46,7 @@ function fakeSandbox(overrides: {
   exitCode?: number;
   stdout?: string;
   stderr?: string;
+  cliExitCode?: number;
 } = {}) {
   const written: Array<{ path: string; content: Buffer }> = [];
   const sandbox: VercelNpmArtifactSandbox = {
@@ -35,10 +54,12 @@ function fakeSandbox(overrides: {
       written.push(...files);
     }),
     runCommand: vi.fn(async (options) => {
-      if (overrides.stdout !== undefined) options.stdout.write(overrides.stdout);
+      const isCliExtraction = options.args[0]?.includes("npm-cli-extract-cli.mjs");
+      if (isCliExtraction) options.stdout.write(JSON.stringify(npmCliReport));
+      else if (overrides.stdout !== undefined) options.stdout.write(overrides.stdout);
       else options.stdout.write(JSON.stringify(report));
       if (overrides.stderr) options.stderr.write(overrides.stderr);
-      return { exitCode: overrides.exitCode ?? 0 };
+      return { exitCode: isCliExtraction ? overrides.cliExitCode ?? 0 : overrides.exitCode ?? 0 };
     }),
     delete: vi.fn(async () => undefined),
   };
@@ -57,6 +78,22 @@ function dependencies(
     }]),
     ...overrides,
   };
+}
+
+async function stageNpmCli(
+  transaction: Awaited<ReturnType<typeof createVercelNpmDependencyBundleTransaction>>,
+) {
+  return transaction.stageVerifiedNpmCliArtifact({
+    name: "npm",
+    version: "10.8.2",
+    nodeEngine: npmCliNodeEngine,
+    tarballUrl: "https://registry.npmjs.org/npm/-/npm-10.8.2.tgz",
+    integrity: "sha512-fixture",
+    integrityAlgorithm: "sha512",
+    byteLength: npmCliBytes.byteLength,
+    sha256: npmCliSha256,
+    bytes: npmCliBytes,
+  });
 }
 
 describe("VercelNpmDependencyBundleTransaction", () => {
@@ -122,6 +159,7 @@ describe("VercelNpmDependencyBundleTransaction", () => {
       { expectedPackageCount: 1 },
       dependencies(sandbox),
     );
+    await stageNpmCli(transaction);
     await transaction.stageVerifiedArtifact({
       packageKey: "node_modules/fixture",
       name: "fixture",
@@ -133,8 +171,15 @@ describe("VercelNpmDependencyBundleTransaction", () => {
     expect(receipt).toMatchObject({
       bundleId: expect.any(String),
       artifactCount: 1,
-      compressedBytes: bytes.byteLength,
-      expandedBytes: 512,
+      compressedBytes: bytes.byteLength + npmCliBytes.byteLength,
+      expandedBytes: 1_536,
+      npmCli: {
+        version: "10.8.2",
+        nodeEngine: npmCliNodeEngine,
+        sha256: npmCliSha256,
+        compressedBytes: npmCliBytes.byteLength,
+        expandedBytes: 1_024,
+      },
     });
     await transaction.dispose();
     await transaction.dispose();
@@ -233,6 +278,7 @@ describe("VercelNpmDependencyBundleTransaction", () => {
       { expectedPackageCount: 2 },
       dependencies(incompleteSandbox),
     );
+    await stageNpmCli(incomplete);
     await incomplete.stageVerifiedArtifact({
       packageKey: "node_modules/fixture",
       name: "fixture",
@@ -240,7 +286,7 @@ describe("VercelNpmDependencyBundleTransaction", () => {
       sha256,
       bytes,
     });
-    await expect(incomplete.commit()).rejects.toThrow("missing one or more packages");
+    await expect(incomplete.commit()).rejects.toThrow("missing packages or the pinned npm CLI toolchain");
     await incomplete.rollback();
   });
 });
