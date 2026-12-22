@@ -22,13 +22,13 @@
 - Trusted npm downloader primitive: fixed registry-origin validation, credentials/query/fragment/backslash/custom-port rejection, manual redirect refusal, HTTP status handling, declared and streamed byte limits, response-body cancellation, content-length mismatch, empty responses, preflight rejection of malformed/missing/SHA-1-only metadata before network access, byte-level SRI mismatch, and pre-aborted caller cancellation.
 
 ## Latest code CI evidence
-The latest npm-artifact-integrity CI run completed successfully:
+The latest npm-streaming-downloader CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **112 passed across 15 test files**.
+- Unit tests: **123 passed across 16 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51097258305
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51098760932
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
