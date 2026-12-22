@@ -36,6 +36,7 @@ const packageLock = JSON.stringify({
       version: "1.0.0",
       resolved: "https://registry.npmjs.org/alpha/-/alpha-1.0.0.tgz",
       integrity: `sha512-${sha512}`,
+      hasInstallScript: true,
     },
   },
 });
@@ -81,7 +82,7 @@ const bundleManifest = {
     sha256,
     compressedBytes: packageBytes.byteLength,
     expandedBytes: 512,
-    hasInstallScript: false,
+    hasInstallScript: true,
   }],
 };
 
@@ -175,7 +176,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       planId,
       bundleId: "snapshot-bundle-001",
       packageCount: 1,
-      installScriptPackageCount: 0,
+      installScriptPackageCount: 1,
       rootLifecycleScriptsSkipped: [],
       nodeVersion: "24.11.1",
       npmVersion: "10.8.2",
@@ -202,6 +203,9 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       `file:.engineering-director/artifacts/${sha256}.tgz`,
     );
     expect(offlineLock?.content.toString("utf8")).not.toContain("https://registry.npmjs.org");
+    expect(result.warnings).toContain(
+      "Package lifecycle scripts were disabled; packages that require generated native artifacts may not function.",
+    );
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
