@@ -43,6 +43,7 @@ function successfulClaimResponses(): QueryResponse[] {
     { rows: [{ id: approvalId }], rowCount: 1 },
     { rows: [{ fencingToken: "1", leaseExpiresAt: "2026-12-22 19:00:00+00" }], rowCount: 1 },
     { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 1 },
   ];
 }
 
@@ -59,12 +60,13 @@ describe("claimOperation", () => {
     });
     if (result.status !== "claimed") throw new Error("expected claimed result");
 
-    expect(client.query).toHaveBeenCalledTimes(6);
+    expect(client.query).toHaveBeenCalledTimes(7);
     expect(client.query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
     expect(client.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
     expect(client.query.mock.calls[3]?.[0]).toContain("decision = 'approved'");
     expect(client.query.mock.calls[4]?.[0]).toContain("next_fencing_token = next_fencing_token + 1");
     expect(client.query.mock.calls[5]?.[0]).toContain("INSERT INTO app.operations");
+    expect(client.query.mock.calls[6]?.[0]).toContain("INSERT INTO app.audit_events");
     expect(client.query.mock.calls[5]?.[1]).toEqual([
       result.operationId,
       tenantId,
@@ -139,6 +141,7 @@ describe("claimOperation", () => {
       { rows: [], rowCount: 0 },
       { rows: [], rowCount: 1 },
       { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
     ]);
 
     await expect(claimOperation(client, input)).resolves.toEqual({
@@ -147,6 +150,7 @@ describe("claimOperation", () => {
     });
     expect(client.query.mock.calls[3]?.[0]).toContain("needs_reconciliation");
     expect(client.query.mock.calls[4]?.[0]).toContain("status = 'quarantined'");
+    expect(client.query.mock.calls[5]?.[0]).toContain("workspace.quarantined");
   });
 
   it("returns already_running without handing a second worker the fencing token", async () => {
