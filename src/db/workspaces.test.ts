@@ -111,12 +111,15 @@ describe("listActiveWorkspaces", () => {
 
 describe("getWorkspaceDatabaseRevision", () => {
   it("reads the durable revision only after active membership is verified", async () => {
-    const query = vi.fn(async (queryText: string) => ({
-      rows: queryText.includes("revision::text")
-        ? [{ revision: "12", repository: "acme/engineering-director" }]
-        : [{ workspaceId, status: "active", role: "owner" }],
-      rowCount: 1,
-    }));
+    const responses = [
+      { rows: [{ workspaceId, status: "active", role: "owner" }], rowCount: 1 },
+      { rows: [{ revision: "12", repository: "acme/engineering-director" }], rowCount: 1 },
+    ];
+    const query = vi.fn(async () => {
+      const response = responses.shift();
+      if (!response) throw new Error("Unexpected workspace revision query.");
+      return response;
+    });
     const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
     await expect(
       getWorkspaceDatabaseRevision(client, tenantId, workspaceId, userSubject),
