@@ -7,6 +7,7 @@ import {
 } from "../../src/sandbox/npm-offline-install.js";
 import {
   isSensitiveWorkspacePath,
+  isNodeTestFile,
   MAX_ISOLATED_TEST_BYTES,
   MAX_ISOLATED_TEST_FILES,
 } from "../../src/sandbox/isolated-node-tests.js";
@@ -139,11 +140,14 @@ export default defineTool({
         if (
           paths.length > MAX_ISOLATED_TEST_FILES ||
           paths.some(isSensitiveWorkspacePath) ||
-          paths.some((path) => path.split("/").some((segment) => segment.toLowerCase() === "node_modules"))
+          paths.some((path) => path.split("/").some((segment) => segment.toLowerCase() === "node_modules")) ||
+          !paths.includes("package.json") ||
+          !paths.includes("package-lock.json") ||
+          !paths.some(isNodeTestFile)
         ) {
           return {
             type: "denied",
-            reason: "The registered workspace contains too many files, sensitive paths, or pre-existing node_modules content.",
+            reason: "The registered workspace is missing required package/test files or contains too many files, sensitive paths, or pre-existing node_modules content.",
           };
         }
         return "user-approval";
