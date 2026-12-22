@@ -77,6 +77,7 @@ describe("selectLockedNpmArtifact", () => {
       "node_modules//example",
       "node_modules/example/child",
       "node_modules/example\\child",
+      "node_modules/foo bar",
       "node_modules/",
     ]) {
       expect(() => selectLockedNpmArtifact(lockfile(), key)).toThrow("package key is invalid");
@@ -131,6 +132,9 @@ describe("selectLockedNpmArtifact", () => {
       name: "example", version: "1.0.0", resolved, integrity: strongIntegrity,
       hasInstallScript: "true",
     }), "node_modules/example")).toThrow("install-script flag is malformed");
+    expect(() => selectLockedNpmArtifact(lockfile({
+      name: "bad name", version: "1.0.0", resolved, integrity: strongIntegrity,
+    }), "node_modules/example")).toThrow("control characters");
     expect(() => selectLockedNpmArtifact(lockfile({
       name: "bad\nname", version: "1.0.0", resolved, integrity: strongIntegrity,
     }), "node_modules/example")).toThrow("control characters");
