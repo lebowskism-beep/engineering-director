@@ -36,7 +36,7 @@ Allow Engineering Director to stage and edit repository files in its Eve session
    - Cap stdout and stderr at 16 KB each while continuing to drain both streams, forward cancellation, and delete the sandbox after every invocation.
    - Vercel Sandbox microVMs are isolated from other sandboxes. Each run consumes Sandbox creation and compute quotas; account-specific plan limits and billing apply.
 
-3. **Evidence and review**
+4. **Evidence and review**
    - Every command result records the exact fixed command, exit code, bounded stdout/stderr, and duration.
    - Non-zero exit codes are failures even when the sandbox API call resolves.
    - Generated changes are returned as a bounded diff for review.
