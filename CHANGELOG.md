@@ -160,3 +160,9 @@
 - The restart eval reports one passed test and all three gates passed after the fresh Eve process starts. This verifies recovery of one deterministic in-flight Workflow run on the Postgres world. It does not verify customer session/approval/stream persistence, callbacks, schedules, graceful shutdown, production ingress security, or multi-replica behavior.
 - Added GitHub Actions masking for the generated test encryption key and CI-only bearer token. No production keys, external hosting, OAuth settings, or paid resources were created or changed.
 - Hardened the self-hosted smoke test to POST to `/.well-known/workflow/v1/flow` through the public Next.js origin and require HTTP 404. The latest PR CI run #51201448476 passed this check, confirming the internal queue-delivery route is not exposed by the tested `withEve` proxy configuration.
+
+## Host-neutral Eve channel authentication checkpoint (2026-12-22)
+
+- Enumerated the application's Eve clients: the web UI and planned native client both send Neon Managed Better Auth Bearer JWTs. The self-hosted `withEve` Next.js adapter rewrites the same-origin Eve protocol route to the local Eve service and forwards request headers; it does not add a separate Vercel OIDC service identity.
+- No server-to-server Eve client exists in the repository. Removed the unused `vercelOidc()` authenticator from `agent/channels/eve.ts` instead of introducing an unnecessary second service-auth mechanism.
+- If a future server-to-server caller is added, require a host-neutral short-lived service identity with explicit issuer, audience, expiry, and rotation. The remaining Vercel runtime dependencies are the sandbox provider and AI Gateway; this does not complete the Vercel exit.
