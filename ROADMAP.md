@@ -48,6 +48,7 @@
 - [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
 - [ ] Add and verify a controlled migration runner and apply the initial schema to Neon Preview only after connection-mode and backup checks.
 - [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
+- [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active; customer JWT verification and end-to-end AuthFn use remain open.
 - [ ] Add tenant-scoped repository methods and integration tests against Neon for membership checks, operation idempotency, fencing tokens, and lease claims.
 - [ ] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, including issuer/audience checks, key rotation, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
