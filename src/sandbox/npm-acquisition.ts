@@ -58,44 +58,49 @@ function declaredContentLength(response: Response): number | null {
 }
 
 async function readBoundedBody(response: Response): Promise<Uint8Array> {
-  const expectedLength = declaredContentLength(response);
-  if (expectedLength === 0) {
-    throw new Error("The package registry returned an empty artifact.");
-  }
-  if (response.body === null) {
+  const body = response.body;
+  if (body === null) {
     throw new Error("The package registry response has no artifact body.");
   }
 
-  const reader = response.body.getReader();
-  const chunks: Buffer[] = [];
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let totalBytes = 0;
+  const chunks: Buffer[] = [];
 
   try {
+    const expectedLength = declaredContentLength(response);
+    if (expectedLength === 0) {
+      throw new Error("The package registry returned an empty artifact.");
+    }
+
+    reader = body.getReader();
     while (true) {
       const result = await reader.read();
-      if (result.done) {
-        break;
-      }
+      if (result.done) break;
       totalBytes += result.value.byteLength;
       if (totalBytes > MAX_NPM_ARTIFACT_BYTES) {
         throw new Error("The package artifact exceeded the 50 MiB streaming download limit.");
       }
       chunks.push(Buffer.from(result.value));
     }
+
+    if (totalBytes === 0) {
+      throw new Error("The package registry returned an empty artifact.");
+    }
+    if (expectedLength !== null && totalBytes !== expectedLength) {
+      throw new Error("The package artifact length did not match Content-Length.");
+    }
+    return Buffer.concat(chunks, totalBytes);
   } catch (error) {
-    await reader.cancel().catch(() => undefined);
+    if (reader) {
+      await reader.cancel().catch(() => undefined);
+    } else {
+      await body.cancel().catch(() => undefined);
+    }
     throw error;
   } finally {
-    reader.releaseLock();
+    reader?.releaseLock();
   }
-
-  if (totalBytes === 0) {
-    throw new Error("The package registry returned an empty artifact.");
-  }
-  if (expectedLength !== null && totalBytes !== expectedLength) {
-    throw new Error("The package artifact length did not match Content-Length.");
-  }
-  return Buffer.concat(chunks, totalBytes);
 }
 
 /**
