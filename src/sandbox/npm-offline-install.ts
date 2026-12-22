@@ -27,7 +27,9 @@ const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const VERSION_COMMAND_TIMEOUT_MS = 5_000;
+const NPM_CLI_EXTRACTION_TIMEOUT_MS = 60_000;
 const ARTIFACT_VERIFY_TIMEOUT_MS = 5_000;
+const NPM_CLI_ENTRYPOINT = "/tmp/engineering-director-npm-cli/bin/npm-cli.js";
 const NPM_INSTALL_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
 const NODE_TEST_COMMAND_TIMEOUT_MS = 30_000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
@@ -463,6 +465,51 @@ function validateBundleAgainstPlan(
       throw new Error("The dependency bundle package graph differs from the approved lockfile.");
     }
   }
+}
+
+function parseNpmCliExtractionReport(
+  output: string,
+  expected: BundleToolchainNpmCli,
+): string {
+  if (Buffer.byteLength(output, "utf8") > MAX_ISOLATED_TEST_OUTPUT_BYTES) {
+    throw new Error("The npm CLI extraction report exceeded its output limit.");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    throw new Error("The npm CLI extractor did not return valid JSON.");
+  }
+  if (!isRecord(parsed)) {
+    throw new Error("The npm CLI extractor returned an invalid report.");
+  }
+  const numericFields = [
+    "compressedBytes",
+    "expandedBytes",
+    "expandedFileBytes",
+    "entryCount",
+    "fileCount",
+    "directoryCount",
+    "maxPathDepth",
+  ];
+  if (
+    numericFields.some((field) => !Number.isSafeInteger(parsed[field])) ||
+    parsed.name !== "npm" ||
+    parsed.version !== expected.version ||
+    parsed.nodeEngine !== expected.nodeEngine ||
+    parsed.archiveSha256 !== expected.sha256 ||
+    parsed.cliPath !== NPM_CLI_ENTRYPOINT ||
+    parsed.compressedBytes !== expected.compressedBytes ||
+    parsed.expandedBytes !== expected.expandedBytes ||
+    parsed.expandedFileBytes !== expected.expandedFileBytes ||
+    parsed.entryCount !== expected.entryCount ||
+    parsed.fileCount !== expected.fileCount ||
+    parsed.directoryCount !== expected.directoryCount ||
+    parsed.maxPathDepth !== expected.maxPathDepth
+  ) {
+    throw new Error("The npm CLI extraction report does not match the verified bundle toolchain record.");
+  }
+  return NPM_CLI_ENTRYPOINT;
 }
 
 async function runBoundedCommand(
