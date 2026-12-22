@@ -44,7 +44,7 @@ Neon Postgres and Neon Managed Better Auth are connected through the Vercel Mark
 
 The initial schema migration is **not applied** to Neon. The guarded `pnpm db:migrate` command defaults to dry run, refuses Production and pooled endpoints, and requires an explicit non-production target plus a branch-verification acknowledgement before applying anything. CI tests the migration against disposable PostgreSQL 17 and tests the migration command's dry-run path; this is not a live Neon test.
 
-The first authenticated request now idempotently creates a server-side Personal workspace and owner membership when the user has no active tenant. The customer-facing frontend, sign-in UI, tenant-selection/organization-creation UI, and workspace creation flow are not implemented. Operation primitives are not yet wired into workspace mutation/snapshot tools, so concurrent project execution remains disabled.
+The first authenticated request now idempotently creates a server-side Personal workspace tenant and owner membership when the user has no active tenant. A tenant-scoped workspace provisioning service validates GitHub repositories, enforces viewer restrictions, and records idempotent workspace creation/audit state. The customer-facing frontend, sign-in UI, tenant-selection/organization-creation UI, authenticated provisioning routes, and Eve session-to-workspace mapping are not implemented. Operation primitives are not yet wired into workspace mutation/snapshot tools, so concurrent project execution remains disabled.
 
 See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and `docs/CONCURRENCY_AND_IDEMPOTENCY.md` for the architecture and release gates.
 
