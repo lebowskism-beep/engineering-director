@@ -9,7 +9,6 @@ const LOCKFILE_NAMES = [
   "pnpm-lock.yaml",
   "yarn.lock",
   "bun.lock",
-  "bun.lockb",
 ] as const;
 
 export default defineTool({
