@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { getWorkspaceDiff } from "./workspace-diff.js";
-import type { WorkspaceBaselineRecord } from "../../agent/lib/workspace-baselines.js";
+import type { WorkspaceBaselineRecord } from "./workspace-baseline.js";
 
 const repository = "acme/app";
 const commitSha = "a".repeat(40);
