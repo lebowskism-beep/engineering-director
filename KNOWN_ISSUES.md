@@ -29,6 +29,9 @@
 
 ## Execution and repository support
 
+- Disposable execution now goes through a provider-neutral contract. Vercel Sandbox is the only implemented adapter; no alternate execution provider has been provisioned or enabled. The contract is an architectural seam, not evidence that workloads have moved off Vercel.
+
+
 - Dependency acquisition, exact npm CLI provisioning, offline installation, and Node test execution are implemented with explicit human approval, trusted registry acquisition, integrity checks, archive preflight, no lifecycle scripts, and deny-network disposable microVMs.
 - The real npm CLI registry archive and complete approval/acquisition/install/test flow have not yet been exercised in a live hosted microVM. Hosted sandbox execution and approval prompts remain release gates.
 - Only the fixed Node built-in test command is enabled. Arbitrary shell, general project build commands, user-defined npm scripts, third-party test runners, and lifecycle scripts remain disabled.
