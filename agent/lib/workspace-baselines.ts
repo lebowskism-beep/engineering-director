@@ -4,6 +4,7 @@ import {
   type WorkspaceBaselineRecord,
 } from "../../src/sandbox/workspace-baseline.js";
 import {
+  getWorkspaceFileRecord as readWorkspaceFileRecord,
   hasWorkspaceFile as hasWorkspaceFileRecord,
   listWorkspaceFiles as listWorkspaceFileRecords,
   workspaceFileKey,
@@ -27,6 +28,8 @@ export function getWorkspaceBaseline(
   repository: string,
   path: string,
 ): WorkspaceBaselineRecord | undefined {
+  const record = readWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+  if (!record?.hasBaseline) return undefined;
   return workspaceBaselines.get()[workspaceBaselineKey(repository, path)];
 }
 
@@ -44,13 +47,25 @@ export function setWorkspaceBaseline(
   });
 }
 
-export function registerWorkspaceFile(repository: string, path: string): void {
+export function registerWorkspaceFile(
+  repository: string,
+  path: string,
+  hasBaseline = false,
+): void {
   const key = workspaceFileKey(repository, path);
   workspaceFileIndex.update((current) => {
     if (!Object.hasOwn(current, key) && Object.keys(current).length >= MAX_TRACKED_WORKSPACE_FILES) {
       throw new Error("The session has reached its 400-file workspace tracking limit.");
     }
-    return { ...current, [key]: { repository, path } };
+    const existing = current[key];
+    return {
+      ...current,
+      [key]: {
+        repository,
+        path,
+        hasBaseline: hasBaseline || existing?.hasBaseline === true,
+      },
+    };
   });
 }
 
