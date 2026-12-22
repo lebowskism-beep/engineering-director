@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWorkspaceSnapshotArchive } from "../sandbox/workspace-snapshot-archive.js";
 import type { NeonObjectStorage } from "./neon-object-storage.js";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
 import {
   persistWorkspaceSnapshot,
   WorkspaceSnapshotPersistenceError,
@@ -38,8 +39,8 @@ function fixture() {
     status: "pending" as const,
   };
   const committed = { ...intent, status: "committed" as const };
-  const client = { query: vi.fn(), release: vi.fn() };
-  const withTransaction = vi.fn(async <T>(work: (db: typeof client) => Promise<T>) => work(client));
+  const client = { query: vi.fn(), release: vi.fn() } as unknown as DatabaseTransactionClient;
+  const withTransaction = vi.fn(async <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => work(client));
   const createIntent = vi.fn(async () => intent);
   const commit = vi.fn(async () => ({ snapshot: committed, isLatestCheckpoint: true }));
   const markNeedsReconciliation = vi.fn(async () => undefined);
@@ -140,7 +141,7 @@ describe("workspace snapshot storage saga", () => {
 
   it("marks reconciliation when the stored object is absent or fails verification", async () => {
     const missing = fixture();
-    missing.getArchive.mockResolvedValue(null);
+    missing.getArchive.mockImplementation(async () => null);
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: missing.archive,
     }, missing.dependencies)).rejects.toMatchObject({ intentCreated: true });
@@ -148,12 +149,12 @@ describe("workspace snapshot storage saga", () => {
 
     const tampered = fixture();
     tampered.getArchive
-      .mockResolvedValueOnce(null)
-      .mockResolvedValue({
+      .mockImplementationOnce(async () => null)
+      .mockImplementation(async () => ({
         body: Buffer.from("tampered"),
         contentLength: 8,
         etag: null,
-      });
+      }));
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive,
     }, tampered.dependencies)).rejects.toMatchObject({
