@@ -383,7 +383,9 @@ function validateBundleAgainstPlan(
 async function runBoundedCommand(
   sandbox: OfflineInstallSandbox,
   command: { cmd: string; args: string[]; cwd: string; env?: Record<string, string>; timeoutMs: number },
+  signal?: AbortSignal,
 ): Promise<CommandOutput> {
+  throwIfAborted(signal);
   const stdout = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const stderr = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const result = await sandbox.runCommand({
@@ -391,6 +393,7 @@ async function runBoundedCommand(
     stdout: stdout.stream,
     stderr: stderr.stream,
   });
+  throwIfAborted(signal);
   return {
     exitCode: result.exitCode,
     stdout: stdout.text(),
@@ -539,7 +542,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
           args: [artifactPath],
           cwd: PROJECT_ROOT,
           timeoutMs: ARTIFACT_VERIFY_TIMEOUT_MS,
-        });
+    }, input.signal);
         if (
           verification.exitCode !== 0 ||
           verification.stdout.trim().split(/\s+/)[0] !== digest
@@ -589,14 +592,14 @@ export async function installNpmDependenciesInIsolatedSandbox(
       args: ["--version"],
       cwd: PROJECT_ROOT,
       timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
-    });
+    }, input.signal);
     const npmCommand = await runBoundedCommand(sandbox, {
       cmd: "npm",
       args: ["--version"],
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
       timeoutMs: VERSION_COMMAND_TIMEOUT_MS,
-    });
+    }, input.signal);
     const nodeVersion = valid(nodeCommand.stdout.trim());
     const npmVersion = valid(npmCommand.stdout.trim());
     if (nodeCommand.exitCode !== 0 || !nodeVersion || npmCommand.exitCode !== 0 || !npmVersion) {
@@ -640,7 +643,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
       timeoutMs: NPM_INSTALL_COMMAND_TIMEOUT_MS,
-    });
+    }, input.signal);
     if (install.exitCode !== 0) {
       return failed(
         input,
@@ -678,7 +681,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       cwd: PROJECT_ROOT,
       env: NPM_INSTALL_ENV,
       timeoutMs: NODE_TEST_COMMAND_TIMEOUT_MS,
-    });
+    }, input.signal);
 
     return {
       status: tests.exitCode === 0 ? "passed" : "failed",
