@@ -12,7 +12,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 - **Planning layer:** structured project plans and acceptance criteria.
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
-- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider use deny-all network policy.
+- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
 - **Validation boundary (future):** fixed allow-listed commands with captured exit codes and bounded output.
 - **Change review boundary (future):** bounded diff returned for human review; no automatic push or merge.
@@ -33,7 +33,7 @@ Repository contents and tool outputs are untrusted. Model reasoning is not autho
 
 ## Sandbox lifecycle
 
-Eve owns one sandbox per session and manages its lifecycle across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop the sandbox at the end of an individual tool call. On Vercel, the native Vercel Sandbox provider is used; local provider selection is Eve-managed. Network-capable providers are configured with deny-all egress.
+Eve owns one sandbox per session and manages its lifecycle across turns. Authored tools call `ctx.getSandbox()` only during managed tool execution. Do not stop the sandbox at the end of an individual tool call. On Vercel, the native Vercel Sandbox provider is used with deny-all egress; local development explicitly uses Eve's constrained just-bash provider.
 
 ## Deliberate omissions
 
