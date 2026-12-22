@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Added per-user model preferences backed by Neon Postgres, a same-origin authenticated preference API, a browser model selector for new sessions, and Eve dynamic model routing. The server only accepts the reviewed AI Gateway allowlist: GPT 5.6 Luna and Claude Fable 5.2.
-- Added migration `0002_user_model_preferences.sql` for account-level model settings; it still needs to be applied to the isolated Preview branch and verified.
+- Applied migration `0002_user_model_preferences.sql` to the isolated Preview branch and verified the `app.user_preferences` table and its SHA-256 checksum. The production branch was not modified.
 - Created an isolated Neon `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) from the primary branch, applied and verified the initial application schema there only, and recorded the migration checksum. The primary/production branch was not modified.
 - Added branch-specific Preview environment variables for the database, Neon Managed Better Auth base/JWKS URLs, client URL, and a dedicated cookie-signing secret; restricted them to `feat/product-app`. Added the exact stable feature-branch Preview origin to the Preview branch's Neon Auth trusted origins.
 - Integrated the exact pinned npm CLI archive into approved dependency bundle acquisition and offline installation, including separate toolchain provenance, isolated archive preflight, safe extraction, and exact-version invocation. Current CI for the integrated branch is still running.
