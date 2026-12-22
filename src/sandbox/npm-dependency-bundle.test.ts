@@ -158,6 +158,13 @@ describe("acquireNpmDependencyBundle", () => {
     let maxConcurrentDownloads = 0;
     const deps = dependencies(transaction, {
       download: async (url) => {
+        if (url.includes("/npm/-/npm-")) {
+          return {
+            bytes: npmCliBytes,
+            byteLength: npmCliBytes.byteLength,
+            integrityAlgorithm: "sha512",
+          };
+        }
         activeDownloads += 1;
         maxConcurrentDownloads = Math.max(maxConcurrentDownloads, activeDownloads);
         downloadOrder.push(url);
