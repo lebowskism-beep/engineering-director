@@ -112,6 +112,8 @@ export async function verifyNeonAccessToken(
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
   jwks?: JWTVerifyGetKey;
+  /** Test seam for the expected Neon Auth issuer origin. */
+  issuer?: string;
   /** Skip workspace selection for tenant-level APIs such as workspace listing. */
   workspaceSelection?: "enforce" | "skip";
   /** Test seam for explicit tenant membership lookup. */
