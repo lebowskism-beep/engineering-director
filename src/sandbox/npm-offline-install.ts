@@ -70,6 +70,9 @@ export interface OfflineInstallReport {
   planId: string;
   bundleId: string;
   packageCount: number;
+  installScriptPackageCount: number;
+  rootLifecycleScriptsSkipped: string[];
+  warnings: string[];
   filesTransferred: number;
   bytesTransferred: number;
   nodeVersion: string | null;
@@ -164,6 +167,9 @@ function blocked(
     planId: input.planId,
     bundleId: input.bundleId,
     packageCount: 0,
+    installScriptPackageCount: 0,
+    rootLifecycleScriptsSkipped: [],
+    warnings: [],
     filesTransferred: 0,
     bytesTransferred: 0,
     nodeVersion: null,
@@ -627,6 +633,16 @@ export async function installNpmDependenciesInIsolatedSandbox(
         Date.now() - startedAt,
         {
           packageCount: plan.packageCount,
+          installScriptPackageCount: plan.installScriptPackageCount,
+          rootLifecycleScriptsSkipped: plan.rootLifecycleScripts,
+          warnings: [
+            ...(plan.installScriptPackageCount > 0
+              ? ["Package lifecycle scripts were disabled; packages that require generated native artifacts may not function."]
+              : []),
+            ...(plan.rootLifecycleScripts.length > 0
+              ? ["Root package lifecycle scripts were skipped."]
+              : []),
+          ],
           filesTransferred: input.files.length,
           bytesTransferred: transferredBytes,
           nodeVersion,
@@ -654,6 +670,16 @@ export async function installNpmDependenciesInIsolatedSandbox(
       planId: input.planId.toLowerCase(),
       bundleId: input.bundleId,
       packageCount: plan.packageCount,
+      installScriptPackageCount: plan.installScriptPackageCount,
+      rootLifecycleScriptsSkipped: plan.rootLifecycleScripts,
+      warnings: [
+        ...(plan.installScriptPackageCount > 0
+          ? ["Package lifecycle scripts were disabled; packages that require generated native artifacts may not function."]
+          : []),
+        ...(plan.rootLifecycleScripts.length > 0
+          ? ["Root package lifecycle scripts were skipped."]
+          : []),
+      ],
       filesTransferred: input.files.length,
       bytesTransferred: transferredBytes,
       nodeVersion,
