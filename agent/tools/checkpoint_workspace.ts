@@ -240,7 +240,7 @@ export default defineTool({
       await operation.complete(result);
       return result;
     } catch (error) {
-      if (!snapshotPersisted && !(error instanceof WorkspaceSnapshotPersistenceError && error.intentCreated)) {
+      if (!snapshotPersisted && !(error instanceof WorkspaceSnapshotPersistenceError && error.intentMayExist)) {
         try {
           await operation.fail("checkpoint_creation_failed");
         } catch {
