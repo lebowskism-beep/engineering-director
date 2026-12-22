@@ -104,6 +104,7 @@ function setup(options: {
   abortOnTest?: AbortController;
 } = {}) {
   const writes: Array<{ path: string; content: Buffer }> = [];
+  const fileOperationSignals: Array<AbortSignal | undefined> = [];
   const commands: Array<{
     cmd: string;
     args: string[];
@@ -115,12 +116,16 @@ function setup(options: {
   const stop = vi.fn(async () => undefined);
 
   const sandbox: OfflineInstallSandbox = {
-    readFileToBuffer: vi.fn(async ({ path }) =>
-      path.endsWith("bundle-manifest.json")
+    readFileToBuffer: vi.fn(async ({ path }, operationOptions) => {
+      fileOperationSignals.push(operationOptions?.signal);
+      return path.endsWith("bundle-manifest.json")
         ? Buffer.from(JSON.stringify({ ...bundleManifest, ...options.bundleOverride }))
-        : null
-    ),
-    writeFiles: vi.fn(async (items) => { writes.push(...items); }),
+        : null;
+    }),
+    writeFiles: vi.fn(async (items, operationOptions) => {
+      fileOperationSignals.push(operationOptions?.signal);
+      writes.push(...items);
+    }),
     runCommand: vi.fn(async (command) => {
       commands.push(command);
       if (command.args[0] === "--test") options.abortOnTest?.abort();
@@ -152,7 +157,7 @@ function setup(options: {
 
   const createSandbox = vi.fn(async () => sandbox);
   const dependencies: OfflineInstallDependencies = { createSandbox };
-  return { sandbox, dependencies, createSandbox, writes, commands, stop };
+  return { sandbox, dependencies, createSandbox, writes, commands, fileOperationSignals, stop };
 }
 
 function input(overrides: Partial<Parameters<typeof installNpmDependenciesInIsolatedSandbox>[0]> = {}) {
@@ -234,6 +239,8 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     expect(fixture.createSandbox).toHaveBeenCalledWith("snapshot-bundle-001", controller.signal);
     expect(fixture.commands.length).toBeGreaterThan(0);
     expect(fixture.commands.every((command) => command.signal === controller.signal)).toBe(true);
+    expect(fixture.fileOperationSignals.length).toBe(2);
+    expect(fixture.fileOperationSignals.every((signal) => signal === controller.signal)).toBe(true);
   });
 
   it("reports cancellation during test execution and stops the sandbox only once", async () => {
