@@ -213,6 +213,19 @@ export async function claimOperation(
     );
   }
 
+  if (workspace.activeOperationId && !workspace.leaseValid) {
+    await quarantineWorkspace(
+      client,
+      input.tenantId,
+      input.workspaceId,
+      workspace.activeOperationId,
+    );
+    return {
+      status: "needs_reconciliation",
+      operationId: workspace.activeOperationId,
+    };
+  }
+
   if (
     existing &&
     ["succeeded", "failed", "cancelled"].includes(existing.status)
@@ -228,30 +241,15 @@ export async function claimOperation(
   }
 
   if (workspace.activeOperationId) {
-    if (workspace.leaseValid) {
-      if (
-        existing &&
-        existing.id === workspace.activeOperationId &&
-        existing.status === "running"
-      ) {
-        return { status: "already_running", operationId: existing.id };
-      }
-      return { status: "workspace_busy" };
+    if (
+      existing &&
+      existing.id === workspace.activeOperationId &&
+      existing.status === "running"
+    ) {
+      return { status: "already_running", operationId: existing.id };
     }
-
-    await quarantineWorkspace(
-      client,
-      input.tenantId,
-      input.workspaceId,
-      workspace.activeOperationId,
-    );
-    return {
-      status: "needs_reconciliation",
-      operationId: workspace.activeOperationId,
-    };
-  }
-
-  if (existing?.status === "running") {
+    return { status: "workspace_busy" };
+  }  if (existing?.status === "running") {
     await quarantineWorkspace(client, input.tenantId, input.workspaceId, existing.id);
     return { status: "needs_reconciliation", operationId: existing.id };
   }
