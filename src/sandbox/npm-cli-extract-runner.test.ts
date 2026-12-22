@@ -127,7 +127,7 @@ describe("extractVerifiedNpmCliArchive", () => {
       archivePath: fixture.archivePath,
       expectedSha256: fixture.sha256,
       expectedVersion: version,
-      expectedNodeEngine: ">=18\\n",
+      expectedNodeEngine: ">=18" + String.fromCharCode(10),
       projectRoot: fixture.projectRoot,
       destinationPath: join(fixture.root, "out"),
     })).rejects.toThrow("Node engine range is invalid");
