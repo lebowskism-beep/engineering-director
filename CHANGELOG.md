@@ -48,3 +48,5 @@
 - Added GitHub Actions CI for typecheck, unit tests, and Eve build.
 - Verified Phase 1 CI successfully on the feature branch.
 \n## Infrastructure update\n- Connected the Neon Marketplace Free plan to the Engineering Director Vercel project. Verified that database connection variables and Neon Managed Better Auth URL/JWKS variables are present for Preview and Production without reading secret values. Updated the identity ADR and roadmap: use Neon-managed Better Auth rather than deploying a second auth server. Application database access, JWT verification, and tenant authorization remain unimplemented.\n
+## Application database foundation
+- Added the first PostgreSQL migration for tenant membership, tenant-scoped workspaces and sessions, approvals, idempotent operation records, quota reservations, and bounded audit events. The migration deliberately leaves Neon Managed Better Auth's provider-owned `neon_auth` schema untouched. Added static schema-contract tests. The migration has not been applied to Neon and no database adapter or live transaction tests are claimed.
