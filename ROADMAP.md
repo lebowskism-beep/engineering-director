@@ -55,7 +55,7 @@
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 150 unit tests across 19 files, and Eve build; live hosted microVM execution remains unverified.- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 164 automated tests across 21 files, and Eve build; live hosted microVM execution remains unverified.
+- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 171 automated tests across 23 files, and Eve build; live hosted microVM execution remains unverified.
 - [x] Add a v3-only disposable offline-lockfile rewrite and a no-network npm integration test proving local tarball installation works with lifecycle scripts disabled; graph-wide acquisition and the agent-facing installer remain blocked.
 
 ## Phase 4: approvals and durable delivery
