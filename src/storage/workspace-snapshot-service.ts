@@ -101,7 +101,6 @@ export async function persistWorkspaceSnapshot(
       tenantId: input.tenantId,
       workspaceId: input.workspaceId,
       userSubject: input.userSubject,
-      repository: decoded.manifest.repository,
       operationId: input.operationId,
       workspaceRevision: decoded.manifest.workspaceRevision,
       sourceCommit: decoded.manifest.sourceCommit,
