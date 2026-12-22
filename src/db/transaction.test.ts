@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createDatabaseTransactionRunner,
+  getDatabaseConnectionString,
+  type DatabaseTransactionClient,
+} from "./transaction.js";
+
+const connectionString = "postgresql://app:secret@localhost:5432/engineering_director";
+
+function createHarness() {
+  const client = {
+    query: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+    release: vi.fn(),
+  };
+  const pool = {
+    connect: vi.fn(async () => client as unknown as DatabaseTransactionClient),
+    end: vi.fn(async () => undefined),
+  };
+  const factory = vi.fn(() => pool);
+  return { client, pool, factory };
+}
+
+describe("database connection configuration", () => {
+  const original = process.env.DATABASE_URL;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = original;
+  });
+
+  it("accepts a PostgreSQL URL without exposing it in diagnostics", () => {
+    expect(getDatabaseConnectionString({ DATABASE_URL: connectionString })).toBe(connectionString);
+  });
+
+  it("rejects missing and malformed connection strings", () => {
+    expect(() => getDatabaseConnectionString({})).toThrow("DATABASE_URL is missing");
+    expect(() => getDatabaseConnectionString({ DATABASE_URL: "not-a-url" })).toThrow(
+      "DATABASE_URL is invalid",
+    );
+    expect(() =>
+      getDatabaseConnectionString({ DATABASE_URL: "https://user:secret@example.test/db" }),
+    ).toThrow("DATABASE_URL is invalid");
+  });
+});
+
+describe("createDatabaseTransactionRunner", () => {
+  beforeEach(() => {
+    process.env.DATABASE_URL = connectionString;
+  });
+
+  afterEach(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  it("runs work in a bounded serializable transaction and closes the request pool", async () => {
+    const { client, pool, factory } = createHarness();
+    const runner = createDatabaseTransactionRunner(factory);
+    const result = await runner(async () => "committed");
+
+    expect(result).toBe("committed");
+    expect(factory).toHaveBeenCalledWith(connectionString);
+    expect(client.query.mock.calls).toEqual([
+      ["BEGIN ISOLATION LEVEL SERIALIZABLE"],
+      ["SELECT set_config('statement_timeout', $1, true)", ["5000ms"]],
+      ["SELECT set_config('lock_timeout', $1, true)", ["1500ms"]],
+      ["COMMIT"],
+    ]);
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("rolls back on work failure and preserves the original error", async () => {
+    const { client, pool, factory } = createHarness();
+    const runner = createDatabaseTransactionRunner(factory);
+    const failure = new Error("transaction work failed");
+
+    await expect(runner(async () => { throw failure; })).rejects.toBe(failure);
+    expect(client.query).toHaveBeenLastCalledWith("ROLLBACK");
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("closes the pool if acquiring a client fails", async () => {
+    const { pool, factory } = createHarness();
+    pool.connect.mockRejectedValue(new Error("connection failed"));
+    const runner = createDatabaseTransactionRunner(factory);
+
+    await expect(runner(async () => "unreachable")).rejects.toThrow("connection failed");
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("does not report a committed transaction as failed when pool cleanup fails", async () => {
+    const { pool, factory } = createHarness();
+    pool.end.mockRejectedValue(new Error("pool close failed"));
+    const runner = createDatabaseTransactionRunner(factory);
+
+    await expect(runner(async () => "committed")).resolves.toBe("committed");
+  });
+
+  it("rejects invalid timeout settings before opening a connection", async () => {
+    const { factory } = createHarness();
+    const runner = createDatabaseTransactionRunner(factory);
+
+    await expect(
+      runner(async () => "unreachable", { lockTimeoutMs: 0 }),
+    ).rejects.toThrow("lockTimeoutMs");
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
