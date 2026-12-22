@@ -706,7 +706,17 @@ export async function completeOperation(
     `UPDATE app.workspaces
      SET active_operation_id = NULL,
          lease_expires_at = NULL,
-         revision = revision + 1,
+         revision = revision + CASE WHEN EXISTS (
+           SELECT 1
+           FROM app.operations AS completed_operation
+           WHERE completed_operation.tenant_id = $1::uuid
+             AND completed_operation.id = $3::uuid
+             AND completed_operation.kind IN (
+               'write_workspace_file',
+               'stage_repository_file',
+               'workspace_restore'
+             )
+         ) THEN 1 ELSE 0 END,
          updated_at = now()
      WHERE tenant_id = $1::uuid
        AND id = $2::uuid
