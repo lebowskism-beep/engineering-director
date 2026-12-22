@@ -140,6 +140,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => record(oldCommitSha, previous),
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("local edits");
@@ -156,6 +157,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("without trusted baseline metadata");
@@ -175,6 +177,7 @@ describe("stageRepositoryFile", () => {
         writeFile: vi.fn(),
         getBaseline: () => ({ ...record(oldCommitSha, content), sha256: "0".repeat(64) }),
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("matches trusted session metadata");
@@ -186,6 +189,7 @@ describe("stageRepositoryFile", () => {
         writeFile: vi.fn(),
         getBaseline: () => undefined,
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("immutable commit");
@@ -200,6 +204,7 @@ describe("stageRepositoryFile", () => {
       writeFile,
       getBaseline: () => undefined,
       setBaseline: vi.fn(),
+      registerWorkspaceFile: vi.fn(),
       assertCapacity: async () => undefined,
     };
     await expect(stageRepositoryFile(
@@ -232,6 +237,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity,
       },
     );
@@ -252,6 +258,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline: vi.fn(),
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => { throw new Error("Workspace storage limit reached"); },
       },
     )).rejects.toThrow("Workspace storage limit");
@@ -267,6 +274,7 @@ describe("stageRepositoryFile", () => {
         writeFile,
         getBaseline: () => undefined,
         setBaseline: () => { throw new Error("400-file baseline tracking limit"); },
+        registerWorkspaceFile: vi.fn(),
         assertCapacity: async () => undefined,
       },
     )).rejects.toThrow("400-file baseline tracking limit");
