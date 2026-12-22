@@ -109,7 +109,7 @@ function approvalPrompt(input: InstallInput): string {
     `Root lifecycle scripts to skip: ${plan.rootLifecycleScripts.join(", ") || "none"}`,
     "",
     "This copies only the selected repository's registered working files into a fresh disposable microVM.",
-    "It runs npm ci offline with all lifecycle scripts disabled, then runs only node --test.",
+    `It extracts the approved npm@${bundle.npmCliVersion} CLI archive, verifies its exact version, runs npm ci offline with all lifecycle scripts disabled, then runs only node --test.`,
     "Project test code will execute as untrusted code inside the microVM with deny-all network access and no credentials.",
     "No arbitrary shell command, npm run script, or general build command will run.",
   ].join("\n");
