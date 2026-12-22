@@ -30,15 +30,6 @@ const ciRestartAuth: EveAuthFn = async (request) => {
   const expected = process.env.EVE_EVAL_AUTH_TOKEN;
   const authorization = request.headers.get("authorization") ?? "";
   const match = /^Bearer (.+)$/i.exec(authorization);
-  if (process.env.GITHUB_ACTIONS === "true" && authorization.length > 0) {
-    console.info("[ci-restart-auth] gate", {
-      githubActions: process.env.GITHUB_ACTIONS === "true",
-      mockModels: process.env.EVE_MOCK_MODEL === "1",
-      tokenConfigured: Boolean(expected),
-      bearerPresent: Boolean(match),
-      tokenLengthMatches: Boolean(expected && match && match[1].length === expected.length),
-    });
-  }
   if (!expected || !match) return null;
 
   const supplied = Buffer.from(match[1], "utf8");
