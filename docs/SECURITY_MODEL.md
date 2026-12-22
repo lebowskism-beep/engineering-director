@@ -48,8 +48,9 @@ Before any side-effecting tools are introduced:
 - GitHub, Vercel, model-provider, and production credentials stay in the trusted app runtime. Never pass secrets through sandbox environment variables, command arguments, files, or output.
 - Workspace paths are repository-scoped and validated against traversal, absolute paths, control characters, and invalid segments.
 - Workspace tools accept text only and cap writes and reads at 100 KB. The current tools do not stage symlinks, submodules, or binary files.
+- Repository staging fetches through the trusted GitHub adapter at a full 40-character commit SHA. The optional read-only token is used only in the trusted runtime and is never passed into the sandbox.
 - Terminal execution is not yet exposed. Any later command tool must use fixed server-side command templates, argument validation, cancellation, timeouts, output caps, and observed exit-code checks.
 
 ## Current boundary
 
-The agent exposes planning, validation, read-only GitHub inspection, and scoped sandbox workspace file operations only. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
+The agent exposes planning, validation, read-only GitHub inspection, immutable-commit file staging, and scoped sandbox workspace file operations only. It does not expose arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment.
