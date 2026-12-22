@@ -1,7 +1,10 @@
 import { Pool } from "@neondatabase/serverless";
 
 export interface DatabaseTransactionClient {
-  query(queryText: string, values?: unknown[]): Promise<unknown>;
+  query(
+    queryText: string,
+    values?: unknown[],
+  ): Promise<{ rows: unknown[]; rowCount: number | null }>;
   release(): void;
 }
 
