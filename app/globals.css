@@ -228,3 +228,16 @@ input::placeholder, textarea::placeholder { color: #596574; }
   .model-select { order: 3; width: 100%; }
   .model-select select { width: 100%; max-width: none; }
 }
+
+.heading-actions {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.organization-create { margin-bottom: 22px; }
+@media (max-width: 720px) {
+  .dashboard-heading { align-items: stretch; flex-direction: column; }
+  .heading-actions { align-items: stretch; }
+  .tenant-select { max-width: none; width: 100%; }
+}
