@@ -1,4 +1,4 @@
-import { Sandbox } from "@vercel/sandbox";
+import { getExecutionProvider } from "./execution-provider.js";
 import { loadNpmPreflightRuntimeFiles } from "./npm-preflight-runtime.js";
 import {
   MAX_NPM_ARTIFACT_BYTES,
@@ -145,7 +145,7 @@ function throwIfAborted(signal?: AbortSignal): void {
 export async function beginVercelNpmBundleTransaction(
   input: VercelNpmBundleTransactionOptions,
   dependencies: VercelNpmBundleTransactionDependencies = {
-    createSandbox: async (signal) => Sandbox.create({
+    createSandbox: async (signal) => getExecutionProvider().create({
       image: "vercel/sandbox/node:24",
       persistent: false,
       networkPolicy: "deny-all",
