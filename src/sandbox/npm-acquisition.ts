@@ -80,7 +80,7 @@ async function readBoundedBody(response: Response): Promise<Uint8Array> {
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally {
-    if (completed) reader.releaseLock();
+    reader.releaseLock();
   }
 
   if (totalBytes === 0) {
@@ -105,6 +105,11 @@ export async function fetchVerifiedNpmArtifact(
   } = {},
 ): Promise<AcquiredNpmArtifact> {
   const url = validateNpmTarballUrl(resolvedUrl);
+  if (options.signal?.aborted) {
+    const error = new Error("The package artifact request was cancelled.");
+    error.name = "AbortError";
+    throw error;
+  }
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutSignal = AbortSignal.timeout(NPM_ARTIFACT_REQUEST_TIMEOUT_MS);
   const signal = options.signal
