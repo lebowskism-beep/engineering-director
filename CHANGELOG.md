@@ -56,3 +56,6 @@
 
 ## Tenant membership query
 - Added a parameterized tenant membership lookup that returns authorization only when both the membership and tenant are active. It validates tenant/user identifiers and fails closed on unexpected role or mismatched rows. It must be called inside the same transaction as protected database work; it is not yet wired into Eve AuthFn or customer traffic.
+
+## Verification update
+- GitHub Actions run #1121 on commit `3e783d5` passed dependency installation with the committed frozen lockfile, PostgreSQL 17 migration/integration checks, TypeScript typecheck, unit tests, and the Eve agent build.
