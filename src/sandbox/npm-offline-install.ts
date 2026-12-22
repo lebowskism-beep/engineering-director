@@ -563,7 +563,10 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ) {
         throw new Error("The offline lockfile rewrite did not preserve the approved dependency graph.");
       }
-    } catch {
+    } catch (error) {
+      if (input.signal?.aborted || abortRequested || (error instanceof Error && error.name === "AbortError")) {
+        throw error;
+      }
       return blocked(
         input,
         repository,
