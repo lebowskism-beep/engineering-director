@@ -1,13 +1,14 @@
 import { timingSafeEqual } from "node:crypto";
-import { localDev, placeholderAuth, vercelOidc } from "eve/channels/auth";
+import { localDev, placeholderAuth } from "eve/channels/auth";
 import { type EveAuthFn, eveChannel } from "eve/channels/eve";
 import { neonManagedAuth } from "../../src/auth/neon-managed-auth.js";
 
-// Browser callers authenticate with Neon Managed Better Auth and must prove
-// active membership in the selected tenant. Vercel OIDC remains available for
-// trusted service callers. The local development shim is loopback-only and
-// never admits production requests; it supplies the user principal and info
-// permission required by the local TUI and offline/remote eval harness.
+// Web and native callers authenticate with Neon Managed Better Auth and must
+// prove active membership in the selected tenant. The self-hosted withEve
+// proxy forwards the caller's Authorization header to the local Eve service;
+// repository inventory found no separate server-to-server Eve caller, so this
+// channel does not need a host-specific OIDC authenticator. The local
+// development shim is loopback-only and never admits production requests.
 const localDevAuth = localDev();
 const localDevUser: EveAuthFn = async (request) => {
   const local = await localDevAuth(request);
@@ -51,5 +52,5 @@ const ciRestartAuth: EveAuthFn = async (request) => {
 export default eveChannel({
   // CI's tightly gated synthetic bearer must be checked before the Neon
   // verifier, which correctly treats an unknown bearer as an auth failure.
-  auth: [ciRestartAuth, neonManagedAuth(), vercelOidc(), localDevUser, placeholderAuth()],
+  auth: [ciRestartAuth, neonManagedAuth(), localDevUser, placeholderAuth()],
 });
