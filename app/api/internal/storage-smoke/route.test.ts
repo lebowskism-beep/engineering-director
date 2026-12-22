@@ -107,7 +107,30 @@ describe("preview object storage smoke endpoint", () => {
       ok: false,
       uploadAndReadVerified: true,
       cleanupSucceeded: false,
+      failures: [{ stage: "cleanup", category: "STORAGE_REQUEST_FAILED" }],
     });
     expect(JSON.stringify(body)).not.toContain("secret provider error");
+  });
+
+  it("normalizes signature rejection without returning provider error details", async () => {
+    const error = Object.assign(new Error("secret provider detail"), {
+      status: 403,
+      s3Code: "SignatureDoesNotMatch",
+    });
+    mocks.storage.putArchive.mockRejectedValue(error);
+
+    const response = await GET();
+    const body = await response.json();
+    const serialized = JSON.stringify(body);
+
+    expect(response.status).toBe(503);
+    expect(body).toMatchObject({
+      ok: false,
+      uploadAndReadVerified: false,
+      cleanupSucceeded: true,
+      failures: [{ stage: "upload", category: "SIGNATURE_REJECTED" }],
+    });
+    expect(serialized).not.toContain("SignatureDoesNotMatch");
+    expect(serialized).not.toContain("secret provider detail");
   });
 });
