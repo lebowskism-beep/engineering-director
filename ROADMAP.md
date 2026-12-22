@@ -42,7 +42,6 @@
 - [ ] Verify the Node test runner in a live hosted Eve session.
 - [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
 - [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
-- [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Verify static validation in a live Eve session against representative project files.
