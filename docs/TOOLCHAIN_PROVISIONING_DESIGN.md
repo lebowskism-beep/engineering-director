@@ -2,7 +2,7 @@
 
 ## Status
 
-Design phase with tested metadata-validation and trusted artifact-acquisition components. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. A bounded resolver fetches and validates exact-version npm registry metadata; a separate acquisition primitive downloads the registry-selected archive and independently verifies SRI. Isolated archive preflight, bundle storage, safe unpacking, and CLI invocation are not yet integrated.
+Design phase with tested metadata-validation, trusted artifact-acquisition, and manual extraction components. The current installer checks the Node 24 sandbox image's preinstalled npm version against the exact `packageManager` pin and blocks on mismatch. This is safe but rejects many valid projects. A bounded resolver fetches and validates exact-version npm registry metadata; a separate acquisition primitive downloads the registry-selected archive and independently verifies SRI; a standalone extractor rechecks SHA-256 and manually creates only validated regular files/directories outside the workspace. These pieces are not yet integrated into the bundle or installer, and the real npm CLI archive has not passed isolated preflight.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ Design phase with tested metadata-validation and trusted artifact-acquisition co
 - Run the same bounded archive preflight used for project dependencies. Reject traversal, links, special files, duplicate/case-colliding paths, malformed archives, and mismatched package identity.
 - Store the npm CLI archive separately from the project's locked dependency graph. It is a toolchain artifact, not an application dependency and must not affect the lockfile package count.
 - Transfer the verified npm CLI archive only through the immutable temporary bundle snapshot.
-- In the install microVM, recheck the toolchain archive digest, safely unpack it into a dedicated runtime directory outside the project workspace, and invoke its fixed `bin/npm-cli.js` entrypoint with the sandbox's Node binary.
+- In the install microVM, recheck the toolchain archive digest, parse it with the pinned `entries()` parser, and manually create only regular files/directories in a fresh runtime directory outside the project workspace. Do not call generic `tar.extract()`/`tar.x()`; reject links and special files, validate every path, and create files exclusively. Then invoke the fixed `bin/npm-cli.js` entrypoint with the sandbox's Node binary.
 - Check the npm CLI package's declared Node engine range against the selected Node runtime as well as checking the project's own `engines.node`.
 - Preserve deny-all network, no credentials, lifecycle-script suppression, fixed npm arguments, bounded output, command timeouts, and disposable VM cleanup.
 - Do not run npm's own install scripts or project-defined scripts to provision the CLI.

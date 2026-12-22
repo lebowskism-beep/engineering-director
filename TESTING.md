@@ -35,16 +35,17 @@
 - Vercel npm bundle transaction: deny-network sandbox configuration, trusted runtime transfer, content-addressed tarball staging, isolated preflight command, repeated-blob deduplication, bundle manifest contents, immutable snapshot commit, rollback/stop behavior, and cancellation.
 - npm preflight runtime packaging: verifies the exact pinned `tar@8.1.12` ESM runtime and fixed CLI/runner assets are packaged within bounded file-count and byte limits.
 - npm CLI metadata and acquisition: exact major/minor/patch version enforcement, package identity, Node engine range validation, fixed registry origin, exact tarball path, strong SRI metadata, no-redirect bounded metadata fetch, response-size and content-length limits, invalid JSON, weak integrity, cancellation, independent artifact-byte SRI verification, byte-count mismatch, and algorithm mismatch.
+- npm CLI archive extraction: content-addressed archive path and SHA-256 recheck, bounded gzip expansion and ratio, regular-file/directory-only policy, path/depth/entry/file limits, case-collision and parent/child conflict detection, exclusive file creation, dedicated output directory outside the workspace, npm package identity/engine/entrypoint checks, and rejection of symlinks, missing CLI entrypoints, digest mismatch, and decompression bombs.
 
 ## Latest code CI evidence
 
 The latest npm dependency bundle acquisition CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **243 passed across 33 test files**.
+- Unit tests: **251 passed across 34 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51129191663
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51130900149
 
 
 ## Not yet verified
