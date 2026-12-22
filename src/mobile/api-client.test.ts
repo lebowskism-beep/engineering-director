@@ -83,8 +83,9 @@ describe("Engineering Director mobile API client", () => {
       fetch,
     });
 
-    await expect(client.listWorkspaces("tenant-1")).rejects.toBeInstanceOf(MobileApiError);
     await expect(client.listWorkspaces("tenant-1")).rejects.toMatchObject({
+      name: "MobileApiError",
+      message: "Choose an organization.",
       status: 409,
       code: "tenant_selection_required",
     });
