@@ -22,6 +22,10 @@ export interface VercelNpmBundleTransactionOptions {
   repository: string;
   commitSha: string;
   planId: string;
+  packageJsonSha256: string;
+  packageLockSha256: string;
+  packageManager: string;
+  nodeEngine: string | null;
   expectedPackageCount: number;
   maxCompressedBytes: number;
   maxExpandedBytes: number;
@@ -306,6 +310,10 @@ export async function beginVercelNpmBundleTransaction(
           repository: input.repository,
           commitSha: input.commitSha,
           planId: input.planId,
+          packageJsonSha256: input.packageJsonSha256,
+          packageLockSha256: input.packageLockSha256,
+          packageManager: input.packageManager,
+          nodeEngine: input.nodeEngine,
           artifactCount: staged.size,
           compressedBytes: totalCompressedBytes,
           expandedBytes: totalExpandedBytes,

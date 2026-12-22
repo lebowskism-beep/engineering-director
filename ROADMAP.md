@@ -45,7 +45,7 @@
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [x] Reintroduce a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
-- [ ] Support dependency-bearing projects only after trusted graph-wide artifact acquisition, verified transfer, lifecycle-script suppression, workspace-vs-baseline checks, and account-level spend/concurrency controls are complete.
+- [ ] Expose dependency-enabled execution only after exact toolchain provisioning, native every-call human approval, live hosted verification, workspace/baseline provenance integration, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
@@ -55,10 +55,11 @@
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 - [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
-- [x] Verify the isolated runner through CI dependency installation, TypeScript typecheck, 207 automated tests across 29 files, and Eve build; live hosted microVM execution remains unverified.
+- [x] Verify the dependency-free and internal dependency-enabled runner code through CI dependency installation, TypeScript typecheck, 217 automated tests across 30 files, and Eve build; live hosted microVM execution remains unverified.
 - [x] Add a v3-only disposable offline-lockfile rewrite and a no-network npm integration test proving local tarball installation works with lifecycle scripts disabled; graph-wide acquisition and the agent-facing installer remain blocked.
 - [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction; artifact acquisition and installation remain disabled.
-- [x] Add an internal transactional npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter: recompute the immutable plan, download sequentially, independently verify each artifact, preflight archives inside a deny-network microVM, preserve package identity, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures. CI verifies 207 tests across 29 files and Eve build; no agent tool or installer is wired, and live hosted verification and durable artifact lifecycle remain open.
+- [x] Add an internal transactional npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter: recompute the immutable plan, download sequentially, independently verify each artifact, preflight archives inside a deny-network microVM, preserve package identity, enforce 200 MiB compressed / 500 MiB expanded aggregate budgets, and roll back pre-commit failures.
+- [x] Add an internal snapshot-backed npm offline install/test runner: verify source-bound plan and bundle metadata, re-hash every content-addressed artifact inside the VM, check exact npm and compatible Node versions, rewrite only a disposable npm v3 lockfile, run `npm ci --offline --ignore-scripts`, and run only `node --test`. No agent tool or general build command is enabled; live hosted verification, exact npm toolchain provisioning, approval integration, and durable artifact lifecycle remain open.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
