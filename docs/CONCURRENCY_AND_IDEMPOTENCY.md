@@ -128,7 +128,7 @@ Until these criteria pass, keep the current prototype behind its existing servic
 
 ## Implemented database claim primitive (not yet enabled in tools)
 
-`src/db/operations.ts` now contains a transaction-scoped `claimOperation` primitive:
+`src/db/operations.ts` now contains transaction-scoped `claimOperation`, `renewOperationLease`, and `completeOperation` primitives:
 
 - Locks the active tenant membership for the duration of the transaction and rejects viewer-role callers.
 - Locks the tenant-owned workspace row before checking the operation key, so competing claims for one workspace serialize.
@@ -137,7 +137,9 @@ Until these criteria pass, keep the current prototype behind its existing servic
 - Allocates the next monotonic fencing token and writes the workspace lease and operation record in the same transaction.
 - Returns an existing running/terminal state on replay without handing a second worker the active fencing token.
 - Quarantines a workspace when a lease has expired instead of automatically assigning a new writer. An old worker may still be alive outside the database.
-- Records operation-claim and quarantine audit events.
+- Records operation-claim, completion, and quarantine audit events.
+- Renews only a still-live lease without changing its fencing token; an expired lease cannot be revived.
+- Completes only the operation that still owns the workspace pointer with the exact fencing token; completion, workspace release, quota finalization, and audit insertion commit atomically.
 
-The primitive is unit-tested with a mocked transaction client and the migration is exercised against PostgreSQL 17 in CI. It is not yet wired into the workspace tools. Lease renewal, completion, stale-fence checks at every workspace mutation/snapshot sink, quota reservation, and durable recovery/reconciliation remain required before concurrent project execution is safe. No live Neon test has been performed and the migration remains unapplied to Neon.
+The primitive is unit-tested with a mocked transaction client and the migration is exercised against PostgreSQL 17 in CI. It is not yet wired into the workspace tools. The lifecycle primitives are unit-tested with a mocked transaction client, but are not yet wired into workspace tools. Stale-fence checks at every workspace mutation/snapshot sink, quota reservation before work begins, durable recovery/reconciliation, and live concurrency tests remain required before concurrent project execution is safe. No live Neon test has been performed and the migration remains unapplied to Neon.
 
