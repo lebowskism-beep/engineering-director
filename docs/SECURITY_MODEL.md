@@ -53,6 +53,7 @@ Before any side-effecting tools are introduced:
 - The internal single-artifact downloader accepts URL and integrity metadata only as library inputs. It is not exposed as a model-facing tool; a future caller must derive both from an authoritative immutable lockfile in trusted code.
 - It pins the default npm registry origin, omits credentials, refuses redirects, enforces a 50 MiB streaming byte cap and 30-second timeout, and verifies SRI before returning bytes.
 - It does not transfer bytes to the sandbox, install or extract packages, or authorize a package origin based on model-supplied data.
+- The read-only `plan_npm_dependencies` tool fetches package.json and package-lock.json from the same immutable commit, validates an exact npm version pin, all package entries, fixed registry origins, strong SRI metadata format, and a 100-package cap. Artifact bytes are not downloaded or verified. Its deterministic plan ID binds the repository, commit, and both file digests. It reports lifecycle scripts but does not download or install packages; the plan requires explicit user approval before any future acquisition.
 
 ## Eve sandbox boundary
 - Authored tools access the current session sandbox through `ctx.getSandbox()`; they do not run generated code in the Eve application runtime.
@@ -70,7 +71,7 @@ Before any side-effecting tools are introduced:
 - Each microVM uses `persistent: false`, deny-all network egress, no credentials or environment secrets, one vCPU (2 GB memory), a 60-second sandbox timeout, and a 30-second command timeout. Vercel provisions 64 GB of ephemeral disk per sandbox; the disk is isolated to that microVM and is not a configurable per-run quota.
 - The runner executes only `node --test --test-reporter=dot`, caps stdout/stderr at 16 KB each, forwards cancellation, and deletes the sandbox after the invocation. It blocks known credential-bearing paths before reading their contents and high-confidence credential patterns before transfer, dependency-bearing package manifests, unsupported test layouts, and oversized workspaces.
 - These path and high-confidence token checks are not a general secret scanner. Do not stage credentials or secret-bearing files. The runner does not install dependencies, run package scripts, build projects, or enable network access.
-- Broader execution remains blocked until trusted dependency acquisition/installation is designed, account-level concurrency and spend budgets exist, and independent security review plus live hosted verification are complete.
+- Broader dependency-bearing execution remains blocked until graph-wide artifact acquisition, verified transfer, lifecycle-script suppression, explicit approval binding, account-level concurrency/spend budgets, independent security review, and live hosted verification are complete.
 - No arbitrary shell, Git writes, GitHub writes, secrets, database mutation, or deployment is exposed.
 
 ## Current boundary

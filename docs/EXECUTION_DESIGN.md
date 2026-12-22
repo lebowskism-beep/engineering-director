@@ -91,7 +91,11 @@ The current dependency-acquisition components are internal libraries only:
 - The fixed-origin downloader accepts only the default HTTPS npm registry origin, omits credentials, rejects redirects, enforces a 50 MiB streaming cap and 30-second abortable timeout, and verifies SRI before returning bytes.
 - The immutable-lockfile broker fetches the root `package-lock.json` itself through the fixed-host GitHub adapter at a full commit SHA, verifies repository/path/ref/size provenance, selects the package entry, invokes the downloader, and independently verifies returned bytes.
 
-The broker returns bytes only to trusted server-side callers. It is not exposed as an agent tool, does not transfer bytes into the sandbox, and does not extract or install packages. It has no per-session concurrency budget. Do not expose it until artifact storage, transfer quotas, and concurrency controls are designed and reviewed.
+The broker returns bytes only to trusted server-side callers. It is not exposed as an agent tool, does not transfer bytes into the sandbox, and does not extract or install packages. It has no per-session concurrency budget.
+
+The read-only `plan_npm_dependencies` tool fetches root package.json and package-lock.json at the same immutable commit and creates a plan bound to the repository, commit, and both file digests. It supports npm lockfile v2/v3 and exact npm major.minor.patch package-manager pins. It caps the graph at 100 package entries, rejects linked packages, missing/malformed/SHA-1-only integrity, non-default registry origins, and unresolved tarballs, and reports lifecycle-script flags. It does not download artifacts or install anything; integrity metadata is syntax/algorithm/length checked only, and no artifact bytes are verified. The plan identifier is intended to be the future approval binding.
+
+Do not expose installation until artifact storage, aggregate transfer budgets, workspace-vs-baseline checks, explicit approval binding, lifecycle-script suppression, and concurrency/spend controls are implemented and reviewed.
 
 Before dependency provisioning, the system must separately validate the transitive dependency graph, platform-specific artifacts, and lifecycle behavior. Untrusted project code must never receive registry credentials or unrestricted network access.
 

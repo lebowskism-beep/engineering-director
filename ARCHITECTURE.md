@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, and a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation, and a read-only immutable-commit npm dependency planner. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -16,7 +16,8 @@ Phase 3 adds scoped workspace file operations, immutable-commit GitHub file stag
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
 - **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, writes only the working copy into the sandbox, and stores baseline digest/commit metadata in Eve's trusted session state.
 - **Diff boundary:** trusted runtime re-fetches the original file at the stored immutable commit, verifies its digest, then passes the original content to a fixed `diff -u` command without writing a baseline file into the workspace; new files are compared against an empty baseline and output is capped at 220 KB.
-- **Execution boundary:** a fresh `@vercel/sandbox` microVM receives only registered working files for one selected repository. It has deny-all network, no credentials, 1 vCPU/2 GB memory, a 30-second Node test command timeout, bounded output, and is deleted after the run. It cannot access the Eve session workspace, trusted baselines, or sibling repositories.
+- **Execution boundary:** a fresh `@vercel/sandbox` microVM receives only registered working files for one selected repository. It has deny-all network, no credentials, 1 vCPU/2 GB memory, a 30-second Node test command timeout, bounded output, and is deleted after the run.
+- **Dependency-plan boundary:** `plan_npm_dependencies` reads only root `package.json` and `package-lock.json` from one immutable commit, requires a pinned npm patch version, verifies package graph metadata against the lockfile, and rejects external origins, local links, and weak/missing SRI. It returns a deterministic approval-bound plan ID; it never downloads or installs packages, and SRI metadata is not artifact-byte verification. It cannot access the Eve session workspace, trusted baselines, or sibling repositories.
 - **Validation boundary:** static syntax validation runs in the trusted application; the isolated runner executes only the fixed Node built-in test command for dependency-free JavaScript projects. General build commands and package scripts are not enabled.
 - **Change review boundary:** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
