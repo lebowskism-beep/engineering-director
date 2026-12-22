@@ -7,6 +7,11 @@ BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS app;
 
+CREATE TABLE IF NOT EXISTS app.schema_migrations (
+  migration_id text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS app.tenants (
   id uuid PRIMARY KEY,
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 160),
@@ -44,6 +49,8 @@ CREATE TABLE IF NOT EXISTS app.workspaces (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   CHECK ((active_operation_id IS NULL) = (lease_expires_at IS NULL))
 );
 CREATE INDEX IF NOT EXISTS workspaces_tenant_updated_idx
@@ -62,7 +69,9 @@ CREATE TABLE IF NOT EXISTS app.agent_sessions (
   UNIQUE (tenant_id, id),
   UNIQUE (tenant_id, eve_session_id),
   FOREIGN KEY (tenant_id, workspace_id)
-    REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT
+    REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, created_by_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS agent_sessions_tenant_subject_idx
   ON app.agent_sessions (tenant_id, created_by_subject, status);
@@ -83,6 +92,10 @@ CREATE TABLE IF NOT EXISTS app.approvals (
   UNIQUE (tenant_id, workspace_id, approval_key),
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, requested_by_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, decided_by_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   CHECK (
     (decision = 'pending' AND decided_at IS NULL AND decided_by_subject IS NULL)
     OR (decision <> 'pending' AND decided_at IS NOT NULL)
@@ -96,6 +109,7 @@ CREATE TABLE IF NOT EXISTS app.operations (
   tenant_id uuid NOT NULL,
   workspace_id uuid NOT NULL,
   session_id uuid,
+  initiated_by_subject text NOT NULL,
   operation_key text NOT NULL CHECK (length(operation_key) BETWEEN 1 AND 200),
   payload_hash text NOT NULL CHECK (payload_hash ~ '^[0-9a-f]{64}$'),
   kind text NOT NULL CHECK (length(kind) BETWEEN 1 AND 100),
@@ -114,14 +128,16 @@ CREATE TABLE IF NOT EXISTS app.operations (
   UNIQUE (tenant_id, id),
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, initiated_by_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, session_id)
     REFERENCES app.agent_sessions (tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, approval_id)
     REFERENCES app.approvals (tenant_id, id) ON DELETE RESTRICT,
   CHECK (result_ref IS NULL OR octet_length(result_ref::text) <= 16384),
   CHECK (
-    (status IN ('pending', 'running') AND completed_at IS NULL)
-    OR status IN ('succeeded', 'failed', 'cancelled', 'needs_reconciliation')
+    (status IN ('pending', 'running', 'needs_reconciliation') AND completed_at IS NULL)
+    OR (status IN ('succeeded', 'failed', 'cancelled') AND completed_at IS NOT NULL)
   )
 );
 CREATE INDEX IF NOT EXISTS operations_tenant_status_created_idx
@@ -149,6 +165,8 @@ CREATE TABLE IF NOT EXISTS app.quota_reservations (
   UNIQUE (tenant_id, operation_id, resource_class),
   FOREIGN KEY (tenant_id, operation_id)
     REFERENCES app.operations (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, user_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   CHECK ((status = 'reserved' AND finalized_at IS NULL) OR
          (status <> 'reserved' AND finalized_at IS NOT NULL))
 );
@@ -172,6 +190,8 @@ CREATE TABLE IF NOT EXISTS app.audit_events (
     REFERENCES app.workspaces (tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, operation_id)
     REFERENCES app.operations (tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, actor_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   CHECK (octet_length(details::text) <= 16384)
 );
 CREATE INDEX IF NOT EXISTS audit_events_tenant_time_idx
@@ -179,6 +199,10 @@ CREATE INDEX IF NOT EXISTS audit_events_tenant_time_idx
 CREATE INDEX IF NOT EXISTS audit_events_operation_idx
   ON app.audit_events (tenant_id, operation_id, occurred_at)
   WHERE operation_id IS NOT NULL;
+
+INSERT INTO app.schema_migrations (migration_id)
+VALUES ('0001_application_foundation')
+ON CONFLICT (migration_id) DO NOTHING;
 
 COMMENT ON SCHEMA app IS
   'Engineering Director application data. Neon Managed Better Auth owns neon_auth separately.';
