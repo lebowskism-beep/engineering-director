@@ -148,7 +148,7 @@ describe("workspace snapshot storage saga", () => {
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
-      intentCreated: false,
+      intentMayExist: true,
       cause: expect.objectContaining({ message: "database unavailable" }),
     });
     expect(f.putArchive).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe("workspace snapshot storage saga", () => {
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
       name: "WorkspaceSnapshotPersistenceError",
-      intentCreated: true,
+      intentMayExist: true,
       cause: expect.objectContaining({ message: "network timeout" }),
     });
     expect(f.markNeedsReconciliation).toHaveBeenCalledWith(expect.anything(), {
@@ -176,7 +176,7 @@ describe("workspace snapshot storage saga", () => {
     missing.getArchive.mockImplementation(async () => null);
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: missing.archive, renewLease: missing.renewLease,
-    }, missing.dependencies)).rejects.toMatchObject({ intentCreated: true });
+    }, missing.dependencies)).rejects.toMatchObject({ intentMayExist: true });
     expect(missing.markNeedsReconciliation).toHaveBeenCalledOnce();
 
     const tampered = fixture();
@@ -190,7 +190,7 @@ describe("workspace snapshot storage saga", () => {
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: tampered.archive, renewLease: tampered.renewLease,
     }, tampered.dependencies)).rejects.toMatchObject({
-      intentCreated: true,
+      intentMayExist: true,
       cause: expect.objectContaining({ message: expect.stringContaining("archive integrity") }),
     });
     expect(tampered.markNeedsReconciliation).toHaveBeenCalledOnce();
@@ -214,7 +214,7 @@ describe("workspace snapshot storage saga", () => {
     await expect(persistWorkspaceSnapshot({
       tenantId, workspaceId, userSubject, operationId, archive: f.archive, renewLease: f.renewLease,
     }, f.dependencies)).rejects.toMatchObject({
-      intentCreated: true,
+      intentMayExist: true,
       cause: expect.objectContaining({ message: "database unavailable" }),
     });
     expect(f.markNeedsReconciliation).toHaveBeenCalledOnce();
