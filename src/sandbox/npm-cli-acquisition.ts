@@ -80,6 +80,7 @@ export async function acquireNpmCliArtifact(
     verification.status !== "verified" ||
     verification.weak ||
     verification.algorithm === null ||
+    verification.algorithm === "sha1" ||
     downloaded.integrityAlgorithm !== verification.algorithm
   ) {
     throw new Error("The npm CLI artifact failed independent SRI verification.");
