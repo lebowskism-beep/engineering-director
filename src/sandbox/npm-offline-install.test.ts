@@ -160,6 +160,10 @@ function setup(options: {
           archiveSha256: npmCliSha256,
           compressedBytes: npmCliBytes.byteLength,
           expandedBytes: 1_024,
+          expandedFileBytes: 512,
+          entryCount: 20,
+          fileCount: 15,
+          directoryCount: 5,
         }));
         exitCode = options.npmCliExtractionExitCode ?? 0;
       } else if (command.cmd === "node" && command.args[0] === "--version") {
