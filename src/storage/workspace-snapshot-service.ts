@@ -36,7 +36,7 @@ export interface WorkspaceSnapshotServiceDependencies {
 export class WorkspaceSnapshotPersistenceError extends Error {
   constructor(
     message: string,
-    readonly intentCreated: boolean,
+    readonly intentMayExist: boolean,
     options?: ErrorOptions,
   ) {
     super(message, options);
@@ -133,7 +133,7 @@ export async function persistWorkspaceSnapshot(
     if (error instanceof WorkspaceSnapshotError) throw error;
     throw new WorkspaceSnapshotPersistenceError(
       "The snapshot reservation outcome is uncertain and requires reconciliation.",
-      false,
+      true,
       { cause: error },
     );
   }
