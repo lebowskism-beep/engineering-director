@@ -61,7 +61,9 @@ export async function beginWorkspaceOperation(
   const payloadHash = sha256(stableJson(payload));
   const operationKey = sha256(`${ctx.session.id}\u0000${ctx.callId}\u0000${kind}`);
 
-  const claim = await withDatabaseTransaction(async (client) => {
+  let claim: Awaited<ReturnType<typeof claimOperation>>;
+  try {
+    return await withDatabaseTransaction(async (client) => {
     const session = await findRegisteredAgentSession(client, {
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
@@ -83,6 +85,18 @@ export async function beginWorkspaceOperation(
       leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
     });
   });
+  } catch (error) {
+    const databaseCode = typeof error === "object" && error !== null && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    if (
+      databaseCode === "55P03" ||
+      (error instanceof Error && error.message.toLowerCase().includes("lock timeout"))
+    ) {
+      throw new Error("A workspace snapshot is being collected. Wait for it to finish before making another change.");
+    }
+    throw error;
+  }
 
   if (claim.status === "terminal") {
     if (claim.terminalStatus === "succeeded" && claim.resultRef) {
