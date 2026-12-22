@@ -111,3 +111,7 @@ jobs:
         run: pnpm eval:offline
         env:
           EVE_MOCK_MODEL: "1"
+      - name: Verify Postgres workflow recovery after process restart
+        run: pnpm test:postgres-restart
+        env:
+          EVE_MOCK_MODEL: "1"
