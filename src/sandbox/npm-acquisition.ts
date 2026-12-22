@@ -138,9 +138,11 @@ export async function fetchVerifiedNpmArtifact(
   });
 
   if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error("The package registry redirected the tarball request; redirects are not permitted.");
   }
   if (response.status !== 200) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error(`The package registry returned HTTP ${response.status}; expected 200.`);
   }
 
