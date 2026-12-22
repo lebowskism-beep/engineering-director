@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Wired durable operation-ledger claims into sandbox workspace file writes and GitHub staging. The tools now require the registered user-owned Eve session, derive a stable idempotency key from the Eve call ID and payload hash, acquire and renew a fenced workspace lease before the write, and persist the successful result for safe replay. Dependency and snapshot operations remain a separate concurrency gate.
 - Added per-user model preferences backed by Neon Postgres, a same-origin authenticated preference API, a browser model selector for new sessions, and Eve dynamic model routing. The server only accepts the live-verified AI Gateway allowlist: GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5.
 - Applied migration `0002_user_model_preferences.sql` to the isolated Preview branch and verified the `app.user_preferences` table and its SHA-256 checksum. The production branch was not modified.
 - Created an isolated Neon `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) from the primary branch, applied and verified the initial application schema there only, and recorded the migration checksum. The primary/production branch was not modified.
