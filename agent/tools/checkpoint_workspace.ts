@@ -136,6 +136,9 @@ export default defineTool({
     }
 
     const databaseState = await getCallerWorkspaceDatabaseRevisionState(ctx);
+    if (repository !== databaseState.repository) {
+      throw new Error("The requested repository does not match the selected workspace.");
+    }
     if (
       !databaseState.stable ||
       databaseState.revision !== input.workspaceDatabaseRevision ||
