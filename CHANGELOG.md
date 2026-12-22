@@ -163,6 +163,5 @@
 
 ## Host-neutral Eve channel authentication checkpoint (2026-12-22)
 
-- Enumerated the application's Eve clients: the web UI and planned native client both send Neon Managed Better Auth Bearer JWTs. The self-hosted `withEve` Next.js adapter rewrites the same-origin Eve protocol route to the local Eve service and forwards request headers; it does not add a separate Vercel OIDC service identity.
-- No server-to-server Eve client exists in the repository. Removed the unused `vercelOidc()` authenticator from `agent/channels/eve.ts` instead of introducing an unnecessary second service-auth mechanism.
-- If a future server-to-server caller is added, require a host-neutral short-lived service identity with explicit issuer, audience, expiry, and rotation. The remaining Vercel runtime dependencies are the sandbox provider and AI Gateway; this does not complete the Vercel exit.
+- Web and native application clients use Neon Bearer JWTs, and the self-hosted `withEve` proxy forwards those headers to the local Eve service. The Vercel output-service route has a platform-level OIDC caller, so `vercelOidc()` is retained only when `VERCEL=1`; the self-hosted runtime does not enable it.
+- Remove the legacy OIDC path after Vercel output routing is retired. Do not add host-neutral service authentication unless a real server-to-server caller exists in the target self-hosted topology. The remaining Vercel runtime dependencies are the sandbox provider and AI Gateway; this does not complete the Vercel exit.
