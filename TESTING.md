@@ -17,6 +17,7 @@
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
 - Hosted Node test runner: refuses local just-bash execution, uses only fixed Node test discovery, checks exit codes, applies a timeout/cancellation signal, and bounds returned output.
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
+- npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1 integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 
 ## Latest code CI evidence
 The latest dependency-manifest-analysis CI run completed successfully:
