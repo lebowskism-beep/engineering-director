@@ -49,6 +49,7 @@ export interface OfflineInstallSandbox {
     cwd: string;
     env?: Record<string, string>;
     timeoutMs: number;
+    signal?: AbortSignal;
     stdout?: Writable;
     stderr?: Writable;
   }): Promise<OfflineInstallSandboxCommandResult>;
@@ -56,7 +57,7 @@ export interface OfflineInstallSandbox {
 }
 
 export interface OfflineInstallDependencies {
-  createSandbox(snapshotId: string): Promise<OfflineInstallSandbox>;
+  createSandbox(snapshotId: string, signal?: AbortSignal): Promise<OfflineInstallSandbox>;
 }
 
 export interface OfflineInstallInput {
@@ -390,6 +391,7 @@ async function runBoundedCommand(
   const stderr = boundedOutput(MAX_ISOLATED_TEST_OUTPUT_BYTES);
   const result = await sandbox.runCommand({
     ...command,
+    signal,
     stdout: stdout.stream,
     stderr: stderr.stream,
   });
@@ -418,7 +420,7 @@ const NPM_INSTALL_ENV = {
 export async function installNpmDependenciesInIsolatedSandbox(
   input: OfflineInstallInput,
   dependencies: OfflineInstallDependencies = {
-    createSandbox: async (snapshotId) => {
+    createSandbox: async (snapshotId, signal) => {
       if (process.env.VERCEL !== "1") {
         throw new Error("Isolated npm installation is available only in the hosted Vercel runtime.");
       }
@@ -428,6 +430,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
         networkPolicy: "deny-all",
         timeout: INSTALL_SESSION_TIMEOUT_MS,
         resources: { vcpus: 1 },
+        signal,
       });
     },
   },
@@ -520,8 +523,8 @@ export async function installNpmDependenciesInIsolatedSandbox(
 
   try {
     throwIfAborted(input.signal);
-    sandbox = await dependencies.createSandbox(input.bundleId);
     input.signal?.addEventListener("abort", onAbort, { once: true });
+    sandbox = await dependencies.createSandbox(input.bundleId, input.signal);
     throwIfAborted(input.signal);
 
     const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH });
