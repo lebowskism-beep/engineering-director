@@ -24,11 +24,12 @@ export default defineTool({
     if (fileRecord.hasBaseline && !storedBaseline) {
       throw new Error("Trusted baseline metadata is missing for a baseline-backed workspace file.");
     }
-    const baseline = fileRecord.hasBaseline ? storedBaseline! : null;
+    const baseline = fileRecord.hasBaseline ? storedBaseline : undefined;
+    const baselineForDiff = baseline ?? null;
 
     const sandbox = await ctx.getSandbox();
     return getWorkspaceDiff(
-      { repository: target.repository, path, baseline },
+      { repository: target.repository, path, baseline: baselineForDiff },
       {
         readFile: readRepositoryFile,
         readWorkspaceFile: async (filePath) => await sandbox.readTextFile({ path: filePath }),
