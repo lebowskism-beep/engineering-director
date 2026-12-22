@@ -41,6 +41,7 @@ Keep the current backend responsibilities server-side:
 - Next.js application APIs for tenants, workspaces, model preferences, and app-specific operations.
 - Eve's durable agent runtime and callback routes.
 - Neon Postgres, Managed Better Auth, and Object Storage as currently configured, subject to separate production-readiness review.
+- Model access and routing. The current product uses Vercel AI Gateway model identifiers and has a Vercel AI Gateway dependency/budget. A full Vercel exit must replace this with direct provider SDKs or an independently hosted model gateway; provider keys remain server-only and per-user model allowlisting/budget controls remain enforced.
 - A replaceable isolated execution provider for untrusted repository code.
 
 **Hosting candidate:** Render is the first host to evaluate for the Node.js services. Its documentation supports full Next.js applications as Node web services, and Eve documents a self-hosted Nitro Node service using eve build / eve start. This is a compatibility candidate, not an approved deployment or a claim that the current combined application already runs there.
@@ -69,7 +70,11 @@ Evaluate and implement an alternate provider behind the existing ExecutionProvid
 
 Do not leave a hidden Vercel Sandbox dependency in production execution paths. Do not provision Daytona or another paid execution account until security, pricing, quotas, and user approval are complete.
 
-### 5. APK build and distribution
+### 5. Replace Vercel AI Gateway
+
+The current model catalog includes OpenAI and Anthropic model IDs routed through Vercel AI Gateway. A Vercel-independent release must not silently retain this as a required runtime service. Evaluate direct provider integrations (for example, the OpenAI and Anthropic AI SDK providers) or a separate provider-neutral gateway. Preserve the reviewed model allowlist, user preference resolution, usage attribution, budget enforcement, rate limits, and server-only credential handling. Verify model availability, streaming, tool-call compatibility, retries, and cost reporting before switching. Do not add provider credentials, activate paid credits, or create a paid gateway account without explicit approval.
+
+### 6. APK build and distribution
 
 Use GitHub Actions to:
 - Install the pinned Node/pnpm and Expo dependencies.
