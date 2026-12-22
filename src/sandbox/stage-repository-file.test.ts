@@ -59,6 +59,20 @@ describe("stageRepositoryFile", () => {
     expect(writeFile).not.toHaveBeenCalled();
   });
 
+  it("refuses to overwrite an unstaged workspace file", async () => {
+    const readFile = vi.fn(async () => ({ content: "source" }));
+    const readWorkspaceFile = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("local file");
+    const writeFile = vi.fn();
+
+    await expect(stageRepositoryFile(
+      { repository: "acme/app", path: "README.md", commitSha },
+      { readFile, readWorkspaceFile, writeFile },
+    )).rejects.toThrow("already exists");
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
   it("rejects branch names and abbreviated commit hashes before fetching", async () => {
     const readFile = vi.fn();
     const readWorkspaceFile = vi.fn();
