@@ -1,73 +1,144 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import getWorkspaceDiff from "../../agent/tools/get_workspace_diff.js";
+import { getWorkspaceDiff } from "./workspace-diff.js";
+import type { WorkspaceBaselineRecord } from "../../agent/lib/workspace-baselines.js";
 
-describe("get_workspace_diff", () => {
-  it("returns a unified diff for a changed staged file", async () => {
-    const readTextFile = vi.fn()
-      .mockResolvedValueOnce("before\n")
-      .mockResolvedValueOnce("after\n");
-    const run = vi.fn(async () => ({ exitCode: 1, stdout: "--- before\n+++ after\n", stderr: "" }));
-    const ctx = { getSandbox: async () => ({ readTextFile, run }) } as never;
+const repository = "acme/app";
+const commitSha = "a".repeat(40);
+const original = "before\n";
 
-    const result = await getWorkspaceDiff.execute(
-      { repository: "acme/app", path: "README.md" },
-      ctx,
+function baseline(content = original): WorkspaceBaselineRecord {
+  return {
+    commitSha,
+    sha256: createHash("sha256").update(content, "utf8").digest("hex"),
+    sizeBytes: Buffer.byteLength(content, "utf8"),
+  };
+}
+
+function source(content = original, ref = commitSha, path = "README.md") {
+  return {
+    repository,
+    path,
+    ref,
+    sizeBytes: Buffer.byteLength(content, "utf8"),
+    content,
+  };
+}
+
+describe("getWorkspaceDiff", () => {
+  it("re-fetches the immutable GitHub baseline and compares it without a baseline file", async () => {
+    const readFile = vi.fn(async () => source());
+    const readWorkspaceFile = vi.fn(async () => "after\n");
+    const run = vi.fn(async () => ({
+      exitCode: 1,
+      stdout: "--- README.md (baseline aaaaaaa)\n+++ README.md (workspace)\n",
+      stderr: "",
+    }));
+
+    const result = await getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      { readFile, readWorkspaceFile, run },
     );
 
-    expect(run).toHaveBeenCalledWith({
-      command: "diff -u -- 'projects/acme/app/.engineering-director/baseline/README.md' 'projects/acme/app/README.md'",
-    });
-    expect(result).toMatchObject({ changed: true, diff: "--- before\n+++ after\n" });
+    expect(readFile).toHaveBeenCalledWith(repository, "README.md", commitSha);
+    expect(readWorkspaceFile).toHaveBeenCalledWith("projects/acme/app/README.md");
+    expect(run).toHaveBeenCalledWith(
+      "printf '%s' 'before\n' | diff -u --label 'README.md (baseline aaaaaaa)' --label 'README.md (workspace)' - 'projects/acme/app/README.md'",
+    );
+    expect(result).toMatchObject({ changed: true, diff: expect.stringContaining("--- README.md") });
   });
 
-  it("shell-quotes filenames containing apostrophes", async () => {
-    const readTextFile = vi.fn().mockResolvedValue("content\n");
+  it("shell-quotes baseline content and working paths containing apostrophes", async () => {
     const run = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
-    const ctx = { getSandbox: async () => ({ readTextFile, run }) } as never;
-
-    await getWorkspaceDiff.execute(
-      { repository: "acme/app", path: "notes/owner's file.md" },
-      ctx,
+    await getWorkspaceDiff(
+      { repository, path: "notes/owner's file.md", baseline: baseline("it's safe\n") },
+      {
+        readFile: async (_repository, path, ref) => source("it's safe\n", ref, path),
+        readWorkspaceFile: async () => "it's safe\n",
+        run,
+      },
     );
-
-    expect(run).toHaveBeenCalledWith({
-      command: "diff -u -- 'projects/acme/app/.engineering-director/baseline/notes/owner'\\''s file.md' 'projects/acme/app/notes/owner'\\''s file.md'",
-    });
+    expect(run.mock.calls[0][0]).toContain("'it'\\''s safe\n'");
+    expect(run.mock.calls[0][0]).toContain("'projects/acme/app/notes/owner'\\''s file.md'");
   });
 
-  it("reports an unchanged file without returning a diff", async () => {
-    const readTextFile = vi.fn().mockResolvedValue("same\n");
-    const run = vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" }));
-    const ctx = { getSandbox: async () => ({ readTextFile, run }) } as never;
-
-    const result = await getWorkspaceDiff.execute(
-      { repository: "acme/app", path: "README.md" },
-      ctx,
+  it("returns unchanged when diff exits successfully", async () => {
+    const result = await getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source(),
+        readWorkspaceFile: async () => original,
+        run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+      },
     );
-
     expect(result).toMatchObject({ changed: false, diff: "" });
   });
 
-  it("rejects files that have not been staged", async () => {
-    const readTextFile = vi.fn().mockResolvedValueOnce(null);
+  it("rejects missing working files", async () => {
     const run = vi.fn();
-    const ctx = { getSandbox: async () => ({ readTextFile, run }) } as never;
-
-    await expect(getWorkspaceDiff.execute(
-      { repository: "acme/app", path: "README.md" },
-      ctx,
-    )).rejects.toThrow("must be staged");
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source(),
+        readWorkspaceFile: async () => null,
+        run,
+      },
+    )).rejects.toThrow("workspace file is missing");
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("rejects unsafe paths before opening the sandbox", async () => {
-    const getSandbox = vi.fn();
-    const ctx = { getSandbox } as never;
+  it("rejects altered or mismatched GitHub baselines before diffing", async () => {
+    const run = vi.fn();
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source("tampered baseline\n"),
+        readWorkspaceFile: async () => "after\n",
+        run,
+      },
+    )).rejects.toThrow("does not match trusted session metadata");
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source(original, "b".repeat(40)),
+        readWorkspaceFile: async () => "after\n",
+        run,
+      },
+    )).rejects.toThrow("recorded immutable commit");
+    expect(run).not.toHaveBeenCalled();
+  });
 
-    await expect(getWorkspaceDiff.execute(
-      { repository: "acme/app", path: "../outside" },
-      ctx,
+  it("rejects malformed trusted metadata and unsafe paths", async () => {
+    const readFile = vi.fn();
+    const run = vi.fn();
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: { ...baseline(), sha256: "bad" } },
+      { readFile, readWorkspaceFile: async () => "after", run },
+    )).rejects.toThrow("metadata is malformed");
+    await expect(getWorkspaceDiff(
+      { repository, path: "../outside", baseline: baseline() },
+      { readFile, readWorkspaceFile: async () => "after", run },
     )).rejects.toThrow();
-    expect(getSandbox).not.toHaveBeenCalled();
+    expect(readFile).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("rejects diff failures and output beyond the review limit", async () => {
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source(),
+        readWorkspaceFile: async () => "after",
+        run: async () => ({ exitCode: 2, stdout: "", stderr: "diff error" }),
+      },
+    )).rejects.toThrow("Workspace diff failed");
+    await expect(getWorkspaceDiff(
+      { repository, path: "README.md", baseline: baseline() },
+      {
+        readFile: async () => source(),
+        readWorkspaceFile: async () => "after",
+        run: async () => ({ exitCode: 1, stdout: "x".repeat(220_001), stderr: "" }),
+      },
+    )).rejects.toThrow("220 KB");
   });
 });
