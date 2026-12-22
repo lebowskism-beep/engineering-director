@@ -33,7 +33,7 @@ function setup(options: {
 } = {}) {
   const written: Array<{ path: string; content: Buffer }> = [];
   const directories: string[] = [];
-  const commands: Array<{ cmd: string; args: string[]; cwd: string }> = [];
+  const commands: Array<{ cmd: string; args: string[]; cwd: string; timeoutMs: number }> = [];
   const snapshots = vi.fn(async () => ({ snapshotId: "snapshot-bundle-001" }));
   const stop = vi.fn(async () => undefined);
   let commandReport: NpmTarballPreflightReport | undefined;
@@ -119,6 +119,7 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(fixture.directories).toContain("project/.engineering-director/artifacts");
     expect(fixture.commands).toHaveLength(1);
     expect(fixture.commands[0].cmd).toBe("node");
+    expect(fixture.commands[0].timeoutMs).toBe(30_000);
     expect(fixture.written.some((file) => file.path.endsWith(`${sha256}.tgz`))).toBe(true);
 
     const receipt = await transaction.commit();
