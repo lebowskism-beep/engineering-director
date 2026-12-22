@@ -27,7 +27,7 @@ start_server() {
   server_pid=$!
 
   for attempt in $(seq 1 90); do
-    if curl --silent --show-error --fail http://127.0.0.1:3000/eve/v1/health >/dev/null; then
+    if curl --silent --show-error --fail --header "Authorization: Bearer ${EVE_EVAL_AUTH_TOKEN:?CI eval token is required}" http://127.0.0.1:3000/eve/v1/health >/dev/null; then
       return 0
     fi
     if ! kill -0 -- "-$server_pid" 2>/dev/null; then
@@ -70,8 +70,8 @@ if [[ ! -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
 fi
 
 # The started checkpoint is committed and the workflow is entering its 20-second
-# durable sleep. Terminate the entire
-# Next.js/Eve process group, then start a fresh process against the same DB.
+# durable sleep. Terminate the Eve development process group, then start a
+# fresh process against the same PostgreSQL database.
 stop_server
 start_server /tmp/engineering-director-eve-after-restart.log
 
