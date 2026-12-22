@@ -6,7 +6,7 @@ export interface MigrationClient {
   release(): void;
 }
 
-interface MigrationPool {
+export interface MigrationPool {
   connect(): Promise<MigrationClient>;
   end(): Promise<void>;
 }
