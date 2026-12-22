@@ -1,9 +1,15 @@
 import { Pool } from "@neondatabase/serverless";
 
-type NeonPool = InstanceType<typeof Pool>;
-export type DatabaseTransactionClient = Awaited<ReturnType<NeonPool["connect"]>>;
+export interface DatabaseTransactionClient {
+  query(queryText: string, values?: unknown[]): Promise<unknown>;
+  release(): void;
+}
 
-type PoolLike = Pick<NeonPool, "connect" | "end">;
+interface PoolLike {
+  connect(): Promise<DatabaseTransactionClient>;
+  end(): Promise<void>;
+}
+
 type PoolFactory = (connectionString: string) => PoolLike;
 
 export interface DatabaseTransactionOptions {
