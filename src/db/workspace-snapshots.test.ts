@@ -67,7 +67,7 @@ function createClient(responses: Array<{ rows?: unknown[]; rowCount?: number | n
 describe("workspace snapshot lifecycle repository", () => {
   it("creates a pending intent with a server-generated tenant-scoped object key", async () => {
     const { client, query } = createClient([
-      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ revision: "7", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
       { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
       { rows: [] },
       { rows: [record()] },
@@ -96,7 +96,7 @@ describe("workspace snapshot lifecycle repository", () => {
 
   it("replays the same snapshot intent without inserting another row", async () => {
     const { client, query } = createClient([
-      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ revision: "7", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
       { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
       { rows: [record()] },
     ]);
@@ -110,7 +110,7 @@ describe("workspace snapshot lifecycle repository", () => {
 
   it("rejects a stale workspace revision before creating an intent", async () => {
     const { client, query } = createClient([
-      { rows: [{ revision: "8", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ revision: "8", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
     ]);
     await expect(createWorkspaceSnapshotIntent(client, createInput)).rejects.toThrow("revision changed");
     expect(query).toHaveBeenCalledOnce();
@@ -118,12 +118,12 @@ describe("workspace snapshot lifecycle repository", () => {
 
   it("rejects viewers and operations that are not approved and running", async () => {
     const viewer = createClient([
-      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "viewer" }] },
+      { rows: [{ revision: "7", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "viewer" }] },
     ]);
     await expect(createWorkspaceSnapshotIntent(viewer.client, createInput)).rejects.toThrow("write access");
 
     const operation = createClient([
-      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ revision: "7", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
       { rows: [{ status: "pending", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
     ]);
     await expect(createWorkspaceSnapshotIntent(operation.client, createInput)).rejects.toThrow("running, approved");
@@ -131,7 +131,7 @@ describe("workspace snapshot lifecycle repository", () => {
 
   it("rejects idempotency replay with different content", async () => {
     const { client } = createClient([
-      { rows: [{ revision: "7", repositoryCommit: null, status: "active", role: "owner" }] },
+      { rows: [{ revision: "7", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
       { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
       { rows: [{ ...record(), archiveSha256: "c".repeat(64) }] },
     ]);
@@ -141,7 +141,7 @@ describe("workspace snapshot lifecycle repository", () => {
   it("commits only after the uploaded object digest and size are verified", async () => {
     const committed = record("committed");
     const { client, query } = createClient([
-      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, activeOperationId: operationId, leaseValid: true, workspaceStatus: "active", memberRole: "owner", operationStatus: "running", operationInitiatedBySubject: userSubject }] },
       { rows: [committed], rowCount: 1 },
       { rows: [{ id: workspaceId }], rowCount: 1 },
       { rows: [], rowCount: 1 },
@@ -161,7 +161,7 @@ describe("workspace snapshot lifecycle repository", () => {
 
   it("refuses a digest mismatch and refuses another member committing the snapshot", async () => {
     const mismatch = createClient([
-      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+      { rows: [{ ...record(), currentWorkspaceRevision: "7", lastCheckpointId: null, activeOperationId: operationId, leaseValid: true, workspaceStatus: "active", memberRole: "owner", operationStatus: "running", operationInitiatedBySubject: userSubject }] },
     ]);
     await expect(commitWorkspaceSnapshot(mismatch.client, {
       tenantId, workspaceId, userSubject, snapshotId,
@@ -170,7 +170,7 @@ describe("workspace snapshot lifecycle repository", () => {
     })).rejects.toThrow("integrity check");
 
     const otherMember = createClient([
-      { rows: [{ ...record(), createdBySubject: "another-member", currentWorkspaceRevision: "7", lastCheckpointId: null, workspaceStatus: "active", memberRole: "owner" }] },
+      { rows: [{ ...record(), createdBySubject: "another-member", currentWorkspaceRevision: "7", lastCheckpointId: null, activeOperationId: operationId, leaseValid: true, workspaceStatus: "active", memberRole: "owner", operationStatus: "running", operationInitiatedBySubject: userSubject }] },
     ]);
     await expect(commitWorkspaceSnapshot(otherMember.client, {
       tenantId, workspaceId, userSubject, snapshotId,
