@@ -39,7 +39,21 @@ CREATE INDEX IF NOT EXISTS tenant_memberships_subject_status_idx
 CREATE TABLE IF NOT EXISTS app.tenant_creation_requests (
   user_subject text NOT NULL CHECK (length(user_subject) BETWEEN 1 AND 255),
   request_key text NOT NULL CHECK (length(request_key) BETWEEN 1 AND 200),
-  payload_hash text NOT NULL CHECK (payload_hash ~ '^[0-9a-f]{64}
+  payload_hash text NOT NULL CHECK (length(payload_hash) = 64 AND payload_hash !~ '[^0-9a-f]'),
+  tenant_id uuid,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_subject, request_key),
+  FOREIGN KEY (tenant_id, user_subject)
+    REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
+  CHECK (
+    (status = 'pending' AND tenant_id IS NULL)
+    OR (status = 'completed' AND tenant_id IS NOT NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS tenant_creation_requests_tenant_idx
+  ON app.tenant_creation_requests (tenant_id)
+  WHERE tenant_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS app.workspaces (
   id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES app.tenants(id) ON DELETE RESTRICT,
