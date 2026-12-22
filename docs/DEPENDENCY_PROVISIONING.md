@@ -45,6 +45,12 @@ Provision exact, lockfile-pinned npm package artifacts for isolated project vali
 - The current workspace application quota is 20 MB / 400 files and is best-effort, not concurrency-safe. It is incompatible with a 50 MiB artifact transfer and is not a hard disk quota. Do not enable transfers into the workspace until provider-enforced disk and concurrency quotas are available or a separate bounded artifact volume is designed.
 - Any future shared cache must be content-addressed, integrity-verified on every use, tenant-safe, and resistant to cache poisoning. No cross-tenant cache is assumed in the first version.
 
+## Sandbox resource constraints
+
+Vercel's current Sandbox documentation lists 64 GB of ephemeral NVMe storage per sandbox and 2 GB of memory per vCPU; the current agent configuration requests one vCPU. The platform's session timeout is five minutes by default and can be configured, subject to plan-specific maximum durations and quotas. See the [Vercel Sandbox resource and pricing limits](https://vercel.com/docs/sandbox/pricing) and [Eve sandbox file API](https://eve.dev/docs/sandbox).
+
+These provider limits are an outer boundary, not an application quota. They do not replace a much smaller per-session artifact budget, bounded concurrent downloads, or request cancellation. The existing 20 MB / 400-file workspace guard is best-effort and currently blocks the proposed 50 MiB artifact ceiling. Any artifact cache must have a separately enforced budget and cleanup policy; it must not consume the general editable workspace quota invisibly.
+
 ## Package installation is a separate problem
 
 Verified tarballs are not equivalent to a safe or reproducible installation. npm's offline cache/index semantics, transitive dependency graph, platform-specific optional packages, package-manager/runtime pinning, and archive extraction behavior still need a design.
