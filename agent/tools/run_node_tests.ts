@@ -5,15 +5,33 @@ import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 const COMMAND_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 16_000;
 
-function boundedOutput(value: string): { text: string; truncated: boolean } {
-  const bytes = Buffer.from(value, "utf8");
-  if (bytes.byteLength <= MAX_OUTPUT_BYTES) {
-    return { text: value, truncated: false };
+async function readBounded(stream: ReadableStream<Uint8Array>): Promise<{ text: string; truncated: boolean }> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytesKept = 0;
+  let truncated = false;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (bytesKept < MAX_OUTPUT_BYTES) {
+        const remaining = MAX_OUTPUT_BYTES - bytesKept;
+        const chunk = value.subarray(0, remaining);
+        text += decoder.decode(chunk, { stream: true });
+        bytesKept += chunk.byteLength;
+        if (chunk.byteLength < value.byteLength) truncated = true;
+      } else {
+        truncated = true;
+      }
+    }
+    text += decoder.decode();
+  } finally {
+    reader.releaseLock();
   }
-  return {
-    text: bytes.subarray(0, MAX_OUTPUT_BYTES).toString("utf8") + "\n[output truncated]",
-    truncated: true,
-  };
+
+  return { text: truncated ? text + "\n[output truncated]" : text, truncated };
 }
 
 export default defineTool({
@@ -35,23 +53,24 @@ export default defineTool({
     const sandbox = await ctx.getSandbox();
 
     try {
-      const result = await sandbox.run({
-        command: "node",
-        args: ["--test", "--test-reporter=dot"],
-        cwd: workingDirectory,
-        abortSignal,
+      const child = await sandbox.spawn({
+        command: "node --test --test-reporter=dot",
+        workingDirectory,
+        signal: abortSignal,
       });
-      const stdout = boundedOutput(result.stdout ?? "");
-      const stderr = boundedOutput(result.stderr ?? "");
+      const [stdout, stderr, exit] = await Promise.all([
+        readBounded(child.stdout),
+        readBounded(child.stderr),
+        child.wait(),
+      ]);
       const timedOut = timeoutSignal.aborted && !ctx.abortSignal?.aborted;
 
       return {
         repository: target.canonical,
         command: "node --test --test-reporter=dot",
-        status: result.exitCode === 0 ? "passed" : "failed",
-        exitCode: result.exitCode,
+        status: exit.exitCode === 0 ? "passed" : "failed",
+        exitCode: exit.exitCode,
         timedOut,
-        durationMs: result.durationMs ?? null,
         stdout: stdout.text,
         stderr: stderr.text,
         outputTruncated: stdout.truncated || stderr.truncated,
