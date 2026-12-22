@@ -87,6 +87,7 @@ describe("guarded SQL migration runner", () => {
     const { client, pool, poolFactory } = createHarness([
       { rows: [], rowCount: null }, // advisory lock
       { rows: [{ table_name: null }] },
+      { rows: [], rowCount: 1 }, // ensure migration record exists
       { rows: [], rowCount: null }, // BEGIN
       { rows: [], rowCount: null }, // ALTER TABLE
       { rows: [], rowCount: 1 }, // checksum update
@@ -110,6 +111,10 @@ describe("guarded SQL migration runner", () => {
 
     expect(client.query.mock.calls[0]?.[0]).toContain("pg_advisory_lock");
     expect(client.query).toHaveBeenCalledWith(migration.sql);
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO app.schema_migrations"),
+      [migration.id],
+    );
     expect(client.query.mock.calls.some(([sql]) => String(sql).includes("ADD COLUMN IF NOT EXISTS checksum"))).toBe(true);
     expect(client.query.mock.calls.some(([sql, values]) =>
       String(sql).includes("SET checksum = $2") &&
