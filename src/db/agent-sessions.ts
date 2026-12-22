@@ -215,3 +215,43 @@ export async function registerAgentSession(
     created,
   };
 }
+
+export interface FindRegisteredAgentSessionInput {
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  eveSessionId: string;
+}
+
+/**
+ * Resolves the trusted database session record for the current Eve session.
+ * This is required before writing a workspace operation to the durable ledger.
+ */
+export async function findRegisteredAgentSession(
+  client: DatabaseTransactionClient,
+  input: FindRegisteredAgentSessionInput,
+): Promise<{ id: string } | null> {
+  if (!isValidTenantId(input.tenantId) || !isValidTenantId(input.workspaceId)) {
+    throw new AgentSessionRegistryError("invalid_input", "Tenant or workspace ID is invalid.");
+  }
+  validateText(input.userSubject, "userSubject", 255);
+  validateText(input.eveSessionId, "eveSessionId", 255);
+
+  const result = await client.query(
+    `SELECT id
+     FROM app.agent_sessions
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND eve_session_id = $3
+       AND created_by_subject = $4
+       AND status = 'active'
+     FOR SHARE`,
+    [input.tenantId, input.workspaceId, input.eveSessionId, input.userSubject],
+  );
+  const row = result.rows[0] as { id?: unknown } | undefined;
+  if (!row) return null;
+  if (typeof row.id !== "string" || !isValidTenantId(row.id)) {
+    throw new AgentSessionRegistryError("storage_invariant", "Registered agent session returned an invalid ID.");
+  }
+  return { id: row.id };
+}
