@@ -16,6 +16,7 @@ import {
   getNeonObjectStorageConfig,
   type NeonObjectStorage,
 } from "./neon-object-storage.js";
+import type { WorkspaceObjectStorage } from "./workspace-object-storage.js";
 
 type TransactionRunner = <T>(
   work: (client: DatabaseTransactionClient) => Promise<T>,
@@ -30,7 +31,7 @@ interface SnapshotRepository {
 export interface WorkspaceSnapshotServiceDependencies {
   withTransaction: TransactionRunner;
   repository: SnapshotRepository;
-  storage: NeonObjectStorage;
+  storage: WorkspaceObjectStorage;
 }
 
 export class WorkspaceSnapshotPersistenceError extends Error {
