@@ -1,0 +1,182 @@
+import {
+  commitWorkspaceSnapshot,
+  createWorkspaceSnapshotIntent,
+  markWorkspaceSnapshotNeedsReconciliation,
+} from "../db/workspace-snapshots.js";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import { withDatabaseTransaction } from "../db/transaction.js";
+import {
+  decodeWorkspaceSnapshotArchive,
+  type WorkspaceSnapshotArchive,
+} from "../sandbox/workspace-snapshot-archive.js";
+import {
+  createNeonObjectStorage,
+  getNeonObjectStorageConfig,
+  type NeonObjectStorage,
+} from "./neon-object-storage.js";
+
+type TransactionRunner = <T>(
+  work: (client: DatabaseTransactionClient) => Promise<T>,
+) => Promise<T>;
+
+interface SnapshotRepository {
+  createIntent: typeof createWorkspaceSnapshotIntent;
+  commit: typeof commitWorkspaceSnapshot;
+  markNeedsReconciliation: typeof markWorkspaceSnapshotNeedsReconciliation;
+}
+
+export interface WorkspaceSnapshotServiceDependencies {
+  withTransaction: TransactionRunner;
+  repository: SnapshotRepository;
+  storage: NeonObjectStorage;
+}
+
+export interface PersistWorkspaceSnapshotInput {
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  operationId: string;
+  archive: WorkspaceSnapshotArchive;
+  signal?: AbortSignal;
+}
+
+export interface PersistWorkspaceSnapshotResult {
+  snapshotId: string;
+  objectKey: string;
+  archiveSha256: string;
+  manifestSha256: string;
+  byteCount: number;
+  fileCount: number;
+  isLatestCheckpoint: boolean;
+}
+
+function createDefaultDependencies(): WorkspaceSnapshotServiceDependencies {
+  return {
+    withTransaction: withDatabaseTransaction,
+    repository: {
+      createIntent: createWorkspaceSnapshotIntent,
+      commit: commitWorkspaceSnapshot,
+      markNeedsReconciliation: markWorkspaceSnapshotNeedsReconciliation,
+    },
+    storage: createNeonObjectStorage(getNeonObjectStorageConfig()),
+  };
+}
+
+/**
+ * Durable snapshot saga:
+ * 1. Verify the compressed archive and reserve a pending Postgres record.
+ * 2. Upload to a content-addressed private object key.
+ * 3. Download and verify the stored bytes and manifest.
+ * 4. Commit the Postgres reference only after remote verification.
+ *
+ * If an external side effect may have completed but the final database commit
+ * did not, leave a durable reconciliation state rather than guessing.
+ */
+export async function persistWorkspaceSnapshot(
+  input: PersistWorkspaceSnapshotInput,
+  dependencies: WorkspaceSnapshotServiceDependencies = createDefaultDependencies(),
+): Promise<PersistWorkspaceSnapshotResult> {
+  if (input.signal?.aborted) {
+    throw new Error("Workspace snapshot was cancelled before reservation.");
+  }
+
+  const decoded = decodeWorkspaceSnapshotArchive({
+    body: input.archive.body,
+    expectedArchiveSha256: input.archive.archiveSha256,
+    expectedManifestSha256: input.archive.manifestSha256,
+    expectedRepository: input.archive.manifest.repository,
+  });
+  if (
+    input.archive.byteCount !== input.archive.body.byteLength ||
+    input.archive.fileCount !== decoded.files.length ||
+    input.archive.manifest.workspaceRevision !== decoded.manifest.workspaceRevision ||
+    input.archive.manifest.sourceCommit !== decoded.manifest.sourceCommit
+  ) {
+    throw new Error("Workspace snapshot archive metadata does not match its verified contents.");
+  }
+
+  const intent = await dependencies.withTransaction((client) =>
+    dependencies.repository.createIntent(client, {
+      tenantId: input.tenantId,
+      workspaceId: input.workspaceId,
+      userSubject: input.userSubject,
+      operationId: input.operationId,
+      workspaceRevision: decoded.manifest.workspaceRevision,
+      sourceCommit: decoded.manifest.sourceCommit,
+      archiveSha256: input.archive.archiveSha256,
+      manifestSha256: input.archive.manifestSha256,
+      byteCount: input.archive.byteCount,
+      fileCount: input.archive.fileCount,
+    }),
+  );
+
+  try {
+    if (input.signal?.aborted) {
+      throw new Error("Workspace snapshot was cancelled after reservation.");
+    }
+    await dependencies.storage.putArchive({
+      objectKey: intent.objectKey,
+      body: input.archive.body,
+      sha256: intent.archiveSha256,
+      signal: input.signal,
+    });
+
+    const stored = await dependencies.storage.getArchive(intent.objectKey, input.signal);
+    if (
+      !stored ||
+      stored.contentLength !== intent.byteCount ||
+      stored.body.byteLength !== intent.byteCount
+    ) {
+      throw new Error("The uploaded workspace snapshot could not be verified.");
+    }
+    const verified = decodeWorkspaceSnapshotArchive({
+      body: stored.body,
+      expectedArchiveSha256: intent.archiveSha256,
+      expectedManifestSha256: intent.manifestSha256,
+      expectedRepository: decoded.manifest.repository,
+    });
+    if (
+      verified.manifest.workspaceRevision !== intent.workspaceRevision ||
+      verified.manifest.sourceCommit !== intent.sourceCommit ||
+      verified.files.length !== intent.fileCount
+    ) {
+      throw new Error("The stored workspace snapshot manifest does not match its reserved metadata.");
+    }
+
+    const committed = await dependencies.withTransaction((client) =>
+      dependencies.repository.commit(client, {
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        userSubject: input.userSubject,
+        snapshotId: intent.id,
+        verifiedArchiveSha256: intent.archiveSha256,
+        verifiedByteCount: stored.contentLength,
+      }),
+    );
+
+    return {
+      snapshotId: committed.snapshot.id,
+      objectKey: committed.snapshot.objectKey,
+      archiveSha256: committed.snapshot.archiveSha256,
+      manifestSha256: committed.snapshot.manifestSha256,
+      byteCount: committed.snapshot.byteCount,
+      fileCount: committed.snapshot.fileCount,
+      isLatestCheckpoint: committed.isLatestCheckpoint,
+    };
+  } catch (error) {
+    try {
+      await dependencies.withTransaction((client) =>
+        dependencies.repository.markNeedsReconciliation(client, {
+          tenantId: input.tenantId,
+          workspaceId: input.workspaceId,
+          userSubject: input.userSubject,
+          snapshotId: intent.id,
+          errorCode: input.signal?.aborted ? "snapshot_cancelled" : "snapshot_storage_uncertain",
+        }),
+      );
+    } catch {
+      // The pending row is itself durable evidence for the reconciliation worker.
+    }
+    throw error;
+  }
+}
