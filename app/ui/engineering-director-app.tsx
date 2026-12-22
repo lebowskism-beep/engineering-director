@@ -138,6 +138,8 @@ function WorkspaceCreator({
     event.preventDefault();
     setPending(true);
     setError("");
+    const stableRequestKey = requestKey || crypto.randomUUID();
+    setRequestKey(stableRequestKey);
     try {
       const result = await apiRequest<{ workspace: Workspace }>(
         "/api/workspaces",
@@ -145,7 +147,7 @@ function WorkspaceCreator({
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "idempotency-key": requestKey || crypto.randomUUID(),
+            "idempotency-key": stableRequestKey,
           },
           body: JSON.stringify({ repository }),
         },
