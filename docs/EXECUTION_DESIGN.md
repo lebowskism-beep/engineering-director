@@ -83,6 +83,6 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 - [ ] Add fixed-command validation tools only in a later increment.
 - [ ] Enforce timeouts, output limits, exit-code checks, and cancellation for terminal execution.
 - [ ] Return bounded diffs and test evidence for human review; do not push or merge.
-- [ ] CI typecheck, tests, and Eve build pass.
+- [x] CI typecheck, all 47 unit tests, and Eve build pass.
 - [ ] Independent security review finds no credential, network, or host-runtime escape path.
 - [ ] Human approval remains required before any external mutation.
