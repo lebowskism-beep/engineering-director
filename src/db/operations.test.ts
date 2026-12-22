@@ -85,6 +85,38 @@ describe("claimOperation", () => {
     ]);
   });
 
+  it("claims bounded workspace file mutations without a separate approval record", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ fencingToken: "2", leaseExpiresAt: "2026-12-22 19:00:00+00" }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    const result = await claimOperation(client, {
+      ...input,
+      kind: "write_workspace_file",
+      approvalId: null,
+    });
+    expect(result).toMatchObject({ status: "claimed", fencingToken: "2" });
+    expect(client.query).toHaveBeenCalledTimes(6);
+    expect(client.query.mock.calls[3]?.[0]).toContain("next_fencing_token");
+    expect(client.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.operations");
+    expect(client.query.mock.calls[4]?.[1]?.[8]).toBeNull();
+  });
+
+  it("still requires approval for dependency-bearing operations", async () => {
+    const client = createClient([]);
+    await expect(claimOperation(client, {
+      ...input,
+      kind: "install_npm_dependencies",
+      approvalId: null,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
   it("rejects viewers before attempting a workspace claim", async () => {
     const client = createClient([
       { rows: [{ tenantId, userSubject, role: "viewer" }], rowCount: 1 },
@@ -245,6 +277,39 @@ describe("claimOperation", () => {
       status: "terminal",
       operationId,
       terminalStatus: "succeeded",
+    });
+  });
+
+  it("returns the stored result reference on a successful idempotent replay", async () => {
+    const operationId = "70000000-0000-4000-8000-000000000007";
+    const resultRef = { path: "src/index.ts", sha256: "b".repeat(64) };
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      {
+        rows: [{
+          id: operationId,
+          payloadHash,
+          status: "succeeded",
+          approvalId: null,
+          resultRef,
+          kind: "write_workspace_file",
+          sessionId: input.sessionId,
+          initiatedBySubject: userSubject,
+        }],
+        rowCount: 1,
+      },
+    ]);
+
+    await expect(claimOperation(client, {
+      ...input,
+      kind: "write_workspace_file",
+      approvalId: null,
+    })).resolves.toEqual({
+      status: "terminal",
+      operationId,
+      terminalStatus: "succeeded",
+      resultRef,
     });
   });
 
