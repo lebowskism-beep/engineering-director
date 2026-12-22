@@ -8,13 +8,14 @@ const workflowProbe = defineWorkflowTool({
   description: "Internal CI probe for durable workflow persistence. Not available in normal deployments.",
   inputSchema: z.object({
     probeId: z.string().min(1).max(64),
+    sleepMs: z.number().int().min(0).max(30_000).default(250),
   }),
-  async execute({ probeId }) {
+  async execute({ probeId, sleepMs }) {
     "use workflow";
 
     const { workflowRunId } = getWorkflowMetadata();
     const started = await recordCheckpoint(probeId, workflowRunId, "started");
-    await sleep(250);
+    await sleep(sleepMs);
     const completed = await recordCheckpoint(probeId, workflowRunId, "completed");
 
     return {
