@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getWorkspaceFileRecord,
   hasWorkspaceFile,
   listWorkspaceFiles,
   workspaceFileKey,
@@ -18,9 +19,9 @@ describe("workspace file registry helpers", () => {
 
   it("lists only the requested repository's paths in deterministic order", () => {
     const records: Record<string, WorkspaceFileRecord> = {
-      a: { repository: "acme/app", path: "z.ts" },
-      b: { repository: "acme/app", path: "src/a.ts" },
-      c: { repository: "other/project", path: "README.md" },
+      a: { repository: "acme/app", path: "z.ts", hasBaseline: true },
+      b: { repository: "acme/app", path: "src/a.ts", hasBaseline: false },
+      c: { repository: "other/project", path: "README.md", hasBaseline: false },
     };
     expect(listWorkspaceFiles(records, "acme/app")).toEqual(["src/a.ts", "z.ts"]);
   });
@@ -30,10 +31,29 @@ describe("workspace file registry helpers", () => {
       [workspaceFileKey("acme/app", "README.md")]: {
         repository: "acme/app",
         path: "README.md",
+        hasBaseline: true,
       },
     };
     expect(hasWorkspaceFile(records, "acme/app", "README.md")).toBe(true);
     expect(hasWorkspaceFile(records, "other/project", "README.md")).toBe(false);
     expect(hasWorkspaceFile(records, "acme/app", "src/README.md")).toBe(false);
   });
+  it("retains whether a tracked file has a trusted original baseline", () => {
+    const records = {
+      [workspaceFileKey("acme/app", "original.ts")]: {
+        repository: "acme/app",
+        path: "original.ts",
+        hasBaseline: true,
+      },
+      [workspaceFileKey("acme/app", "new.ts")]: {
+        repository: "acme/app",
+        path: "new.ts",
+        hasBaseline: false,
+      },
+    };
+    expect(getWorkspaceFileRecord(records, "acme/app", "original.ts")?.hasBaseline).toBe(true);
+    expect(getWorkspaceFileRecord(records, "acme/app", "new.ts")?.hasBaseline).toBe(false);
+    expect(getWorkspaceFileRecord(records, "acme/app", "missing.ts")).toBeUndefined();
+  });
+
 });
