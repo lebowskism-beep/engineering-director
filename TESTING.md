@@ -28,13 +28,13 @@
 
 ## Latest code CI evidence
 
-The latest isolated-test-runner CI run completed successfully:
+The latest npm dependency-plan CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **150 passed across 19 test files**.
+- Unit tests: **163 passed across 21 test files**.
 - Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51106805763
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51108722607
 
 
 ## Not yet verified
