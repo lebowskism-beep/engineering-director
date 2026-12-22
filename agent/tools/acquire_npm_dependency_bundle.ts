@@ -35,13 +35,9 @@ function approvalPrompt(input: AcquisitionInput): string {
     return "Approve npm dependency acquisition? The stored immutable plan could not be found; this call should be denied.";
   }
 
-  const packageLines = plan.packages
-    .slice(0, 12)
-    .map((item) =>
-      `- ${item.name}@${item.version}${item.hasInstallScript ? " (declares an install script; scripts will not run)" : ""}`,
-    );
-  const remaining = plan.packages.length - packageLines.length;
-  if (remaining > 0) packageLines.push(`- ...and ${remaining} more locked packages`);
+  const packageLines = plan.packages.map((item) =>
+    `- ${item.name}@${item.version}${item.hasInstallScript ? " (declares an install script; scripts will not run)" : ""}`,
+  );
 
   return [
     `Approve downloading and verifying ${plan.packageCount} npm packages for ${plan.repository}@${plan.commitSha}?`,
