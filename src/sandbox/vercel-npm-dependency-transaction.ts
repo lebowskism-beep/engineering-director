@@ -120,7 +120,7 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
     }
     if (
       input.name !== "npm" ||
-      !/^\\d+\\.\\d+\\.\\d+$/.test(input.version) ||
+      !/^\d+\.\d+\.\d+$/.test(input.version) ||
       input.byteLength !== input.bytes.byteLength ||
       input.byteLength <= 0 ||
       input.byteLength > 50 * 1024 * 1024 ||
