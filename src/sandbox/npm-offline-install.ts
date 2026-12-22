@@ -513,6 +513,21 @@ export async function installNpmDependenciesInIsolatedSandbox(
     try {
       bundle = parseBundleManifest(bundleBytes);
       validateBundleAgainstPlan(bundle, input, repository, commitSha, plan);
+      const uniqueDigests = [...new Set(bundle.artifacts.map((artifact) => artifact.sha256))];
+      for (const digest of uniqueDigests) {
+        const artifactPath = `${PROJECT_ROOT}/.engineering-director/artifacts/${digest}.tgz`;
+        const verification = await runBoundedCommand(sandbox, {
+          cmd: "sha256sum",
+          args: [artifactPath],
+          cwd: PROJECT_ROOT,
+        });
+        if (
+          verification.exitCode !== 0 ||
+          verification.stdout.trim().split(/\\s+/)[0] !== digest
+        ) {
+          throw new Error("A stored artifact blob does not match its content-addressed SHA-256 path.");
+        }
+      }
       offlineLockfile = createOfflineNpmLockfile(
         lockfileFile.content,
         bundle.artifacts.map((artifact) => ({
