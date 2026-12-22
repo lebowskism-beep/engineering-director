@@ -45,7 +45,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
 - `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
-- The internal installer is not an agent-facing tool. It requires the sandbox image's npm version to exactly match the `packageManager` pin and its Node version to satisfy the `engines.node` range; the current image is fixed to Node 24 and no exact npm CLI provisioning exists yet. Mismatches block installation.
+- The agent-facing installer requires the sandbox image's npm version to exactly match the `packageManager` pin and its Node version to satisfy the `engines.node` range; the current image is fixed to Node 24 and no exact npm CLI provisioning exists yet. Mismatches block installation. Both acquisition and installation tools require a new human approval on every call.
 - No general build command or user-defined package script is enabled. The only post-install project code execution is the fixed Node built-in test runner.
 - The current snapshot is temporary bundle storage, not a durable artifact registry; default snapshot expiry is 30 days after last use. Lifecycle/garbage collection, idempotent recovery, native human approval, workspace/baseline provenance binding, account-level concurrency/spend controls, and live hosted verification remain open.
 
