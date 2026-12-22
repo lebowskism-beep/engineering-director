@@ -57,5 +57,7 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
-      - name: Build eve agent
+      - name: Build Next.js application
         run: pnpm build
+      - name: Build Eve/Nitro application
+        run: pnpm exec eve build --skip-sandbox-prewarm
