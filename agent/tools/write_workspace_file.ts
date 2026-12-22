@@ -1,12 +1,16 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import {
+  assertWorkspaceCapacity,
+  measureWorkspaceUsage,
+} from "../../src/sandbox/workspace-usage.js";
+import {
   validateWorkspaceText,
   workspaceFilePath,
 } from "../../src/sandbox/workspace-path.js";
 
 export default defineTool({
-  description: "Write a bounded UTF-8 text file inside the isolated session workspace for a validated GitHub repository. This never writes to GitHub or the host filesystem.",
+  description: "Write a bounded UTF-8 text file inside the isolated session workspace for a validated GitHub repository. Enforces aggregate workspace storage and file-count limits. This never writes to GitHub or the host filesystem.",
   inputSchema: z.object({
     repository: z.string().min(1).max(300),
     path: z.string().min(1).max(500),
@@ -16,6 +20,17 @@ export default defineTool({
     const target = workspaceFilePath(repository, path);
     const sizeBytes = validateWorkspaceText(content);
     const sandbox = await ctx.getSandbox();
+    const existing = await sandbox.readTextFile({ path: target.path });
+    const existingSizeBytes = existing === null ? 0 : Buffer.byteLength(existing, "utf8");
+    const usage = await measureWorkspaceUsage(sandbox, target.repository);
+    assertWorkspaceCapacity({
+      usage: {
+        totalBytes: usage.totalBytes - existingSizeBytes,
+        fileCount: usage.fileCount,
+      },
+      additionalBytes: sizeBytes,
+      additionalFiles: existing === null ? 1 : 0,
+    });
     await sandbox.writeTextFile({ path: target.path, content });
     return {
       repository: target.repository,
