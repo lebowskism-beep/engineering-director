@@ -276,6 +276,7 @@ export async function getCallerWorkspaceDatabaseRevisionState(
       caller.tenantId,
       caller.workspaceId,
       caller.userSubject,
+      caller.repositoryUrl,
     ),
   );
 }
