@@ -1,6 +1,6 @@
 # ADR 0001: Identity and Transactional Storage
 
-- **Status:** Proposed default, not provisioned or implemented
+- **Status:** Neon Postgres and Neon Managed Better Auth connected to the Vercel project; application integration not yet implemented
 - **Date:** 2026-12-22
 - **Scope:** Customer identity, tenant isolation, operation ledger, workspace coordination, approvals, quotas, and audit
 
@@ -16,7 +16,7 @@ A Vercel project has now been created and linked to this repository:
 - Git repository: `lebowskism-beep/engineering-director`
 - Production branch: `main`
 - The initial Git-linked deployment built the existing `main` baseline and became READY with a production target. This was an unintended consequence of the project-creation action's default deployment behavior. Do not treat it as approval to deploy future feature branches or promote releases. No feature-branch code has been merged or released.
-- No Vercel Marketplace storage/auth integration or database has been provisioned.
+- Neon Marketplace is connected to the Vercel project. The Vercel project has database connection variables (`DATABASE_URL`, `POSTGRES_URL`, and non-pooled variants) plus Managed Better Auth URLs/JWKS variables for Preview and Production. The installed integration reports the Free plan. Secret values were not read. The Neon resource configuration listing did not expose project metadata, so region, branch identity, retention, and backup configuration still require confirmation.
 
 ## Proposed default
 
@@ -45,20 +45,18 @@ The initial implementation should keep the database layer small and explicit:
 
 Confirm the selected Neon connection mode against the actual Eve/Vercel runtime before relying on it in production. Create, use, and close interactive connections within the supported request/workflow step lifetime; do not assume a WebSocket connection survives a durable workflow suspension.
 
-### Identity: Better Auth, backed by the same Postgres database
+### Identity: Neon Managed Better Auth
 
-Use Better Auth as the provisional application identity layer, subject to a short implementation spike proving compatibility with the Eve channel runtime.
+Neon Managed Better Auth is enabled through the Neon Marketplace integration. It is built on the Better Auth library, but Neon operates the auth service and stores its users, sessions, and auth configuration in the database's `neon_auth` schema. This is the selected identity provider; do not stand up a second self-hosted Better Auth server or duplicate its user/session tables.
 
-Reasons:
-- TypeScript and framework-agnostic; does not require the product to become a Next.js application.
-- Owns user accounts, sessions, password/social sign-in, and organization membership in the same Postgres database.
-- Avoids introducing a second hosted identity vendor before the product has a customer-facing frontend.
-- The Eve channel can call Better Auth's server-side session API using the incoming request headers and map only a verified session to a user principal.
+The Vercel integration has supplied `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, and `VITE_NEON_AUTH_URL`. The browser client should use the supported Neon auth SDK against the branch-specific Auth URL. The Eve service must independently verify the user's signed JWT against the configured JWKS endpoint before constructing an application principal. Do not trust client-supplied user or tenant identifiers. Keep the JWKS URL server-only.
 
-Host Better Auth's standard Request/Response catch-all handler on the dedicated web/API service at its configured base path (normally `/api/auth/*`). Do not replace or wrap Eve's built-in session protocol with the Better Auth handler. Eve's `eveChannel()` authentication function should independently verify the Better Auth session from the incoming request headers, resolve active tenant membership, and construct the tenant-scoped Eve principal. This keeps browser sign-in routes and agent session transport separate while allowing both services to share the same database.
+Neon Managed Better Auth's organization plugin has partial support. Do not assume it provides the product's complete tenant/membership policy. Engineering Director should maintain its own tenant and membership authorization records in the application schema, and resolve an active membership for every protected operation. The exact token transport from the browser into Eve, cookie/origin behavior, JWT claims, issuer/audience validation, key rotation, and revocation semantics must be proven in a focused compatibility spike before customer access is enabled.
 
-Eve custom channels define their own app URL paths; their paths are not prefixed by the channel filename. Do not place authored routes inside the framework-owned `/eve/v1/*` namespace, which is reserved for Eve's protocol. On Vercel, custom channel endpoints outside the generated `/eve/v1/*` transport paths are not published automatically; explicitly route each intended endpoint to the generated Eve service using the supported Vercel service configuration. The web/API service must own the Better Auth base path and explicitly handle its catch-all route. Keep the built-in Eve channel and its route guards intact. An alternative composition that hosts Better Auth inside an Eve custom channel is not the default and requires proof that Eve's route matcher supports the complete catch-all method/path contract, cookies, origin checks, and callbacks.
+Managed JWT verification is not by itself an immediate revocation mechanism. For operations requiring prompt access removal, the AuthFn must resolve current membership/status from the application database on each request (or use another explicitly bounded revocation strategy). Preserve Eve's built-in session-member checks as an additional boundary.
 
+No separate Better Auth catch-all handler is required for the managed service. The web frontend may expose sign-in UI using Neon's supported SDK, while Eve's existing channel remains a separate service transport. Do not place authored routes inside Eve's reserved `/eve/v1/*` namespace. Keep `vercelOidc()` as a separate service principal for trusted Vercel-to-Vercel operations if needed; it is not customer identity. Keep `localDev()` limited to local development. Replace `placeholderAuth()` only after JWT verification and tenant membership checks are implemented and tested.
+ 
 ### Eve principal and tenant mapping
 
 For every request:
@@ -106,11 +104,11 @@ Every workspace/resource query must include tenant scope in the database predica
 
 ## Provisioning and release gates
 
-The repository is linked to a Vercel project. The account owner has authorized Vercel project creation, but database/identity Marketplace provisioning remains a separate cost-bearing decision until the actual offer and price are reviewed.
+The Neon Free plan is connected to the Vercel project. No paid plan or additional billable resource has been authorized. Confirm the actual region, default branch, retention, backups, and project limits before relying on the database for production data.
 
-1. Review the available Neon Marketplace plans, region, retention, backup, connection limits, and price before accepting a specific offer.
-2. Add the database connection only to the intended project/environment. Never copy connection strings into Git or logs.
-3. Run an isolated compatibility spike for Better Auth session lookup from Eve's custom AuthFn, the auth route, cookie/origin rules, and Neon interactive transactions.
+1. Confirm Neon project region, default branch, branch/backup/retention settings, and the exact environment-to-branch mapping.
+2. Run a compatibility spike for Managed Better Auth JWT transport, JWKS signature/issuer/audience validation, key rotation, browser cookie/origin behavior, and Eve's AuthFn.
+3. Add reviewed application-schema migrations and a transactional database adapter; use the pooled URL for normal workloads and the direct URL for migrations or operations that require it.
 4. Prove tenant membership revocation, cross-tenant session denial, concurrent operation claims, fencing, replay recovery, and atomic quotas against the real database.
 5. Only then replace placeholderAuth() for customer traffic.
 
