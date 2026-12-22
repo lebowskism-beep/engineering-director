@@ -109,7 +109,7 @@ describe("beginVercelNpmBundleTransaction", () => {
       hasInstallScript: true,
     });
 
-    expect(staged).toMatchObject({ packageName: "alpha", version: undefined, expandedBytes: 512 });
+    expect(staged).toMatchObject({ packageName: "alpha", packageVersion: "1.0.0", expandedBytes: 512 });
     expect(fixture.createSandbox).toHaveBeenCalledOnce();
     expect(fixture.loadRuntimeFiles).toHaveBeenCalledOnce();
     expect(fixture.directories).toContain("project/.engineering-director/artifacts");
