@@ -12,7 +12,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 - **Planning layer:** structured project plans and acceptance criteria.
 - **Repository boundary:** validates GitHub repository identifiers and performs bounded GET-only API calls.
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
-- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; Vercel and Docker providers use deny-all network policy.
+- **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider use deny-all network policy.
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
 - **Validation boundary (future):** fixed allow-listed commands with captured exit codes and bounded output.
 - **Change review boundary (future):** bounded diff returned for human review; no automatic push or merge.
