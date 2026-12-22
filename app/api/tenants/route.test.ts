@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+type MockDatabaseClient = {
+  query: (...args: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>;
+  release: () => void;
+};
+
 const mocks = vi.hoisted(() => {
   const client = {
     query: vi.fn(async () => ({
@@ -16,7 +21,7 @@ const mocks = vi.hoisted(() => {
     client,
     authenticateNeonUser: vi.fn(),
     createTenantForUser: vi.fn(),
-    withDatabaseTransaction: vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client)),
+    withDatabaseTransaction: vi.fn(async (work: (dbClient: MockDatabaseClient) => Promise<unknown>) => work(client)),
   };
 });
 
