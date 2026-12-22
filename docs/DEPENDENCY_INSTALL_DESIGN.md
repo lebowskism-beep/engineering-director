@@ -1,0 +1,50 @@
+# Trusted Offline npm Dependency Installation
+
+## Status
+
+Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer and an integration test proving that npm can install locally staged tarballs with network access disabled and lifecycle scripts ignored.
+
+This does **not** add an agent-facing install tool, acquire a dependency graph, or execute project code. The existing single-artifact broker remains an internal trusted-runtime component.
+
+## Intended flow
+
+1. **Plan from immutable source.** Fetch root `package.json` and `package-lock.json` at the same full Git commit SHA. Validate repository/path/ref provenance, exact npm version pin, package graph, registry origin, and SRI metadata. Bind the plan identifier to the repository, commit, and both file digests.
+2. **Revalidate the working snapshot.** Before acquisition, require the staged working `package.json` and `package-lock.json` to match the approved plan digests. Do not silently install a dependency graph different from the one the user approved.
+3. **Acquire in trusted code.** Derive every URL and SRI value from the immutable lockfile. Fetch only from `https://registry.npmjs.org`, reject redirects, omit credentials, enforce per-artifact and aggregate byte budgets, and independently verify each artifact's bytes.
+4. **Preflight archives.** Inspect compressed and expanded sizes, file counts, entry paths, and link types before installation. Reject traversal, absolute paths, unsafe links, malformed archives, and decompression bombs. This preflight is not implemented yet.
+5. **Transfer to a disposable microVM.** Use a fresh Vercel Sandbox with deny-all network access, no credentials, bounded CPU/memory/time, and only the selected project's approved files and verified tarballs. Never put registry credentials in the VM.
+6. **Create a disposable offline lockfile.** For npm lockfile v3, replace only each package entry's `resolved` URL in the VM copy with a deterministic local `file:` path under `.engineering-director/artifacts/`. Preserve SRI metadata and all other lockfile fields. Never modify the user's source lockfile.
+7. **Install offline with scripts disabled.** Use only a server-authored command equivalent to `npm ci --offline --ignore-scripts --no-audit --no-fund --no-progress`. Do not run `npm test`, `npm run`, `npx`, or project-defined scripts. Use the fixed Node built-in test runner instead.
+8. **Report and destroy.** Return bounded install/test results, package counts, byte totals, and limitations. Delete the disposable microVM after the invocation, including failure paths.
+
+## Approval contract
+
+The future installation tool must use Eve's native human approval policy, not a model-generated boolean. The approval prompt must identify the repository, immutable commit, exact plan identifier, package count, package manager/runtime, and resource budget. The tool must re-fetch and recompute the plan after approval and reject any mismatch before downloading artifacts.
+
+Approval is bound to the exact tool input. It is not a substitute for authorization, source revalidation, idempotency, resource limits, or recovery checks. Use an every-call approval policy for acquisition and installation; do not remember approval across different plans.
+
+## Current implementation
+
+- `createOfflineNpmLockfile` accepts npm lockfile v3 and a complete set of package-key to SHA-256 artifact references.
+- It validates each selected package through the existing strict immutable-lockfile entry selector.
+- It derives internal artifact paths from SHA-256 digests; callers cannot provide arbitrary filesystem paths.
+- It requires exactly one artifact reference for every non-root package entry, rejects duplicate/unknown references, and caps the graph at 100 packages.
+- It preserves integrity metadata and package fields while changing only the disposable copy's `resolved` fields.
+- A CI integration test creates a tiny local tarball, installs it with `npm ci --offline --ignore-scripts`, loads the installed module, and proves its `postinstall` marker was not created. The test uses no external registry or network access.
+
+## Explicit limits and blockers
+
+- Offline lockfile rewriting currently supports npm lockfile v3 only. The planner can inspect v2 and v3, but an eventual installer must either implement and test v2 rewriting or block v2 plans.
+- The planner's 100-package cap is not an aggregate download-size budget. A separate aggregate byte cap and per-account concurrency/spend controls are mandatory.
+- A 50 MiB per-artifact download cap does not constrain expanded archive size. Archive preflight and hard disk/resource limits are still required.
+- The 100 KB GitHub file-read/staging limit excludes many real-world package lockfiles. A bounded large-file acquisition path is required before ordinary repositories are supported.
+- The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
+- Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
+- `.npmrc`, workspace protocols, git dependencies, local links, custom registries, and package-manager-specific lockfile flags remain unsupported.
+- No install tool, archive extractor, artifact store, sandbox transfer, or live hosted installation has been enabled.
+
+## References
+
+- [npm ci](https://docs.npmjs.com/cli/commands/npm-ci/)
+- [npm install configuration: ignore-scripts](https://docs.npmjs.com/cli/using-npm/config/#ignore-scripts)
+- [Eve human-in-the-loop approvals](https://eve.dev/docs/human-in-the-loop)
