@@ -57,6 +57,23 @@ function getJwks(): ReturnType<typeof createRemoteJWKSet> {
   return cachedJwks;
 }
 
+function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
+  const configuredUrl = env.NEON_AUTH_BASE_URL;
+  if (!configuredUrl) {
+    throw new Error("Neon Managed Better Auth base URL is not configured.");
+  }
+  let url: URL;
+  try {
+    url = new URL(configuredUrl);
+  } catch {
+    throw new Error("Neon Managed Better Auth base URL is invalid.");
+  }
+  if (url.protocol !== "https:") {
+    throw new Error("Neon Managed Better Auth base URL must use HTTPS.");
+  }
+  return url.origin;
+}
+
 function readBearerToken(request: Request): string | null {
   const authorization = request.headers.get("authorization");
   if (!authorization) return null;
@@ -68,9 +85,12 @@ function readBearerToken(request: Request): string | null {
 export async function verifyNeonAccessToken(
   token: string,
   jwks: JWTVerifyGetKey,
+  issuer: string,
 ): Promise<{ userSubject: string }> {
   const { payload } = await jwtVerify(token, jwks, {
-    requiredClaims: ["sub", "exp"],
+    algorithms: ["EdDSA"],
+    issuer,
+    requiredClaims: ["iss", "sub", "exp"],
   });
 
   if (
@@ -148,6 +168,7 @@ async function resolveDefaultTenantMembership(
 export async function authenticateNeonUser(
   request: Request,
   jwksOverride?: JWTVerifyGetKey,
+  issuerOverride?: string,
 ): Promise<{ userSubject: string } | null> {
   const token = readBearerToken(request);
   if (!token) return null;
@@ -162,8 +183,18 @@ export async function authenticateNeonUser(
     });
   }
 
+  let issuer: string;
   try {
-    return await verifyNeonAccessToken(token, jwks);
+    issuer = issuerOverride ?? getAuthIssuer();
+  } catch {
+    throw new HttpError(503, {
+      code: "authentication_unavailable",
+      message: "Sign-in verification is temporarily unavailable. Try again shortly.",
+    });
+  }
+
+  try {
+    return await verifyNeonAccessToken(token, jwks, issuer);
   } catch {
     throw new UnauthenticatedError({
       code: "invalid_bearer_token",
@@ -174,7 +205,7 @@ export async function authenticateNeonUser(
 
 export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
   return async (request) => {
-    const identity = await authenticateNeonUser(request);
+    const identity = await authenticateNeonUser(request, options.jwks, options.issuer);
     if (!identity) return null;
     const userSubject = identity.userSubject;
 
