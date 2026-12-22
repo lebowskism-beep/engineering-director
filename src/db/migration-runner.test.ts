@@ -85,8 +85,13 @@ describe("guarded SQL migration runner", () => {
 
   it("applies an unapplied migration under an advisory lock and records its checksum", async () => {
     const { client, pool, poolFactory } = createHarness([
+      { rows: [], rowCount: null }, // advisory lock
       { rows: [{ table_name: null }] },
-      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: null }, // BEGIN
+      { rows: [], rowCount: null }, // ALTER TABLE
+      { rows: [], rowCount: 1 }, // checksum update
+      { rows: [], rowCount: null }, // COMMIT
+      { rows: [{ pg_advisory_unlock: true }], rowCount: 1 },
     ]);
 
     await expect(
@@ -117,8 +122,10 @@ describe("guarded SQL migration runner", () => {
 
   it("does not rerun a migration whose checksum is already recorded", async () => {
     const { client, poolFactory } = createHarness([
+      { rows: [], rowCount: null },
       { rows: [{ table_name: "app.schema_migrations" }] },
       { rows: [{ migrationId: migration.id, checksum: migration.checksum }] },
+      { rows: [{ pg_advisory_unlock: true }], rowCount: 1 },
     ]);
 
     await expect(
@@ -135,8 +142,10 @@ describe("guarded SQL migration runner", () => {
 
   it("fails closed when an applied migration checksum differs", async () => {
     const { client, poolFactory } = createHarness([
+      { rows: [], rowCount: null },
       { rows: [{ table_name: "app.schema_migrations" }] },
       { rows: [{ migrationId: migration.id, checksum: "b".repeat(64) }] },
+      { rows: [{ pg_advisory_unlock: true }], rowCount: 1 },
     ]);
 
     await expect(
@@ -153,8 +162,10 @@ describe("guarded SQL migration runner", () => {
 
   it("fails closed when the database contains an unknown migration", async () => {
     const { client, poolFactory } = createHarness([
+      { rows: [], rowCount: null },
       { rows: [{ table_name: "app.schema_migrations" }] },
       { rows: [{ migrationId: "0099_unknown", checksum: "c".repeat(64) }] },
+      { rows: [{ pg_advisory_unlock: true }], rowCount: 1 },
     ]);
 
     await expect(
