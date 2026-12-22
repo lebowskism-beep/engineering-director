@@ -194,7 +194,11 @@ export function createWorkspaceSnapshotArchive(input: {
     workspaceRevision: input.workspaceRevision,
     files: manifestFiles,
   };
-  const envelope = { format: FORMAT, manifest, files };
+  const envelope = {
+    format: FORMAT,
+    manifest,
+    files: files.map(({ path, content }) => ({ path, content })),
+  };
   const body = gzipSync(Buffer.from(JSON.stringify(envelope), "utf8"), { level: 6 });
   if (body.byteLength < 1 || body.byteLength > MAX_SNAPSHOT_ARCHIVE_BYTES) {
     throw new WorkspaceSnapshotArchiveError("The compressed workspace snapshot exceeds the 25 MB archive limit.");
