@@ -1,0 +1,284 @@
+import { createHash, createHmac } from "node:crypto";
+
+const BUCKET = "engineering-workspaces";
+const MAX_ARCHIVE_BYTES = 25_000_000;
+const OBJECT_KEY_PATTERN =
+  /^tenants\/[0-9a-f-]{36}\/workspaces\/[0-9a-f-]{36}\/snapshots\/[0-9a-f]{64}\.tar\.gz$/;
+const STORAGE_HOST_PATTERN =
+  /^br-[a-z0-9-]+\.storage\.c-\d+\.(us-east-1|us-east-2|eu-central-1|ap-southeast-1)\.aws\.neon\.tech$/;
+
+export interface NeonObjectStorageConfig {
+  endpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+export interface StoredWorkspaceArchive {
+  body: Buffer;
+  contentLength: number;
+  etag: string | null;
+}
+
+export interface NeonObjectStorage {
+  putArchive(input: { objectKey: string; body: Buffer; sha256: string }): Promise<void>;
+  getArchive(objectKey: string): Promise<StoredWorkspaceArchive | null>;
+  headArchive(objectKey: string): Promise<{ contentLength: number; etag: string | null } | null>;
+  deleteArchive(objectKey: string): Promise<void>;
+}
+
+type FetchLike = typeof fetch;
+
+function sha256(bytes: Buffer | string): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function hmac(key: Buffer | string, value: string): Buffer {
+  return createHmac("sha256", key).update(value, "utf8").digest();
+}
+
+function encodePathSegment(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
+    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function validateObjectKey(objectKey: string): void {
+  if (
+    objectKey.length > 1024 ||
+    !OBJECT_KEY_PATTERN.test(objectKey) ||
+    objectKey.includes("..") ||
+    objectKey.includes("//")
+  ) {
+    throw new Error("The workspace archive object key is invalid.");
+  }
+}
+
+function validateConfig(config: NeonObjectStorageConfig): URL {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(config.endpoint);
+  } catch {
+    throw new Error("Workspace object storage is not configured correctly.");
+  }
+
+  const regionMatch = STORAGE_HOST_PATTERN.exec(endpoint.hostname);
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.port ||
+    endpoint.search ||
+    endpoint.hash ||
+    endpoint.pathname !== "/" ||
+    !regionMatch ||
+    regionMatch[1] !== config.region ||
+    !config.accessKeyId ||
+    config.accessKeyId.length > 256 ||
+    !config.secretAccessKey ||
+    config.secretAccessKey.length > 512
+  ) {
+    throw new Error("Workspace object storage is not configured correctly.");
+  }
+
+  return endpoint;
+}
+
+function signRequest(input: {
+  method: string;
+  url: URL;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  payloadHash: string;
+  now: Date;
+}): Record<string, string> {
+  const amzDate = input.now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const canonicalHeaders =
+    `host:${input.url.host.toLowerCase()}\n` +
+    `x-amz-content-sha256:${input.payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [
+    input.method,
+    input.url.pathname,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    input.payloadHash,
+  ].join("\n");
+  const scope = `${dateStamp}/${input.region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    scope,
+    sha256(Buffer.from(canonicalRequest, "utf8")),
+  ].join("\n");
+  const dateKey = hmac(`AWS4${input.secretAccessKey}`, dateStamp);
+  const regionKey = hmac(dateKey, input.region);
+  const serviceKey = hmac(regionKey, "s3");
+  const signingKey = hmac(serviceKey, "aws4_request");
+  const signature = createHmac("sha256", signingKey)
+    .update(stringToSign, "utf8")
+    .digest("hex");
+
+  return {
+    "x-amz-content-sha256": input.payloadHash,
+    "x-amz-date": amzDate,
+    authorization:
+      `AWS4-HMAC-SHA256 Credential=${input.accessKeyId}/${scope}, ` +
+      `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}
+
+function readContentLength(response: Response): number {
+  const raw = response.headers.get("content-length");
+  if (!raw || !/^\d+$/.test(raw)) {
+    throw new Error("The workspace archive response has no valid content length.");
+  }
+  const length = Number(raw);
+  if (!Number.isSafeInteger(length) || length < 0 || length > MAX_ARCHIVE_BYTES) {
+    throw new Error("The workspace archive exceeds the permitted size.");
+  }
+  return length;
+}
+
+async function readBoundedBody(response: Response, expectedLength: number): Promise<Buffer> {
+  if (!response.body) {
+    throw new Error("The workspace archive response body is missing.");
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ARCHIVE_BYTES || total > expectedLength) {
+        await reader.cancel();
+        throw new Error("The workspace archive response exceeds its declared size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (total !== expectedLength) {
+    throw new Error("The workspace archive response length does not match its metadata.");
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
+}
+
+export function createNeonObjectStorage(
+  config: NeonObjectStorageConfig,
+  options: { fetch?: FetchLike; now?: () => Date } = {},
+): NeonObjectStorage {
+  const endpoint = validateConfig(config);
+  const requestFetch = options.fetch ?? fetch;
+  const now = options.now ?? (() => new Date());
+
+  function objectUrl(objectKey: string): URL {
+    validateObjectKey(objectKey);
+    const url = new URL(endpoint);
+    url.pathname =
+      `/${BUCKET}/` + objectKey.split("/").map(encodePathSegment).join("/");
+    return url;
+  }
+
+  async function request(
+    method: "PUT" | "GET" | "HEAD" | "DELETE",
+    objectKey: string,
+    body?: Buffer,
+  ): Promise<Response> {
+    const url = objectUrl(objectKey);
+    const payloadHash = sha256(body ?? Buffer.alloc(0));
+    const headers = signRequest({
+      method,
+      url,
+      region: config.region,
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+      payloadHash,
+      now: now(),
+    });
+    if (body) headers["content-type"] = "application/gzip";
+    if (body) headers["content-length"] = String(body.byteLength);
+
+    return requestFetch(url, {
+      method,
+      headers,
+      ...(body ? { body } : {}),
+      cache: "no-store",
+      redirect: "error",
+    });
+  }
+
+  return {
+    async putArchive({ objectKey, body, sha256: expectedSha256 }) {
+      validateObjectKey(objectKey);
+      if (
+        !Buffer.isBuffer(body) ||
+        body.byteLength < 1 ||
+        body.byteLength > MAX_ARCHIVE_BYTES ||
+        !/^[0-9a-f]{64}$/.test(expectedSha256) ||
+        sha256(body) !== expectedSha256
+      ) {
+        throw new Error("The workspace archive failed its size or integrity checks.");
+      }
+      const response = await request("PUT", objectKey, body);
+      if (!response.ok) {
+        throw new Error(`Workspace archive upload failed (HTTP ${response.status}).`);
+      }
+    },
+
+    async getArchive(objectKey) {
+      const response = await request("GET", objectKey);
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        throw new Error(`Workspace archive download failed (HTTP ${response.status}).`);
+      }
+      const contentLength = readContentLength(response);
+      const body = await readBoundedBody(response, contentLength);
+      return {
+        body,
+        contentLength,
+        etag: response.headers.get("etag"),
+      };
+    },
+
+    async headArchive(objectKey) {
+      const response = await request("HEAD", objectKey);
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        throw new Error(`Workspace archive metadata lookup failed (HTTP ${response.status}).`);
+      }
+      return {
+        contentLength: readContentLength(response),
+        etag: response.headers.get("etag"),
+      };
+    },
+
+    async deleteArchive(objectKey) {
+      const response = await request("DELETE", objectKey);
+      if (response.status === 404 || response.ok) return;
+      throw new Error(`Workspace archive deletion failed (HTTP ${response.status}).`);
+    },
+  };
+}
+
+export function getNeonObjectStorageConfig(
+  env: Record<string, string | undefined> = process.env,
+): NeonObjectStorageConfig {
+  const endpoint = env.ED_WORKSPACE_STORAGE_ENDPOINT;
+  const region = env.ED_WORKSPACE_STORAGE_REGION;
+  const accessKeyId = env.ED_WORKSPACE_STORAGE_ACCESS_KEY_ID;
+  const secretAccessKey = env.ED_WORKSPACE_STORAGE_SECRET_ACCESS_KEY;
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
+    throw new Error("Workspace object storage is not configured.");
+  }
+  return { endpoint, region, accessKeyId, secretAccessKey };
+}
