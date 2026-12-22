@@ -38,15 +38,18 @@ function findInstallContext(input: InstallInput) {
   const planId = input.planId.toLowerCase();
   const plan = getNpmInstallPlan(repository, commitSha, planId);
   const bundle = getNpmDependencyBundle(repository, commitSha, planId);
+  const npmCliVersion = plan?.packageManager?.split("@")[1]?.split("+")[0];
   if (
     !plan ||
     plan.status !== "ready" ||
     plan.lockfileVersion !== 3 ||
+    !npmCliVersion ||
     !plan.requiresUserApproval ||
     plan.planId !== planId ||
     !bundle ||
     bundle.bundleId !== input.bundleId ||
-    bundle.packageCount !== plan.packageCount
+    bundle.packageCount !== plan.packageCount ||
+    bundle.npmCliVersion !== npmCliVersion
   ) {
     return null;
   }
@@ -98,6 +101,7 @@ function approvalPrompt(input: InstallInput): string {
     "",
     `Bundle size: ${bundle.compressedBytes} compressed bytes; ${bundle.expandedBytes} expanded bytes`,
     `Package manager: ${plan.packageManager}`,
+    `Verified npm CLI runtime: npm@${bundle.npmCliVersion}`,
     `Node engine: ${plan.nodeEngine ?? "not specified"}`,
     `Dependency packages declaring install scripts: ${plan.installScriptPackageCount}`,
     `Root lifecycle scripts to skip: ${plan.rootLifecycleScripts.join(", ") || "none"}`,
