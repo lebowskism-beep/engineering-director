@@ -22,6 +22,8 @@ import {
   type ActiveWorkspaceAccess,
 } from "../db/workspaces.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
+import { getUserModelPreference } from "../db/model-preferences.js";
+import type { AgentModelId } from "../ai/model-catalog.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -146,6 +148,8 @@ export interface NeonManagedAuthOptions {
     tenantId: string,
     userSubject: string,
   ) => Promise<ActiveWorkspaceAccess[]>;
+  /** Test seam for the user's reviewed AI Gateway model preference. */
+  resolveModelPreference?: (userSubject: string) => Promise<AgentModelId>;
 }
 
 class TenantSelectionRequiredError extends Error {}
@@ -338,6 +342,20 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       }
     }
 
+    let modelId: AgentModelId;
+    try {
+      modelId = options.resolveModelPreference
+        ? await options.resolveModelPreference(userSubject)
+        : await withDatabaseTransaction((client) =>
+            getUserModelPreference(client, userSubject),
+          );
+    } catch {
+      throw new HttpError(503, {
+        code: "authorization_unavailable",
+        message: "Your agent model preference could not be verified. Try again shortly.",
+      });
+    }
+
     return {
       authenticator: "neon-managed-better-auth",
       principalId: `${membership.tenantId}:${userSubject}`,
@@ -347,6 +365,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
+        modelId,
         ...(workspaceId ? { workspaceId } : {}),
       },
     };
