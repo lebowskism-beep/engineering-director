@@ -22,8 +22,10 @@
 - Neon Object Storage is enabled on the isolated Preview branch with a private `engineering-workspaces` bucket. A branch-scoped `storage:read`/`storage:write` credential is stored in sensitive Vercel Preview variables, and the bounded server-only S3 adapter is implemented. The adapter is not yet wired into snapshot creation/restore and no workspace files have been uploaded. The Preview branch has no scheduled expiration but is not deletion-protected on the Free plan; production storage remains untouched.
 
 
-- Workspace file writes and GitHub staging use durable PostgreSQL operation claims, actor-bound idempotency, fenced leases, lease renewal, terminal result replay, and expired-lease quarantine.
+- Workspace file writes, GitHub staging, and approval-gated workspace checkpoint creation use durable PostgreSQL operation claims, actor-bound idempotency, lease renewal, and expired-lease quarantine. Checkpoint commit additionally verifies that the original operation still owns the active workspace lease.
 - Approved test/install snapshot collection checks the approved durable workspace revision and holds a shared workspace-row lock while collecting the immutable in-memory snapshot. The isolated runner consumes that snapshot after the lock is released. Session-local Eve revision state is only a supplemental stale-state detector.
+- The first durable checkpoint workflow is implemented: bounded archive creation, source provenance and high-confidence secret checks, private Neon object storage, read-back hash verification, and Postgres metadata commit. It has not yet been deployed or exercised against the live S3 endpoint. Neon migration `0003_workspace_snapshots` is not yet applied to the Preview branch.
+- Checkpoint restore, automated recovery of pending/needs-reconciliation intents, workspace unquarantine, and orphan-object garbage collection are not implemented. An uncertain external side effect intentionally leaves its durable intent and operation lease unresolved; after lease expiry the workspace is quarantined rather than assuming success.
 - Live concurrent PostgreSQL/Neon fault-injection tests have not yet proven overlapping writer exclusion, fencing after lease expiry, interrupted workflow recovery, cancellation, and snapshot consistency in the hosted workflow runtime.
 - Durable operation-ledger coverage does not yet span every external side effect. npm bundle acquisition still has a snapshot-commit-to-reference persistence gap; retries can leave orphaned snapshots or repeat external work.
 - Dependency bundle artifacts are temporary Vercel Sandbox snapshots, not a durable artifact registry. Durable reconciliation, reference tracking, and garbage collection remain open.
@@ -50,4 +52,4 @@
 
 - Latest completed full CI run: `#51165430808`, commit `9f87a43`. It passed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typechecking, 389 tests across 50 files, and the production Next.js/Eve build.
 - The final documentation update recording tenant API route test coverage is undergoing CI.
-- The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred.
+- The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred. The isolated Preview Neon branch is separate from production; it is persistent but not deletion-protected on the Free plan.
