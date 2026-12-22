@@ -47,7 +47,8 @@
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
-- [ ] Add a trusted immutable-lockfile broker that fetches the lockfile at the exact commit SHA and invokes selection/acquisition; no model-supplied URL or hash.
+- [x] Add an internal immutable-lockfile broker that fetches package-lock.json at a full commit SHA, derives the selected package URL/hash from the lockfile, downloads it through the fixed-origin verifier, and independently verifies returned bytes.
+- [ ] Add a model-facing acquisition workflow only after safe artifact storage, transfer quotas, and concurrency control are in place.
 - [ ] Integrate the downloader with an immutable-lockfile broker only after independent review and hard resource-limit design.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
