@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AgentSessionRegistryError,
+  findRegisteredAgentSession,
   registerAgentSession,
 } from "./agent-sessions.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -73,6 +74,34 @@ function activeSessionRow() {
     rowCount: 1,
   };
 }
+
+describe("findRegisteredAgentSession", () => {
+  it("resolves only the active session owned by the verified tenant user", async () => {
+    const { query, asClient } = createClient([{ rows: [{ id: sessionDbId }], rowCount: 1 }]);
+    await expect(findRegisteredAgentSession(asClient, {
+      tenantId, workspaceId, userSubject, eveSessionId,
+    })).resolves.toEqual({ id: sessionDbId });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("created_by_subject = $4"),
+      [tenantId, workspaceId, eveSessionId, userSubject],
+    );
+  });
+
+  it("returns null for an unregistered or inactive session", async () => {
+    const { asClient } = createClient([{ rows: [], rowCount: 0 }]);
+    await expect(findRegisteredAgentSession(asClient, {
+      tenantId, workspaceId, userSubject, eveSessionId,
+    })).resolves.toBeNull();
+  });
+
+  it("rejects malformed identity before database access", async () => {
+    const { query, asClient } = createClient([]);
+    await expect(findRegisteredAgentSession(asClient, {
+      tenantId, workspaceId, userSubject: "", eveSessionId,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(query).not.toHaveBeenCalled();
+  });
+});
 
 describe("tenant-scoped Eve session registry", () => {
   it("registers a session to the verified user's active workspace", async () => {
