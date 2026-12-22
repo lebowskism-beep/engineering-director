@@ -75,6 +75,10 @@ function setup(options: {
   };
 }
 
+const npmCliBytes = Buffer.from("verified npm CLI archive bytes");
+const npmCliSha256 = createHash("sha256").update(npmCliBytes).digest("hex");
+const npmCliIntegrity = `sha512-${createHash("sha512").update(npmCliBytes).digest("base64")}`;
+
 const transactionInput = {
   repository: "example-owner/example-repo",
   commitSha: "a".repeat(40),
@@ -84,6 +88,12 @@ const transactionInput = {
   packageManager: "npm@10.8.2",
   nodeEngine: ">=20",
   expectedPackageCount: 1,
+  expectedToolchainArtifactCount: 1 as const,
+  npmCliVersion: "10.8.2",
+  npmCliNodeEngine: "^18.17.0 || >=20.5.0",
+  npmCliTarballUrl: "https://registry.npmjs.org/npm/-/npm-10.8.2.tgz",
+  npmCliIntegrity,
+  npmCliSha256,
   maxCompressedBytes: 200 * 1024 * 1024,
   maxExpandedBytes: 500 * 1024 * 1024,
 };
@@ -94,16 +104,31 @@ describe("beginVercelNpmBundleTransaction", () => {
     const bytes = Buffer.from("verified npm archive bytes");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     fixture.setReport(report({
-      name: "alpha",
-      version: "1.0.0",
-      sha256,
-      compressedBytes: bytes.byteLength,
+      name: "npm",
+      version: "10.8.2",
+      sha256: npmCliSha256,
+      compressedBytes: npmCliBytes.byteLength,
     }));
 
     const { transaction } = await beginVercelNpmBundleTransaction(
       transactionInput,
       fixture,
     );
+    await transaction.stageToolchainArtifact({
+      name: "npm",
+      version: "10.8.2",
+      nodeEngine: transactionInput.npmCliNodeEngine,
+      tarballUrl: transactionInput.npmCliTarballUrl,
+      integrity: npmCliIntegrity,
+      sha256: npmCliSha256,
+      bytes: npmCliBytes,
+    });
+    fixture.setReport(report({
+      name: "alpha",
+      version: "1.0.0",
+      sha256,
+      compressedBytes: bytes.byteLength,
+    }));
     const staged = await transaction.stageVerifiedArtifact({
       packageKey: "node_modules/alpha",
       name: "alpha",
@@ -117,17 +142,17 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(fixture.createSandbox).toHaveBeenCalledOnce();
     expect(fixture.loadRuntimeFiles).toHaveBeenCalledOnce();
     expect(fixture.directories).toContain("project/.engineering-director/artifacts");
-    expect(fixture.commands).toHaveLength(1);
-    expect(fixture.commands[0].cmd).toBe("node");
-    expect(fixture.commands[0].timeoutMs).toBe(30_000);
+    expect(fixture.commands).toHaveLength(2);
+    expect(fixture.commands.every((command) => command.cmd === "node" && command.timeoutMs === 30_000)).toBe(true);
     expect(fixture.written.some((file) => file.path.endsWith(`${sha256}.tgz`))).toBe(true);
 
     const receipt = await transaction.commit();
     expect(receipt).toEqual({
       bundleId: "snapshot-bundle-001",
       artifactCount: 1,
-      compressedBytes: bytes.byteLength,
-      expandedBytes: 512,
+      toolchainArtifactCount: 1,
+      compressedBytes: bytes.byteLength + npmCliBytes.byteLength,
+      expandedBytes: 1_024,
     });
     expect(fixture.snapshots).toHaveBeenCalledOnce();
     expect(fixture.stop).not.toHaveBeenCalled();
@@ -140,6 +165,18 @@ describe("beginVercelNpmBundleTransaction", () => {
       hasInstallScript: true,
       sha256,
     });
+    expect(manifest).toMatchObject({
+      schemaVersion: 2,
+      toolchainArtifactCount: 1,
+      toolchain: {
+        npmCli: {
+          name: "npm",
+          version: "10.8.2",
+          sha256: npmCliSha256,
+          integrity: npmCliIntegrity,
+        },
+      },
+    });
   });
 
   it("deduplicates identical tarball bytes while retaining each lockfile package record", async () => {
@@ -147,16 +184,30 @@ describe("beginVercelNpmBundleTransaction", () => {
     const bytes = Buffer.from("shared package bytes");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     fixture.setReport(report({
+      name: "npm",
+      version: "10.8.2",
+      sha256: npmCliSha256,
+      compressedBytes: npmCliBytes.byteLength,
+    }));
+    const { transaction } = await beginVercelNpmBundleTransaction(
+      { ...transactionInput, expectedPackageCount: 2 },
+      fixture,
+    );
+    await transaction.stageToolchainArtifact({
+      name: "npm",
+      version: "10.8.2",
+      nodeEngine: transactionInput.npmCliNodeEngine,
+      tarballUrl: transactionInput.npmCliTarballUrl,
+      integrity: npmCliIntegrity,
+      sha256: npmCliSha256,
+      bytes: npmCliBytes,
+    });
+    fixture.setReport(report({
       name: "alpha",
       version: "1.0.0",
       sha256,
       compressedBytes: bytes.byteLength,
     }));
-
-    const { transaction } = await beginVercelNpmBundleTransaction(
-      { ...transactionInput, expectedPackageCount: 2 },
-      fixture,
-    );
     for (const packageKey of ["node_modules/alpha", "node_modules/nested/node_modules/alpha"]) {
       await transaction.stageVerifiedArtifact({
         packageKey,
@@ -169,8 +220,9 @@ describe("beginVercelNpmBundleTransaction", () => {
     }
     const receipt = await transaction.commit();
     expect(receipt.artifactCount).toBe(2);
-    expect(receipt.expandedBytes).toBe(1_024);
-    expect(fixture.commands).toHaveLength(1);
+    expect(receipt.toolchainArtifactCount).toBe(1);
+    expect(receipt.expandedBytes).toBe(1_536);
+    expect(fixture.commands).toHaveLength(2);
     expect(fixture.written.filter((file) => file.path.endsWith(`${sha256}.tgz`))).toHaveLength(1);
   });
 
@@ -182,24 +234,23 @@ describe("beginVercelNpmBundleTransaction", () => {
     expect(fixture.snapshots).not.toHaveBeenCalled();
   });
 
-  it("rejects a failed isolated archive preflight", async () => {
+  it("rejects a failed isolated npm CLI archive preflight", async () => {
     const fixture = setup({ exitCode: 1 });
-    const bytes = Buffer.from("invalid archive");
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
     fixture.setReport(report({
-      name: "alpha",
-      version: "1.0.0",
-      sha256,
-      compressedBytes: bytes.byteLength,
+      name: "npm",
+      version: "10.8.2",
+      sha256: npmCliSha256,
+      compressedBytes: npmCliBytes.byteLength,
     }));
     const { transaction } = await beginVercelNpmBundleTransaction(transactionInput, fixture);
-    await expect(transaction.stageVerifiedArtifact({
-      packageKey: "node_modules/alpha",
-      name: "alpha",
-      version: "1.0.0",
-      sha256,
-      bytes,
-      hasInstallScript: false,
+    await expect(transaction.stageToolchainArtifact({
+      name: "npm",
+      version: "10.8.2",
+      nodeEngine: transactionInput.npmCliNodeEngine,
+      tarballUrl: transactionInput.npmCliTarballUrl,
+      integrity: npmCliIntegrity,
+      sha256: npmCliSha256,
+      bytes: npmCliBytes,
     })).rejects.toThrow("rejected the artifact");
     await transaction.rollback();
     expect(fixture.stop).toHaveBeenCalledOnce();
