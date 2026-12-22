@@ -14,6 +14,7 @@
 - Added read-only npm lockfile v2/v3 analysis for package counts, tarball source origins (including non-default registry ports), integrity metadata encoding and algorithm-specific digest length, SHA-1-only effective integrity, local links, and install-script flags. The lockfile analyzer itself performs no downloads, artifact-byte verification, installs, or code execution.
 - Added a pure npm artifact SRI verifier for supplied bytes, strongest-algorithm selection, constant-time digest comparison, weak SHA-1 reporting, and a 50 MiB secondary size guard.
 - Added an internal single-artifact npm downloader primitive. It pins the public npm registry origin, rejects redirects, streams under a 50 MiB cap, enforces a 30-second abortable timeout, and verifies SRI before returning bytes. It is not exposed as an agent tool and does not transfer or install packages.
+- Added a pure npm lockfile artifact selector for exact v2/v3 package entries. It validates package-key structure, package metadata, the fixed registry origin, and strong SRI metadata without performing network access.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
