@@ -14,7 +14,6 @@ export interface CreateWorkspaceSnapshotIntentInput {
   workspaceId: string;
   userSubject: string;
   operationId: string;
-  createdBySubject: string;
   workspaceRevision: number;
   sourceCommit?: string | null;
   archiveSha256: string;
