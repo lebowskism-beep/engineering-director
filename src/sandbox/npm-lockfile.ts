@@ -82,7 +82,8 @@ function classifySource(value: unknown): {
     }
     const origin = url.origin;
     return {
-      source: url.hostname.toLowerCase() === DEFAULT_NPM_REGISTRY_HOST
+      source: url.hostname.toLowerCase() === DEFAULT_NPM_REGISTRY_HOST &&
+        (url.port === "" || url.port === "443")
         ? "npm-registry"
         : "external-https",
       origin,
