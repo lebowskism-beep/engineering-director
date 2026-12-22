@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ToolContext } from "eve/tools";
+import type { SessionContext } from "eve/context";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
 import {
@@ -47,7 +47,7 @@ export type WorkspaceOperation =
  * call; a new model-issued call receives a distinct operation key.
  */
 export async function beginWorkspaceOperation(
-  ctx: ToolContext,
+  ctx: SessionContext & { callId: string },
   kind: "write_workspace_file" | "stage_repository_file",
   payload: unknown,
 ): Promise<WorkspaceOperation> {
