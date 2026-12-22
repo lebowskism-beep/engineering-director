@@ -27,6 +27,8 @@ The migration command has not been run against Neon. CI continues to apply the S
 Before applying any migration:
 
 1. Confirm the target Neon project, branch, region, and Vercel environment mapping. Never infer that Preview and Production point to isolated databases merely because they have separate environment-variable targets.
+
+Neon's Vercel integration documentation says Production uses the branch selected at connection time (or the project default), while Preview deployments receive per-Git-branch `preview/<git-branch>` child branches parented from the default branch. The current Vercel environment-variable inventory does not identify the exact branch mapping, so inspect the Neon Console before selecting a migration target. Reference: https://neon.com/docs/guides/neon-managed-vercel-integration.
 2. Confirm backup/restore capability and take a recoverable checkpoint for any environment containing data.
 3. Use the direct, non-pooled connection for migration execution. Do not expose connection strings in logs, chat, CI output, or source control.
 4. Run migrations from a controlled, reviewed migration runner. The runner must acquire a migration lock, check `app.schema_migrations`, execute one migration transactionally, and record its ID in the same transaction.
