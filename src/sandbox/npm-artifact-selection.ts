@@ -18,6 +18,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isValidPackageKey(value: string): boolean {
   if (
+    typeof value !== "string" ||
     value.length === 0 ||
     value.length > 512 ||
     value.includes("\\") ||
