@@ -166,6 +166,7 @@ export async function beginVercelNpmBundleTransaction(
   };
 
   try {
+    throwIfAborted(input.signal);
     const runtimeFiles = await dependencies.loadRuntimeFiles();
     await sandbox.mkDir("project/node_modules/tar/dist/esm");
     await sandbox.mkDir("project/.engineering-director/preflight");
