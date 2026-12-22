@@ -4,16 +4,17 @@ import { neonManagedAuth, verifyNeonAccessToken } from "./neon-managed-auth.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
-const issuer = "https://auth.example.test";
+const issuer = "https://auth.example.test/neondb/auth";
 
 describe("Neon Managed Better Auth verification", () => {
   let jwks: ReturnType<typeof createLocalJWKSet>;
   let validToken: string;
   let expiredToken: string;
   let wrongIssuerToken: string;
+  let wrongAudienceToken: string;
 
   beforeAll(async () => {
-    vi.stubEnv("NEON_AUTH_BASE_URL", "https://auth.example.test/db/auth");
+    vi.stubEnv("NEON_AUTH_BASE_URL", issuer);
     const { publicKey, privateKey } = await generateKeyPair("EdDSA");
     const jwk = await exportJWK(publicKey);
     jwks = createLocalJWKSet({
@@ -23,6 +24,7 @@ describe("Neon Managed Better Auth verification", () => {
     validToken = await new SignJWT({})
       .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
       .setIssuer(issuer)
+      .setAudience(issuer)
       .setSubject(userSubject)
       .setIssuedAt()
       .setExpirationTime("15m")
@@ -39,6 +41,16 @@ describe("Neon Managed Better Auth verification", () => {
     wrongIssuerToken = await new SignJWT({})
       .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
       .setIssuer("https://attacker.example.test")
+      .setAudience(issuer)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(privateKey);
+
+    wrongAudienceToken = await new SignJWT({})
+      .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
+      .setIssuer(issuer)
+      .setAudience("https://attacker.example.test")
       .setSubject(userSubject)
       .setIssuedAt()
       .setExpirationTime("15m")
@@ -53,6 +65,7 @@ describe("Neon Managed Better Auth verification", () => {
     await expect(verifyNeonAccessToken(validToken, jwks, issuer)).resolves.toEqual({ userSubject });
     await expect(verifyNeonAccessToken(expiredToken, jwks, issuer)).rejects.toThrow();
     await expect(verifyNeonAccessToken(wrongIssuerToken, jwks, issuer)).rejects.toThrow();
+    await expect(verifyNeonAccessToken(wrongAudienceToken, jwks, issuer)).rejects.toThrow();
   });
 
   it("maps a verified identity to a tenant-scoped Eve user principal", async () => {
