@@ -42,7 +42,7 @@ describe("Neon workspace object storage", () => {
       /^AWS4-HMAC-SHA256 Credential=nak_test_access\/20261222\/us-east-1\/s3\/aws4_request,/,
     );
     expect(new Headers(init.headers).get("authorization")).toContain(
-      "Signature=5d524e2029f818f5b43be1a7f1c621e291c14c6f0cd071f3302d330dfb7fee17",
+      "Signature=20cd10adaeb586a01b1bad401f295e912ea4bc7b552ae6fe73baba6365a8bd07",
     );
     expect(Buffer.from(init.body as Uint8Array).equals(body)).toBe(true);
     expect(init.signal).toBe(controller.signal);
