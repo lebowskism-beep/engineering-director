@@ -19,7 +19,7 @@ function createHarness(
 ) {
   const queue = [...responses];
   const client = {
-    query: vi.fn(async (queryText: string) => {
+    query: vi.fn(async (queryText: string, _values?: unknown[]) => {
       if (queryText === migration.sql) return { rows: [], rowCount: null };
       const next = queue.shift();
       if (!next) throw new Error(`Unexpected query: ${queryText}`);
