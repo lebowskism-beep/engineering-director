@@ -525,6 +525,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     throwIfAborted(input.signal);
 
     const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST_PATH });
+    throwIfAborted(input.signal);
     if (!bundleBytes) {
       return blocked(input, repository, "The selected snapshot does not contain a dependency bundle manifest.", Date.now() - startedAt);
     }
@@ -583,6 +584,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       ),
     }));
     await sandbox.writeFiles(projectFiles);
+    throwIfAborted(input.signal);
     const transferredBytes = validation.bytes -
       Buffer.byteLength(lockfileFile.content, "utf8") +
       Buffer.byteLength(offlineLockfile.content, "utf8");
