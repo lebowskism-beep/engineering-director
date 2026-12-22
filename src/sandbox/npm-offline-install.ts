@@ -635,7 +635,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     }, input.signal);
     if (
       npmCliDigest.exitCode !== 0 ||
-      npmCliDigest.stdout.trim().split(/\\s+/)[0] !== bundle.npmCli.sha256
+      npmCliDigest.stdout.trim().split(/\s+/)[0] !== bundle.npmCli.sha256
     ) {
       return blocked(
         input,
