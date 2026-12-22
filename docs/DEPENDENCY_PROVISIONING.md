@@ -2,7 +2,7 @@
 
 ## Status
 
-Design decision only. No network downloader, artifact cache, package installation, or sandbox transfer is implemented by this document. The current implementation can inspect npm lockfiles and verify already-supplied artifact bytes, but it cannot acquire packages.
+The trusted single-artifact downloader is now implemented as an internal library primitive with a fixed npm registry origin, manual redirect rejection, a 50 MiB streaming byte cap, a 30-second abortable timeout, and SRI verification before returning bytes. It is not exposed as an agent tool, is not wired to an immutable-lockfile broker, does not transfer bytes to the sandbox, and does not install or extract packages. The current implementation can inspect npm lockfiles, verify supplied bytes, and exercise the downloader with mocked responses; it is not yet a complete dependency acquisition workflow.
 
 ## Goal
 
