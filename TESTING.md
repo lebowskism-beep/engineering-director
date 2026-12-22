@@ -21,6 +21,7 @@
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
 - Trusted npm downloader primitive: fixed registry-origin validation, credentials/query/fragment/backslash/custom-port rejection, manual redirect refusal, HTTP status handling, declared and streamed byte limits, response-body cancellation, content-length mismatch, empty responses, preflight rejection of malformed/missing/SHA-1-only metadata before network access, byte-level SRI mismatch, and pre-aborted caller cancellation.
 - npm lockfile artifact selector: v2/v3 selection, scoped and nested package keys, traversal/whitespace rejection, missing entries, linked packages, malformed package metadata, external/custom-port URLs, missing/malformed/SHA-1-only integrity, install-script metadata, control characters, unsupported versions, invalid JSON, and oversized lockfiles.
+- Immutable npm artifact broker: full commit SHA enforcement, exact GitHub repository/path/ref provenance, lockfile size consistency, package-key selection, no download on unsafe/missing entries, independent byte-integrity verification, and downloader byte-count consistency.
 
 ## Latest code CI evidence
 The latest npm-lockfile-artifact-selection CI run completed successfully:

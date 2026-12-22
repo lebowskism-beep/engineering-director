@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pin Eve to 1.24.0 and its AI SDK peer to the published 7.1.15 release. This prevents pnpm from auto-resolving the peer range to an unavailable `ai@7.1.18` tarball observed in CI.
 - Added a fixed-host, GET-only GitHub adapter for repository metadata, directory listings, and bounded UTF-8 file reads.
 - Added Eve tools for read-only repository inspection, directory exploration, and file reading.
 - Enabled unauthenticated public-repository inspection; retained optional fine-grained read-only token support for private repositories and higher API rate limits.
@@ -15,6 +16,7 @@
 - Added a pure npm artifact SRI verifier for supplied bytes, strongest-algorithm selection, constant-time digest comparison, weak SHA-1 reporting, and a 50 MiB secondary size guard.
 - Added an internal single-artifact npm downloader primitive. It pins the public npm registry origin, rejects redirects, streams under a 50 MiB cap, enforces a 30-second abortable timeout, and verifies SRI before returning bytes. It is not exposed as an agent tool and does not transfer or install packages.
 - Added a pure npm lockfile artifact selector for exact v2/v3 package entries. It validates package-key structure, package metadata, the fixed registry origin, and strong SRI metadata without performing network access.
+- Added an internal npm artifact broker that fetches package-lock.json at an immutable Git commit, derives package URL and SRI metadata from the selected entry, downloads through the fixed-origin verifier, checks source provenance and lockfile size, and independently verifies returned bytes. It is not exposed as an agent tool and does not write to the sandbox.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.

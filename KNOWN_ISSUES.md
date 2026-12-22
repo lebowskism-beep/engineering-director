@@ -1,5 +1,7 @@
 # Known Issues
 
+- `package.json` pins `eve@1.24.0` and `ai@7.1.15` explicitly because a CI install resolved the Eve AI peer range to `ai@7.1.18`, whose tarball returned npm 404. A committed pnpm lockfile is still outstanding; CI currently uses `--no-frozen-lockfile`.
+
 - GitHub inspection and sandbox tools compile and pass unit tests, but a live Eve session has not yet exercised them end to end.
 - Public GitHub repositories can be inspected without a token; private access requires the optional fine-grained read-only `GITHUB_READ_TOKEN` in the trusted runtime.
 - Directory inspection returns at most 100 entries and does not paginate.

@@ -1,1 +1,28 @@
-{"name":"engineering-director","version":"0.1.0","private":true,"type":"module","engines":{"node":">=24"},"packageManager":"pnpm@10.0.0","scripts":{"dev":"eve dev","build":"eve build","typecheck":"tsc --noEmit","test":"vitest run","check":"pnpm typecheck && pnpm test && pnpm build"},"dependencies":{"eve":"^1.24.0","zod":"^4.1.12","just-bash":"^3.6.5"},"devDependencies":{"@types/node":"^24.10.1","typescript":"^5.9.3","vitest":"^4.0.15"}}
+{
+  "name": "engineering-director",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "eve dev",
+    "build": "eve build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "eve": "1.24.0",
+    "zod": "^4.1.12",
+    "just-bash": "^3.6.5",
+    "ai": "7.1.15"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  }
+}
