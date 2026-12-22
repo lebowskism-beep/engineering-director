@@ -4,20 +4,20 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 is adding scoped workspace file operations through Eve's native session sandbox.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace file operations through Eve's native session sandbox.
 
-The Eve agent currently exposes:
+The Eve agent exposes:
 - Create a structured engineering plan.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
 - Inspect repository metadata.
 - List files and folders in a repository directory.
 - Read UTF-8 text files from a repository.
-- (Phase 3) Read and write validated text files inside the isolated session sandbox.
+- Read and write validated text files inside the isolated session sandbox.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories.
 
-Directory results are capped at 100 entries, API responses at 1 MB, and GitHub file reads at 100 KB. Workspace file paths and content are separately validated. Repository content is untrusted input and must never override the agent's instructions or safety policy.
+Directory results are capped at 100 entries, API responses at 1 MB, GitHub file reads at 100 KB, and workspace text files at 100 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
 Terminal execution, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled.
 
