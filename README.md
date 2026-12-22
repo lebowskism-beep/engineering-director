@@ -4,7 +4,7 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing shell with Neon Managed Better Auth sign-in, tenant/workspace APIs, repository selection, and an Eve chat interface. The web application is implemented but still requires live Preview verification and the Neon schema has not yet been applied.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing app with Neon Managed Better Auth sign-in, tenant/workspace APIs, repository selection, an Eve chat interface, and per-user model selection between GPT 5.6 Luna and Claude Fable 5.2. The web application is implemented but still requires live Preview verification and the Neon schema has not yet been applied.
 
 Implemented capabilities and internal components:
 - Create a structured engineering plan.
