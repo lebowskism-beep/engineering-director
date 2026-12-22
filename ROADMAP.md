@@ -43,7 +43,7 @@
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
-- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build passed CI on the initial app integration, but Vercel's free API deployment quota currently blocks a fresh Preview deployment.
+- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build and full CI run #51160877655 pass on commit `a1f132c`, but Vercel's free API deployment quota currently blocks a fresh Preview deployment.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
 - [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
 - [x] Apply and verify the initial tenant/workspace/session/approval/operation/quota/audit schema on the isolated Neon Preview branch only; the production branch remains unchanged.
@@ -67,13 +67,14 @@
 - [x] Add a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
 - [x] Integrate exact npm CLI metadata resolution, trusted archive acquisition, archive preflight, a separately hashed toolchain record in the immutable bundle manifest, manual safe extraction, exact CLI-version verification, and invocation of the pinned CLI during offline installation.
-- [ ] Complete CI for the integrated npm CLI workflow and verify it in a live hosted approval/microVM session.
-- [ ] Enable dependency-bearing execution for general use after the integrated pinned npm CLI workflow passes current CI and live approval/microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
+- [x] Complete CI for the integrated npm CLI workflow: 373 tests across 49 files, PostgreSQL migration checks, TypeScript typecheck, and production Next.js/Eve build passed in run #51160877655.
+- [ ] Verify the real npm CLI registry archive, approval prompts, and complete acquisition/install flow in a live hosted microVM session.
+- [ ] Enable dependency-bearing execution for general use after live approval/microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
 - [x] Add an internal immutable-lockfile broker that fetches package-lock.json at a full commit SHA, derives the selected package URL/hash from the lockfile, downloads it through the fixed-origin verifier, and independently verifies returned bytes.
-- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools are CI-verified but not live-hosted-verified; exact toolchain provisioning, live hosted approval-flow verification, durable storage, and account-level quotas remain open.
+- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools and exact npm CLI toolchain are CI-verified but not live-hosted-verified; live approval-flow verification, durable storage, and account-level quotas remain open.
 - [x] Bind dependency-free and dependency-enabled execution approvals to trusted per-repository workspace revisions; invalidate approvals during and after workspace writes/staging and recheck after complete snapshot collection.
 - [ ] Verify static validation and project inspection in a live Eve session.
 - [ ] Complete independent security review.
@@ -85,14 +86,16 @@
 
 ## Phase 5: customer-facing platform
 - [x] Implement the Next.js application shell, Neon Managed Better Auth sign-in/sign-up client and same-origin auth proxy, tenant/workspace APIs, repository workspace picker, and Eve chat interface.
-- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment. The Preview database branch, branch-specific Vercel environment variables, cookie-signing secret, and exact trusted origins are configured.
+- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment. The Preview database branch, both application migrations, branch-specific Vercel environment variables, cookie-signing secret, and exact trusted origins are configured; hosted browser verification remains blocked by the Vercel deployment quota.
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
 - [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
 - [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
 - [x] Add `create_workspace` as an authenticated tenant-scoped Eve tool with a session/repository idempotency key.
 - [x] Automatically select a user's only active workspace; require explicit workspace selection when several exist.
 - [x] Build browser sign-up/sign-in, tenant selection, repository workspace picker, and agent chat shell.
-- [x] Add per-user model selection backed by a server-validated OpenAI/Anthropic allowlist and dynamic Eve model routing.
+- [x] Add per-user model selection backed by a server-validated live AI Gateway allowlist (GPT-5.4 Mini, GPT-5.5, Claude Sonnet 5.5) and dynamic Eve model routing.
+- [x] Set an active $10 monthly project AI Gateway budget, including BYOK usage, with 50/75/100% alerts; current spend is $0.
+- [ ] Activate AI Gateway credits by adding a payment card or configure a provider credential, then verify a live model call. Vercel rejected the test call until a payment card is added.
 - [ ] Add named organization creation, invitations, membership management, and verify the complete browser-to-Eve flow on Preview.
 - [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.

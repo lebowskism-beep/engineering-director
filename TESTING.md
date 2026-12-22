@@ -16,7 +16,8 @@
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
 - Workspace file registry: repository/path key isolation, deterministic listing, and explicit baseline provenance for staged versus newly created files.
 - Workspace revision tracking: stale approval invalidation, active mutation blocking, overlapping mutation accounting, and idempotent mutation completion.
-- Neon Managed Better Auth: local-JWKS EdDSA signature, exact issuer, expiry and subject verification; tenant selection, tenant-scoped principal mapping, active-membership denial, and fail-closed database errors.
+- Neon Managed Better Auth: local-JWKS EdDSA signature, exact issuer, expiry and subject verification; tenant selection, tenant-scoped principal mapping, active-membership denial, and fail-closed database errors. Model preference lookup failure falls back to the reviewed default model without blocking authenticated sessions.
+- Model preferences: live AI Gateway model allowlist, unsupported-model rejection, default selection, per-user persistence, authenticated same-origin preference API, and dynamic Eve model routing.
 - Tenant context: single-tenant auto-selection, explicit multi-tenant selection, membership enforcement, malformed and unauthorized tenant-hint rejection.
 - npm CLI toolchain: exact-version metadata validation, fixed registry origin, integrity acquisition, bounded archive preflight, separate toolchain-manifest provenance, safe extraction, exact CLI-version verification, and offline installer invocation.
 - Web API/UI: TypeScript and production build coverage; model allowlist, preference persistence, authenticated preference API, and dynamic Eve model routing tests. Live browser sign-up/sign-in, Neon cookie/JWT proxy, tenant bootstrap, workspace creation, model switching, Eve session, approval and resume flows remain end-to-end verification gates.
@@ -40,7 +41,7 @@
 - Offline npm integration: creates a local fixture tarball without network, rewrites the disposable lockfile to a local artifact path, runs `npm ci --offline --ignore-scripts`, verifies the installed module, and confirms the fixture's `postinstall` marker was not created.
 - npm tarball preflight: valid npm package archives, corrupt gzip/tar data, compressed/expanded size limits, decompression ratio, entry count, path length/depth, package-root and package.json identity requirements, malformed/missing name/version metadata, traversal, absolute/outside paths, duplicate/case-colliding paths, parent/child conflicts, symlinks, hard links, and special file types.
 - npm dependency bundle acquisition: immutable plan-ID match before side effects, v3-only gate, no-dependency short circuit, sequential downloads, independent SRI re-verification, package identity/digest/size matching against isolated preflight, compressed/expanded aggregate budgets, source-provenance failure, rollback on download/preflight/budget/cancellation failures, and no rollback after the transaction commit boundary.
-- Snapshot-backed offline npm installer: immutable plan and bundle provenance matching, content-addressed artifact SHA-256 verification inside the microVM, exact npm version and Node engine checks, offline lockfile rewrite, fixed `npm ci --offline --ignore-scripts` command, fixed Node test command, lifecycle-script reporting, 5-second version/hash checks, 3-minute install timeout, 30-second test timeout, output caps, and disposable sandbox cleanup.
+- Snapshot-backed offline npm installer: immutable plan and bundle provenance matching, content-addressed artifact SHA-256 verification inside the microVM, content-addressed npm CLI archive SHA-256 verification, isolated safe extraction, exact CLI `--version` verification, Node engine checks for both the CLI and project, offline lockfile rewrite, fixed `node /tmp/engineering-director-npm-cli/bin/npm-cli.js ci --offline --ignore-scripts` invocation, fixed Node test command, lifecycle-script reporting, 5-second version/hash checks, 3-minute install timeout, 30-second test timeout, output caps, and disposable sandbox cleanup.
 - Approval-gated Eve tools: TypeScript/Eve build verification for every-call approval policies on dependency acquisition, dependency-enabled installation, and dependency-free test execution; source-plan/bundle state binding; complete package lists; workspace-path previews; and registered-workspace-only file transfer. Approval prompts have not been exercised in a live hosted session.
 - Workspace provenance: accepts new files without baselines, requires existing-file baseline metadata, rejects mixed commit SHAs, invalid repository identities, duplicate paths, and malformed commit hashes.
 - Vercel npm bundle transaction: deny-network sandbox configuration, trusted runtime transfer, content-addressed tarball staging, isolated preflight command, repeated-blob deduplication, bundle manifest contents, immutable snapshot commit, rollback/stop behavior, and cancellation.
@@ -48,7 +49,7 @@
 
 ## Latest code CI evidence
 
-The latest npm dependency bundle acquisition CI run completed successfully:
+The latest integrated CI run #51160877655 completed successfully on commit `a1f132c`: 373 tests across 49 files, PostgreSQL schema/migration checks, TypeScript typecheck, and production Next.js/Eve build.
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
 - Unit tests: **222 passed across 31 test files**.
@@ -62,8 +63,8 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Live Vercel Sandbox provisioning and workspace tool calls.
 - Private-repository staging with an optional fine-grained token.
 - Live hosted isolated microVM execution against representative dependency-free Node test fixtures.
-- General project build/test commands and dependency provisioning.
-- Browser-based end-to-end workflow.
+- Live hosted approval-gated dependency provisioning and general project build/test commands.
+- Browser-based end-to-end workflow and live model generation (Vercel requires a payment card to activate AI Gateway credits).
 - Independent security review.
 
 ## Required before release
