@@ -22,12 +22,14 @@ import {
   getWorkspaceFileRecord,
   listRegisteredWorkspaceFiles,
 } from "../lib/workspace-baselines.js";
+import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
 
 const inputSchema = z.object({
   repository: z.string().min(1).max(300),
   commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
   planId: z.string().regex(/^[a-f0-9]{64}$/i),
   bundleId: z.string().min(1).max(256),
+  workspaceRevision: z.number().int().nonnegative(),
 });
 
 type InstallInput = z.infer<typeof inputSchema>;
@@ -87,6 +89,7 @@ function approvalPrompt(input: InstallInput): string {
   }
   return [
     `Approve installing and testing the staged project ${repository}@${commitSha}?`,
+    `Approved workspace revision: ${input.workspaceRevision}`,
     `Dependency plan: ${plan.planId}`,
     `Verified bundle: ${bundle.bundleId}`,
     `Packages: ${bundle.packageCount}`,
@@ -161,7 +164,13 @@ export default defineTool({
             reason: "No matching source-bound npm plan and verified bundle exist in this session. Acquire a bundle first.",
           };
         }
-        const paths = listRegisteredWorkspaceFiles(context.repository);
+        if (!isWorkspaceRevisionCurrent(context.repository, parsed.data.workspaceRevision)) {
+          return { type: "denied", reason: "The workspace revision is stale or a workspace mutation is in progress. Read the current revision and request approval again." };
+        }
+        if (!isWorkspaceRevisionCurrent(context.repository, context.workspaceRevision)) {
+      return blockedReport(request, context.repository, "The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
+    }
+    const paths = listRegisteredWorkspaceFiles(context.repository);
         const provenanceError = validateRegisteredWorkspaceProvenance(
           context.repository,
           context.commitSha,
@@ -195,7 +204,7 @@ export default defineTool({
       throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
     }
 
-    const request = { repository, commitSha, planId, bundleId };
+    const request = { repository, commitSha, planId, bundleId, workspaceRevision: arguments[0]?.workspaceRevision };
     const context = findInstallContext(request);
     if (!context) {
       throw new Error("The approved dependency plan or bundle no longer matches this request.");
@@ -244,6 +253,10 @@ export default defineTool({
         return blockedReport(request, context.repository, "The workspace exceeds the 20 MB isolated transfer limit.");
       }
       files.push({ path, content });
+    }
+
+    if (!isWorkspaceRevisionCurrent(context.repository, context.workspaceRevision)) {
+      return blockedReport(request, context.repository, "The workspace changed while its approved snapshot was being collected. No installation or tests were executed.");
     }
 
     return installNpmDependenciesInIsolatedSandbox(
