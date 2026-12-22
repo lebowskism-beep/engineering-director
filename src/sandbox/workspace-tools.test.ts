@@ -9,6 +9,16 @@ vi.mock("../../agent/lib/workspace-revisions.js", () => ({
   beginWorkspaceMutation: () => () => undefined,
 }));
 
+vi.mock("../../agent/lib/workspace-operation.js", () => ({
+  beginWorkspaceOperation: async () => ({
+    status: "claimed",
+    operationId: "70000000-0000-4000-8000-000000000007",
+    renewBeforeWrite: async () => undefined,
+    complete: async () => undefined,
+    fail: async () => undefined,
+  }),
+}));
+
 import readWorkspaceFile from "../../agent/tools/read_workspace_file.js";
 import writeWorkspaceFile from "../../agent/tools/write_workspace_file.js";
 
