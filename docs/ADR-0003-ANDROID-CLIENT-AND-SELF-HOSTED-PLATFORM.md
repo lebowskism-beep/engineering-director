@@ -50,16 +50,19 @@ Keep the current backend responsibilities server-side:
 - Model access and routing. The current product uses Vercel AI Gateway model identifiers and has a Vercel AI Gateway dependency/budget. A full Vercel exit must replace this with direct provider SDKs or an independently hosted model gateway; provider keys remain server-only and per-user model allowlisting/budget controls remain enforced.
 - A replaceable isolated execution provider for untrusted repository code.
 
-**Hosting candidate:** Render is the first host to evaluate for the Node.js services. Its documentation supports full Next.js applications as Node web services, and Eve documents a self-hosted Nitro Node service using eve build / eve start. This is a compatibility candidate, not an approved deployment or a claim that the current combined application already runs there.
+**Preferred topology:** one Render Node.js Web Service running the existing Next.js application and its embedded Eve agent through the repository's current `withEve` integration. Eve's official Next.js guide explicitly supports `next start` running the built agent on any Node host. The production build sequence is `eve build`, then `next build`; the service starts with `next start` (the current package script is `pnpm start`). Render documents full Next.js server-side apps as Node web services. This avoids splitting the frontend and Eve runtime into separate services for the first hosted deployment.
 
-Before selecting a Render topology, prove:
-- The current Next.js + withEve integration can be split or run under a supported self-hosted process model.
-- Eve workflow storage, callbacks, schedules, session recovery, and scaling work across restarts.
-- Runtime environment variables and Neon auth cookie/JWT validation work on the new public origins.
-- WebSocket/streaming behavior, timeouts, background execution, and graceful shutdown meet product requirements.
+**Durable workflow state:** the current agent does not select a self-hosted Workflow world. Outside Vercel, Eve defaults to a local SQLite world under `.eve/.workflow-data`, which requires persistent local disk and is unsuitable as the default for horizontally scaled or ephemeral hosts. Configure `@workflow/world-postgres` as the agent's Workflow world and use a dedicated connection setting (`WORKFLOW_POSTGRES_URL`) backed by PostgreSQL. Eve 1.24's supported peer range is `@workflow/world-postgres >=5.5.0 <5.10.0`; pin an exact compatible release (5.9.x is the current documented choice) and run its bootstrap/migrations against an isolated test database before any shared Neon branch. The Postgres world uses Graphile Worker and supports multiple replicas; schedule execution must remain single-owner until separately designed and tested.
+
+Before selecting a production topology, prove:
+- `eve build` followed by `next build` produces a working self-hosted Next.js/Eve service and `next start` serves both app APIs and Eve routes.
+- The Postgres Workflow world persists sessions, approvals, stream events, queued work, and recovery across process restart; callbacks and schedule behavior are verified through the public proxy.
+- Neon auth JWT validation, cookies for the web client, mobile Bearer JWTs, CORS/origins, and new host environment variables work on the new public origin.
+- HTTP streaming, request timeouts, background work, graceful shutdown, and deployment upgrades preserve active sessions.
+- A single instance is sufficient for the first release; multi-instance operation is enabled only after Postgres world and schedule ownership are proven.
 - The deployment can be operated within an explicitly approved cost ceiling.
 
-No Render service, paid resource, domain, or production environment is to be created until the design is validated and the user approves the resource and expected cost. Free Render web services can spin down after inactivity and are not assumed suitable for production.
+Render remains a candidate, not an approved deployment. Its free web services spin down after 15 minutes of inactivity and are not a production target for a durable coding agent. Render's published paid web service entry tier starts at $7/month; actual cost depends on required compute, storage, database, and usage. No Render service, paid resource, domain, or production environment is to be created until the design is validated and the user approves the resource and expected cost.
 
 ### 5. Remove the Vercel execution dependency
 
@@ -144,8 +147,10 @@ Each increment requires a recoverable Git checkpoint, independent tests, updated
 - Expo SDK 55 streaming fetch: https://docs.expo.dev/versions/v55.0.0/sdk/expo/#expofetch-api
 - Eve Client SDK: https://github.com/vercel/eve/blob/main/docs/guides/client/index.mdx
 - Neon Managed Better Auth: https://neon.com/auth
-- Eve self-hosting: https://github.com/vercel/eve/blob/main/docs/guides/deployment/self-hosting.md
+- Eve self-hosting: https://github.com/vercel/eve/blob/main/docs/guides/deployment/self-hosting/index.md
 - Eve deployment overview: https://github.com/vercel/eve/blob/main/docs/guides/deployment/index.md
+- Eve Workflow worlds: https://github.com/vercel/eve/blob/main/docs/guides/deployment/workflow-worlds.md
+- Eve Next.js production build: https://github.com/vercel/eve/blob/main/docs/guides/frontend/nextjs.mdx
 - Render Next.js deployment: https://render.com/docs/deploy-nextjs-app
 - Render service deployment: https://render.com/docs/your-first-deploy
 - Next.js deployment options: https://nextjs.org/docs/app/getting-started/deploying
