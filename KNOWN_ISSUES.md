@@ -76,8 +76,8 @@
 
 ### Postgres Workflow world verification and remaining gates
 
-- Feature branch `feat/android-native-client`, draft PR #29, commit `b3bfc35`: GitHub Actions run `51194005369` passed the pinned Workflow World schema bootstrap, application migrations, TypeScript, unit tests, Eve/Nitro build, Next.js build, encrypted Postgres runtime startup, and `/eve/v1/health` smoke test.
+- Feature branch `feat/android-native-client`, draft PR #29, commit `98ee236`: GitHub Actions push run `51195533712` and PR run `51195543751` passed the pinned Workflow World schema bootstrap, application migrations, TypeScript, unit tests, Eve/Nitro build, Next.js build, encrypted Postgres runtime startup, `/eve/v1/health`, and the offline Postgres Workflow eval.
 - The CI encryption key is generated randomly for that run and is not a production credential. No production database or hosting environment has been configured.
-- A real Eve workflow has not yet been started, persisted, and resumed after terminating/restarting the agent process. Approval, stream-event, callback, schedule, and multi-replica recovery tests remain open.
+- The CI-only `workflow_probe` executes two recorded steps separated by a persisted sleep and completes successfully against Postgres using Eve's deterministic mock model. This proves a workflow can execute on the selected world, but it does not yet prove recovery after forcibly terminating the agent during an unfinished run. Real customer-session state, approvals, stream events, callbacks, schedules, and multi-replica recovery remain open.
 - The Postgres World's `POST /.well-known/workflow/v1/flow` endpoint has no built-in authentication. Keep it off public ingress. For Eve's Postgres world, the public proxy should forward `/eve/` and only the token-protected webhook path if the application uses `createWebhook()`; do not forward the internal flow endpoint.
 - No Render service, production Neon workflow database, production encryption key, alternate sandbox provider, or Android APK has been provisioned.
