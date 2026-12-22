@@ -27,6 +27,7 @@
 - Added separate agent-facing `acquire_npm_dependency_bundle` and `install_npm_dependencies` tools. Both use an always-required human approval prompt and session-scoped state to bind calls to the exact source plan and verified bundle. The installer reads only registered working files, verifies artifact hashes, installs offline with lifecycle scripts disabled, and runs only the fixed Node test command. Live hosted approval/microVM verification and exact npm toolchain provisioning remain open.
 - Added fresh human approval to the dependency-free `run_node_tests` tool, so all project-code execution paths require per-call approval. Added explicit command timeouts for runtime checks, artifact hashing, archive preflight, npm installation, and Node tests.
 - Bound both project test execution tools to a trusted per-repository workspace revision. Workspace edits and GitHub staging mark mutations in progress; approval and execution reject stale/unstable revisions, and execution rechecks after collecting the complete in-memory file snapshot. Added a read-only revision inspection tool and unit tests for overlapping mutations and invalidation.
+- Stop the temporary deny-network npm bundle-builder microVM immediately after its immutable snapshot is committed, rather than leaving it running until the session timeout.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
