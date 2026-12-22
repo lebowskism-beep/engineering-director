@@ -19,6 +19,12 @@ import {
 import {
   MAX_NPM_INSTALL_PLAN_PACKAGES,
 } from "./npm-install-plan.js";
+import {
+  acquireNpmCliArtifact,
+  defaultNpmCliAcquisitionDependencies,
+  type AcquiredNpmCliArtifact,
+} from "./npm-cli-acquisition.js";
+import type { NpmCliExtractionReport } from "./npm-cli-extract-runner.mjs";
 import type { NpmTarballPreflightReport } from "./npm-tarball-preflight.js";
 
 const PACKAGE_JSON_PATH = "package.json";
@@ -33,6 +39,7 @@ export interface NpmDependencyBundleTransaction {
    * and runs archive preflight there. The implementation must not parse
    * untrusted tarball bytes in the trusted Eve application process.
    */
+  stageVerifiedNpmCliArtifact(input: AcquiredNpmCliArtifact & { signal?: AbortSignal }): Promise<NpmCliExtractionReport>;
   stageVerifiedArtifact(input: {
     packageKey: string;
     name: string;
@@ -47,6 +54,13 @@ export interface NpmDependencyBundleTransaction {
     artifactCount: number;
     compressedBytes: number;
     expandedBytes: number;
+    npmCli: {
+      version: string;
+      nodeEngine: string;
+      sha256: string;
+      compressedBytes: number;
+      expandedBytes: number;
+    };
   }>;
   rollback(): Promise<void>;
 }
@@ -58,6 +72,10 @@ export interface NpmDependencyBundleDependencies {
     integrity: string,
     options?: { signal?: AbortSignal },
   ): Promise<AcquiredNpmArtifact>;
+  acquireNpmCli(
+    version: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<AcquiredNpmCliArtifact>;
   beginTransaction(input: {
     repository: string;
     commitSha: string;
@@ -89,6 +107,13 @@ export type NpmDependencyBundleResult =
       packageCount: number;
       compressedBytes: number;
       expandedBytes: number;
+      npmCli: {
+        version: string;
+        nodeEngine: string;
+        sha256: string;
+        compressedBytes: number;
+        expandedBytes: number;
+      };
       artifacts: Array<{
         packageKey: string;
         name: string;
@@ -325,8 +350,42 @@ export async function acquireNpmDependencyBundle(
   let totalCompressedBytes = 0;
   let totalExpandedBytes = 0;
   const artifacts: Extract<NpmDependencyBundleResult, { status: "acquired" }>["artifacts"] = [];
+  let acquiredNpmCli: AcquiredNpmCliArtifact | undefined;
+  let npmCliReport: NpmCliExtractionReport | undefined;
 
   try {
+    const expectedNpmVersion = plan.packageManager!.split("@")[1]!.split("+")[0]!;
+    acquiredNpmCli = await dependencies.acquireNpmCli(expectedNpmVersion, {
+      signal: options.signal,
+    });
+    if (
+      acquiredNpmCli.version !== expectedNpmVersion ||
+      acquiredNpmCli.name !== "npm" ||
+      acquiredNpmCli.byteLength !== acquiredNpmCli.bytes.byteLength ||
+      acquiredNpmCli.byteLength <= 0 ||
+      acquiredNpmCli.byteLength > 50 * 1024 * 1024
+    ) {
+      throw new Error("The acquired npm CLI toolchain does not match the exact packageManager pin.");
+    }
+    npmCliReport = await transaction.stageVerifiedNpmCliArtifact({
+      ...acquiredNpmCli,
+      signal: options.signal,
+    });
+    if (
+      npmCliReport.name !== "npm" ||
+      npmCliReport.version !== acquiredNpmCli.version ||
+      npmCliReport.nodeEngine !== acquiredNpmCli.nodeEngine ||
+      npmCliReport.archiveSha256 !== acquiredNpmCli.sha256 ||
+      npmCliReport.compressedBytes !== acquiredNpmCli.byteLength ||
+      !Number.isSafeInteger(npmCliReport.expandedBytes) ||
+      npmCliReport.expandedBytes <= 0 ||
+      npmCliReport.expandedBytes > 100 * 1024 * 1024
+    ) {
+      throw new Error("The isolated npm CLI extraction preflight returned invalid or mismatched metadata.");
+    }
+    totalCompressedBytes = acquiredNpmCli.byteLength;
+    totalExpandedBytes = npmCliReport.expandedBytes;
+
     for (const plannedPackage of plan.packages) {
       if (options.signal?.aborted) {
         const error = new Error("npm dependency acquisition was cancelled.");
@@ -418,7 +477,14 @@ export async function acquireNpmDependencyBundle(
       receipt.bundleId.length > 256 ||
       receipt.artifactCount !== artifacts.length ||
       receipt.compressedBytes !== totalCompressedBytes ||
-      receipt.expandedBytes !== totalExpandedBytes
+      receipt.expandedBytes !== totalExpandedBytes ||
+      !acquiredNpmCli ||
+      !npmCliReport ||
+      receipt.npmCli.sha256 !== acquiredNpmCli.sha256 ||
+      receipt.npmCli.version !== acquiredNpmCli.version ||
+      receipt.npmCli.nodeEngine !== acquiredNpmCli.nodeEngine ||
+      receipt.npmCli.compressedBytes !== acquiredNpmCli.byteLength ||
+      receipt.npmCli.expandedBytes !== npmCliReport.expandedBytes
     ) {
       throw new Error("The committed artifact transaction returned an inconsistent receipt.");
     }
@@ -432,6 +498,13 @@ export async function acquireNpmDependencyBundle(
       packageCount: artifacts.length,
       compressedBytes: totalCompressedBytes,
       expandedBytes: totalExpandedBytes,
+      npmCli: {
+        version: acquiredNpmCli!.version,
+        nodeEngine: acquiredNpmCli!.nodeEngine,
+        sha256: acquiredNpmCli!.sha256,
+        compressedBytes: acquiredNpmCli!.byteLength,
+        expandedBytes: npmCliReport!.expandedBytes,
+      },
       artifacts,
     };
   } catch (error) {
@@ -444,8 +517,10 @@ export async function acquireNpmDependencyBundle(
 
 export const defaultNpmDependencyBundleDependencies: Pick<
   NpmDependencyBundleDependencies,
-  "readFile" | "download"
+  "readFile" | "download" | "acquireNpmCli"
 > = {
   readFile: readRepositoryFile,
   download: fetchVerifiedNpmArtifact,
+  acquireNpmCli: (version, options) =>
+    acquireNpmCliArtifact(version, defaultNpmCliAcquisitionDependencies, options),
 };
