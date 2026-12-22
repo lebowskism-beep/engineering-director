@@ -77,13 +77,12 @@ describe("runNodeTestsInIsolatedSandbox", () => {
     const report = await runNodeTestsInIsolatedSandbox(
       {
         repository,
-        files: [
-          ...files,
-          { path: "package.json", content: JSON.stringify({
-            name: "fixture",
-            dependencies: { zod: "^4.0.0" },
-          }) },
-        ],
+        files: files.map((file) => file.path === "package.json"
+          ? { path: "package.json", content: JSON.stringify({
+              name: "fixture",
+              dependencies: { zod: "^4.0.0" },
+            }) }
+          : file),
       },
       { createSandbox },
     );
