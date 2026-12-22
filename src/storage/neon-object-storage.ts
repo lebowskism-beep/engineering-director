@@ -5,11 +5,12 @@ const MAX_ARCHIVE_BYTES = 25_000_000;
 const OBJECT_KEY_PATTERN =
   /^tenants\/[0-9a-f-]{36}\/workspaces\/[0-9a-f-]{36}\/snapshots\/[0-9a-f]{64}\.tar\.gz$/;
 const STORAGE_HOST_PATTERN =
-  /^br-[a-z0-9-]+\.storage\.c-\d+\.(us-east-1|us-east-2|eu-central-1|ap-southeast-1)\.aws\.neon\.tech$/;
+  /^(br-[a-z0-9-]+)\.storage\.c-\d+\.(us-east-1|us-east-2|eu-central-1|ap-southeast-1)\.aws\.neon\.tech$/;
 
 export interface NeonObjectStorageConfig {
   endpoint: string;
   region: string;
+  branchId: string;
   accessKeyId: string;
   secretAccessKey: string;
 }
@@ -21,10 +22,10 @@ export interface StoredWorkspaceArchive {
 }
 
 export interface NeonObjectStorage {
-  putArchive(input: { objectKey: string; body: Buffer; sha256: string }): Promise<void>;
-  getArchive(objectKey: string): Promise<StoredWorkspaceArchive | null>;
-  headArchive(objectKey: string): Promise<{ contentLength: number; etag: string | null } | null>;
-  deleteArchive(objectKey: string): Promise<void>;
+  putArchive(input: { objectKey: string; body: Buffer; sha256: string; signal?: AbortSignal }): Promise<void>;
+  getArchive(objectKey: string, signal?: AbortSignal): Promise<StoredWorkspaceArchive | null>;
+  headArchive(objectKey: string, signal?: AbortSignal): Promise<{ contentLength: number; etag: string | null } | null>;
+  deleteArchive(objectKey: string, signal?: AbortSignal): Promise<void>;
 }
 
 type FetchLike = typeof fetch;
@@ -72,7 +73,8 @@ function validateConfig(config: NeonObjectStorageConfig): URL {
     endpoint.hash ||
     endpoint.pathname !== "/" ||
     !regionMatch ||
-    regionMatch[1] !== config.region ||
+    regionMatch[1] !== config.branchId ||
+    regionMatch[2] !== config.region ||
     !config.accessKeyId ||
     config.accessKeyId.length > 256 ||
     !config.secretAccessKey ||
@@ -193,6 +195,7 @@ export function createNeonObjectStorage(
     method: "PUT" | "GET" | "HEAD" | "DELETE",
     objectKey: string,
     body?: Buffer,
+    signal?: AbortSignal,
   ): Promise<Response> {
     const url = objectUrl(objectKey);
     const payloadHash = sha256(body ?? Buffer.alloc(0));
@@ -214,13 +217,15 @@ export function createNeonObjectStorage(
       ...(body ? { body } : {}),
       cache: "no-store",
       redirect: "error",
+      signal,
     });
   }
 
   return {
-    async putArchive({ objectKey, body, sha256: expectedSha256 }) {
+    async putArchive({ objectKey, body, sha256: expectedSha256, signal }) {
       validateObjectKey(objectKey);
-      if (
+      const keyDigest = objectKey.split("/").at(-1)?.slice(0, 64);
+      if (keyDigest !== expectedSha256 || 
         !Buffer.isBuffer(body) ||
         body.byteLength < 1 ||
         body.byteLength > MAX_ARCHIVE_BYTES ||
@@ -229,20 +234,24 @@ export function createNeonObjectStorage(
       ) {
         throw new Error("The workspace archive failed its size or integrity checks.");
       }
-      const response = await request("PUT", objectKey, body);
+      const response = await request("PUT", objectKey, body, signal);
       if (!response.ok) {
         throw new Error(`Workspace archive upload failed (HTTP ${response.status}).`);
       }
     },
 
-    async getArchive(objectKey) {
-      const response = await request("GET", objectKey);
+    async getArchive(objectKey, signal) {
+      const keyDigest = objectKey.split("/").at(-1)?.slice(0, 64);
+      const response = await request("GET", objectKey, undefined, signal);
       if (response.status === 404) return null;
       if (!response.ok) {
         throw new Error(`Workspace archive download failed (HTTP ${response.status}).`);
       }
       const contentLength = readContentLength(response);
       const body = await readBoundedBody(response, contentLength);
+      if (!keyDigest || sha256(body) !== keyDigest) {
+        throw new Error("The workspace archive content does not match its immutable object key.");
+      }
       return {
         body,
         contentLength,
@@ -250,8 +259,8 @@ export function createNeonObjectStorage(
       };
     },
 
-    async headArchive(objectKey) {
-      const response = await request("HEAD", objectKey);
+    async headArchive(objectKey, signal) {
+      const response = await request("HEAD", objectKey, undefined, signal);
       if (response.status === 404) return null;
       if (!response.ok) {
         throw new Error(`Workspace archive metadata lookup failed (HTTP ${response.status}).`);
@@ -262,8 +271,8 @@ export function createNeonObjectStorage(
       };
     },
 
-    async deleteArchive(objectKey) {
-      const response = await request("DELETE", objectKey);
+    async deleteArchive(objectKey, signal) {
+      const response = await request("DELETE", objectKey, undefined, signal);
       if (response.status === 404 || response.ok) return;
       throw new Error(`Workspace archive deletion failed (HTTP ${response.status}).`);
     },
@@ -275,10 +284,11 @@ export function getNeonObjectStorageConfig(
 ): NeonObjectStorageConfig {
   const endpoint = env.ED_WORKSPACE_STORAGE_ENDPOINT;
   const region = env.ED_WORKSPACE_STORAGE_REGION;
+  const branchId = env.ED_WORKSPACE_STORAGE_BRANCH_ID;
   const accessKeyId = env.ED_WORKSPACE_STORAGE_ACCESS_KEY_ID;
   const secretAccessKey = env.ED_WORKSPACE_STORAGE_SECRET_ACCESS_KEY;
-  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
+  if (!endpoint || !region || !branchId || !accessKeyId || !secretAccessKey) {
     throw new Error("Workspace object storage is not configured.");
   }
-  return { endpoint, region, accessKeyId, secretAccessKey };
+  return { endpoint, region, branchId, accessKeyId, secretAccessKey };
 }
