@@ -50,7 +50,7 @@ async function collectJavaScriptFiles(
 }
 
 /**
- * Packages the exact pinned tar parser and portable preflight scripts for
+ * Packages the exact pinned tar parser and portable preflight/extraction scripts for
  * transfer into a disposable microVM. Only trusted application dependency
  * files are read; no project-controlled path participates in this operation.
  */
@@ -93,9 +93,13 @@ export async function loadNpmPreflightRuntimeFiles(): Promise<NpmPreflightRuntim
 
   const runnerPath = fileURLToPath(new URL("./npm-tarball-preflight-runner.mjs", import.meta.url));
   const cliPath = fileURLToPath(new URL("./npm-tarball-preflight-cli.mjs", import.meta.url));
+  const extractRunnerPath = fileURLToPath(new URL("./npm-cli-extract-runner.mjs", import.meta.url));
+  const extractCliPath = fileURLToPath(new URL("./npm-cli-extract-cli.mjs", import.meta.url));
   const runner = await readFile(runnerPath);
   const cli = await readFile(cliPath);
-  totalBytes += runner.byteLength + cli.byteLength;
+  const extractRunner = await readFile(extractRunnerPath);
+  const extractCli = await readFile(extractCliPath);
+  totalBytes += runner.byteLength + cli.byteLength + extractRunner.byteLength + extractCli.byteLength;
   if (totalBytes > MAX_RUNTIME_BYTES) {
     throw new Error("The npm archive preflight runtime exceeds its total byte-size limit.");
   }
@@ -108,6 +112,14 @@ export async function loadNpmPreflightRuntimeFiles(): Promise<NpmPreflightRuntim
     {
       path: `${PROJECT_ROOT}/${PREFLIGHT_DIRECTORY}/npm-tarball-preflight-cli.mjs`,
       content: cli,
+    },
+    {
+      path: `${PROJECT_ROOT}/${PREFLIGHT_DIRECTORY}/npm-cli-extract-runner.mjs`,
+      content: extractRunner,
+    },
+    {
+      path: `${PROJECT_ROOT}/${PREFLIGHT_DIRECTORY}/npm-cli-extract-cli.mjs`,
+      content: extractCli,
     },
   );
   return files;
