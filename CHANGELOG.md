@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added durable cross-session workspace revisions: successful and failed workspace operations increment `app.workspaces.revision`; the revision tool returns both local and durable values. Approved test/install tools verify the approved durable revision and hold a shared workspace-row lock while collecting immutable snapshots, so fenced writers cannot modify the workspace mid-collection.
 - Wired durable operation-ledger claims into sandbox workspace file writes and GitHub staging. The tools now require the registered user-owned Eve session, derive a stable idempotency key from the Eve call ID and payload hash, acquire and renew a fenced workspace lease before the write, and persist the successful result for safe replay. Dependency and snapshot operations remain a separate concurrency gate.
 - Added per-user model preferences backed by Neon Postgres, a same-origin authenticated preference API, a browser model selector for new sessions, and Eve dynamic model routing. The server only accepts the live-verified AI Gateway allowlist: GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5.
 - Applied migration `0002_user_model_preferences.sql` to the isolated Preview branch and verified the `app.user_preferences` table and its SHA-256 checksum. The production branch was not modified.
