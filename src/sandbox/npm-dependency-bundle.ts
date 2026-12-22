@@ -336,7 +336,7 @@ export async function acquireNpmDependencyBundle(
     );
   }
 
-  const npmVersionMatch = /^npm@(\\d+\\.\\d+\\.\\d+)(?:\\+.*)?$/.exec(plan.packageManager ?? "");
+  const npmVersionMatch = /^npm@(\d+\.\d+\.\d+)(?:\+.*)?$/.exec(plan.packageManager ?? "");
   if (!npmVersionMatch) {
     return blocked(target.canonical, commitSha, "The immutable npm plan does not pin an exact npm CLI version.");
   }
