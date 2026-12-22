@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS app.workspace_snapshots (
   object_key text NOT NULL
     CHECK (
       object_key ~ (
-        '^tenants/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/workspaces/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/snapshots/[0-9a-f]{64}\\.tar\\.gz
+        '^tenants/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/workspaces/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/snapshots/[0-9a-f]{64}\.tar\.gz$'
+      )
+    ),
   archive_sha256 text NOT NULL
     CHECK (archive_sha256 ~ '^[0-9a-f]{64}$'),
   manifest_sha256 text NOT NULL
