@@ -28,7 +28,9 @@ describe("measureWorkspaceUsage", () => {
       stderr: "",
     }));
     await measureWorkspaceUsage({ run }, "acme/my-app");
-    expect(run.mock.calls[0]?.[0].command).toContain("'projects/acme/my-app'");
+    expect(run).toHaveBeenCalledWith({
+      command: "mkdir -p -- 'projects/acme/my-app' && du -sb -- 'projects/acme/my-app' && find 'projects/acme/my-app' -type f | wc -l",
+    });
   });
 
   it("fails closed when measurement fails or output is malformed", async () => {
