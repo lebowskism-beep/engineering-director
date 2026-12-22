@@ -37,6 +37,13 @@ export async function GET(): Promise<Response> {
     return new Response(null, { status: 404 });
   }
 
+  const endpointHost = /^https:\/\/([^/]+)/.exec(config.endpoint)?.[1] ?? "invalid";
+  console.info("[storage-smoke] configured endpoint", {
+    endpointHost,
+    region: config.region,
+    branchId: config.branchId,
+  });
+
   const storage = createNeonObjectStorage(config);
   const tenantId = randomUUID();
   const workspaceId = randomUUID();
