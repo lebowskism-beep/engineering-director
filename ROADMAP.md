@@ -53,7 +53,8 @@
 - [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
 - [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
 - [x] Add a helper that reads tenant identity only from Eve's verified session context, never from model tool arguments.
-- [ ] Verify real Managed Better Auth tokens and JWKS rotation against the connected Neon Preview branch; test browser bearer-token transport and tenant switching. CI run #1197 validates local-key JWT tests and the build, but does not use live Neon credentials.
+- [x] Require Neon Managed Better Auth JWTs to use EdDSA and the issuer origin derived from the configured HTTPS auth URL; local tests reject wrong issuers and expired tokens.
+- [ ] Verify real Managed Better Auth tokens, JWKS rotation, same-origin cookie/JWT transport, trusted-domain configuration, and tenant switching against the connected Neon Preview branch.
 - [ ] Add tenant-scoped repository methods and integration tests against Neon for membership checks, operation idempotency, fencing tokens, and lease claims.
 - [x] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, required subject/expiration claims, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
@@ -65,7 +66,9 @@
 - [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
 - [x] Add a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
 - [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
-- [ ] Enable dependency-bearing execution for general use after exact toolchain provisioning, live approval-flow and microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
+- [x] Add bounded npm CLI metadata resolution, trusted archive acquisition, manual extraction runtime, and isolated extraction tests; these components are not yet wired into the bundle manifest or installer.
+- [ ] Integrate the verified npm CLI toolchain archive into bundle acquisition and offline installation, then verify it in a live hosted approval/microVM session.
+- [ ] Enable dependency-bearing execution for general use after toolchain integration, live approval-flow and microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
 - [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
 - [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
 - [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
@@ -81,13 +84,15 @@
 - [x] Forward cancellation through the npm bundle acquisition microVM lifecycle, including creation, setup, artifact staging, archive preflight, and snapshot creation; add signal-forwarding regression coverage.
 
 ## Phase 5: customer-facing platform
-- [ ] Build the browser application shell and sign-in/sign-up flow using the current Neon Managed Better Auth SDK.
+- [x] Implement the Next.js application shell, Neon Managed Better Auth sign-in/sign-up client and same-origin auth proxy, tenant/workspace APIs, repository workspace picker, and Eve chat interface.
+- [ ] Verify browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery on a protected Preview deployment.
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
 - [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
 - [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
 - [x] Add `create_workspace` as an authenticated tenant-scoped Eve tool with a session/repository idempotency key.
 - [x] Automatically select a user's only active workspace; require explicit workspace selection when several exist.
-- [ ] Build browser sign-up/sign-in, tenant selection and organization creation UI, and wire a customer-facing workspace picker into session startup.
+- [x] Build browser sign-up/sign-in, tenant selection, repository workspace picker, and agent chat shell.
+- [ ] Add named organization creation, invitations, membership management, and verify the complete browser-to-Eve flow on Preview.
 - [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
