@@ -529,7 +529,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
         });
         if (
           verification.exitCode !== 0 ||
-          verification.stdout.trim().split(/\\s+/)[0] !== digest
+          verification.stdout.trim().split(/\s+/)[0] !== digest
         ) {
           throw new Error("A stored artifact blob does not match its content-addressed SHA-256 path.");
         }
