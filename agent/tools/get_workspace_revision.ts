@@ -2,18 +2,21 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { getWorkspaceRevision } from "../lib/workspace-revisions.js";
+import { getCallerWorkspaceDatabaseRevision } from "../lib/workspace-operation.js";
 
 export default defineTool({
-  description: "Read the current trusted revision of one repository's session workspace. Pass this exact revision to an approval-gated test or install tool. A revision is unstable while a workspace write or staging operation is in progress.",
+  description: "Read both the session-local revision and the durable tenant-scoped workspace revision. Pass both exact values to approval-gated test/install tools; the durable revision detects changes made from other sessions."
   inputSchema: z.object({
     repository: z.string().min(1).max(300),
   }),
-  execute({ repository }) {
+  async execute({ repository }, ctx) {
     const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
     const state = getWorkspaceRevision(canonicalRepository);
+    const databaseRevision = await getCallerWorkspaceDatabaseRevision(ctx);
     return {
       repository: canonicalRepository,
       revision: state.revision,
+      databaseRevision,
       stable: state.activeMutations === 0,
       activeMutations: state.activeMutations,
     };
