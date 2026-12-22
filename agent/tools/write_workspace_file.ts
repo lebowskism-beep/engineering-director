@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { beginWorkspaceMutation } from "../lib/workspace-revisions.js";
 import { z } from "zod";
 import {
   assertWorkspaceCapacity,
@@ -22,6 +23,8 @@ export default defineTool({
   }),
   async execute({ repository, path, content }, ctx) {
     const target = workspaceFilePath(repository, path);
+    const finishMutation = beginWorkspaceMutation(target.repository);
+    try {
     const sizeBytes = validateWorkspaceText(content);
     const sandbox = await ctx.getSandbox();
     const existing = await sandbox.readTextFile({ path: target.path });
@@ -50,5 +53,8 @@ export default defineTool({
       written: true,
       location: target.path,
     };
+    } finally {
+      finishMutation();
+    }
   },
 });
