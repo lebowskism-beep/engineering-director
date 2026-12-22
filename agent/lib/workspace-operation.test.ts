@@ -20,12 +20,16 @@ const mock = vi.hoisted(() => {
   const findWorkspaceAccess = vi.fn(async () => ({ status: "active" }));
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
+  const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
+    revision: 5, stable: true, leaseValid: null,
+  }));
   const requireWorkspaceCaller = vi.fn(() => caller);
   const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
   return {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
     query, client, findWorkspaceAccess, findRegisteredAgentSession,
-    getWorkspaceDatabaseRevision, requireWorkspaceCaller, withDatabaseTransaction,
+    getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
+    requireWorkspaceCaller, withDatabaseTransaction,
   };
 });
 
@@ -38,6 +42,7 @@ vi.mock("../../src/db/agent-sessions.js", () => ({
 vi.mock("../../src/db/workspaces.js", () => ({
   findWorkspaceAccess: mock.findWorkspaceAccess,
   getWorkspaceDatabaseRevision: mock.getWorkspaceDatabaseRevision,
+  getWorkspaceDatabaseRevisionState: mock.getWorkspaceDatabaseRevisionState,
 }));
 vi.mock("../../src/db/operations.js", () => ({
   claimOperation: vi.fn(),
@@ -50,6 +55,7 @@ vi.mock("../../src/db/transaction.js", () => ({
 
 import {
   getCallerWorkspaceDatabaseRevision,
+  getCallerWorkspaceDatabaseRevisionState,
   withWorkspaceSnapshotLock,
 } from "./workspace-operation.js";
 
@@ -122,6 +128,20 @@ describe("workspace snapshot coordination", () => {
   it("returns the durable workspace revision for the verified caller", async () => {
     await expect(getCallerWorkspaceDatabaseRevision(ctx)).resolves.toBe(5);
     expect(mock.getWorkspaceDatabaseRevision).toHaveBeenCalledWith(
+      expect.anything(),
+      mock.tenantId,
+      mock.workspaceId,
+      mock.userSubject,
+    );
+  });
+});
+
+describe("getCallerWorkspaceDatabaseRevisionState", () => {
+  it("returns durable revision and lock state for the verified caller", async () => {
+    await expect(getCallerWorkspaceDatabaseRevisionState(ctx)).resolves.toEqual({
+      revision: 5, stable: true, leaseValid: null,
+    });
+    expect(mock.getWorkspaceDatabaseRevisionState).toHaveBeenCalledWith(
       expect.anything(),
       mock.tenantId,
       mock.workspaceId,
