@@ -1,6 +1,7 @@
 export interface WorkspaceFileRecord {
   repository: string;
   path: string;
+  hasBaseline: boolean;
 }
 
 export function workspaceFileKey(repository: string, path: string): string {
@@ -15,6 +16,14 @@ export function listWorkspaceFiles(
     .filter((record) => record.repository === repository)
     .map((record) => record.path)
     .sort();
+}
+
+export function getWorkspaceFileRecord(
+  records: Record<string, WorkspaceFileRecord>,
+  repository: string,
+  path: string,
+): WorkspaceFileRecord | undefined {
+  return records[workspaceFileKey(repository, path)];
 }
 
 export function hasWorkspaceFile(
