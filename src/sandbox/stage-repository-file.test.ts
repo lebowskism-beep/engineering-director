@@ -129,6 +129,26 @@ describe("stageRepositoryFile", () => {
     expect(result.commitSha).toBe(commitSha);
   });
 
+  it("does not advance trusted baseline metadata when the sandbox write fails", async () => {
+    const content = "new source";
+    const setBaseline = vi.fn();
+    const registerWorkspaceFile = vi.fn();
+    await expect(stageRepositoryFile(
+      { repository, path: pathName, commitSha },
+      {
+        readFile: async (_repository, path, ref) => source(ref, content, { path }),
+        readWorkspaceFile: async () => null,
+        writeFile: async () => { throw new Error("sandbox write failed"); },
+        getBaseline: () => undefined,
+        setBaseline,
+        registerWorkspaceFile,
+        assertCapacity: async () => undefined,
+      },
+    )).rejects.toThrow("sandbox write failed");
+    expect(setBaseline).not.toHaveBeenCalled();
+    expect(registerWorkspaceFile).not.toHaveBeenCalled();
+  });
+
   it("refuses to overwrite local edits relative to the trusted previous baseline", async () => {
     const previous = "old source";
     const readFile = vi.fn(async (_repository: string, path: string, ref: string) =>
