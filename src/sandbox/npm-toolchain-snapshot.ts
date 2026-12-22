@@ -7,6 +7,7 @@ const TOOLCHAIN_DIRECTORY = "/vercel/sandbox/.engineering-director-toolchain";
 const TOOLCHAIN_PACKAGE_JSON = `${TOOLCHAIN_DIRECTORY}/package.json`;
 const TOOLCHAIN_LOCKFILE = `${TOOLCHAIN_DIRECTORY}/package-lock.json`;
 const TOOLCHAIN_NPM_CLI = `${TOOLCHAIN_DIRECTORY}/node_modules/npm/bin/npm-cli.js`;
+const BUNDLE_MANIFEST = "/vercel/sandbox/project/.engineering-director/bundle-manifest.json";
 const TOOLCHAIN_MANIFEST = "/vercel/sandbox/project/.engineering-director/npm-toolchain.json";
 const TOOLCHAIN_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_TOOLCHAIN_LOCK_BYTES = 2 * 1024 * 1024;
@@ -33,6 +34,9 @@ export interface NpmToolchainDependencies {
 
 export interface NpmToolchainSnapshotInput {
   sourceBundleId: string;
+  repository: string;
+  commitSha: string;
+  planId: string;
   packageManager: string;
   nodeEngine: string | null;
   signal?: AbortSignal;
@@ -193,6 +197,48 @@ export async function prepareNpmToolchainSnapshot(
       };
     }
 
+    const bundleBytes = await sandbox.readFileToBuffer({ path: BUNDLE_MANIFEST });
+    if (!bundleBytes || bundleBytes.byteLength === 0 || bundleBytes.byteLength > 256 * 1024) {
+      return {
+        status: "blocked",
+        sourceBundleId: input.sourceBundleId,
+        reason: "The source dependency bundle is missing a valid bounded manifest.",
+      };
+    }
+    let bundleManifest: unknown;
+    try {
+      bundleManifest = JSON.parse(bundleBytes.toString("utf8"));
+    } catch {
+      return {
+        status: "blocked",
+        sourceBundleId: input.sourceBundleId,
+        reason: "The source dependency bundle manifest is not valid JSON.",
+      };
+    }
+    if (
+      typeof bundleManifest !== "object" ||
+      bundleManifest === null ||
+      Array.isArray(bundleManifest) ||
+      !("schemaVersion" in bundleManifest) ||
+      bundleManifest.schemaVersion !== 1 ||
+      !("repository" in bundleManifest) ||
+      bundleManifest.repository !== input.repository ||
+      !("commitSha" in bundleManifest) ||
+      bundleManifest.commitSha !== input.commitSha.toLowerCase() ||
+      !("planId" in bundleManifest) ||
+      bundleManifest.planId !== input.planId.toLowerCase() ||
+      !("packageManager" in bundleManifest) ||
+      bundleManifest.packageManager !== input.packageManager ||
+      !("nodeEngine" in bundleManifest) ||
+      bundleManifest.nodeEngine !== input.nodeEngine
+    ) {
+      return {
+        status: "blocked",
+        sourceBundleId: input.sourceBundleId,
+        reason: "The source dependency bundle does not match the immutable npm plan and runtime requirements.",
+      };
+    }
+
     const packageJson = JSON.stringify({
       name: "engineering-director-npm-toolchain",
       version: "1.0.0",
@@ -283,6 +329,9 @@ export async function prepareNpmToolchainSnapshot(
     const manifest = {
       schemaVersion: 1,
       sourceBundleId: input.sourceBundleId,
+      repository: input.repository,
+      commitSha: input.commitSha.toLowerCase(),
+      planId: input.planId.toLowerCase(),
       packageManager: input.packageManager,
       npmVersion,
       nodeVersion,
