@@ -44,17 +44,6 @@ export class WorkspaceSnapshotPersistenceError extends Error {
   }
 }
 
-export class WorkspaceSnapshotReconciliationRequiredError extends Error {
-  constructor(
-    readonly operationId: string,
-    readonly snapshotId: string | null,
-    readonly originalError: unknown,
-  ) {
-    super("The workspace snapshot operation requires reconciliation before the workspace can be used again.");
-    this.name = "WorkspaceSnapshotReconciliationRequiredError";
-  }
-}
-
 export interface PersistWorkspaceSnapshotInput {
   tenantId: string;
   workspaceId: string;
@@ -142,7 +131,11 @@ export async function persistWorkspaceSnapshot(
     );
   } catch (error) {
     if (error instanceof WorkspaceSnapshotError) throw error;
-    throw new WorkspaceSnapshotReconciliationRequiredError(input.operationId, null, error);
+    throw new WorkspaceSnapshotPersistenceError(
+      "The snapshot reservation outcome is uncertain and requires reconciliation.",
+      false,
+      { cause: error },
+    );
   }
 
   if (intent.status === "delete_pending" || intent.status === "deleted") {
