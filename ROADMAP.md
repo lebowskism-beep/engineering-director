@@ -142,6 +142,7 @@ No production deployment is configured or permitted by default. A human must exp
 - [ ] Add GitHub Actions Android typecheck/test/build and debug APK artifact workflow. Keep signing keys out of Git.
 - [ ] Evaluate self-hosted Next.js + Eve topology. Render is a candidate only; prove workflow persistence, callbacks, streaming, restarts, and auth before selecting it.
 - [ ] Implement and verify a non-Vercel isolated execution provider behind ExecutionProvider. Vercel Sandbox remains the only current enabled provider; moving the web server alone is not a full Vercel exit.
+- [ ] Replace the current Vercel AI Gateway dependency with direct provider SDKs or an independent gateway while preserving model allowlists, per-user preferences, server-only credentials, streaming/tool compatibility, and spend controls.
 - [ ] Complete end-to-end Android install, authentication, workspace selection, Eve chat, approvals, and session recovery tests.
 - [ ] Obtain explicit approval before creating paid hosting/execution resources, configuring signing credentials, or publishing a release APK.
 
