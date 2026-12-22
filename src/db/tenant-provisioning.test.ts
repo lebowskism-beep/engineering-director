@@ -196,5 +196,5 @@ describe("first-tenant provisioning", () => {
 
     await expect(createTenantForUser(asClient, input)).rejects.toThrow("audit write failed");
     expect(query).toHaveBeenCalledTimes(6);
-  });;
+  });
 });
