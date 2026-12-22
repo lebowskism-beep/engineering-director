@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { localDev, placeholderAuth, vercelOidc } from "eve/channels/auth";
 import { type EveAuthFn, eveChannel } from "eve/channels/eve";
 import { neonManagedAuth } from "../../src/auth/neon-managed-auth.js";
@@ -15,7 +16,39 @@ const localDevUser: EveAuthFn = async (request) => {
     : null;
 };
 
+// CI-only bearer auth lets the restart harness address a separately running
+// Eve dev process. It is disabled unless CI, Eve dev mode, mock models, and a
+// per-run random token are all present. It is not a production auth mechanism.
+const ciRestartAuth: EveAuthFn = async (request) => {
+  if (
+    process.env.CI !== "true" ||
+    process.env.EVE_DEV !== "1" ||
+    process.env.EVE_MOCK_MODEL !== "1"
+  ) {
+    return null;
+  }
+
+  const expected = process.env.EVE_EVAL_AUTH_TOKEN;
+  const authorization = request.headers.get("authorization") ?? "";
+  const match = /^Bearer (.+)$/i.exec(authorization);
+  if (!expected || !match) return null;
+
+  const supplied = Buffer.from(match[1], "utf8");
+  const secret = Buffer.from(expected, "utf8");
+  if (supplied.length !== secret.length || !timingSafeEqual(supplied, secret)) {
+    return null;
+  }
+
+  return {
+    attributes: {},
+    authenticator: "ci-restart-test",
+    principalId: "ci-restart-test",
+    principalType: "user",
+    allowAgentInfo: true,
+  };
+};
+
 // placeholderAuth keeps every other production request closed.
 export default eveChannel({
-  auth: [neonManagedAuth(), vercelOidc(), localDevUser, placeholderAuth()],
+  auth: [neonManagedAuth(), vercelOidc(), localDevUser, ciRestartAuth, placeholderAuth()],
 });
