@@ -38,34 +38,33 @@ export default defineTool({
   description: "Restore a previously committed durable checkpoint into an empty session workspace. This writes the checkpoint's registered files into the current workspace, restores their immutable source-baseline metadata, and does not write to GitHub. It requires explicit human approval and refuses to overwrite any already registered workspace files.",
   inputSchema,
   approval: {
-    async request(input: RestoreInput) {
-      const repository = canonicalRepository(input.repository);
-      if (!isWorkspaceRevisionCurrent(repository, input.workspaceRevision)) {
-        return {
-          approved: false,
-          reason: "The session workspace changed after the restore was prepared. Read the current revision and request approval again.",
-        };
+    request: ({ toolInput }) => {
+      if (process.env.VERCEL !== "1") {
+        return { type: "denied", reason: "Workspace checkpoint restore is available only in the hosted application runtime." };
       }
-      if (listRegisteredWorkspaceFiles(repository).length !== 0) {
-        return {
-          approved: false,
-          reason: "Restore is allowed only into an empty session workspace. Existing workspace files must be preserved or handled separately.",
-        };
+      const parsed = inputSchema.safeParse(toolInput);
+      if (!parsed.success) {
+        return { type: "denied", reason: "The checkpoint restore request is invalid." };
       }
       try {
+        const repository = canonicalRepository(parsed.data.repository);
+        if (!isWorkspaceRevisionCurrent(repository, parsed.data.workspaceRevision)) {
+          return { type: "denied", reason: "The session workspace changed. Read the current revision and request restore approval again." };
+        }
+        if (listRegisteredWorkspaceFiles(repository).length !== 0) {
+          return { type: "denied", reason: "Restore is allowed only into an empty session workspace." };
+        }
         getNeonObjectStorageConfig();
-      } catch {
+        return "user-approval";
+      } catch (error) {
         return {
-          approved: false,
-          reason: "Private workspace storage is not configured for this deployment.",
+          type: "denied",
+          reason: error instanceof Error ? error.message : "The workspace is not ready for restore.",
         };
       }
-      return {
-        title: "Restore durable workspace checkpoint",
-        description:
-          `Restore checkpoint ${input.snapshotId} (source workspace revision ${input.checkpointRevision}) into the empty ${repository} session workspace. This writes files to the current workspace but does not modify GitHub. The current durable workspace revision is ${input.workspaceDatabaseRevision}. Approve only if you intend to restore this exact checkpoint.`,
-      };
     },
+    prompt: ({ input }) =>
+      `Restore checkpoint ${input.snapshotId} (source workspace revision ${input.checkpointRevision}) into the empty ${canonicalRepository(input.repository)} session workspace. This writes files to the current workspace but does not modify GitHub. The current durable workspace revision is ${input.workspaceDatabaseRevision}. Approve only if you intend to restore this exact checkpoint.`,
   },
   async execute(input: RestoreInput, ctx) {
     const repository = canonicalRepository(input.repository);
@@ -155,7 +154,7 @@ export default defineTool({
         restoredBytes += Buffer.byteLength(entry.content, "utf8");
       }
 
-      completeMutation();
+      completeMutation?.();
       completeMutation = undefined;
       await operation.renewBeforeWrite();
       const result = {
