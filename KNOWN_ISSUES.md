@@ -29,6 +29,9 @@
 
 ## Execution and repository support
 
+- A provider-neutral execution contract is implemented, but Vercel remains the only enabled provider. Daytona is the leading alternate candidate, not yet approved or provisioned. Its VM isolation and explicit deny-all egress depend on the exact sandbox type and organization tier; these must be proven before any adapter can handle untrusted code. See `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`.
+
+
 - Disposable execution now goes through a provider-neutral contract. Vercel Sandbox is the only implemented adapter; no alternate execution provider has been provisioned or enabled. The contract is an architectural seam, not evidence that workloads have moved off Vercel.
 
 
