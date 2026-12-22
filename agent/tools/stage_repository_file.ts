@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { beginWorkspaceMutation } from "../lib/workspace-revisions.js";
 import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import {
@@ -20,7 +21,9 @@ export default defineTool({
     commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
   }),
   async execute({ repository, path, commitSha }, ctx) {
-    return stageRepositoryFile(
+    const finishMutation = beginWorkspaceMutation(repository);
+    try {
+      return await stageRepositoryFile(
       { repository, path, commitSha },
       {
         readFile: readRepositoryFile,
@@ -41,6 +44,9 @@ export default defineTool({
           assertWorkspaceCapacity({ usage, additionalBytes, additionalFiles });
         },
       },
-    );
+      );
+    } finally {
+      finishMutation();
+    }
   },
 });
