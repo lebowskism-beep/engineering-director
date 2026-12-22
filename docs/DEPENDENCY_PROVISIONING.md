@@ -2,7 +2,7 @@
 
 ## Status
 
-The trusted single-artifact downloader is now implemented as an internal library primitive with a fixed npm registry origin, manual redirect rejection, a 50 MiB streaming byte cap, a 30-second abortable timeout, and SRI verification before returning bytes. It is not exposed as an agent tool, is not wired to an immutable-lockfile broker, does not transfer bytes to the sandbox, and does not install or extract packages. The current implementation can inspect npm lockfiles, verify supplied bytes, and exercise the downloader with mocked responses; it is not yet a complete dependency acquisition workflow.
+The internal acquisition chain now has three components: a pure npm v2/v3 lockfile selector, a fixed-origin single-artifact downloader, and a broker that fetches package-lock.json itself at a full immutable Git commit SHA. The broker verifies repository/path/ref/size provenance, derives URL and SRI metadata from the selected lockfile entry, downloads the artifact, and independently verifies its bytes. It returns bytes only to trusted server-side callers. It is not exposed as an agent tool, does not transfer bytes to the sandbox, and does not install or extract packages. Live registry access, transfer, and installation remain unimplemented.
 
 ## Goal
 
