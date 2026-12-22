@@ -7,11 +7,11 @@
 
 ## Phase 1: safe agent foundation
 - [x] Eve agent definition and operating instructions.
-- [ ] Deterministic action classification.
-- [ ] Repository target validation.
-- [ ] Structured planning tool.
-- [ ] Architect and QA reviewer subagents.
-- [ ] Project documentation and CI.
+- [x] Deterministic action classification.
+- [x] Repository target validation.
+- [x] Structured planning tool.
+- [x] Architect and QA reviewer subagents.
+- [x] Project documentation and CI workflow.
 - [ ] Verify CI, typecheck, tests, and eve build.
 
 ## Phase 2: read-only project inspection
