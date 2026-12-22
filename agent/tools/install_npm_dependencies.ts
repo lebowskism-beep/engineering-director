@@ -107,6 +107,9 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
+      if (process.env.VERCEL !== "1") {
+        return { type: "denied", reason: "This approved workflow is available only in the hosted Vercel runtime." };
+      }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) {
         return { type: "denied", reason: "The offline npm install request is invalid." };
