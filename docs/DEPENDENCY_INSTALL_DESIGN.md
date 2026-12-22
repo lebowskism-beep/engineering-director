@@ -2,7 +2,7 @@
 
 ## Status
 
-Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, a bounded archive preflight, and an internal transactional coordinator for graph-wide artifact acquisition.
+Implemented prototype with strict release blockers. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, bounded archive preflight, transactional graph acquisition, and separate every-call approval-gated Eve tools for acquisition and offline installation/testing.
 
 The coordinator is wired to an internal Vercel Sandbox snapshot adapter. The adapter creates a fresh deny-network microVM, transfers verified artifacts, runs archive preflight without extraction, and commits the bundle as a snapshot. An internal installer restores that snapshot into another fresh deny-network microVM, verifies bundle provenance and artifact SHA-256 values, checks the exact Node/npm toolchain, rewrites a disposable lockfile, runs offline npm installation with lifecycle scripts disabled, and executes only the fixed Node test command. CI typecheck, unit tests, and Eve build pass; live hosted microVM execution has not been verified. Separate acquisition and installation tools now require Eve's always-on human approval policy. No general build command is enabled. The archive parser is never called in the trusted Eve application process.
 
