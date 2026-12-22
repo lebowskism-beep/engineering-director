@@ -116,15 +116,24 @@ describe("fetchVerifiedNpmArtifact", () => {
     })).rejects.toThrow("empty artifact");
   });
 
-  it("rejects integrity mismatches, missing hashes, and SHA-1-only hashes", async () => {
+  it("rejects an artifact whose bytes do not match valid lockfile integrity", async () => {
+    const differentBytes = Buffer.from("different package bytes");
+    const differentIntegrity = "sha512-" + createHash("sha512").update(differentBytes).digest("base64");
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, differentIntegrity, {
+      fetchImpl: fetchStub(response()),
+    })).rejects.toThrow("integrity verification failed");
+  });
+
+  it("rejects missing, malformed, and SHA-1-only metadata before network access", async () => {
     const fetchImpl = vi.fn(async () => response()) as unknown as typeof fetch;
     await expect(fetchVerifiedNpmArtifact(tarballUrl, "sha512-YWJj", { fetchImpl }))
-      .rejects.toThrow("integrity verification failed");
+      .rejects.toThrow("integrity metadata is malformed");
     await expect(fetchVerifiedNpmArtifact(tarballUrl, null, { fetchImpl }))
-      .rejects.toThrow("integrity verification failed");
+      .rejects.toThrow("integrity metadata is missing");
     const sha1 = "sha1-" + createHash("sha1").update(artifact).digest("base64");
     await expect(fetchVerifiedNpmArtifact(tarballUrl, sha1, { fetchImpl }))
       .rejects.toThrow("SHA-1-only");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects an already-aborted caller signal before making a request", async () => {
