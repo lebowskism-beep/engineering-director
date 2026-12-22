@@ -249,7 +249,9 @@ export async function claimOperation(
       return { status: "already_running", operationId: existing.id };
     }
     return { status: "workspace_busy" };
-  }  if (existing?.status === "running") {
+  }
+
+  if (existing?.status === "running") {
     await quarantineWorkspace(client, input.tenantId, input.workspaceId, existing.id);
     return { status: "needs_reconciliation", operationId: existing.id };
   }
