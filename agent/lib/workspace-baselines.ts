@@ -111,3 +111,25 @@ export function listRegisteredWorkspaceFiles(repository: string): string[] {
   }
   return [...paths].sort();
 }
+
+/** Preflight both trusted indexes before an external sandbox write occurs. */
+export function assertWorkspaceTrackingCapacity(
+  repository: string,
+  path: string,
+  hasBaseline: boolean,
+): void {
+  const fileKey = workspaceFileKey(repository, path);
+  const baselineKey = workspaceBaselineKey(repository, path);
+  const files = workspaceFileIndex.get();
+  const baselines = workspaceBaselines.get();
+  if (!Object.hasOwn(files, fileKey) && Object.keys(files).length >= MAX_TRACKED_WORKSPACE_FILES) {
+    throw new Error("The session has reached its 400-file workspace tracking limit.");
+  }
+  if (
+    hasBaseline &&
+    !Object.hasOwn(baselines, baselineKey) &&
+    Object.keys(baselines).length >= MAX_TRACKED_BASELINES
+  ) {
+    throw new Error("The session has reached its 400-file baseline tracking limit.");
+  }
+}
