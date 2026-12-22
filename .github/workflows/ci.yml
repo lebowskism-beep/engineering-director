@@ -101,6 +101,13 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:3000/eve/v1/health; then
+              flow_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:3000/.well-known/workflow/v1/flow || true)"
+              if [[ "$flow_status" != "404" ]]; then
+                cat /tmp/engineering-director-next.log
+                echo "Internal Workflow flow route must not be reachable through the public Next.js origin (got HTTP $flow_status)."
+                exit 1
+              fi
+              echo "Internal Workflow flow route is not exposed through the public Next.js origin."
               exit 0
             fi
             if ! kill -0 "$server_pid" 2>/dev/null; then
