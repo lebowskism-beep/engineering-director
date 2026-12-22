@@ -80,6 +80,12 @@ COMMENT ON TABLE app.workspace_snapshots IS
 COMMENT ON COLUMN app.workspaces.last_checkpoint_id IS
   'Latest committed workspace snapshot. Only trusted server code may update this reference after verifying the object checksum.';
 
+-- 0002 predates the central migration-ID insertion in the guarded runner.
+-- Record it here for databases where that migration was applied manually.
+INSERT INTO app.schema_migrations (migration_id)
+VALUES ('0002_user_model_preferences')
+ON CONFLICT (migration_id) DO NOTHING;
+
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0003_workspace_snapshots')
 ON CONFLICT (migration_id) DO NOTHING;
