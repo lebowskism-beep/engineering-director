@@ -98,7 +98,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("attaches the user's allowlisted model preference to the verified Eve identity", async () => {
-    const resolveModelPreference = vi.fn(async () => "anthropic/claude-fable-5.2" as const);
+    const resolveModelPreference = vi.fn(async () => "anthropic/claude-sonnet-5.5" as const);
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -117,7 +117,7 @@ describe("Neon Managed Better Auth verification", () => {
     });
 
     await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: "anthropic/claude-fable-5.2" },
+      attributes: { modelId: "anthropic/claude-sonnet-5.5" },
     });
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
   });
