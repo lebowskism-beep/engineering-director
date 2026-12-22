@@ -103,8 +103,16 @@ function toRecord(row: Record<string, unknown>): WorkspaceSnapshotRecord {
     typeof row.bucketName !== "string" ||
     typeof row.objectKey !== "string" ||
     typeof row.archiveSha256 !== "string" ||
+    !SHA256_PATTERN.test(row.archiveSha256) ||
     typeof row.manifestSha256 !== "string" ||
-    !(row.sourceCommit === null || typeof row.sourceCommit === "string") ||
+    !SHA256_PATTERN.test(row.manifestSha256) ||
+    !(row.sourceCommit === null ||
+      (typeof row.sourceCommit === "string" && SOURCE_COMMIT_PATTERN.test(row.sourceCommit))) ||
+    !isValidTenantId(String(row.tenantId)) ||
+    !isValidTenantId(String(row.workspaceId)) ||
+    row.objectKey !== `tenants/${String(row.tenantId)}/workspaces/${String(row.workspaceId)}/snapshots/${row.archiveSha256}.tar.gz` ||
+    byteCount < 1 || byteCount > MAX_ARCHIVE_BYTES ||
+    fileCount < 1 || fileCount > MAX_FILES ||
     !["pending", "committed", "needs_reconciliation", "delete_pending", "deleted"].includes(String(row.status))
   ) {
     throw new Error("Workspace snapshot database record is invalid.");
@@ -333,6 +341,7 @@ export async function commitWorkspaceSnapshot(
     !isValidTenantId(input.snapshotId) ||
     input.userSubject.length < 1 ||
     input.userSubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.userSubject) ||
     !SHA256_PATTERN.test(input.verifiedArchiveSha256) ||
     !Number.isSafeInteger(input.verifiedByteCount) ||
     input.verifiedByteCount < 1 ||
@@ -454,6 +463,7 @@ export async function markWorkspaceSnapshotNeedsReconciliation(
     !isValidTenantId(input.snapshotId) ||
     input.userSubject.length < 1 ||
     input.userSubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.userSubject) ||
     !/^[a-z0-9_]{1,100}$/.test(input.errorCode)
   ) {
     throw new WorkspaceSnapshotError("invalid_input", "Workspace snapshot reconciliation metadata is invalid.");
@@ -481,4 +491,13 @@ export async function markWorkspaceSnapshotNeedsReconciliation(
   if (updated.rowCount !== 1) {
     throw new WorkspaceSnapshotError("snapshot_state_conflict", "The pending workspace snapshot could not be moved to reconciliation.");
   }
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'workspace.snapshot.needs_reconciliation',
+       jsonb_build_object('snapshotId', $4::uuid, 'errorCode', $5)
+     )`,
+    [input.tenantId, input.userSubject, input.workspaceId, input.snapshotId, input.errorCode],
+  );
 }
