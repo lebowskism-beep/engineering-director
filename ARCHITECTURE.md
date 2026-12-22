@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations through Eve's native session sandbox. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations and immutable-commit GitHub file staging through Eve's native session sandbox. Terminal execution, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -14,6 +14,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 - **Inspection boundary:** repository metadata, directory listings (maximum 100 entries), and UTF-8 file reads (maximum 100 KB).
 - **Sandbox boundary:** Eve-owned per-session workspace accessed by authored tools through `ctx.getSandbox()`; the Vercel provider uses deny-all network policy.
 - **Workspace boundary:** fixed repository-scoped paths, bounded text reads/writes, and traversal rejection.
+- **Staging boundary:** trusted runtime fetches regular UTF-8 text from GitHub at a validated immutable commit SHA, then writes it into the sandbox without exposing credentials.
 - **Validation boundary (future):** fixed allow-listed commands with captured exit codes and bounded output.
 - **Change review boundary (future):** bounded diff returned for human review; no automatic push or merge.
 - **Human approval boundary:** consequential actions wait for explicit approval.
@@ -24,7 +25,7 @@ Phase 3 adds scoped workspace file operations through Eve's native session sandb
 - `src/security/`: safe repository target parsing.
 - `src/planning/`: plan contracts and generation.
 - `src/github/`: bounded read-only GitHub API adapter and tests.
-- `src/sandbox/`: scoped workspace path and content validation.
+- `src/sandbox/`: scoped workspace path, content validation, and repository staging.
 - `docs/`: operational policies and design notes.
 
 ## Trust model
