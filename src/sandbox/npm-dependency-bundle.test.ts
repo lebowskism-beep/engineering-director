@@ -314,6 +314,24 @@ describe("acquireNpmDependencyBundle", () => {
     expect(transaction.rollback).toHaveBeenCalledOnce();
   });
 
+  it("rolls back when cancellation arrives after the last artifact but before commit", async () => {
+    const { transaction } = makeTransaction();
+    const controller = new AbortController();
+    const stage = transaction.stageVerifiedArtifact.bind(transaction);
+    transaction.stageVerifiedArtifact = vi.fn(async (input) => {
+      const report = await stage(input);
+      if (input.name === "beta") controller.abort();
+      return report;
+    });
+    await expect(acquireNpmDependencyBundle(
+      { repository, commitSha, planId },
+      dependencies(transaction),
+      { signal: controller.signal },
+    )).rejects.toThrow("cancelled before commit");
+    expect(transaction.commit).not.toHaveBeenCalled();
+    expect(transaction.rollback).toHaveBeenCalledOnce();
+  });
+
   it("does not attempt rollback after the sink has committed", async () => {
     const { transaction } = makeTransaction();
     vi.spyOn(transaction, "commit").mockResolvedValue({
