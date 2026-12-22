@@ -3,6 +3,7 @@ import type { DatabaseTransactionClient } from "./transaction.js";
 import {
   commitWorkspaceSnapshot,
   createWorkspaceSnapshotIntent,
+  getLatestCommittedWorkspaceSnapshot,
   markWorkspaceSnapshotNeedsReconciliation,
   type CreateWorkspaceSnapshotIntentInput,
 } from "./workspace-snapshots.js";
@@ -195,5 +196,84 @@ describe("workspace snapshot lifecycle repository", () => {
     expect(query.mock.calls[0]?.[0]).toContain("status = 'needs_reconciliation'");
     expect(query.mock.calls[0]?.[1]).toEqual([tenantId, workspaceId, snapshotId, userSubject, "upload_timeout"]);
     expect(query.mock.calls[1]?.[0]).toContain("workspace.snapshot.needs_reconciliation");
+  });
+});
+
+describe("latest committed workspace checkpoint lookup", () => {
+  it("returns only the committed checkpoint owned by the selected tenant workspace", async () => {
+    const { client, query } = createClient([{
+      rows: [{
+        ...record("committed"),
+        repository: "https://github.com/acme/engineering-director",
+        currentWorkspaceRevision: "8",
+        activeOperationId: null,
+        leaseValid: null,
+        workspaceStatus: "active",
+        memberRole: "owner",
+      }],
+    }]);
+
+    const result = await getLatestCommittedWorkspaceSnapshot(client, {
+      tenantId, workspaceId, userSubject,
+    });
+
+    expect(result).toMatchObject({
+      repository: "acme/engineering-director",
+      currentWorkspaceRevision: 8,
+      snapshot: { id: snapshotId, status: "committed", workspaceRevision: 7 },
+    });
+    expect(query.mock.calls[0]?.[0]).toContain("workspace.last_checkpoint_id");
+    expect(query.mock.calls[0]?.[0]).toContain("snapshot.status = 'committed'");
+  });
+
+  it("rejects a missing checkpoint and a viewer", async () => {
+    const missing = createClient([{
+      rows: [{
+        ...record("committed"),
+        id: null,
+        repository: "https://github.com/acme/engineering-director",
+        currentWorkspaceRevision: "8",
+        activeOperationId: null,
+        leaseValid: null,
+        workspaceStatus: "active",
+        memberRole: "owner",
+      }],
+    }]);
+    await expect(getLatestCommittedWorkspaceSnapshot(missing.client, {
+      tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("no committed checkpoint");
+
+    const viewer = createClient([{
+      rows: [{
+        ...record("committed"),
+        repository: "https://github.com/acme/engineering-director",
+        currentWorkspaceRevision: "8",
+        activeOperationId: null,
+        leaseValid: null,
+        workspaceStatus: "active",
+        memberRole: "viewer",
+      }],
+    }]);
+    await expect(getLatestCommittedWorkspaceSnapshot(viewer.client, {
+      tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("write access");
+  });
+
+  it("requires the expected live operation lease when restoring under a claim", async () => {
+    const { client } = createClient([{
+      rows: [{
+        ...record("committed"),
+        repository: "https://github.com/acme/engineering-director",
+        currentWorkspaceRevision: "8",
+        activeOperationId: "50000000-0000-4000-8000-000000000005",
+        leaseValid: true,
+        workspaceStatus: "active",
+        memberRole: "owner",
+      }],
+    }]);
+    await expect(getLatestCommittedWorkspaceSnapshot(client, {
+      tenantId, workspaceId, userSubject,
+      expectedOperationId: operationId,
+    })).rejects.toThrow("does not own the workspace lease");
   });
 });
