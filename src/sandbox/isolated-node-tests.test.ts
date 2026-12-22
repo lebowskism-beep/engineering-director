@@ -126,6 +126,24 @@ describe("runNodeTestsInIsolatedSandbox", () => {
     expect(createSandbox).not.toHaveBeenCalled();
   });
 
+  it("blocks high-confidence credentials embedded in otherwise ordinary source files", async () => {
+    const createSandbox = vi.fn();
+    const token = `github_pat_${"A".repeat(32)}`;
+    const report = await runNodeTestsInIsolatedSandbox(
+      {
+        repository,
+        files: [
+          { path: "package.json", content: JSON.stringify({ name: "fixture" }) },
+          { path: "test/basic.test.js", content: `const token = "${token}";` },
+        ],
+      },
+      { createSandbox },
+    );
+    expect(report.status).toBe("blocked");
+    expect(report.reason).toContain("high-confidence credential pattern");
+    expect(createSandbox).not.toHaveBeenCalled();
+  });
+
   it("blocks unsafe paths, duplicate paths, oversized files, and oversized workspaces", async () => {
     const createSandbox = vi.fn();
     const unsafe = await runNodeTestsInIsolatedSandbox(
