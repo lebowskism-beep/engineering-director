@@ -83,7 +83,8 @@
 ## Phase 5: customer-facing platform
 - [ ] Build the browser application shell and sign-in/sign-up flow using the current Neon Managed Better Auth SDK.
 - [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
-- [ ] Build browser sign-up/sign-in, tenant selection and organization creation UI, workspace creation, repository connection, and session-to-tenant persistence.
+- [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
+- [ ] Expose authenticated tenant/workspace APIs; build browser sign-up/sign-in, tenant selection and organization creation UI, and persist Eve session-to-workspace mappings.
 - [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
