@@ -4,6 +4,7 @@ import type { NeonObjectStorage } from "./neon-object-storage.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import {
   persistWorkspaceSnapshot,
+  loadLatestWorkspaceSnapshotForRestore,
   WorkspaceSnapshotPersistenceError,
   type WorkspaceSnapshotServiceDependencies,
 } from "./workspace-snapshot-service.js";
@@ -86,6 +87,75 @@ function fixture() {
 }
 
 describe("workspace snapshot storage saga", () => {
+
+  it("loads the latest committed checkpoint and verifies its archive before restore", async () => {
+    const f = fixture();
+    const row = {
+      ...f.intent,
+      status: "committed",
+      repository: "https://github.com/acme/engineering-director",
+      currentWorkspaceRevision: "8",
+      activeOperationId: null,
+      leaseValid: null,
+      workspaceStatus: "active",
+      memberRole: "owner",
+    };
+    const dbClient = {
+      query: vi.fn(async () => ({ rows: [row], rowCount: 1 })),
+      release: vi.fn(),
+    };
+    const dependencies: WorkspaceSnapshotServiceDependencies = {
+      ...f.dependencies,
+      withTransaction: async (work) => work(dbClient as never),
+    };
+    f.getArchive.mockResolvedValue({
+      body: f.archive.body,
+      contentLength: f.archive.byteCount,
+      etag: '"etag"',
+    });
+
+    const loaded = await loadLatestWorkspaceSnapshotForRestore({
+      tenantId, workspaceId, userSubject,
+    }, dependencies);
+
+    expect(loaded).toMatchObject({
+      repository: "acme/engineering-director",
+      currentWorkspaceRevision: 8,
+      snapshot: { id: snapshotId, status: "committed" },
+      decoded: { manifest: { workspaceRevision: 7 }, files: [{ path: "README.md" }] },
+    });
+    expect(dbClient.query).toHaveBeenCalledOnce();
+    expect(f.getArchive).toHaveBeenCalledWith(f.intent.objectKey, undefined);
+  });
+
+  it("refuses a missing or corrupted checkpoint object", async () => {
+    const missing = fixture();
+    const dbClient = {
+      query: vi.fn(async () => ({
+        rows: [{
+          ...missing.intent,
+          status: "committed",
+          repository: "https://github.com/acme/engineering-director",
+          currentWorkspaceRevision: "8",
+          activeOperationId: null,
+          leaseValid: null,
+          workspaceStatus: "active",
+          memberRole: "owner",
+        }],
+        rowCount: 1,
+      })),
+      release: vi.fn(),
+    };
+    const dependencies: WorkspaceSnapshotServiceDependencies = {
+      ...missing.dependencies,
+      withTransaction: async (work) => work(dbClient as never),
+    };
+    missing.getArchive.mockResolvedValue(null);
+    await expect(loadLatestWorkspaceSnapshotForRestore({
+      tenantId, workspaceId, userSubject,
+    }, dependencies)).rejects.toThrow("missing or has an invalid size");
+  });
+
   it("reserves metadata, uploads, downloads for verification, then commits", async () => {
     const f = fixture();
     const result = await persistWorkspaceSnapshot({
