@@ -19,10 +19,15 @@ export function validateNpmTarballUrl(value: string): URL {
   }
 
   const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
+  const hasUnsafeUrlCharacters = value.split("").some((character) => {
+    const code = character.charCodeAt(0);
+    return code <= 32 || code === 127 ||
+      character === "\\" || character === "?" || character === "#";
+  });
   if (
     !authority ||
     authority.includes("@") ||
-    /[\\u0000-\\u0020\\u007f\\\\?#]/.test(value) ||
+    hasUnsafeUrlCharacters ||
     url.origin !== NPM_REGISTRY_ORIGIN ||
     url.username.length > 0 ||
     url.password.length > 0 ||
