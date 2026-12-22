@@ -74,7 +74,7 @@ function createDefaultDependencies(): WorkspaceSnapshotServiceDependencies {
  */
 export async function persistWorkspaceSnapshot(
   input: PersistWorkspaceSnapshotInput,
-  dependencies: WorkspaceSnapshotServiceDependencies = createDefaultDependencies(),
+  dependencies?: WorkspaceSnapshotServiceDependencies,
 ): Promise<PersistWorkspaceSnapshotResult> {
   if (input.signal?.aborted) {
     throw new Error("Workspace snapshot was cancelled before reservation.");
@@ -95,8 +95,9 @@ export async function persistWorkspaceSnapshot(
     throw new Error("Workspace snapshot archive metadata does not match its verified contents.");
   }
 
-  const intent = await dependencies.withTransaction((client) =>
-    dependencies.repository.createIntent(client, {
+  const activeDependencies = dependencies ?? createDefaultDependencies();
+  const intent = await activeDependencies.withTransaction((client) =>
+    activeDependencies.repository.createIntent(client, {
       tenantId: input.tenantId,
       workspaceId: input.workspaceId,
       userSubject: input.userSubject,
@@ -111,18 +112,24 @@ export async function persistWorkspaceSnapshot(
     }),
   );
 
+  if (intent.status === "delete_pending" || intent.status === "deleted") {
+    throw new Error("The workspace snapshot is already being deleted or has been deleted.");
+  }
+
   try {
     if (input.signal?.aborted) {
       throw new Error("Workspace snapshot was cancelled after reservation.");
     }
-    await dependencies.storage.putArchive({
-      objectKey: intent.objectKey,
-      body: input.archive.body,
-      sha256: intent.archiveSha256,
-      signal: input.signal,
-    });
-
-    const stored = await dependencies.storage.getArchive(intent.objectKey, input.signal);
+    let stored = await activeDependencies.storage.getArchive(intent.objectKey, input.signal);
+    if (!stored) {
+      await activeDependencies.storage.putArchive({
+        objectKey: intent.objectKey,
+        body: input.archive.body,
+        sha256: intent.archiveSha256,
+        signal: input.signal,
+      });
+      stored = await activeDependencies.storage.getArchive(intent.objectKey, input.signal);
+    }
     if (
       !stored ||
       stored.contentLength !== intent.byteCount ||
@@ -144,8 +151,11 @@ export async function persistWorkspaceSnapshot(
       throw new Error("The stored workspace snapshot manifest does not match its reserved metadata.");
     }
 
-    const committed = await dependencies.withTransaction((client) =>
-      dependencies.repository.commit(client, {
+    if (input.signal?.aborted) {
+      throw new Error("Workspace snapshot was cancelled before metadata commit.");
+    }
+    const committed = await activeDependencies.withTransaction((client) =>
+      activeDependencies.repository.commit(client, {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
         userSubject: input.userSubject,
@@ -166,8 +176,8 @@ export async function persistWorkspaceSnapshot(
     };
   } catch (error) {
     try {
-      await dependencies.withTransaction((client) =>
-        dependencies.repository.markNeedsReconciliation(client, {
+      await activeDependencies.withTransaction((client) =>
+        activeDependencies.repository.markNeedsReconciliation(client, {
           tenantId: input.tenantId,
           workspaceId: input.workspaceId,
           userSubject: input.userSubject,
