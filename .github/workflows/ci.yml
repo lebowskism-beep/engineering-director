@@ -7,7 +7,7 @@ on:
     branches: ["main", "feat/**"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -40,37 +40,7 @@ jobs:
         with:
           version: 10.0.0
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
-      - name: Upload resolved pnpm lockfile for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lockfile-review
-          path: pnpm-lock.yaml
-          if-no-files-found: error
-          retention-days: 1
-      - name: Commit generated pnpm lockfile
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feat/')
-        run: |
-          if [ ! -f pnpm-lock.yaml ]; then
-            echo "pnpm-lock.yaml was not generated" >&2
-            exit 1
-          fi
-          if ! git ls-files --error-unmatch pnpm-lock.yaml >/dev/null 2>&1; then
-            cp pnpm-lock.yaml "$RUNNER_TEMP/pnpm-lock.yaml"
-            cp package.json "$RUNNER_TEMP/package.json"
-            git fetch origin "$GITHUB_REF_NAME"
-            git reset --hard "origin/$GITHUB_REF_NAME"
-            if ! cmp -s package.json "$RUNNER_TEMP/package.json"; then
-              echo "package.json changed after this lockfile was resolved; refusing stale lockfile commit" >&2
-              exit 1
-            fi
-            cp "$RUNNER_TEMP/pnpm-lock.yaml" pnpm-lock.yaml
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add pnpm-lock.yaml
-            git commit -m "build: commit resolved pnpm lockfile"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+        run: pnpm install --frozen-lockfile
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - name: Apply and verify application schema
