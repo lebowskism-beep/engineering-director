@@ -46,21 +46,29 @@ The staging tool fetches one regular UTF-8 text file through the trusted read-on
 - These application-level checks are not atomic across concurrent tool calls; public multi-user release requires serialized workspace mutations or a provider-enforced hard quota.
 - Preserve staged originals in a reserved baseline directory that model-facing write tools cannot modify.
 - Refuse to overwrite pre-existing workspace files, conflicting baselines, or local edits during restaging.
-- Stage regular UTF-8 files only; reject symlinks, submodules, and binary content.
+- Stage regular UTF-8 files only; reject symlinks, submodules, and binary files.
 - Do not expose arbitrary filesystem paths or host filesystem access.
 
 ## Execution contract
 
-The workspace currently exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, and static syntax validation for JavaScript, TypeScript, and JSON. Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
+The workspace exposes scoped file reads/writes, immutable-commit staging, protected original baselines, bounded unified-diff review, static syntax validation for JavaScript, TypeScript, and JSON, and one restricted hosted test command:
+- `run_node_tests` invokes only `node --test --test-reporter=dot` from the validated repository workspace root.
+- The command and arguments are authored server-side. The model cannot supply a command, shell fragment, environment, path, or test filter.
+- It runs only when `VERCEL === "1"`, because the local just-bash fallback is not a Node.js runtime.
+- The command has a 30-second abort timeout and forwards the Eve turn cancellation signal.
+- It does not run `package.json` scripts, package-manager commands, dependency installation, or arbitrary shell.
+- Test files are untrusted executable code. They run only inside the hosted Vercel Sandbox with deny-all network egress and no trusted credentials.
+- Stdout and stderr returned to the model are capped at 16 KB each. The dot reporter reduces routine output; the sandbox still captures output before the tool applies the return cap.
+- A zero exit code is required for `passed`; non-zero exit codes are `failed`. Timeout and cancellation are surfaced distinctly.
+- This is a narrow first execution capability, not a general build system. It works only when the staged project has Node.js test files and any required dependencies already available in the sandbox. Dependencies are not currently provisioned.
 
-Terminal execution beyond fixed read-only operations remains disabled and, when introduced, must:
-- Use fixed, server-side command templates selected from an enum, not model-supplied shell strings.
-- Validate every argument and repository path.
-- Enforce per-command and total wall-clock limits.
-- Cap stdout/stderr before returning data to the model.
-- Check observed exit codes; a command succeeds only when the exit code is zero.
-- Pass Eve's cancellation signal through when the sandbox API supports it.
-- Treat repository files and command output as untrusted content.
+Static validation parses file contents in the trusted application and never executes repository code. It is not a semantic typecheck, build, or test run.
+
+Before expanding command support:
+- Design a trusted dependency acquisition and transfer path that does not give untrusted code network access.
+- Pin runtimes and dependency artifacts, verify integrity, and disable install lifecycle scripts.
+- Add provider-enforced CPU, memory, disk, process-count, and output quotas.
+- Complete an independent security review and live hosted sandbox test.
 
 ## Recovery and change control
 
@@ -81,17 +89,18 @@ Use one vCPU for hosted Vercel sandboxes, short command timeouts, and Eve's sess
 ## Acceptance criteria
 
 - [x] Configure Eve's native sandbox provider with deny-all network for Vercel Sandbox.
-- [ ] Verify local fallback behavior is accurately documented; just-bash is not a full Linux execution environment.
+- [x] Document local fallback behavior; just-bash is not a full Linux execution environment.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Reject traversal, absolute paths, backslashes, control characters, invalid segments, NUL-containing text, and oversized content.
 - [x] Measure aggregate workspace usage and fail closed above 20 MB or 400 files per repository workspace.
 - [ ] Replace best-effort aggregate checks with concurrency-safe, provider-enforced quotas before public multi-user release.
-- [ ] No credentials are passed to the sandbox.
+- [ ] Live verification that no credentials are passed to the sandbox.
 - [x] Unit-test path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
-- [ ] Add fixed-command validation tools only in a later increment.
-- [ ] Enforce timeouts, output limits, exit-code checks, and cancellation for terminal execution.
+- [x] Add a fixed Node.js built-in test command for hosted sandbox sessions.
+- [x] Add turn cancellation, a 30-second timeout, and bounded model-visible output to the Node test tool.
+- [ ] Verify Node test execution in a live hosted Eve session.
+- [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
+- [ ] Complete independent security review.
 - [x] Preserve protected source baselines and return bounded unified diffs for human review; do not push or merge.
-- [x] CI typecheck, all 57 unit tests, and Eve build pass.
-- [ ] Independent security review finds no credential, network, or host-runtime escape path.
 - [ ] Human approval remains required before any external mutation.
