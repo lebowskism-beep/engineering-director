@@ -28,9 +28,10 @@ export function getWorkspaceBaseline(
   repository: string,
   path: string,
 ): WorkspaceBaselineRecord | undefined {
+  const key = workspaceBaselineKey(repository, path);
   const record = readWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
-  if (!record?.hasBaseline) return undefined;
-  return workspaceBaselines.get()[workspaceBaselineKey(repository, path)];
+  if (record && !record.hasBaseline) return undefined;
+  return workspaceBaselines.get()[key];
 }
 
 export function setWorkspaceBaseline(
@@ -63,7 +64,10 @@ export function registerWorkspaceFile(
       [key]: {
         repository,
         path,
-        hasBaseline: hasBaseline || existing?.hasBaseline === true,
+        hasBaseline:
+          hasBaseline ||
+          existing?.hasBaseline === true ||
+          Object.hasOwn(workspaceBaselines.get(), key),
       },
     };
   });
@@ -73,13 +77,37 @@ export function getWorkspaceFileRecord(
   repository: string,
   path: string,
 ): WorkspaceFileRecord | undefined {
-  return readWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+  const record = readWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+  if (record) return record;
+  if (Object.hasOwn(workspaceBaselines.get(), workspaceBaselineKey(repository, path))) {
+    return { repository, path, hasBaseline: true };
+  }
+  return undefined;
 }
 
 export function isWorkspaceFileRegistered(repository: string, path: string): boolean {
-  return hasWorkspaceFileRecord(workspaceFileIndex.get(), repository, path);
+  return (
+    hasWorkspaceFileRecord(workspaceFileIndex.get(), repository, path) ||
+    Object.hasOwn(workspaceBaselines.get(), workspaceBaselineKey(repository, path))
+  );
 }
 
 export function listRegisteredWorkspaceFiles(repository: string): string[] {
-  return listWorkspaceFileRecords(workspaceFileIndex.get(), repository);
+  const paths = new Set(listWorkspaceFileRecords(workspaceFileIndex.get(), repository));
+  for (const key of Object.keys(workspaceBaselines.get())) {
+    try {
+      const parsed: unknown = JSON.parse(key);
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 2 &&
+        parsed[0] === repository &&
+        typeof parsed[1] === "string"
+      ) {
+        paths.add(parsed[1]);
+      }
+    } catch {
+      // Ignore malformed legacy state keys; they are not valid workspace identities.
+    }
+  }
+  return [...paths].sort();
 }
