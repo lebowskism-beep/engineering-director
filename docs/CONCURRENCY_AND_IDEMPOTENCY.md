@@ -105,11 +105,12 @@ Record approval requested, approved/denied, operation started, side effect commi
 
 ## Implementation sequence
 
-1. Approve and provision the proposed Neon Postgres + Better Auth pairing; document cost, retention, backup, and operational ownership.
-2. Add migrations and repository interfaces for tenants, principals, sessions, workspaces, operation ledger, approvals, quota reservations, and audit events.
-3. Implement and integration-test atomic operation claims, fencing, idempotency, and recovery.
-4. Move workspace mutation and snapshot capture behind the serialized writer.
-5. Bind approval and execution to immutable snapshots and operation IDs.
+1. Connect Neon Postgres and Neon Managed Better Auth through the Vercel Marketplace; confirm plan, region, branch mapping, backup, retention, and operational ownership.
+2. Review and apply `db/migrations/0001_application_foundation.sql` through a controlled migration runner. This migration is committed but has not yet been applied.
+3. Implement a transactional database adapter and integration tests against Neon for tenant membership, operation claims, fencing, idempotency, and recovery.
+4. Verify Managed Better Auth JWT claims, JWKS validation, tenant switching, and membership revocation before replacing the fail-closed customer-auth placeholder.
+5. Move workspace mutation and snapshot capture behind the serialized writer.
+6. Bind approval and execution to immutable snapshots and operation IDs.
 6. Map verified Better Auth identities to tenant-scoped Eve principals; preserve Eve's built-in session-member guard and enforce tenant ownership on custom routes and workspace/resource queries.
 7. Run hosted fault-injection and cross-tenant authorization tests.
 8. Only then enable concurrent workspace operations or broaden project execution.
