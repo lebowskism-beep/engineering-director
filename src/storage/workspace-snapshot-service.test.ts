@@ -66,7 +66,6 @@ function fixture() {
     headArchive,
     deleteArchive,
   };
-  const renewLease = vi.fn(async () => undefined);
   const dependencies: WorkspaceSnapshotServiceDependencies = {
     withTransaction: withTransaction as unknown as WorkspaceSnapshotServiceDependencies["withTransaction"],
     repository: { createIntent, commit, markNeedsReconciliation },
@@ -82,7 +81,6 @@ function fixture() {
     createIntent,
     commit,
     markNeedsReconciliation,
-    renewLease,
     putArchive,
     getArchive,
   };
