@@ -34,11 +34,13 @@
 - [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
 - [x] Enable private Neon Object Storage on the isolated Preview branch and create the `engineering-workspaces` bucket; the primary/production branch remains unchanged.
 - [x] Remove the Preview branch's seven-day expiration so it can be used for ongoing integration work. The Free plan does not support branch protection, so this branch is persistent but not deletion-protected and is not a durable customer-data target.
-- [x] Add the first server-only Neon S3 adapter with branch endpoint validation, path-style SigV4 requests, tenant/workspace content-addressed keys, 25 MB archive bounds, and SHA-256 upload verification.
+- [x] Add the server-only Neon S3 adapter with branch endpoint validation, path-style SigV4 requests, tenant/workspace content-addressed keys, 25 MB bounds, cancellation, and SHA-256 upload/download verification.
 - [x] Provision a dedicated `storage:read` + `storage:write` credential scoped to the isolated Preview branch and store it in encrypted Vercel Preview environment variables for `feat/product-app`; credential expires 2027-03-22.
-- [x] Store a least-privilege Preview-only Neon Object Storage credential in sensitive Vercel environment variables; never expose it to browser code or execution sandboxes.
-- [ ] Complete CI verification, wire the adapter into transactional snapshot creation/restore, and test upload/download/recovery against the isolated Preview bucket.
-- [ ] Move durable workspace snapshots and verified dependency artifacts to object storage with Postgres metadata and recovery/garbage-collection records; disposable execution VMs must not be the durable source of truth.
+- [x] Implement the bounded gzip-compressed workspace snapshot codec, canonical manifest, file digests, source-baseline metadata, and safe decode validation.
+- [x] Implement the Postgres snapshot intent/commit lifecycle and server-side storage saga, including existing-object verification and reconciliation marking after uncertain side effects.
+- [x] Add the approval-gated `checkpoint_workspace` tool using the durable workspace operation lease; it excludes sensitive paths and high-confidence credential patterns.
+- [ ] Complete CI verification for the integrated checkpoint workflow and run a live upload/download/integrity test against the isolated Preview bucket after a controlled Preview deployment.
+- [ ] Implement checkpoint restore, interrupted-operation reconciliation, orphan-object cleanup, and lifecycle garbage collection. Keep verified npm artifacts on temporary snapshots until a durable artifact registry is designed.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
@@ -49,7 +51,7 @@
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
 - [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. Wire durable operation claims, leases, fencing checks, and idempotent replay into workspace file writes and GitHub file staging.
-- [ ] Complete live concurrency/fault-injection verification and extend durable operation recovery, quota reservation, and artifact garbage collection. Workspace file writes/staging now use exclusive fenced leases; approved test/install snapshot collection uses the matching durable revision and a shared row lock.
+- [ ] Complete live concurrency/fault-injection verification and extend durable operation recovery, quota reservation, and artifact garbage collection. Workspace file writes, staging, and checkpoint creation use exclusive fenced leases; approved test/install snapshot collection uses a shared row lock. Checkpoint interruption recovery and full fault-injection verification remain open.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Disable automatic Git-triggered Vercel deployments in `vercel.json`; create Preview deployments deliberately after verification to preserve the deployment quota.
