@@ -92,7 +92,11 @@ export async function acquireLockedNpmArtifact(
   }
 
   const verification = verifyNpmArtifactIntegrity(selected.integrity, downloaded.bytes);
-  if (verification.status !== "verified" || verification.weak) {
+  if (
+    verification.status !== "verified" ||
+    verification.weak ||
+    verification.algorithm === null
+  ) {
     throw new Error("The acquired npm artifact failed independent integrity verification.");
   }
   if (verification.algorithm === "sha1") {
