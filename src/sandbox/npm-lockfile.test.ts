@@ -5,7 +5,7 @@ function lockfile(packages: Record<string, unknown>, version = 3): string {
   return JSON.stringify({ name: "sample", lockfileVersion: version, packages: { "": {}, ...packages } });
 }
 
-const strongIntegrity = "sha512-" + "a".repeat(86) + "==";
+const strongIntegrity = "sha512-" + Buffer.alloc(64).toString("base64");
 
 describe("analyzeNpmLockfile", () => {
   it("analyzes npm registry packages with strong integrity metadata", () => {
@@ -85,7 +85,7 @@ describe("analyzeNpmLockfile", () => {
       },
       "node_modules/weak": {
         resolved: "https://registry.npmjs.org/weak/-/weak.tgz",
-        integrity: "sha1-" + "a".repeat(27) + "=",
+        integrity: "sha1-" + Buffer.alloc(20).toString("base64"),
       },
     }));
     expect(result.missingIntegrityCount).toBe(1);
