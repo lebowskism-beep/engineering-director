@@ -426,7 +426,10 @@ describe("operation lease lifecycle", () => {
     expect(client.query).toHaveBeenCalledTimes(7);
     expect(client.query.mock.calls[3]?.[0]).toContain("completed_at = now()");
     expect(client.query.mock.calls[4]?.[0]).toContain("active_operation_id = NULL");
-    expect(client.query.mock.calls[4]?.[0]).toContain("revision = revision + 1");
+    expect(client.query.mock.calls[4]?.[0]).toContain("revision = revision + CASE WHEN EXISTS");
+    expect(client.query.mock.calls[4]?.[0]).toContain("'write_workspace_file'");
+    expect(client.query.mock.calls[4]?.[0]).toContain("'stage_repository_file'");
+    expect(client.query.mock.calls[4]?.[0]).toContain("'workspace_restore'");
     expect(client.query.mock.calls[5]?.[0]).toContain("status = $3");
     expect(client.query.mock.calls[6]?.[0]).toContain("operation.completed");
   });
