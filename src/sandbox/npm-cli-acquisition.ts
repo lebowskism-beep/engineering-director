@@ -51,7 +51,7 @@ export async function acquireNpmCliArtifact(
   },
   options: NpmCliAcquisitionOptions = {},
 ): Promise<AcquiredNpmCliArtifact> {
-  if (!/^\\d+\\.\\d+\\.\\d+$/.test(requestedVersion)) {
+  if (!/^\d+\.\d+\.\d+$/.test(requestedVersion)) {
     throw new Error("The npm CLI toolchain requires an exact major.minor.patch version.");
   }
   if (options.signal?.aborted) {
