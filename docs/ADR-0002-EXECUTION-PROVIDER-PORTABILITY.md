@@ -93,3 +93,11 @@ Official references:
 - Persistent user workspaces should ultimately be stored independently of disposable execution VMs. The database records ownership and revisions; object or volume storage holds durable workspace content; disposable VMs receive only bounded, immutable working snapshots.
 - Provider-specific resource IDs must be stored as opaque references with provider identity and tenant ownership. Do not expose raw provider IDs to the model as authority.
 - No migration is complete until a representative real repository can be inspected, edited, dependency-provisioned, tested, interrupted, resumed, and cleaned up with verified isolation and recoverable state.
+
+## Preview storage branch maintenance (2026-12-22)
+
+- The isolated `engineering-director-preview` branch has been changed to have no scheduled expiration. Its private `engineering-workspaces` bucket remains empty.
+- The branch cannot be protected on the current Neon Free plan; Neon rejected the protection request because protected branches require an upgrade. The branch is therefore persistent but not deletion-protected. Do not store irreplaceable user data there.
+- The branch is a child of the Vercel Marketplace primary branch. No object storage credential has been created, no S3 environment variables have been added to Vercel, and no production branch or production bucket has been modified.
+- Added an initial server-only Neon S3 adapter in `src/storage/neon-object-storage.ts`. It signs path-style S3 requests, restricts endpoints to supported Neon storage hosts, limits archives to 25 MB, validates tenant/workspace content-addressed keys, and checks SHA-256 before upload. Automated CI is pending. The adapter is not yet wired into snapshot creation or restore.
+- Neon Object Storage uses branch-scoped credentials mapped to S3 access-key/secret-key pairs; credentials are valid for their branch and descendants. The runtime must use a dedicated least-privilege credential, never a browser or sandbox credential. See https://neon.com/docs/storage/authentication.
