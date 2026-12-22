@@ -56,6 +56,15 @@ jobs:
             exit 1
           fi
           if ! git ls-files --error-unmatch pnpm-lock.yaml >/dev/null 2>&1; then
+            cp pnpm-lock.yaml "$RUNNER_TEMP/pnpm-lock.yaml"
+            cp package.json "$RUNNER_TEMP/package.json"
+            git fetch origin "$GITHUB_REF_NAME"
+            git reset --hard "origin/$GITHUB_REF_NAME"
+            if ! cmp -s package.json "$RUNNER_TEMP/package.json"; then
+              echo "package.json changed after this lockfile was resolved; refusing stale lockfile commit" >&2
+              exit 1
+            fi
+            cp "$RUNNER_TEMP/pnpm-lock.yaml" pnpm-lock.yaml
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add pnpm-lock.yaml
