@@ -154,7 +154,7 @@ describe("workspace snapshot archive", () => {
       files: unknown[];
     };
     envelope.files.push(envelope.files[0]);
-    const body = gzipSync(Buffer.from(JSON.stringify(envelope), "utf8"), { mtime: 0 });
+    const body = gzipSync(Buffer.from(JSON.stringify(envelope), "utf8"), {});
     const archiveSha256 = createHash("sha256").update(body).digest("hex");
 
     expect(() => decodeWorkspaceSnapshotArchive({
