@@ -1,4 +1,3 @@
-import { Sandbox } from "@vercel/sandbox";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
