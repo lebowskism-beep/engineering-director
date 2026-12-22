@@ -55,7 +55,7 @@ export default defineTool({
     try {
       const child = await sandbox.spawn({
         command: "node --test --test-reporter=dot",
-        workingDirectory,
+        workingDirectory: sandbox.resolvePath(workingDirectory),
         signal: abortSignal,
       });
       const [stdout, stderr, exit] = await Promise.all([
