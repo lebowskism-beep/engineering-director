@@ -7,7 +7,12 @@ import {
 
 export default defineAgent({
   model: defineDynamic((ctx) => {
-    if (MOCK_MODELS) return SCRIPTED_MODEL;
+    if (MOCK_MODELS) {
+      return {
+        model: SCRIPTED_MODEL,
+        modelContextWindowTokens: 1_000_000,
+      };
+    }
     const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
     return isSupportedAgentModel(selectedModel)
       ? selectedModel
