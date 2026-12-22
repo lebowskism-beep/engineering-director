@@ -67,4 +67,5 @@
 - Eve's current browser client transport, streaming, approval prompts, and reconnect behavior have not been verified from React Native.
 - Render is only a hosting candidate. No Render service has been created, and the current Next.js + Eve integration has not been proven in a self-hosted process topology.
 - Vercel Sandbox remains the only enabled execution provider. Hosting Next.js/Eve elsewhere would not by itself remove the Vercel runtime dependency.
+- The current model catalog is routed through Vercel AI Gateway. A full Vercel exit also requires replacing this model-routing dependency while preserving provider allowlists, user preferences, streaming/tool behavior, usage budgets, and server-only credentials.
 - No alternate execution provider, paid hosting resource, Android signing credential, or release APK has been provisioned or created.
