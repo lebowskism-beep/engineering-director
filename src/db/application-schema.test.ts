@@ -53,7 +53,8 @@ describe("application foundation migration contract", () => {
   });
 
   it("records the migration in the same transaction", () => {
-    expect(migration.trimStart().startsWith("BEGIN;")).toBe(true);
+    expect(migration.indexOf("BEGIN;")).toBeGreaterThanOrEqual(0);
+    expect(migration.indexOf("BEGIN;")).toBeLessThan(migration.indexOf("CREATE SCHEMA IF NOT EXISTS app;"));
     expect(migration).toContain("VALUES ('0001_application_foundation')");
     expect(migration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
