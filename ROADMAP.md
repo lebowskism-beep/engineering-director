@@ -143,7 +143,7 @@ No production deployment is configured or permitted by default. A human must exp
 - [ ] Create the Expo + React Native Android application with native screens and navigation. Do not use a WebView wrapper.
 - [ ] Add GitHub Actions Android typecheck/test/build and debug APK artifact workflow. Keep signing keys out of Git.
 - [ ] Configure Eve's Postgres Workflow world (exact compatible `@workflow/world-postgres` release) and verify session/approval/event durability against isolated CI PostgreSQL.
-- [ ] Validate the existing `withEve` Next.js integration on a self-hosted Node process: `eve build` then `next build` then `next start`.
+- [x] Validate the existing `withEve` Next.js integration on a self-hosted Node process: CI runs `eve build`, `next build`, `next start`, and checks `/eve/v1/health` successfully. Durable Postgres world, restart recovery, callbacks, and schedules remain pending.
 - [ ] Evaluate Render as a single Node Web Service for Next.js + embedded Eve. Free instances spin down and are not a durable-agent production target; obtain explicit approval for any paid service before provisioning.
 - [ ] Implement and verify a non-Vercel isolated execution provider behind ExecutionProvider. Vercel Sandbox remains the only current enabled provider; moving the web server alone is not a full Vercel exit.
 - [ ] Replace the current Vercel AI Gateway dependency with direct provider SDKs or an independent gateway while preserving model allowlists, per-user preferences, server-only credentials, streaming/tool compatibility, and spend controls.
