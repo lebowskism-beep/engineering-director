@@ -68,6 +68,15 @@ describe("workspace snapshot archive", () => {
     expect(() => createWorkspaceSnapshotArchive({
       repository,
       workspaceRevision: 1,
+      files: [
+        { path: "Readme.md", content: "one" },
+        { path: "README.md", content: "two" },
+      ],
+    })).toThrow("case-insensitive filesystems");
+
+    expect(() => createWorkspaceSnapshotArchive({
+      repository,
+      workspaceRevision: 1,
       sourceCommit: commitSha,
       files: [
         {
