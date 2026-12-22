@@ -214,7 +214,7 @@ export function createNeonObjectStorage(
     return requestFetch(url, {
       method,
       headers,
-      ...(body ? { body } : {}),
+      ...(body ? { body: Uint8Array.from(body) } : {}),
       cache: "no-store",
       redirect: "error",
       signal,
