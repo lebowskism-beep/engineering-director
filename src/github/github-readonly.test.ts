@@ -34,6 +34,7 @@ describe("read-only GitHub adapter", () => {
     expect(fetchImpl.mock.calls[0]?.[1]?.method).toBe("GET");
     expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get("authorization"))
       .toBe("Bearer test-read-token");
+    expect(fetchImpl.mock.calls[0]?.[1]?.redirect).toBe("error");
   });
 
   it("rejects non-GitHub repository targets before making a request", async () => {
@@ -80,11 +81,17 @@ describe("read-only GitHub adapter", () => {
       options(mockFetch({ type: "file", encoding: "base64", content })))).rejects.toThrow("100 KB");
   });
 
-  it("rejects non-text or invalid file responses", async () => {
-    await expect(readRepositoryFile("acme/app", "image.png", undefined,
-      options(mockFetch({ type: "file", encoding: "none", content: "" })))).rejects.toThrow("regular file");
+  it("rejects malformed base64 and invalid UTF-8 file content", async () => {
+    await expect(readRepositoryFile("acme/app", "bad.txt", undefined,
+      options(mockFetch({ type: "file", encoding: "base64", content: "%%%" })))).rejects.toThrow("base64");
     await expect(readRepositoryFile("acme/app", "bad.txt", undefined,
       options(mockFetch({ type: "file", encoding: "base64", content: Buffer.from([0xff]).toString("base64") })))).rejects.toThrow("UTF-8");
+  });
+
+  it("rejects responses larger than 1 MB while streaming", async () => {
+    const large = new Response(JSON.stringify({ description: "x".repeat(1_000_001) }));
+    const fetchImpl = vi.fn<typeof fetch>(async () => large);
+    await expect(inspectRepository("acme/app", options(fetchImpl))).rejects.toThrow("1 MB");
   });
 
   it("handles missing token without making a request", async () => {

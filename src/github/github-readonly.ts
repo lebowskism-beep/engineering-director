@@ -60,6 +60,34 @@ function safeRef(ref?: string): string | undefined {
   return value;
 }
 
+async function readBoundedBody(response: Response): Promise<string> {
+  const declaredLength = Number(response.headers.get("content-length") ?? 0);
+  if (declaredLength > MAX_RESPONSE_BYTES) {
+    throw new Error("GitHub response exceeds the 1 MB inspection limit.");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("GitHub response exceeds the 1 MB inspection limit.");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(body);
+}
+
 async function getJson<T>(url: string, options: GitHubReadOptions): Promise<T> {
   const token = requiredToken(options.token);
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -83,13 +111,12 @@ async function getJson<T>(url: string, options: GitHubReadOptions): Promise<T> {
     throw new Error(`GitHub read request failed with HTTP ${response.status}.`);
   }
 
-  const declaredLength = Number(response.headers.get("content-length") ?? 0);
-  if (declaredLength > MAX_RESPONSE_BYTES) {
-    throw new Error("GitHub response exceeds the 1 MB inspection limit.");
-  }
-  const body = await response.text();
-  if (new TextEncoder().encode(body).byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error("GitHub response exceeds the 1 MB inspection limit.");
+  let body: string;
+  try {
+    body = await readBoundedBody(response);
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error("GitHub returned a response that is not valid UTF-8 text.");
+    throw error;
   }
   try {
     return JSON.parse(body) as T;
@@ -179,6 +206,9 @@ export async function readRepositoryFile(
     throw new Error("The requested path is not a readable regular file.");
   }
   const base64 = data.content.replace(/\s/g, "");
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)) {
+    throw new Error("GitHub returned invalid base64 file content.");
+  }
   const bytes = Buffer.from(base64, "base64");
   if (bytes.byteLength > MAX_FILE_BYTES) {
     throw new Error("File exceeds the 100 KB read limit.");
