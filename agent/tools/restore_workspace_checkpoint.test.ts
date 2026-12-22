@@ -110,7 +110,15 @@ vi.mock("../../src/sandbox/workspace-usage.js", () => ({
 
 import restoreTool from "./restore_workspace_checkpoint.js";
 
-const input = {
+type RestoreInputForTest = {
+  repository: string;
+  snapshotId: string;
+  checkpointRevision: number;
+  workspaceRevision: number;
+  workspaceDatabaseRevision: number;
+};
+
+const input: RestoreInputForTest = {
   repository: "acme/repo",
   snapshotId: mock.snapshotId,
   checkpointRevision: 3,
@@ -121,9 +129,9 @@ const input = {
 const definition = restoreTool as unknown as {
   approval: {
     request(context: { toolInput: unknown }): unknown;
-    prompt(context: { input: typeof input }): string;
+    prompt(context: { input: RestoreInputForTest }): string;
   };
-  execute(input: typeof input, context: unknown): Promise<Record<string, unknown>>;
+  execute(input: RestoreInputForTest, context: unknown): Promise<Record<string, unknown>>;
 };
 
 function createContext() {
