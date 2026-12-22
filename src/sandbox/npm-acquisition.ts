@@ -61,10 +61,6 @@ function declaredContentLength(response: Response): number | null {
 
 async function readBoundedBody(response: Response): Promise<Uint8Array> {
   const body = response.body;
-  if (body === null) {
-    throw new Error("The package registry response has no artifact body.");
-  }
-
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let totalBytes = 0;
   const chunks: Buffer[] = [];
@@ -73,6 +69,9 @@ async function readBoundedBody(response: Response): Promise<Uint8Array> {
     const expectedLength = declaredContentLength(response);
     if (expectedLength === 0) {
       throw new Error("The package registry returned an empty artifact.");
+    }
+    if (body === null) {
+      throw new Error("The package registry response has no artifact body.");
     }
 
     reader = body.getReader();
