@@ -184,7 +184,7 @@ describe("guarded SQL migration runner", () => {
         migrations: [migration],
         poolFactory,
       }),
-    ).rejects.toThrow("different or missing checksum");
+    ).rejects.toThrow("already recorded with a different checksum");
     expect(client.query).not.toHaveBeenCalledWith(migration.sql);
   });
 
