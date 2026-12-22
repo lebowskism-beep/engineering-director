@@ -134,7 +134,11 @@ describe("workspace snapshot lifecycle repository", () => {
     const { client } = createClient([
       { rows: [{ revision: "7", repositoryUrl: "https://github.com/acme/engineering-director", repositoryCommit: null, activeOperationId: operationId, leaseValid: true, status: "active", role: "owner" }] },
       { rows: [{ status: "running", kind: "workspace_snapshot", initiatedBySubject: userSubject }] },
-      { rows: [{ ...record(), archiveSha256: "c".repeat(64) }] },
+      { rows: [{
+        ...record(),
+        archiveSha256: "c".repeat(64),
+        objectKey: `tenants/${tenantId}/workspaces/${workspaceId}/snapshots/${"c".repeat(64)}.snapshot.gz`,
+      }] },
     ]);
     await expect(createWorkspaceSnapshotIntent(client, createInput)).rejects.toThrow("different content");
   });
