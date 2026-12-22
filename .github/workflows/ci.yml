@@ -70,6 +70,7 @@ jobs:
         run: pnpm exec eve build --skip-sandbox-prewarm
         env:
           WORKFLOW_TARGET_WORLD: "@workflow/world-postgres"
+          EVE_MOCK_MODEL: "1"
       - name: Build Next.js application
         run: pnpm build
       - name: Configure ephemeral encrypted Workflow test runtime
@@ -78,6 +79,7 @@ jobs:
           encryption_keys="$(node -e 'process.stdout.write(JSON.stringify([{ id: "ci", from: "2020-01-01T00:00:00Z", key: process.argv[1] }]))' "$key")"
           {
             printf 'WORKFLOW_TARGET_WORLD=%s\n' '@workflow/world-postgres'
+            printf 'EVE_MOCK_MODEL=%s\n' '1'
             printf 'WORKFLOW_POSTGRES_URL=%s\n' "$TEST_DATABASE_URL"
             printf 'WORKFLOW_POSTGRES_JOB_PREFIX=%s\n' 'engineering_director_ci_'
             printf 'WORKFLOW_POSTGRES_WORKER_CONCURRENCY=%s\n' '2'
@@ -105,3 +107,7 @@ jobs:
           cat /tmp/engineering-director-next.log
           echo "Self-hosted Eve health route did not become ready."
           exit 1
+      - name: Run durable Postgres Workflow eval
+        run: pnpm eval:offline
+        env:
+          EVE_MOCK_MODEL: "1"
