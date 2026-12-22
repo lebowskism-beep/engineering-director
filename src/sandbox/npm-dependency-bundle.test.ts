@@ -14,6 +14,19 @@ const alphaBytes = Buffer.from("alpha tarball fixture");
 const betaBytes = Buffer.from("beta tarball fixture");
 const alphaIntegrity = "sha512-" + createHash("sha512").update(alphaBytes).digest("base64");
 const betaIntegrity = "sha512-" + createHash("sha512").update(betaBytes).digest("base64");
+const npmCliBytes = Buffer.from("verified npm CLI archive fixture");
+const npmCliSha256 = createHash("sha256").update(npmCliBytes).digest("hex");
+const npmCliArtifact = {
+  name: "npm" as const,
+  version: "10.8.2",
+  nodeEngine: "^18.17.0 || >=20.5.0",
+  tarballUrl: "https://registry.npmjs.org/npm/-/npm-10.8.2.tgz",
+  integrity: "sha512-" + createHash("sha512").update(npmCliBytes).digest("base64"),
+  integrityAlgorithm: "sha512" as const,
+  byteLength: npmCliBytes.byteLength,
+  sha256: npmCliSha256,
+  bytes: npmCliBytes,
+};
 
 const packageJson = JSON.stringify({
   name: "fixture-project",
@@ -95,7 +108,31 @@ function makeTransaction(options: {
   failStageAt?: number;
 } = {}) {
   const staged: Array<{ packageKey: string; name: string; version: string; sha256: string; bytes: Uint8Array }> = [];
+  let stagedNpmCli: typeof npmCliArtifact | undefined;
   const transaction: NpmDependencyBundleTransaction = {
+    stageVerifiedNpmCliArtifact: vi.fn(async (input) => {
+      stagedNpmCli = {
+        ...npmCliArtifact,
+        version: input.version,
+        nodeEngine: input.nodeEngine,
+        sha256: input.sha256,
+        byteLength: input.byteLength,
+        bytes: input.bytes,
+      };
+      return {
+        name: "npm" as const,
+        version: input.version,
+        nodeEngine: input.nodeEngine,
+        cliPath: "/tmp/engineering-director-npm-cli/bin/npm-cli.js",
+        archiveSha256: input.sha256,
+        compressedBytes: input.byteLength,
+        expandedBytes: 1_024,
+        expandedFileBytes: 512,
+        entryCount: 20,
+        fileCount: 15,
+        directoryCount: 5,
+      };
+    }),
     stageVerifiedArtifact: vi.fn(async (input) => {
       if (options.failStageAt === staged.length + 1) throw new Error("sandbox transfer failed");
       staged.push(input);
@@ -105,7 +142,14 @@ function makeTransaction(options: {
       bundleId: "bundle-fixture-001",
       artifactCount: staged.length,
       compressedBytes: staged.reduce((total, item) => total + item.bytes.byteLength, 0),
-      expandedBytes: staged.length * 512,
+      expandedBytes: staged.length * 512 + 1_024,
+      npmCli: {
+        version: stagedNpmCli!.version,
+        nodeEngine: stagedNpmCli!.nodeEngine,
+        sha256: stagedNpmCli!.sha256,
+        compressedBytes: stagedNpmCli!.byteLength,
+        expandedBytes: 1_024,
+      },
     })),
     rollback: vi.fn(async () => undefined),
   };
@@ -119,6 +163,10 @@ function dependencies(
   return {
     readFile: async (_repository, path) =>
       path === "package.json" ? sources.manifest : sources.lockfile,
+    acquireNpmCli: vi.fn(async (version) => ({
+      ...npmCliArtifact,
+      version,
+    })),
     download: vi.fn(async (url) => {
       if (url.includes("/alpha/")) {
         return { bytes: alphaBytes, byteLength: alphaBytes.byteLength, integrityAlgorithm: "sha512" as const };
@@ -164,14 +212,23 @@ describe("acquireNpmDependencyBundle", () => {
       planId,
       bundleId: "bundle-fixture-001",
       packageCount: 2,
-      compressedBytes: alphaBytes.byteLength + betaBytes.byteLength,
-      expandedBytes: 1_024,
+      compressedBytes: npmCliBytes.byteLength + alphaBytes.byteLength + betaBytes.byteLength,
+      expandedBytes: 2_048,
+      npmCli: {
+        version: "10.8.2",
+        nodeEngine: npmCliArtifact.nodeEngine,
+        sha256: npmCliSha256,
+        compressedBytes: npmCliBytes.byteLength,
+        expandedBytes: 1_024,
+      },
       artifacts: [
         { packageKey: "node_modules/alpha", name: "alpha", version: "1.0.0" },
         { packageKey: "node_modules/beta", name: "beta", version: "2.0.0" },
       ],
     });
     expect(staged).toHaveLength(2);
+    expect(transaction.stageVerifiedNpmCliArtifact).toHaveBeenCalledOnce();
+    expect(deps.acquireNpmCli).toHaveBeenCalledWith("10.8.2", { signal: undefined });
     expect(downloadOrder).toHaveLength(2);
     expect(maxConcurrentDownloads).toBe(1);
     expect(transaction.commit).toHaveBeenCalledOnce();
