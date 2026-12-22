@@ -16,7 +16,26 @@ const options = (fetchImpl: typeof fetch): GitHubReadOptions => ({
 });
 
 describe("read-only GitHub adapter", () => {
-  it("inspects repository metadata using GET and a bearer token", async () => {
+  it("inspects repository metadata without authentication for public repositories", async () => {
+    const fetchImpl = mockFetch({
+      full_name: "acme/app",
+      html_url: "https://github.com/acme/app",
+      description: "Example",
+      visibility: "public",
+      private: false,
+      archived: false,
+      default_branch: "main",
+      language: "TypeScript",
+      updated_at: "2026-12-22T00:00:00Z",
+    });
+    const result = await inspectRepository("acme/app", { fetchImpl });
+    expect(result.defaultBranch).toBe("main");
+    const headers = new Headers(fetchImpl.mock.calls[0]?.[1]?.headers);
+    expect(headers.has("authorization")).toBe(false);
+    expect(fetchImpl.mock.calls[0]?.[1]?.method).toBe("GET");
+  });
+
+  it("inspects repository metadata using GET and an optional bearer token", async () => {
     const fetchImpl = mockFetch({
       full_name: "acme/app",
       html_url: "https://github.com/acme/app",
@@ -94,14 +113,15 @@ describe("read-only GitHub adapter", () => {
     await expect(inspectRepository("acme/app", options(fetchImpl))).rejects.toThrow("1 MB");
   });
 
-  it("handles missing token without making a request", async () => {
-    const fetchImpl = mockFetch({});
-    await expect(inspectRepository("acme/app", { token: "", fetchImpl })).rejects.toThrow("GITHUB_READ_TOKEN");
-    expect(fetchImpl).not.toHaveBeenCalled();
+  it("sends a bearer token when one is configured", async () => {
+    const fetchImpl = mockFetch({ full_name: "acme/app", default_branch: "main" });
+    await inspectRepository("acme/app", { token: "optional-token", fetchImpl });
+    expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get("authorization"))
+      .toBe("Bearer optional-token");
   });
 
   it("maps permission and not-found failures without exposing response bodies", async () => {
-    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 403))))
+    await expect(inspectRepository("acme/app", { fetchImpl: mockFetch({ message: "secret detail" }, 403) }))
       .rejects.toThrow("GitHub denied the read request");
     await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 404))))
       .rejects.toThrow("not found");
