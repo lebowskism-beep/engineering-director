@@ -45,6 +45,7 @@ start_server() {
 export WORKFLOW_PROBE_SIGNAL_FILE=/tmp/engineering-director-postgres-restart-probe.json
 rm -f "$WORKFLOW_PROBE_SIGNAL_FILE"
 start_server /tmp/engineering-director-eve-before-restart.log
+initial_server_pid="$server_pid"
 
 pnpm exec eve eval offline/postgres-restart \
   --url http://127.0.0.1:3000 \
@@ -70,10 +71,21 @@ if [[ ! -s "$WORKFLOW_PROBE_SIGNAL_FILE" ]]; then
 fi
 
 # The started checkpoint is committed and the workflow is entering its 20-second
-# durable sleep. Terminate the Eve development process group, then start a
-# fresh process against the same PostgreSQL database.
+# durable sleep. Validate the signal, terminate the complete Eve process group,
+# then start a different process against the same PostgreSQL database.
+node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  const signal = JSON.parse(readFileSync(process.env.WORKFLOW_PROBE_SIGNAL_FILE, "utf8"));
+  if (signal.probeId !== "ci-postgres-restart" || typeof signal.workflowRunId !== "string" || !signal.workflowRunId) {
+    throw new Error("Unexpected or incomplete persisted workflow-start signal");
+  }
+'
 stop_server
 start_server /tmp/engineering-director-eve-after-restart.log
+if [[ "$server_pid" == "$initial_server_pid" ]]; then
+  echo "The Eve server process was not replaced."
+  exit 1
+fi
 
 for attempt in $(seq 1 120); do
   if ! kill -0 "$eval_pid" 2>/dev/null; then
@@ -88,10 +100,23 @@ if kill -0 "$eval_pid" 2>/dev/null; then
   exit 1
 fi
 
-if ! wait "$eval_pid"; then
-  cat "$eval_log"
-  echo "The Postgres workflow recovery eval failed."
-  exit 1
+set +e
+wait "$eval_pid"
+eval_status=$?
+set -e
+
+if [[ "$eval_status" -ne 0 ]]; then
+  # The expected server restart closes the eval client's live stream. The CLI
+  # can therefore return nonzero after the remote workflow has completed. Only
+  # accept that transport result when the eval reports every assertion passed.
+  if grep --fixed-strings --quiet "Results: 1 passed (1 total)" "$eval_log" \
+    && grep --fixed-strings --quiet "Gates: 3 passed" "$eval_log"; then
+    echo "Eval client stream closed during the deliberate restart; all remote workflow assertions passed."
+  else
+    cat "$eval_log"
+    echo "The Postgres workflow recovery eval failed or did not satisfy every assertion."
+    exit 1
+  fi
 fi
 
 cat "$eval_log"
