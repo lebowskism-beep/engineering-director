@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  claimOperation,
+  OperationClaimError,
+  type ClaimOperationInput,
+} from "./operations.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "30000000-0000-4000-8000-000000000003";
+const approvalId = "60000000-0000-4000-8000-000000000006";
+const userSubject = "managed-auth-subject-a";
+const payloadHash = "a".repeat(64);
+
+const input: ClaimOperationInput = {
+  tenantId,
+  workspaceId,
+  userSubject,
+  sessionId: "50000000-0000-4000-8000-000000000005",
+  operationKey: "operation-key-1",
+  payloadHash,
+  kind: "install_dependencies",
+  approvalId,
+};
+
+type QueryResponse = { rows: unknown[]; rowCount: number | null };
+
+function createClient(responses: QueryResponse[] = []) {
+  const query = vi.fn(async (_sql: string, _values?: unknown[]) =>
+    responses.shift() ?? { rows: [], rowCount: 0 },
+  );
+  return {
+    query,
+    release: vi.fn(),
+  } as unknown as DatabaseTransactionClient & { query: typeof query };
+}
+
+function successfulClaimResponses(): QueryResponse[] {
+  return [
+    { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+    { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+    { rows: [], rowCount: 0 },
+    { rows: [{ id: approvalId }], rowCount: 1 },
+    { rows: [{ fencingToken: "1", leaseExpiresAt: "2026-12-22 19:00:00+00" }], rowCount: 1 },
+    { rows: [], rowCount: 1 },
+  ];
+}
+
+describe("claimOperation", () => {
+  it("atomically claims a workspace with a new fencing token", async () => {
+    const client = createClient(successfulClaimResponses());
+
+    const result = await claimOperation(client, input);
+
+    expect(result).toMatchObject({
+      status: "claimed",
+      fencingToken: "1",
+      leaseExpiresAt: "2026-12-22 19:00:00+00",
+    });
+    if (result.status !== "claimed") throw new Error("expected claimed result");
+
+    expect(client.query).toHaveBeenCalledTimes(6);
+    expect(client.query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
+    expect(client.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(client.query.mock.calls[3]?.[0]).toContain("decision = 'approved'");
+    expect(client.query.mock.calls[4]?.[0]).toContain("next_fencing_token = next_fencing_token + 1");
+    expect(client.query.mock.calls[5]?.[0]).toContain("INSERT INTO app.operations");
+    expect(client.query.mock.calls[5]?.[1]).toEqual([
+      result.operationId,
+      tenantId,
+      workspaceId,
+      input.sessionId,
+      userSubject,
+      input.operationKey,
+      payloadHash,
+      input.kind,
+      approvalId,
+      "1",
+    ]);
+  });
+
+  it("rejects viewers before attempting a workspace claim", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "viewer" }], rowCount: 1 },
+    ]);
+
+    await expect(claimOperation(client, input)).rejects.toMatchObject({
+      code: "not_authorized",
+    });
+    expect(client.query).toHaveBeenCalledOnce();
+  });
+
+  it("rejects reuse of an idempotency key with a different payload", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      {
+        rows: [{
+          id: "70000000-0000-4000-8000-000000000007",
+          payloadHash: "b".repeat(64),
+          status: "pending",
+          approvalId,
+        }],
+        rowCount: 1,
+      },
+    ]);
+
+    await expect(claimOperation(client, input)).rejects.toMatchObject({
+      code: "idempotency_conflict",
+    });
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns busy when another operation owns a live workspace lease", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      {
+        rows: [{
+          status: "active",
+          activeOperationId: "70000000-0000-4000-8000-000000000007",
+          leaseValid: true,
+        }],
+        rowCount: 1,
+      },
+      { rows: [], rowCount: 0 },
+    ]);
+
+    await expect(claimOperation(client, input)).resolves.toEqual({ status: "workspace_busy" });
+  });
+
+  it("quarantines an expired lease instead of silently reassigning the writer", async () => {
+    const expiredOperationId = "70000000-0000-4000-8000-000000000007";
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      {
+        rows: [{ status: "active", activeOperationId: expiredOperationId, leaseValid: false }],
+        rowCount: 1,
+      },
+      { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+
+    await expect(claimOperation(client, input)).resolves.toEqual({
+      status: "needs_reconciliation",
+      operationId: expiredOperationId,
+    });
+    expect(client.query.mock.calls[3]?.[0]).toContain("needs_reconciliation");
+    expect(client.query.mock.calls[4]?.[0]).toContain("status = 'quarantined'");
+  });
+
+  it("returns already_running without handing a second worker the fencing token", async () => {
+    const operationId = "70000000-0000-4000-8000-000000000007";
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      {
+        rows: [{ status: "active", activeOperationId: operationId, leaseValid: true }],
+        rowCount: 1,
+      },
+      {
+        rows: [{
+          id: operationId,
+          payloadHash,
+          status: "running",
+          approvalId,
+        }],
+        rowCount: 1,
+      },
+    ]);
+
+    await expect(claimOperation(client, input)).resolves.toEqual({
+      status: "already_running",
+      operationId,
+    });
+  });
+
+  it("requires an unexpired approval for the exact payload", async () => {
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
+    ]);
+
+    await expect(claimOperation(client, input)).rejects.toMatchObject({
+      code: "approval_not_valid",
+    });
+  });
+
+  it("returns a completed operation on an idempotent replay", async () => {
+    const operationId = "70000000-0000-4000-8000-000000000007";
+    const client = createClient([
+      { rows: [{ tenantId, userSubject, role: "member" }], rowCount: 1 },
+      { rows: [{ status: "active", activeOperationId: null, leaseValid: null }], rowCount: 1 },
+      {
+        rows: [{
+          id: operationId,
+          payloadHash,
+          status: "succeeded",
+          approvalId,
+        }],
+        rowCount: 1,
+      },
+    ]);
+
+    await expect(claimOperation(client, input)).resolves.toEqual({
+      status: "terminal",
+      operationId,
+      terminalStatus: "succeeded",
+    });
+  });
+
+  it("rejects invalid operation input before touching the database", async () => {
+    const client = createClient();
+
+    await expect(
+      claimOperation(client, { ...input, payloadHash: "not-a-hash" }),
+    ).rejects.toBeInstanceOf(OperationClaimError);
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
