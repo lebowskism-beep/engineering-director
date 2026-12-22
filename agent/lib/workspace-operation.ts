@@ -70,8 +70,13 @@ export async function beginWorkspaceOperation(
   try {
     claim = await withDatabaseTransaction(async (client) => {
     const access = await findWorkspaceAccess(client, caller.tenantId, caller.workspaceId, caller.userSubject);
-    if (!access || access.status !== "active" || access.repositoryUrl !== caller.repositoryUrl) {
-      throw new Error("The selected workspace repository is no longer active or no longer matches its verified repository binding.");
+    if (
+      !access ||
+      access.status !== "active" ||
+      access.role === "viewer" ||
+      access.repositoryUrl !== caller.repositoryUrl
+    ) {
+      throw new Error("The selected workspace is not writable or its verified repository binding changed.");
     }
     const session = await findRegisteredAgentSession(client, {
       tenantId: caller.tenantId,
