@@ -33,15 +33,17 @@
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
 - [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
 - [x] Preserve protected source baselines and refuse to overwrite existing local edits during restaging.
-- [x] Add bounded unified diff review using a fixed command and shell-quoted validated paths.
+- [x] Add bounded unified diff review using a fixed command and shell-quoted paths.
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
-- [x] Add bounded static syntax validation for staged JavaScript, TypeScript, and JSON files without executing repository code.
-- [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
-- [x] CI typecheck, all 57 unit tests, and Eve build pass.
+- [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
+- [x] Add a fixed hosted Node.js built-in test runner with a 30-second abort timeout and bounded returned output.
+- [ ] Verify the Node test runner in a live hosted Eve session.
+- [ ] Design safe dependency provisioning before supporting general project builds and third-party test frameworks.
 - [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
+- [x] CI typecheck, unit tests, and Eve build pass for prior increments; latest command-runner CI pending.
 
 ## Phase 4: approvals and durable delivery
 - [ ] Add durable approval workflow and audit trail.
