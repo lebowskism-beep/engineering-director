@@ -1,0 +1,44 @@
+# Neon Managed Better Auth integration
+
+## Request contract
+
+Browser/API callers send:
+
+- `Authorization: Bearer <Neon Managed Better Auth JWT>`
+- `x-engineering-director-tenant: <application tenant UUID>`
+
+The tenant header is a requested scope, not proof of access. The server verifies the bearer token against the server-only `NEON_AUTH_JWKS_URL`, requires a valid `sub` and `exp`, then checks that the user has an active membership in an active application tenant.
+
+The request is accepted only after all three checks succeed:
+
+1. JWT signature and expiry are valid.
+2. JWT subject is present and within the supported subject length.
+3. `app.tenant_memberships` contains an active membership for the selected tenant and `app.tenants` marks that tenant active.
+
+The Eve principal ID is `<tenant UUID>:<user subject>`. This keeps the same person in different organizations in separate Eve session-member identities. The verified tenant ID, user subject, and membership role are placed in Eve auth attributes. Tool code must read them through `requireTenantCaller(ctx)`, never from model-provided arguments.
+
+## Route policy
+
+`agent/channels/eve.ts` uses this order:
+
+1. Neon Managed Better Auth for customer bearer tokens.
+2. Vercel OIDC for trusted service callers.
+3. `localDev()` for local development only.
+4. `placeholderAuth()` as the final fail-closed fallback.
+
+Eve's built-in session-member guard remains enabled. A user switching tenants receives a different principal identity and cannot reuse a session created under another tenant scope.
+
+## Revocation and authorization
+
+Neon documents JWT verification against JWKS and identifies the user with the `sub` claim. A valid token can remain usable until it expires, even after sign-out or session revocation. Therefore the application membership check is performed on every route authentication. Protected database tools must repeat the membership check inside the same transaction as the protected operation so a membership change cannot race with the write.
+
+The current code does not invent issuer or audience values that are not part of the documented Managed Better Auth token contract. It requires signature, `sub`, and `exp`. If the live project exposes additional stable issuer/audience claims, add pinned validation after capturing and verifying an actual token contract.
+
+## Current limitations
+
+- The AuthFn and its JWT/tenant behavior have unit tests using a local test key.
+- The frontend sign-in UI and supported Neon client SDK integration are not implemented.
+- Real Managed Better Auth tokens, remote JWKS rotation, and browser bearer-token transport have not been tested against the connected Neon project.
+- The initial application schema migration has not been applied to Neon. Until a verified Preview branch has the schema, customer bearer requests fail closed with an authorization-service error.
+- Tenant roles are carried into Eve context, but role-specific tool permissions are not yet enforced.
+- Every protected tool/custom route must call `requireTenantCaller(ctx)` and resolve current membership inside its own database transaction. Route authentication alone is not a substitute for per-operation authorization.
