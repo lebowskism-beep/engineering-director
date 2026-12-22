@@ -43,8 +43,9 @@
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [ ] Commit a pnpm lockfile and change CI to frozen-lockfile installs; the current workflow uses `--no-frozen-lockfile`, so dependency resolution is not yet reproducible.
 - [ ] Verify the latest Node 24.x feature-branch preview and run a live Eve session/sandbox smoke test; a READY build alone does not prove runtime behavior.
-- [ ] Review available Neon Marketplace plans, pricing, region, retention, backups, and connection limits before provisioning a database.
-- [ ] Implement a Better Auth-backed Eve AuthFn with verified tenant membership and tenant-scoped principal identity; preserve Eve's built-in session-member guard.
+- [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
+- [ ] Confirm Neon region, default branch, backup/retention settings, and Preview-to-branch mapping.
+- [ ] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, including issuer/audience checks, key rotation, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
 - [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
 - [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
 - [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
