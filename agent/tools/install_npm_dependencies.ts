@@ -23,6 +23,7 @@ import {
   listRegisteredWorkspaceFiles,
 } from "../lib/workspace-baselines.js";
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
+import { withWorkspaceSnapshotLock } from "../lib/workspace-operation.js";
 
 const inputSchema = z.object({
   repository: z.string().min(1).max(300),
@@ -30,6 +31,7 @@ const inputSchema = z.object({
   planId: z.string().regex(/^[a-f0-9]{64}$/i),
   bundleId: z.string().min(1).max(256),
   workspaceRevision: z.number().int().nonnegative(),
+  workspaceDatabaseRevision: z.number().int().nonnegative(),
 });
 
 type InstallInput = z.infer<typeof inputSchema>;
@@ -91,7 +93,8 @@ function approvalPrompt(input: InstallInput): string {
   }
   return [
     `Approve installing and testing the staged project ${repository}@${commitSha}?`,
-    `Approved workspace revision: ${input.workspaceRevision}`,
+    `Approved session workspace revision: ${input.workspaceRevision}`,
+    `Approved durable workspace revision: ${input.workspaceDatabaseRevision}`,
     `Dependency plan: ${plan.planId}`,
     `Verified bundle: ${bundle.bundleId}`,
     `Packages: ${bundle.packageCount}`,
@@ -199,78 +202,82 @@ export default defineTool({
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
-  async execute({ repository, commitSha, planId, bundleId, workspaceRevision }, ctx) {
+  async execute({ repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision }, ctx) {
     if (process.env.VERCEL !== "1") {
       throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
     }
 
-    const request = { repository, commitSha, planId, bundleId, workspaceRevision };
+    const request = { repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision };
     const context = findInstallContext(request);
     if (!context) {
       throw new Error("The approved dependency plan or bundle no longer matches this request.");
     }
     if (!isWorkspaceRevisionCurrent(context.repository, workspaceRevision)) {
-      return blockedReport(request, context.repository, "The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
+      return blockedReport(request, context.repository, "The approved session workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
     }
 
-    const paths = listRegisteredWorkspaceFiles(context.repository);
-    const provenanceError = validateRegisteredWorkspaceProvenance(
-      context.repository,
-      context.commitSha,
-      paths,
-    );
-    if (provenanceError) {
-      return blockedReport(request, context.repository, provenanceError);
-    }
-    if (paths.length > MAX_ISOLATED_TEST_FILES) {
-      return blockedReport(request, context.repository, "The workspace exceeds the 400-file isolated transfer limit.");
-    }
-    if (paths.some(isSensitiveWorkspacePath)) {
+    let files: Array<{ path: string; content: string }>;
+    try {
+      files = await withWorkspaceSnapshotLock(
+        ctx,
+        workspaceDatabaseRevision,
+        async () => {
+          const paths = listRegisteredWorkspaceFiles(context.repository);
+          const provenanceError = validateRegisteredWorkspaceProvenance(
+            context.repository,
+            context.commitSha,
+            paths,
+          );
+          if (provenanceError) throw new Error(provenanceError);
+          if (paths.length > MAX_ISOLATED_TEST_FILES) {
+            throw new Error("The workspace exceeds the 400-file isolated transfer limit.");
+          }
+          if (paths.some(isSensitiveWorkspacePath)) {
+            throw new Error("The workspace contains a credential-bearing path; isolated execution is blocked before file contents are read.");
+          }
+          if (paths.some((path) =>
+            path.split("/").some((segment) => segment.toLowerCase() === "node_modules")
+          )) {
+            throw new Error("Pre-existing node_modules content is not accepted; dependencies must come only from the verified bundle.");
+          }
+
+          const parentSandbox = await ctx.getSandbox();
+          const snapshot: Array<{ path: string; content: string }> = [];
+          let totalBytes = 0;
+          for (const path of paths) {
+            const target = workspaceFilePath(context.repository, path);
+            const content = await parentSandbox.readTextFile({ path: target.path });
+            if (content === null) {
+              throw new Error("A registered workspace file is missing; refusing to execute an incomplete project snapshot.");
+            }
+            totalBytes += validateWorkspaceText(content);
+            if (totalBytes > MAX_ISOLATED_TEST_BYTES) {
+              throw new Error("The workspace exceeds the 20 MB isolated transfer limit.");
+            }
+            snapshot.push({ path, content });
+          }
+
+          if (!isWorkspaceRevisionCurrent(context.repository, workspaceRevision)) {
+            throw new Error("The session workspace changed while its approved snapshot was being collected. No installation or tests were executed.");
+          }
+          return snapshot;
+        },
+      );
+    } catch (error) {
       return blockedReport(
         request,
         context.repository,
-        "The workspace contains a credential-bearing path; isolated execution is blocked before file contents are read.",
-      );
-    }
-    if (paths.some((path) =>
-      path.split("/").some((segment) => segment.toLowerCase() === "node_modules")
-    )) {
-      return blockedReport(
-        request,
-        context.repository,
-        "Pre-existing node_modules content is not accepted; dependencies must come only from the verified bundle.",
+        error instanceof Error ? error.message : "The approved workspace snapshot could not be collected safely.",
       );
     }
 
-    const parentSandbox = await ctx.getSandbox();
-    const files: Array<{ path: string; content: string }> = [];
-    let totalBytes = 0;
-    for (const path of paths) {
-      const target = workspaceFilePath(context.repository, path);
-      const content = await parentSandbox.readTextFile({ path: target.path });
-      if (content === null) {
-        throw new Error("A registered workspace file is missing; refusing to execute an incomplete project snapshot.");
-      }
-      totalBytes += validateWorkspaceText(content);
-      if (totalBytes > MAX_ISOLATED_TEST_BYTES) {
-        return blockedReport(request, context.repository, "The workspace exceeds the 20 MB isolated transfer limit.");
-      }
-      files.push({ path, content });
-    }
-
-    if (!isWorkspaceRevisionCurrent(context.repository, workspaceRevision)) {
-      return blockedReport(request, context.repository, "The workspace changed while its approved snapshot was being collected. No installation or tests were executed.");
-    }
-
-    return installNpmDependenciesInIsolatedSandbox(
-      {
-        repository: context.repository,
-        commitSha: context.commitSha,
-        planId: context.planId,
-        bundleId: context.bundle.bundleId,
-        files,
-        signal: ctx.abortSignal,
-      },
-    );
+    return installNpmDependenciesInIsolatedSandbox({
+      repository: context.repository,
+      commitSha: context.commitSha,
+      planId: context.planId,
+      bundleId: context.bundle.bundleId,
+      files,
+      signal: ctx.abortSignal,
+    });
   },
 });
