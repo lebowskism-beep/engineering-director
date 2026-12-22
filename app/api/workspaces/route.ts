@@ -1,8 +1,8 @@
-import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth.js";
-import { createWorkspaceForUser, WorkspaceProvisioningError } from "../../../src/db/workspace-provisioning.js";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction.js";
-import { parseRepositoryTarget } from "../../../src/security/repository-target.js";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../src/web/tenant-context.js";
+import { authenticateNeonUser } from "../src/auth/neon-managed-auth";
+import { createWorkspaceForUser, WorkspaceProvisioningError } from "../src/db/workspace-provisioning";
+import { withDatabaseTransaction, type DatabaseTransactionClient } from "../src/db/transaction";
+import { parseRepositoryTarget } from "../src/security/repository-target";
+import { resolveActiveTenantForUser, TenantSelectionError } from "../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const IDEMPOTENCY_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
