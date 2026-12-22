@@ -47,7 +47,7 @@ start_server /tmp/engineering-director-next-before-restart.log
 
 pnpm exec eve eval offline/postgres-restart \
   --url http://127.0.0.1:3000 \
-  --timeout 90_000 \
+  --timeout 90000 \
   --verbose >"$eval_log" 2>&1 &
 eval_pid=$!
 
