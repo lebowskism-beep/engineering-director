@@ -11,7 +11,7 @@ import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { createWorkspaceSnapshotIntent, commitWorkspaceSnapshot, markWorkspaceSnapshotNeedsReconciliation } from "../../src/db/workspace-snapshots.js";
 import { withDatabaseTransaction } from "../../src/db/transaction.js";
 import { getNeonObjectStorageConfig, createNeonObjectStorage } from "../../src/storage/neon-object-storage.js";
-import { createWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
+import { createWorkspaceSnapshotArchive, decodeWorkspaceSnapshotArchive } from "../../src/sandbox/workspace-snapshot-archive.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import { isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
 import { validateWorkspaceText, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
@@ -222,20 +222,17 @@ export default defineTool({
         throw new Error("The stored checkpoint did not match the uploaded archive.");
       }
 
-      const decoded = createWorkspaceSnapshotArchive({
-        repository,
-        workspaceRevision: input.workspaceDatabaseRevision,
-        sourceCommit,
-        files: files.map((file) => ({
-          ...file,
-          ...(file.baseline ? { baseline: file.baseline } : {}),
-        })),
+      const decoded = decodeWorkspaceSnapshotArchive({
+        body: stored.body,
+        expectedArchiveSha256: snapshotIntent.archiveSha256,
+        expectedManifestSha256: snapshotIntent.manifestSha256,
+        expectedRepository: repository,
       });
       if (
-        decoded.manifestSha256 !== snapshotIntent.manifestSha256 ||
-        decoded.archiveSha256 !== snapshotIntent.archiveSha256
+        decoded.manifest.workspaceRevision !== input.workspaceDatabaseRevision ||
+        decoded.files.length !== snapshotIntent.fileCount
       ) {
-        throw new Error("The checkpoint manifest changed during storage verification.");
+        throw new Error("The stored checkpoint manifest does not match its reserved workspace revision.");
       }
 
       const committed = await withDatabaseTransaction((client) =>
