@@ -48,6 +48,32 @@ describe("Neon workspace object storage", () => {
     expect(init.signal).toBe(controller.signal);
   });
 
+  it("extracts a safe S3 error code without exposing the provider response body", async () => {
+    const body = Buffer.from("temporary archive bytes");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const targetKey = objectKeyFor(body);
+    const fetchMock = vi.fn(async () => new Response(
+      "<Error><Code>SignatureDoesNotMatch</Code><Message>secret provider detail</Message></Error>",
+      { status: 403, headers: { "content-type": "application/xml" } },
+    ));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    const result = await storage.putArchive({
+      objectKey: targetKey,
+      body,
+      sha256: digest,
+    }).catch((error: unknown) => error);
+
+    expect(result).toBeInstanceOf(Error);
+    const storageError = result as Error & { status?: number; s3Code?: string | null };
+    expect(storageError).toMatchObject({
+      status: 403,
+      s3Code: "SignatureDoesNotMatch",
+    });
+    expect(storageError.message).toBe("Workspace archive upload failed (HTTP 403).");
+    expect(storageError.message).not.toContain("secret provider detail");
+  });
+
   it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {
     expect(() => createNeonObjectStorage({
       ...config,
