@@ -186,6 +186,8 @@ export async function createWorkspaceSnapshotIntent(
   const workspaceResult = await client.query(
     `SELECT workspace.revision::text AS revision,
             workspace.repository_commit AS "repositoryCommit",
+            workspace.active_operation_id AS "activeOperationId",
+            (workspace.lease_expires_at > now()) AS "leaseValid",
             workspace.status,
             membership.role
      FROM app.workspaces AS workspace
@@ -207,6 +209,9 @@ export async function createWorkspaceSnapshotIntent(
   }
   if (workspace.status !== "active" || workspace.role === "viewer") {
     throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required.");
+  }
+  if (workspace.activeOperationId !== input.operationId || workspace.leaseValid !== true) {
+    throw new WorkspaceSnapshotError("operation_not_ready", "The snapshot operation no longer owns the active workspace lease.");
   }
   if (
     Number(workspace.revision) !== input.workspaceRevision ||
@@ -353,8 +358,12 @@ export async function commitWorkspaceSnapshot(
     `SELECT ${QUALIFIED_SNAPSHOT_COLUMNS},
             workspace.revision::text AS "currentWorkspaceRevision",
             workspace.last_checkpoint_id AS "lastCheckpointId",
+            workspace.active_operation_id AS "activeOperationId",
+            (workspace.lease_expires_at > now()) AS "leaseValid",
             workspace.status AS "workspaceStatus",
-            membership.role AS "memberRole"
+            membership.role AS "memberRole",
+            operation.status AS "operationStatus",
+            operation.initiated_by_subject AS "operationInitiatedBySubject"
      FROM app.workspace_snapshots AS snapshot
      INNER JOIN app.workspaces AS workspace
        ON workspace.tenant_id = snapshot.tenant_id
@@ -362,6 +371,10 @@ export async function commitWorkspaceSnapshot(
      INNER JOIN app.tenant_memberships AS membership
        ON membership.tenant_id = snapshot.tenant_id
       AND membership.user_subject = $4
+     INNER JOIN app.operations AS operation
+       ON operation.tenant_id = snapshot.tenant_id
+      AND operation.workspace_id = snapshot.workspace_id
+      AND operation.id = snapshot.operation_id
      INNER JOIN app.tenants AS tenant
        ON tenant.id = snapshot.tenant_id
      WHERE snapshot.tenant_id = $1::uuid
@@ -379,11 +392,19 @@ export async function commitWorkspaceSnapshot(
   if (
     row.memberRole === "viewer" ||
     row.workspaceStatus !== "active" ||
-    row.createdBySubject !== input.userSubject
+    row.createdBySubject !== input.userSubject ||
+    row.operationInitiatedBySubject !== input.userSubject
   ) {
     throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required.");
   }
   const snapshot = toRecord(row);
+  if (
+    row.operationStatus !== "running" ||
+    row.activeOperationId !== snapshot.operationId ||
+    row.leaseValid !== true
+  ) {
+    throw new WorkspaceSnapshotError("operation_not_ready", "The snapshot operation no longer owns the active workspace lease.");
+  }
   if (
     snapshot.archiveSha256 !== input.verifiedArchiveSha256 ||
     snapshot.byteCount !== input.verifiedByteCount
