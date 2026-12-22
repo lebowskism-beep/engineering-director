@@ -65,13 +65,13 @@ describe("inspectNpmTarball", () => {
 
   it("rejects traversal, absolute, and outside-package paths", async () => {
     const traversal = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "package/../outside.txt" }, "escape"),
     ], true);
     await expect(inspectNpmTarball(traversal)).rejects.toThrow("outside package/");
 
     const absolute = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "/package/absolute.txt" }, "escape"),
     ], true);
     await expect(inspectNpmTarball(absolute)).rejects.toThrow("absolute");
@@ -85,7 +85,7 @@ describe("inspectNpmTarball", () => {
   it("rejects symbolic links, hard links, and special archive entries", async () => {
     for (const type of ["SymbolicLink", "Link", "FIFO"] as const) {
       const bytes = await makeTarball([
-        new WriteEntry({ path: "package/package.json" }, "{}"),
+        new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
         new WriteEntry({
           path: "package/unsafe",
           type,
@@ -98,21 +98,21 @@ describe("inspectNpmTarball", () => {
 
   it("rejects duplicate paths, case collisions, and file/parent conflicts", async () => {
     const duplicate = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "package/index.js" }, "one"),
       new WriteEntry({ path: "package/index.js" }, "two"),
     ]);
     await expect(inspectNpmTarball(duplicate)).rejects.toThrow("duplicate or case-colliding");
 
     const caseCollision = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "package/Readme.md" }, "one"),
       new WriteEntry({ path: "package/README.md" }, "two"),
     ]);
     await expect(inspectNpmTarball(caseCollision)).rejects.toThrow("duplicate or case-colliding");
 
     const parentConflict = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "package/a" }, "file"),
       new WriteEntry({ path: "package/a/b.js" }, "child"),
     ]);
@@ -155,7 +155,7 @@ describe("inspectNpmTarball", () => {
 
   it("rejects excessive gzip compression ratios before tar parsing", async () => {
     const bytes = await makeTarball([
-      new WriteEntry({ path: "package/package.json" }, "{}"),
+      new WriteEntry({ path: "package/package.json" }, '{"name":"fixture","version":"1.0.0"}'),
       new WriteEntry({ path: "package/repeated.txt" }, "x".repeat(100_000)),
     ]);
     await expect(inspectNpmTarball(bytes, { maxDecompressionRatio: 10 }))
