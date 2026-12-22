@@ -1,0 +1,126 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { MAX_NPM_ARTIFACT_BYTES } from "./npm-integrity.js";
+import {
+  fetchVerifiedNpmArtifact,
+  validateNpmTarballUrl,
+} from "./npm-acquisition.js";
+
+const artifact = Buffer.from("known npm package bytes");
+const integrity = "sha512-" + createHash("sha512").update(artifact).digest("base64");
+const tarballUrl = "https://registry.npmjs.org/example/-/example-1.0.0.tgz";
+
+function response(
+  body: BodyInit | null = artifact,
+  status = 200,
+  headers: HeadersInit = { "content-length": String(artifact.byteLength) },
+): Response {
+  return new Response(body, { status, headers });
+}
+
+function fetchStub(result: Response): typeof fetch {
+  return vi.fn(async () => result) as unknown as typeof fetch;
+}
+
+describe("validateNpmTarballUrl", () => {
+  it("accepts only the fixed HTTPS npm registry origin", () => {
+    expect(validateNpmTarballUrl(tarballUrl).origin).toBe("https://registry.npmjs.org");
+    expect(() => validateNpmTarballUrl("http://registry.npmjs.org/example.tgz")).toThrow();
+    expect(() => validateNpmTarballUrl("https://registry.npmjs.org:444/example.tgz")).toThrow();
+    expect(() => validateNpmTarballUrl("https://packages.example.test/example.tgz")).toThrow();
+    expect(() => validateNpmTarballUrl("https://user:pass@registry.npmjs.org/example.tgz")).toThrow();
+    expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.tgz?redirect=1")).toThrow();
+    expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.tgz#fragment")).toThrow();
+    expect(() => validateNpmTarballUrl("https://registry.npmjs.org/example.zip")).toThrow();
+  });
+});
+
+describe("fetchVerifiedNpmArtifact", () => {
+  it("downloads and verifies a single artifact without forwarding credentials or redirects", async () => {
+    const fetchImpl = fetchStub(response());
+    const result = await fetchVerifiedNpmArtifact(tarballUrl, integrity, { fetchImpl });
+
+    expect(result.bytes).toEqual(artifact);
+    expect(result.byteLength).toBe(artifact.byteLength);
+    expect(result.integrityAlgorithm).toBe("sha512");
+    const [url, init] = vi.mocked(fetchImpl).mock.calls[0];
+    expect(String(url)).toBe(tarballUrl);
+    expect(init).toMatchObject({
+      method: "GET",
+      redirect: "manual",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+    expect(new Headers(init?.headers).get("authorization")).toBeNull();
+  });
+
+  it("rejects redirects instead of following them", async () => {
+    const fetchImpl = fetchStub(response(null, 302, { location: "https://attacker.example/payload.tgz" }));
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, { fetchImpl }))
+      .rejects.toThrow("redirected");
+  });
+
+  it("rejects non-200 responses including partial content", async () => {
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(response(artifact, 206)),
+    })).rejects.toThrow("HTTP 206");
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(response(artifact, 404)),
+    })).rejects.toThrow("HTTP 404");
+  });
+
+  it("rejects oversized declared content before reading the body", async () => {
+    const fetchImpl = fetchStub(response(null, 200, {
+      "content-length": String(MAX_NPM_ARTIFACT_BYTES + 1),
+    }));
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, { fetchImpl }))
+      .rejects.toThrow("50 MiB");
+  });
+
+  it("enforces the streaming limit when Content-Length is absent", async () => {
+    const first = new Uint8Array(MAX_NPM_ARTIFACT_BYTES);
+    const second = new Uint8Array(1);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(first);
+        controller.enqueue(second);
+        controller.close();
+      },
+    });
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(new Response(body, { status: 200 })),
+    })).rejects.toThrow("streaming download limit");
+  });
+
+  it("rejects incorrect declared lengths and empty bodies", async () => {
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(response(artifact, 200, { "content-length": "1" })),
+    })).rejects.toThrow("did not match Content-Length");
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl: fetchStub(response(new Uint8Array(0), 200, { "content-length": "0" })),
+    })).rejects.toThrow("empty artifact");
+  });
+
+  it("rejects integrity mismatches, missing hashes, and SHA-1-only hashes", async () => {
+    const fetchImpl = fetchStub(response());
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, "sha512-YWJj", { fetchImpl }))
+      .rejects.toThrow("integrity verification failed");
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, null, { fetchImpl }))
+      .rejects.toThrow("integrity verification failed");
+    const sha1 = "sha1-" + createHash("sha1").update(artifact).digest("base64");
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, sha1, { fetchImpl }))
+      .rejects.toThrow("SHA-1-only");
+  });
+
+  it("rejects an already-aborted caller signal before making a request", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchImpl = vi.fn(async () => response()) as unknown as typeof fetch;
+    await expect(fetchVerifiedNpmArtifact(tarballUrl, integrity, {
+      fetchImpl,
+      signal: controller.signal,
+    })).rejects.toBeDefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
