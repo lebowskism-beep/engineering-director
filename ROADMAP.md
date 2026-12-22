@@ -38,8 +38,8 @@
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
 - [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
-- [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. These primitives are unit-tested but not yet wired into workspace mutation tools.
-- [ ] Enforce fencing tokens at every workspace mutation/snapshot sink; add durable reconciliation, pre-work quota reservation, artifact garbage collection, and live concurrency/fault-injection tests.
+- [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. Wire durable operation claims, leases, fencing checks, and idempotent replay into workspace file writes and GitHub file staging.
+- [ ] Extend the operation ledger to dependency acquisition/install and all snapshot sinks; add durable reconciliation, pre-work quota reservation, artifact garbage collection, and live concurrency/fault-injection tests.
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
@@ -97,7 +97,7 @@
 - [x] Set an active $10 monthly project AI Gateway budget, including BYOK usage, with 50/75/100% alerts; current spend is $0.
 - [ ] Activate AI Gateway credits by adding a payment card or configure a provider credential, then verify a live model call. Vercel rejected the test call until a payment card is added.
 - [ ] Add named organization creation, invitations, membership management, and verify the complete browser-to-Eve flow on Preview.
-- [ ] Implement tenant-scoped workspace/resource repositories and wire the transactional operation ledger into all workspace mutation and snapshot sinks.
+- [ ] Extend tenant-scoped workspace/resource repositories and wire the transactional operation ledger into dependency operations and snapshot sinks.
 - [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
 - [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
 
