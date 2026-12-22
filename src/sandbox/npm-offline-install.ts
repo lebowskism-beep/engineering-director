@@ -504,9 +504,15 @@ export async function installNpmDependenciesInIsolatedSandbox(
   let sandbox: OfflineInstallSandbox | undefined;
   let primaryError: unknown;
   let abortRequested = false;
+  let stopPromise: Promise<unknown> | undefined;
+  const stopSandbox = () => {
+    if (!sandbox) return Promise.resolve();
+    stopPromise ??= sandbox.stop();
+    return stopPromise;
+  };
   const onAbort = () => {
     abortRequested = true;
-    if (sandbox) void sandbox.stop().catch(() => undefined);
+    void stopSandbox().catch(() => undefined);
   };
 
   try {
@@ -576,7 +582,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
       Buffer.byteLength(offlineLockfile.content, "utf8");
 
     throwIfAborted(input.signal);
-    if (abortRequested) throw new Error("The isolated npm install was cancelled.");
+    if (abortRequested) throw Object.assign(new Error("The isolated npm install was cancelled."), { name: "AbortError" });
 
     const nodeCommand = await runBoundedCommand(sandbox, {
       cmd: "node",
@@ -713,7 +719,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     return failed(
       input,
       repository,
-      error instanceof Error && error.name === "AbortError"
+      (input.signal?.aborted || abortRequested || (error instanceof Error && error.name === "AbortError"))
         ? "The isolated npm installation was cancelled."
         : "The isolated npm installation could not complete because a sandbox, bundle, or validation step failed.",
       Date.now() - startedAt,
@@ -722,7 +728,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
     input.signal?.removeEventListener("abort", onAbort);
     if (sandbox) {
       try {
-        await sandbox.stop();
+        await stopSandbox();
       } catch (cleanupError) {
         if (primaryError === undefined) {
           throw new Error("The isolated npm install sandbox could not be stopped after execution.", {
