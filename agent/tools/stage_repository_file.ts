@@ -1,10 +1,14 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
+import {
+  assertWorkspaceCapacity,
+  measureWorkspaceUsage,
+} from "../../src/sandbox/workspace-usage.js";
 import { stageRepositoryFile } from "../../src/sandbox/stage-repository-file.js";
 
 export default defineTool({
-  description: "Fetch one UTF-8 text file from a GitHub repository at an immutable commit SHA and stage it inside the isolated Eve session workspace. The original is preserved in a protected baseline path for later diff review. Public repositories need no token; private repositories use the optional read-only GITHUB_READ_TOKEN in the trusted runtime. The token is never sent to the sandbox.",
+  description: "Fetch one UTF-8 text file from a GitHub repository at an immutable commit SHA and stage it inside the isolated Eve session workspace. Enforces aggregate workspace storage and file-count limits. The original is preserved in a protected baseline path for later diff review. Public repositories need no token; private repositories use the optional read-only GITHUB_READ_TOKEN in the trusted runtime. The token is never sent to the sandbox.",
   inputSchema: z.object({
     repository: z.string().min(1).max(300),
     path: z.string().min(1).max(500),
@@ -22,6 +26,11 @@ export default defineTool({
         async writeFile(file) {
           const sandbox = await ctx.getSandbox();
           await sandbox.writeTextFile(file);
+        },
+        async assertCapacity({ additionalBytes, additionalFiles }) {
+          const sandbox = await ctx.getSandbox();
+          const usage = await measureWorkspaceUsage(sandbox, repository);
+          assertWorkspaceCapacity({ usage, additionalBytes, additionalFiles });
         },
       },
     );
