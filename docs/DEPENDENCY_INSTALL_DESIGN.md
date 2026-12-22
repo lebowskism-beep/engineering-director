@@ -2,9 +2,9 @@
 
 ## Status
 
-Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, and a bounded archive preflight that inspects npm tarballs without extracting them.
+Design and proof-of-concept only. The current branch adds a deterministic npm lockfile v3 transformer, a no-network offline-install integration test, a bounded archive preflight, and an internal transactional coordinator for graph-wide artifact acquisition.
 
-This does **not** add an agent-facing install tool, acquire a dependency graph, or execute project code. The existing single-artifact broker remains an internal trusted-runtime component. The archive parser is a library-only capability and must be run in a disposable isolated environment when processing untrusted artifacts; it is not exposed to the agent.
+The coordinator can orchestrate downloads and verification only when supplied with a transaction adapter. No production adapter, agent-facing acquisition/install tool, or live hosted dependency installation is enabled. The archive parser must run inside the adapter's disposable isolated environment; it is not called in the trusted Eve application process.
 
 ## Intended flow
 
@@ -31,6 +31,10 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 - It requires exactly one artifact reference for every non-root package entry, rejects duplicate/unknown references, and caps the graph at 100 packages.
 - It preserves integrity metadata and package fields while changing only the disposable copy's `resolved` fields.
 - A CI integration test creates a tiny local tarball, installs it with `npm ci --offline --ignore-scripts`, loads the installed module, and proves its `postinstall` marker was not created. The test uses no external registry or network access.
+- `acquireNpmDependencyBundle` fetches the manifest and lockfile from one immutable commit, recomputes the plan and matches the supplied plan ID before side effects, then downloads packages sequentially from the fixed registry. It independently re-verifies SRI bytes and sends each artifact to an injected transaction for isolated archive preflight and staging.
+- The coordinator checks preflight SHA-256, compressed size, package name, and package version against the downloaded bytes and lockfile entry. It enforces a 200 MiB aggregate compressed-byte budget and 500 MiB aggregate expanded-byte budget, and commits only after every package passes.
+- Pre-commit download, integrity, preflight, budget, and cancellation failures trigger transaction rollback. Successful commit is the irreversible boundary; receipt validation happens afterward and does not attempt to roll back an already committed bundle.
+- The transaction interface has no production implementation yet. It must create a disposable no-network microVM, transfer and preflight each artifact there, enforce provider resource limits, and clean up on rollback.
 
 ## Explicit limits and blockers
 

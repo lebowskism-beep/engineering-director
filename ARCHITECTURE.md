@@ -4,7 +4,7 @@
 
 Phase 2 provides bounded, read-only GitHub repository inspection. Public repositories can be inspected without credentials; an optional fine-grained token supports private repositories. Default Eve tools remain disabled, and only explicitly authored tools are exposed.
 
-Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation, and a read-only immutable-commit npm dependency planner. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
+Phase 3 adds scoped workspace file operations, immutable-commit GitHub file staging, trusted session-state baseline metadata, bounded diff review, a fixed dependency-free Node test runner in a fresh disposable Vercel microVM per invocation, immutable npm dependency planning, offline lockfile preparation, bounded archive preflight, and an internal transactional graph-acquisition coordinator. The coordinator has no production transaction adapter and is not exposed as an agent tool. Arbitrary terminal execution, dependency installation, Git writes, GitHub writes, merge, and deployment remain out of scope.
 
 ## Boundaries
 - **Eve runtime:** durable sessions, typed tools, subagents, and human-in-the-loop capabilities.
@@ -43,4 +43,4 @@ Project tests do not run in the session sandbox. Each permitted test invocation 
 
 ## Deliberate omissions
 
-No arbitrary shell, package installation, general build command, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. The offline npm lockfile transformer and tarball preflight are library/test milestones only; they do not download, extract, install, or execute dependencies. The only project-code execution path is the fixed dependency-free Node test runner in a disposable isolated microVM. See `docs/EXECUTION_DESIGN.md`.
+No arbitrary shell, package installation, general build command, Git mutation, issue/PR mutation, database-write, credential, billing, or deployment tools are exposed. The offline npm lockfile transformer and tarball preflight are library/test milestones only; they do not extract or install dependencies. The graph-acquisition coordinator can download and verify artifacts only when supplied with an injected transaction adapter; no production adapter or agent-facing tool exists. The only project-code execution path is the fixed dependency-free Node test runner in a disposable isolated microVM. See `docs/EXECUTION_DESIGN.md`.
