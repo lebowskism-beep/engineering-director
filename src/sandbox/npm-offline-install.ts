@@ -25,6 +25,7 @@ const PROJECT_ROOT = "/vercel/sandbox/project";
 const BUNDLE_MANIFEST_PATH = `${PROJECT_ROOT}/.engineering-director/bundle-manifest.json`;
 const INSTALL_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const VERSION_COMMAND_TIMEOUT_MS = 5_000;
+const ARTIFACT_VERIFY_TIMEOUT_MS = 5_000;
 const NPM_INSTALL_COMMAND_TIMEOUT_MS = 3 * 60 * 1000;
 const NODE_TEST_COMMAND_TIMEOUT_MS = 30_000;
 const MAX_NPM_BUNDLE_PACKAGES = 100;
@@ -531,6 +532,7 @@ export async function installNpmDependenciesInIsolatedSandbox(
           cmd: "sha256sum",
           args: [artifactPath],
           cwd: PROJECT_ROOT,
+          timeoutMs: ARTIFACT_VERIFY_TIMEOUT_MS,
         });
         if (
           verification.exitCode !== 0 ||
