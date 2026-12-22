@@ -16,10 +16,15 @@ import {
   type ActiveTenantMembership,
 } from "../db/tenant-memberships.js";
 import { createTenantForUser, TenantProvisioningError } from "../db/tenant-provisioning.js";
+import {
+  findWorkspaceAccess,
+  type ActiveWorkspaceAccess,
+} from "../db/workspaces.js";
 import { withDatabaseTransaction } from "../db/transaction.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
+const WORKSPACE_HEADER = "x-engineering-director-workspace";
 const FIRST_PERSONAL_TENANT_REQUEST_KEY = "first-personal-tenant-v1";
 const FIRST_PERSONAL_TENANT_NAME = "Personal workspace";
 
@@ -95,6 +100,12 @@ export interface NeonManagedAuthOptions {
   resolveDefaultMembership?: (
     userSubject: string,
   ) => Promise<ActiveTenantMembership | null>;
+  /** Test seam for checking the selected workspace under the resolved tenant. */
+  resolveWorkspace?: (
+    tenantId: string,
+    workspaceId: string,
+    userSubject: string,
+  ) => Promise<ActiveWorkspaceAccess | null>;
 }
 
 class TenantSelectionRequiredError extends Error {}
@@ -126,9 +137,18 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
     if (!token) return null;
 
     const selectedTenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
+    const selectedWorkspaceId = request.headers.get(WORKSPACE_HEADER)?.trim() ?? "";
     if (selectedTenantId && !isValidTenantId(selectedTenantId)) {
       throw new ForbiddenError({
         message: "The selected organization is invalid.",
+      });
+    }
+    if (
+      selectedWorkspaceId &&
+      (!isValidTenantId(selectedWorkspaceId) || !selectedTenantId)
+    ) {
+      throw new ForbiddenError({
+        message: "Select a valid organization before selecting a workspace.",
       });
     }
 
@@ -196,6 +216,38 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       });
     }
 
+    let workspaceId: string | undefined;
+    if (selectedWorkspaceId) {
+      let workspace: ActiveWorkspaceAccess | null;
+      try {
+        workspace = options.resolveWorkspace
+          ? await options.resolveWorkspace(
+              membership.tenantId,
+              selectedWorkspaceId,
+              userSubject,
+            )
+          : await withDatabaseTransaction((client) =>
+              findWorkspaceAccess(
+                client,
+                membership!.tenantId,
+                selectedWorkspaceId,
+                userSubject,
+              ),
+            );
+      } catch {
+        throw new HttpError(503, {
+          code: "authorization_unavailable",
+          message: "Workspace access could not be verified. Try again shortly.",
+        });
+      }
+      if (!workspace || workspace.status !== "active") {
+        throw new ForbiddenError({
+          message: "You do not have access to an active workspace in this organization.",
+        });
+      }
+      workspaceId = workspace.workspaceId;
+    }
+
     return {
       authenticator: "neon-managed-better-auth",
       principalId: `${membership.tenantId}:${userSubject}`,
@@ -205,6 +257,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
+        ...(workspaceId ? { workspaceId } : {}),
       },
     };
   };
