@@ -30,12 +30,9 @@ export interface RepositoryEntry {
   url: string | null;
 }
 
-function requiredToken(token?: string): string {
+function optionalToken(token?: string): string | undefined {
   const value = token ?? process.env.GITHUB_READ_TOKEN;
-  if (!value?.trim()) {
-    throw new Error("GitHub read access is not configured. Set GITHUB_READ_TOKEN to a fine-grained, read-only token.");
-  }
-  return value.trim();
+  return value?.trim() || undefined;
 }
 
 function safePath(path: string): string {
@@ -89,21 +86,22 @@ async function readBoundedBody(response: Response): Promise<string> {
 }
 
 async function getJson<T>(url: string, options: GitHubReadOptions): Promise<T> {
-  const token = requiredToken(options.token);
+  const token = optionalToken(options.token);
   const fetchImpl = options.fetchImpl ?? fetch;
+  const headers = new Headers({
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  });
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetchImpl(url, {
     method: "GET",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+    headers,
     redirect: "error",
   });
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
-      throw new Error("GitHub denied the read request. Check token access and repository permissions.");
+      throw new Error("GitHub denied the read request. Check repository visibility, token permissions, and API rate limits.");
     }
     if (response.status === 404) {
       throw new Error("GitHub repository or path was not found, or the token cannot access it.");
