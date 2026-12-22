@@ -14,9 +14,10 @@
 - Workspace paths and content: repository-scoped paths, traversal, absolute paths, backslashes, reserved metadata paths, NUL content, and 100 KB limits.
 - Repository staging: immutable commit SHA and GitHub source metadata validation, trusted session-state baseline digests, interrupted-stage recovery, restaging safety, and refusal to overwrite local edits.
 - Workspace tools: mocked sandbox reads/writes, missing files, bounded unified diff behavior, and invalid paths.
-- Workspace diff: re-fetches original content at the immutable commit SHA, verifies trusted SHA-256/size metadata, passes baseline content only through a shell-quoted fixed diff command, and never reads a baseline file from the sandbox.
+- Workspace file registry: repository/path key isolation, deterministic listing, and explicit baseline provenance for staged versus newly created files.
+- Workspace diff: re-fetches original content at the immutable commit SHA, verifies trusted SHA-256/size metadata, passes baseline content only through a shell-quoted fixed diff command, and reviews new files against an empty baseline without GitHub fetch.
 - Static validation: JavaScript/JSX and TypeScript syntax parsing, JSON parsing, unsupported extensions, bounded diagnostics, invalid text, and sandbox path isolation.
-- Project-code execution is intentionally disabled pending per-repository sandbox isolation. No repository test files are executed by the agent.
+- Isolated Node runner: fresh disposable microVM settings, deny-all network, no credentials, selected-repository-only file transfer, credential-path exclusion, dependency-manifest blocking, supported test-file detection, 20 MB/400-file transfer bounds, 30-second command timeout, independent 16 KB output caps, cancellation propagation, and sandbox deletion on success and failure.
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
 - npm lockfile analyzer: npm v2/v3, unsupported legacy formats, registry and external origins, non-default registry ports, non-HTTPS/credentialed/invalid URLs, missing/malformed/SHA-1-only effective integrity metadata, linked packages, install-script flags, bounded package details, and oversized lockfile rejection.
 - npm artifact integrity verifier: SHA-512 verification, modified-byte mismatch, strongest-algorithm selection without weaker fallback, multiple strongest digests, weak SHA-1 reporting, missing/malformed metadata, and 50 MiB input rejection.
@@ -37,7 +38,7 @@ Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51
 - Live public-repository inspection inside an Eve session.
 - Live Vercel Sandbox provisioning and workspace tool calls.
 - Private-repository staging with an optional fine-grained token.
-- Live hosted Node test execution against representative Node test fixtures.
+- Live hosted isolated microVM execution against representative dependency-free Node test fixtures.
 - General project build/test commands and dependency provisioning.
 - Browser-based end-to-end workflow.
 - Independent security review.
