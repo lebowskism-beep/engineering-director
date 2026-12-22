@@ -167,10 +167,7 @@ export default defineTool({
         if (!isWorkspaceRevisionCurrent(context.repository, parsed.data.workspaceRevision)) {
           return { type: "denied", reason: "The workspace revision is stale or a workspace mutation is in progress. Read the current revision and request approval again." };
         }
-        if (!isWorkspaceRevisionCurrent(context.repository, context.workspaceRevision)) {
-      return blockedReport(request, context.repository, "The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
-    }
-    const paths = listRegisteredWorkspaceFiles(context.repository);
+        const paths = listRegisteredWorkspaceFiles(context.repository);
         const provenanceError = validateRegisteredWorkspaceProvenance(
           context.repository,
           context.commitSha,
@@ -208,6 +205,9 @@ export default defineTool({
     const context = findInstallContext(request);
     if (!context) {
       throw new Error("The approved dependency plan or bundle no longer matches this request.");
+    }
+    if (!isWorkspaceRevisionCurrent(context.repository, workspaceRevision)) {
+      return blockedReport(request, context.repository, "The approved workspace revision is stale or a workspace mutation is in progress. Request fresh approval.");
     }
 
     const paths = listRegisteredWorkspaceFiles(context.repository);
@@ -255,7 +255,7 @@ export default defineTool({
       files.push({ path, content });
     }
 
-    if (!isWorkspaceRevisionCurrent(context.repository, context.workspaceRevision)) {
+    if (!isWorkspaceRevisionCurrent(context.repository, workspaceRevision)) {
       return blockedReport(request, context.repository, "The workspace changed while its approved snapshot was being collected. No installation or tests were executed.");
     }
 
