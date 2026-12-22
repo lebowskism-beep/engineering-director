@@ -19,6 +19,7 @@ const packageJson = JSON.stringify({
   version: "1.0.0",
   packageManager: "npm@10.8.2",
   engines: { node: ">=24.0.0" },
+  scripts: { preinstall: "echo SHOULD_NOT_RUN" },
   dependencies: { alpha: "^1.0.0" },
 });
 const packageLock = JSON.stringify({
@@ -177,7 +178,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       bundleId: "snapshot-bundle-001",
       packageCount: 1,
       installScriptPackageCount: 1,
-      rootLifecycleScriptsSkipped: [],
+      rootLifecycleScriptsSkipped: ["preinstall"],
       nodeVersion: "24.11.1",
       npmVersion: "10.8.2",
       installExitCode: 0,
@@ -206,6 +207,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
     expect(result.warnings).toContain(
       "Package lifecycle scripts were disabled; packages that require generated native artifacts may not function.",
     );
+    expect(result.warnings).toContain("Root package lifecycle scripts were skipped.");
     expect(fixture.stop).toHaveBeenCalledOnce();
   });
 
