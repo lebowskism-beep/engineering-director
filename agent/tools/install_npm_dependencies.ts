@@ -41,6 +41,7 @@ function findInstallContext(input: InstallInput) {
   if (
     !plan ||
     plan.status !== "ready" ||
+    plan.lockfileVersion !== 3 ||
     !plan.requiresUserApproval ||
     plan.planId !== planId ||
     !bundle ||
