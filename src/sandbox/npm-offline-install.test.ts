@@ -220,7 +220,7 @@ describe("installNpmDependenciesInIsolatedSandbox", () => {
       bundleOverride: { planId: "b".repeat(64) },
     });
     const result = await installNpmDependenciesInIsolatedSandbox(input(), fixture.dependencies);
-    expect(result.status).toBe("failed");
+    expect(result.status).toBe("blocked");
     expect(result.reason).toContain("stored dependency bundle");
     expect(fixture.commands).toHaveLength(0);
     expect(fixture.stop).toHaveBeenCalledOnce();
