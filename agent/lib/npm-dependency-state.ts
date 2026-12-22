@@ -12,6 +12,7 @@ export interface NpmDependencyBundleRecord {
 }
 
 const MAX_STORED_NPM_PLANS = 50;
+const MAX_STORED_NPM_BUNDLES = 50;
 
 const npmPlans = defineState<Record<string, NpmCommitInstallPlan>>(
   "engineering-director.npm-install-plans",
@@ -61,10 +62,17 @@ export function storeNpmDependencyBundle(
   record: NpmDependencyBundleRecord,
 ): void {
   const key = planKey(record.repository, record.commitSha, record.planId);
-  npmBundles.update((current) => ({
-    ...current,
-    [key]: record,
-  }));
+  npmBundles.update((current) => {
+    const next = { ...current };
+    const prefix = sourcePrefix(record.repository, record.commitSha);
+    for (const existingKey of Object.keys(next)) {
+      if (existingKey.startsWith(prefix)) delete next[existingKey];
+    }
+    if (Object.keys(next).length >= MAX_STORED_NPM_BUNDLES) {
+      throw new Error("The session has reached its 50 stored npm dependency-bundle limit.");
+    }
+    return { ...next, [key]: record };
+  });
 }
 
 export function getNpmDependencyBundle(
