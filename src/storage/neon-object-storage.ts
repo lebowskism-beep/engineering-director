@@ -1,4 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
+import type { WorkspaceObjectStorage, StoredWorkspaceArchive } from "./workspace-object-storage.js";
+export type { StoredWorkspaceArchive } from "./workspace-object-storage.js";
+export type NeonObjectStorage = WorkspaceObjectStorage;
 
 const BUCKET = "engineering-workspaces";
 const MAX_ARCHIVE_BYTES = 25_000_000;
@@ -13,19 +16,6 @@ export interface NeonObjectStorageConfig {
   branchId: string;
   accessKeyId: string;
   secretAccessKey: string;
-}
-
-export interface StoredWorkspaceArchive {
-  body: Buffer;
-  contentLength: number;
-  etag: string | null;
-}
-
-export interface NeonObjectStorage {
-  putArchive(input: { objectKey: string; body: Buffer; sha256: string; signal?: AbortSignal }): Promise<void>;
-  getArchive(objectKey: string, signal?: AbortSignal): Promise<StoredWorkspaceArchive | null>;
-  headArchive(objectKey: string, signal?: AbortSignal): Promise<{ contentLength: number; etag: string | null } | null>;
-  deleteArchive(objectKey: string, signal?: AbortSignal): Promise<void>;
 }
 
 type FetchLike = typeof fetch;
