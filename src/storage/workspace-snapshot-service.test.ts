@@ -123,6 +123,35 @@ describe("workspace snapshot storage saga", () => {
     expect(f.markNeedsReconciliation).not.toHaveBeenCalled();
   });
 
+  it("does not upload again when the content-addressed object already exists and verifies", async () => {
+    const f = fixture();
+    f.getArchive.mockImplementation(async () => ({
+      body: f.archive.body,
+      contentLength: f.archive.byteCount,
+      etag: '"existing"',
+    }));
+    const result = await persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+    }, f.dependencies);
+    expect(result.snapshotId).toBe(snapshotId);
+    expect(f.getArchive).toHaveBeenCalledOnce();
+    expect(f.putArchive).not.toHaveBeenCalled();
+  });
+
+  it("classifies reservation failures as safe to release without storage reconciliation", async () => {
+    const f = fixture();
+    f.createIntent.mockRejectedValue(new Error("database unavailable"));
+    await expect(persistWorkspaceSnapshot({
+      tenantId, workspaceId, userSubject, operationId, archive: f.archive,
+    }, f.dependencies)).rejects.toMatchObject({
+      name: "WorkspaceSnapshotPersistenceError",
+      intentCreated: false,
+      cause: expect.objectContaining({ message: "database unavailable" }),
+    });
+    expect(f.putArchive).not.toHaveBeenCalled();
+    expect(f.markNeedsReconciliation).not.toHaveBeenCalled();
+  });
+
   it("marks the durable intent for reconciliation when upload outcome is uncertain", async () => {
     const f = fixture();
     f.putArchive.mockRejectedValue(new Error("network timeout"));
