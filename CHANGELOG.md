@@ -53,3 +53,6 @@
 
 ## Neon transaction boundary
 - Added a request-scoped Neon Pool transaction runner using interactive WebSocket transactions, serializable isolation, bounded statement/lock timeouts, rollback handling, and pool cleanup. It uses only `DATABASE_URL`, does not retain clients across Eve workflow steps, and is not yet verified against the live Neon database. Added unit tests for configuration, commit/rollback, connection failure, and cleanup behavior.
+
+## Tenant membership query
+- Added a parameterized tenant membership lookup that returns authorization only when both the membership and tenant are active. It validates tenant/user identifiers and fails closed on unexpected role or mismatched rows. It must be called inside the same transaction as protected database work; it is not yet wired into Eve AuthFn or customer traffic.
