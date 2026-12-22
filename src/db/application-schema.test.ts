@@ -5,6 +5,14 @@ const migration = readFileSync(
   new URL("../../db/migrations/0001_application_foundation.sql", import.meta.url),
   "utf8",
 );
+const modelPreferencesMigration = readFileSync(
+  new URL("../../db/migrations/0002_user_model_preferences.sql", import.meta.url),
+  "utf8",
+);
+const workspaceSnapshotsMigration = readFileSync(
+  new URL("../../db/migrations/0003_workspace_snapshots.sql", import.meta.url),
+  "utf8",
+);
 
 describe("application foundation migration contract", () => {
   it("keeps provider-owned Neon auth tables outside the application migration", () => {
@@ -50,6 +58,24 @@ describe("application foundation migration contract", () => {
     expect(migration).toContain("action_hash text NOT NULL");
     expect(migration).toContain("CREATE TABLE IF NOT EXISTS app.quota_reservations");
     expect(migration).toContain("octet_length(details::text) <= 16384");
+  });
+
+  it("restricts persisted model preferences to the reviewed provider allowlist", () => {
+    expect(modelPreferencesMigration).toContain("CREATE TABLE app.user_preferences");
+    expect(modelPreferencesMigration).toContain("'openai/gpt-5.4-mini'");
+    expect(modelPreferencesMigration).toContain("'openai/gpt-5.5'");
+    expect(modelPreferencesMigration).toContain("'anthropic/claude-sonnet-5.5'");
+  });
+
+  it("creates immutable tenant-scoped workspace snapshot metadata", () => {
+    expect(workspaceSnapshotsMigration).toContain("CREATE TABLE IF NOT EXISTS app.workspace_snapshots");
+    expect(workspaceSnapshotsMigration).toContain("UNIQUE (tenant_id, operation_id)");
+    expect(workspaceSnapshotsMigration).toContain("FOREIGN KEY (tenant_id, workspace_id)");
+    expect(workspaceSnapshotsMigration).toContain("archive_sha256");
+    expect(workspaceSnapshotsMigration).toContain("manifest_sha256");
+    expect(workspaceSnapshotsMigration).toContain("workspaces_last_checkpoint_fk");
+    expect(workspaceSnapshotsMigration).toContain("'needs_reconciliation'");
+    expect(workspaceSnapshotsMigration).toContain("VALUES ('0003_workspace_snapshots')");
   });
 
   it("records the migration in the same transaction", () => {
