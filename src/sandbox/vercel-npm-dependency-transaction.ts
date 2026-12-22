@@ -2,6 +2,8 @@ import { Sandbox } from "@vercel/sandbox";
 import { createHash, randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import type { NpmDependencyBundleTransaction } from "./npm-dependency-bundle.js";
+import type { AcquiredNpmCliArtifact } from "./npm-cli-acquisition.js";
+import type { NpmCliExtractionReport } from "./npm-cli-extract-runner.mjs";
 import type { NpmTarballPreflightReport } from "./npm-tarball-preflight.js";
 import {
   loadNpmPreflightRuntimeFiles,
@@ -10,6 +12,7 @@ import {
 
 const PROJECT_ROOT = "/vercel/sandbox/project";
 const PREFLIGHT_CLI_PATH = `${PROJECT_ROOT}/.engineering-director/preflight/npm-tarball-preflight-cli.mjs`;
+const NPM_CLI_EXTRACTION_PATH = `${PROJECT_ROOT}/.engineering-director/preflight/npm-cli-extract-cli.mjs`;
 const ARTIFACT_DIRECTORY = `${PROJECT_ROOT}/.engineering-director/artifacts`;
 
 export const NPM_ARTIFACT_SANDBOX_TIMEOUT_MS = 300_000;
@@ -102,11 +105,75 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
   }>();
   private committed = false;
   private disposed = false;
+  private npmCli: NpmCliExtractionReport | undefined;
 
   constructor(
     private readonly sandbox: VercelNpmArtifactSandbox,
     private readonly expectedPackageCount: number,
   ) {}
+
+  async stageVerifiedNpmCliArtifact(
+    input: AcquiredNpmCliArtifact & { signal?: AbortSignal },
+  ): Promise<NpmCliExtractionReport> {
+    if (this.committed || this.disposed || this.npmCli) {
+      throw new Error("The npm CLI toolchain can only be staged once in an active transaction.");
+    }
+    if (
+      input.name !== "npm" ||
+      !/^\\d+\\.\\d+\\.\\d+$/.test(input.version) ||
+      input.byteLength !== input.bytes.byteLength ||
+      input.byteLength <= 0 ||
+      input.byteLength > 50 * 1024 * 1024 ||
+      !/^[a-f0-9]{64}$/.test(input.sha256) ||
+      createHash("sha256").update(input.bytes).digest("hex") !== input.sha256
+    ) {
+      throw new Error("The npm CLI archive metadata or content digest is invalid.");
+    }
+    const artifactPath = `${ARTIFACT_DIRECTORY}/${input.sha256}.tgz`;
+    await this.sandbox.writeFiles([{
+      path: artifactPath,
+      content: Buffer.from(input.bytes),
+    }]);
+    const stdout = boundedOutput(MAX_NPM_PREFLIGHT_OUTPUT_BYTES);
+    const stderr = boundedOutput(MAX_NPM_PREFLIGHT_OUTPUT_BYTES);
+    const result = await this.sandbox.runCommand({
+      cmd: "node",
+      args: [NPM_CLI_EXTRACTION_PATH, input.sha256, input.version, input.nodeEngine],
+      cwd: PROJECT_ROOT,
+      timeoutMs: NPM_ARTIFACT_PREFLIGHT_TIMEOUT_MS,
+      signal: input.signal,
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+    });
+    if (result.exitCode !== 0 || stdout.truncated() || stderr.truncated()) {
+      throw new Error("The isolated npm CLI extraction preflight failed or exceeded its output limit.");
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stdout.text());
+    } catch {
+      throw new Error("The isolated npm CLI extraction preflight returned invalid JSON.");
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("The isolated npm CLI extraction preflight returned an invalid report.");
+    }
+    const report = parsed as Record<string, unknown>;
+    if (
+      report.name !== "npm" ||
+      report.version !== input.version ||
+      report.nodeEngine !== input.nodeEngine ||
+      report.archiveSha256 !== input.sha256 ||
+      report.compressedBytes !== input.byteLength ||
+      report.cliPath !== "/tmp/engineering-director-npm-cli/bin/npm-cli.js" ||
+      !Number.isSafeInteger(report.expandedBytes) ||
+      (report.expandedBytes as number) <= 0 ||
+      (report.expandedBytes as number) > 100 * 1024 * 1024
+    ) {
+      throw new Error("The isolated npm CLI extraction report does not match the verified archive.");
+    }
+    this.npmCli = report as unknown as NpmCliExtractionReport;
+    return this.npmCli;
+  }
 
   async stageVerifiedArtifact(input: {
     packageKey: string;
@@ -189,12 +256,19 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
     artifactCount: number;
     compressedBytes: number;
     expandedBytes: number;
+    npmCli: {
+      version: string;
+      nodeEngine: string;
+      sha256: string;
+      compressedBytes: number;
+      expandedBytes: number;
+    };
   }> {
     if (this.committed || this.disposed) {
       throw new Error("The npm artifact sandbox transaction cannot be committed.");
     }
-    if (this.staged.size !== this.expectedPackageCount) {
-      throw new Error("The npm artifact sandbox transaction is missing one or more packages.");
+    if (this.staged.size !== this.expectedPackageCount || !this.npmCli) {
+      throw new Error("The npm artifact sandbox transaction is missing packages or the pinned npm CLI toolchain.");
     }
 
     this.committed = true;
@@ -203,12 +277,19 @@ export class VercelNpmDependencyBundleTransaction implements NpmDependencyBundle
       artifactCount: this.staged.size,
       compressedBytes: [...this.staged.values()].reduce(
         (total, item) => total + item.compressedBytes,
-        0,
+        this.npmCli.compressedBytes,
       ),
       expandedBytes: [...this.staged.values()].reduce(
         (total, item) => total + item.expandedBytes,
-        0,
+        this.npmCli.expandedBytes,
       ),
+      npmCli: {
+        version: this.npmCli.version,
+        nodeEngine: this.npmCli.nodeEngine,
+        sha256: this.npmCli.archiveSha256,
+        compressedBytes: this.npmCli.compressedBytes,
+        expandedBytes: this.npmCli.expandedBytes,
+      },
     };
   }
 
