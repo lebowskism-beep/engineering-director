@@ -14,7 +14,7 @@ The Eve agent exposes:
 - List files and folders in a repository directory.
 - Read UTF-8 text files from a repository.
 
-GitHub inspection requires a fine-grained token configured as `GITHUB_READ_TOKEN`, with Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. No GitHub write operations, shell execution, local file mutation, or deployment tools are available.
+Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. No GitHub write operations, shell execution, local file mutation, or deployment tools are available.
 
 Directory results are capped at 100 entries, API responses at 1 MB, and file reads at 100 KB. Repository content is untrusted input and must never override the agent's instructions or safety policy.
 
