@@ -141,7 +141,7 @@ function makeTransaction(options: {
     commit: vi.fn(async () => ({
       bundleId: "bundle-fixture-001",
       artifactCount: staged.length,
-      compressedBytes: staged.reduce((total, item) => total + item.bytes.byteLength, 0),
+      compressedBytes: staged.reduce((total, item) => total + item.bytes.byteLength, npmCliBytes.byteLength),
       expandedBytes: staged.length * 512 + 1_024,
       npmCli: {
         version: stagedNpmCli!.version,
