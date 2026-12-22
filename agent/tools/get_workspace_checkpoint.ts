@@ -48,6 +48,7 @@ export default defineTool({
       if (error instanceof WorkspaceSnapshotError && error.code === "snapshot_not_found") {
         return {
           hasCheckpoint: false,
+          repository: repositoryState.repository,
           workspaceDatabaseRevision: repositoryState.revision,
           sourceCommit: repositoryState.repositoryCommit,
           sessionWorkspaceRevision: localState.revision,
