@@ -3,6 +3,7 @@ import {
   type TenantMembershipRole,
 } from "./tenant-memberships.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
+import { parseRepositoryTarget } from "../security/repository-target.js";
 
 export interface ActiveWorkspaceAccess {
   tenantId: string;
@@ -139,7 +140,7 @@ export async function getWorkspaceDatabaseRevisionState(
   tenantId: string,
   workspaceId: string,
   userSubject: string,
-): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null }> {
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null; repository: string }> {
   const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
   if (!access || access.status !== "active") {
     throw new Error("An active workspace membership is required to read its revision.");
@@ -147,6 +148,7 @@ export async function getWorkspaceDatabaseRevisionState(
   const result = await client.query(
     `SELECT
        revision::text AS revision,
+       repository_url AS repository,
        repository_commit AS "repositoryCommit",
        active_operation_id AS "activeOperationId",
        CASE WHEN active_operation_id IS NULL THEN NULL ELSE (lease_expires_at > now()) END AS "leaseValid"
@@ -160,16 +162,24 @@ export async function getWorkspaceDatabaseRevisionState(
     activeOperationId?: unknown;
     leaseValid?: unknown;
     repositoryCommit?: unknown;
+    repository?: unknown;
   } | undefined;
   const revision = typeof row?.revision === "string" ? Number(row.revision) : NaN;
   if (!Number.isSafeInteger(revision) || revision < 0) {
     throw new Error("The durable workspace revision is invalid.");
+  }
+  let repository: string;
+  try {
+    repository = parseRepositoryTarget(String(row?.repository)).canonical;
+  } catch {
+    throw new Error("The selected workspace repository is invalid.");
   }
   return {
     revision,
     stable: row?.activeOperationId === null,
     leaseValid: typeof row?.leaseValid === "boolean" ? row.leaseValid : null,
     repositoryCommit: typeof row?.repositoryCommit === "string" ? row.repositoryCommit : null,
+    repository,
   };
 }
 
