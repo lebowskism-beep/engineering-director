@@ -2,6 +2,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import {
+  isSensitiveWorkspacePath,
   runNodeTestsInIsolatedSandbox,
   type IsolatedTestFile,
 } from "../../src/sandbox/isolated-node-tests.js";
@@ -19,6 +20,20 @@ export default defineTool({
     }
 
     const paths = listRegisteredWorkspaceFiles(repository);
+    if (paths.some(isSensitiveWorkspacePath)) {
+      return {
+        status: "blocked" as const,
+        exitCode: null,
+        stdout: "",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        filesTransferred: 0,
+        bytesTransferred: 0,
+        durationMs: 0,
+        reason: "The workspace contains a file path that may hold credentials; isolated execution is blocked before file contents are read.",
+      };
+    }
     const parentSandbox = await ctx.getSandbox();
     const files: IsolatedTestFile[] = [];
     for (const path of paths) {
