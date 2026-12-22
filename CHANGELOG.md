@@ -9,6 +9,7 @@
 - Added scoped workspace file read/write tools, path/content validation, immutable-commit GitHub file staging, protected baselines, and bounded unified diff review.
 - Added fail-closed aggregate workspace checks (20 MB / 400 files) for workspace writes and repository staging.
 - Added static JavaScript, TypeScript, and JSON syntax validation for staged workspace files; no repository code is executed.
+- Added a fixed hosted Node.js built-in test runner with a 30-second timeout, turn cancellation, and bounded model-visible output. It does not run package scripts or install dependencies.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
