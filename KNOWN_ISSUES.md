@@ -50,9 +50,9 @@
 
 ## Verification snapshot
 
-- Latest complete CI run: **#51173902716** on the current checkpoint feature branch. PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, **424 tests across 55 files**, and the application build all passed. This does not replace live Vercel/Neon storage verification.
+- Latest complete CI run: **#51174384354** on commit `8eda1f59419c61ed64ad5b8d9d2d0f09d979ed6a`. PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, **424 tests across 55 files**, and the production Next.js/Eve build all passed.
+- A protected Vercel Preview was built successfully from that exact commit. Homepage and auth session endpoints respond; unauthenticated tenant/workspace/model APIs return 401. This is only an unauthenticated smoke test, not a successful browser sign-in or authenticated agent session.
 
 
 - Latest completed full CI run: `#51165430808`, commit `9f87a43`. It passed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typechecking, 389 tests across 50 files, and the production Next.js/Eve build.
-- The final documentation update recording tenant API route test coverage is undergoing CI.
 - The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred. The isolated Preview Neon branch is separate from production; it is persistent but not deletion-protected on the Free plan.
