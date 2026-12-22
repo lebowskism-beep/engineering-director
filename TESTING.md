@@ -19,13 +19,13 @@
 - Node dependency manifest analyzer: valid/invalid JSON, package manager and staged lockfile matching, ambiguous lockfiles, missing package-manager declaration, lifecycle script detection, output bounds, untrusted metadata sanitization, and oversized manifest rejection.
 
 ## Latest code CI evidence
-The latest code CI run for the previous increment completed successfully:
+The latest dependency-manifest-analysis CI run completed successfully:
 - Dependency installation: passed.
 - TypeScript typecheck: passed.
-- Unit tests: **57 passed across 8 test files**.
-- Eve build: passed; all three sandbox templates initialized.
+- Unit tests: **93 passed across 13 test files**.
+- Eve build: passed.
 
-Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51089830131
+Run URL: https://github.com/lebowskism-beep/engineering-director/actions/runs/51092910789
 
 ## Not yet verified
 - Live public-repository inspection inside an Eve session.
