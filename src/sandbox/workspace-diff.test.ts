@@ -141,4 +141,26 @@ describe("getWorkspaceDiff", () => {
       },
     )).rejects.toThrow("220 KB");
   });
+  it("reviews newly created files against an empty baseline without a GitHub fetch", async () => {
+    const readFile = vi.fn();
+    const run = vi.fn(async (command: string) => ({
+      exitCode: 1,
+      stdout: "--- (new file)\n+++ README.md (workspace)\n",
+      stderr: "",
+    }));
+    const result = await getWorkspaceDiff(
+      { repository, path: "README.md", baseline: null },
+      {
+        readFile,
+        readWorkspaceFile: async () => "new content\n",
+        run,
+      },
+    );
+    expect(readFile).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith(
+      "diff -u --label '(new file)' --label 'README.md (workspace)' /dev/null 'projects/acme/app/README.md'",
+    );
+    expect(result).toMatchObject({ changed: true, diff: expect.stringContaining("(new file)") });
+  });
+
 });
