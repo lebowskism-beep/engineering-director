@@ -19,6 +19,8 @@ export interface NpmTarballPreflightOptions {
 }
 
 export interface NpmTarballPreflightReport {
+  packageName: string;
+  packageVersion: string;
   sha256: string;
   compressedBytes: number;
   expandedBytes: number;
@@ -203,7 +205,8 @@ export async function inspectNpmTarball(
   let directoryCount = 0;
   let expandedFileBytes = 0;
   let deepestPath = 0;
-  let hasPackageJson = false;
+  let packageName: string | null = null;
+  let packageVersion: string | null = null;
 
   try {
     for await (const entry of entries(expanded, {
@@ -261,7 +264,43 @@ export async function inspectNpmTarball(
         if (expandedFileBytes > maxExpandedBytes) {
           reject(`The npm tarball contains more than ${maxExpandedBytes} bytes of file data.`);
         }
-        if (normalized === "package/package.json") hasPackageJson = true;
+        if (normalized === "package/package.json") {
+          if (entry.size > 100 * 1024) {
+            reject("The npm package.json exceeds the 100 KiB identity-metadata limit.");
+          }
+          let packageMetadata: unknown;
+          try {
+            packageMetadata = JSON.parse(await entry.text());
+          } catch {
+            reject("The npm tarball package/package.json is not valid JSON.");
+          }
+          if (
+            typeof packageMetadata !== "object" ||
+            packageMetadata === null ||
+            Array.isArray(packageMetadata)
+          ) {
+            reject("The npm tarball package/package.json must contain an object.");
+          }
+          const metadata = packageMetadata as Record<string, unknown>;
+          if (
+            typeof metadata.name !== "string" ||
+            metadata.name.length === 0 ||
+            metadata.name.length > 214 ||
+            typeof metadata.version !== "string" ||
+            metadata.version.length === 0 ||
+            metadata.version.length > 200 ||
+            [metadata.name, metadata.version].some((value) =>
+              value.split("").some((character) => {
+                const code = character.charCodeAt(0);
+                return code <= 32 || code === 127;
+              })
+            )
+          ) {
+            reject("The npm tarball package/package.json has invalid name or version metadata.");
+          }
+          packageName = metadata.name;
+          packageVersion = metadata.version;
+        }
       } else {
         directoryCount += 1;
       }
@@ -271,11 +310,13 @@ export async function inspectNpmTarball(
     throw new Error("The npm tarball contains a malformed or unsupported tar archive.");
   }
 
-  if (!hasPackageJson) {
-    throw new Error("The npm tarball does not contain package/package.json.");
+  if (packageName === null || packageVersion === null) {
+    throw new Error("The npm tarball does not contain a valid package/package.json identity.");
   }
 
   return {
+    packageName,
+    packageVersion,
     sha256: createHash("sha256").update(compressed).digest("hex"),
     compressedBytes: compressed.byteLength,
     expandedBytes: expanded.byteLength,
