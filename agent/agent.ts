@@ -1,6 +1,15 @@
-import { defineAgent } from "eve";
+import { defineAgent, defineDynamic } from "eve";
+import {
+  DEFAULT_AGENT_MODEL,
+  isSupportedAgentModel,
+} from "../src/ai/model-catalog.js";
 
 export default defineAgent({
-  model: "openai/gpt-5.4-mini",
+  model: defineDynamic((ctx) => {
+    const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
+    return isSupportedAgentModel(selectedModel)
+      ? selectedModel
+      : DEFAULT_AGENT_MODEL;
+  }),
   defaultTools: false,
 });
