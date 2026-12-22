@@ -27,13 +27,17 @@ function source(overrides: Partial<NpmLockfileSource> = {}): NpmLockfileSource {
       },
     },
   });
-  return {
+  const result = {
     repository,
     path: "package-lock.json",
     ref: commitSha,
     sizeBytes: Buffer.byteLength(content),
     content,
     ...overrides,
+  };
+  return {
+    ...result,
+    sizeBytes: overrides.sizeBytes ?? Buffer.byteLength(result.content),
   };
 }
 
