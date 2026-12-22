@@ -33,7 +33,9 @@
 - [ ] Complete the second-provider evaluation in `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`; Daytona is the preferred first adapter candidate, pending verification that the account tier supports VM isolation and explicit deny-all egress. Do not provision an account or enable workloads until security, spend, retention, and quota controls are verified.
 - [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
 - [x] Enable private Neon Object Storage on the isolated Preview branch and create the `engineering-workspaces` bucket; the primary/production branch remains unchanged.
-- [ ] Implement a server-only, branch-aware S3 storage adapter with least-privilege credential injection, tenant-scoped immutable object keys, checksums, size limits, and lifecycle cleanup. No storage credential or application upload has been created yet.
+- [x] Remove the Preview branch's seven-day expiration so it can be used for ongoing integration work. The Free plan does not support branch protection, so this branch is persistent but not deletion-protected and is not a durable customer-data target.
+- [x] Add the first server-only Neon S3 adapter with branch endpoint validation, path-style SigV4 requests, tenant/workspace content-addressed keys, 25 MB archive bounds, and SHA-256 upload verification.
+- [ ] Complete CI verification, wire the adapter into transactional snapshot creation/restore, add least-privilege credential injection, and test upload/download/recovery against the isolated Preview bucket.
 - [ ] Move durable workspace snapshots and verified dependency artifacts to object storage with Postgres metadata and recovery/garbage-collection records; disposable execution VMs must not be the durable source of truth.
 - [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
 - [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
