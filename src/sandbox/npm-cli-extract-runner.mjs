@@ -32,7 +32,15 @@ function validateSha256(value) {
 }
 
 function validateNodeEngine(value) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 256) {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 256 ||
+    value.split("").some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    })
+  ) {
     reject("The expected npm CLI Node engine range is invalid.");
   }
   return value;
