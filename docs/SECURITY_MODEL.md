@@ -30,9 +30,10 @@ Before any side-effecting tools are introduced:
 - Re-check authorization immediately before the side effect.
 
 ## GitHub read-only boundary
-- Configure `GITHUB_READ_TOKEN` as a fine-grained token with repository Metadata: read-only and Contents: read-only permissions, restricted to the intended repositories.
+- Public repositories can be inspected without credentials.
+- For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` as a fine-grained token with repository Metadata: read-only and Contents: read-only permissions, restricted to intended repositories.
 - Never use a classic token with broad account scope for this integration.
-- The adapter sends only GET requests to fixed GitHub API endpoints and does not expose the token in tool results.
+- The adapter sends only GET requests to fixed GitHub API endpoints, omits the Authorization header when no token is configured, and does not expose tokens in tool results.
 - Repository metadata and directory entries are limited to 1 MB API responses; directory listings return at most 100 entries.
 - File reads are limited to UTF-8 text files no larger than 100 KB.
 - Path traversal, absolute paths, backslashes, control characters, and invalid path segments are rejected.
