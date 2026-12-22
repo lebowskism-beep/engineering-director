@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added idempotent first-tenant bootstrap to the Neon AuthFn: the first authenticated request creates a Personal workspace tenant and owner membership atomically; a single existing membership is auto-selected and multi-tenant users must select explicitly.
+
 - Confirmed the Neon Marketplace resource is connected to the Engineering Director Vercel project. Database and Managed Better Auth environment-variable names/targets are present for Preview and Production; secret values were not read.
 - Added a guarded standalone migration runner. It defaults to dry run, rejects Production and pooled endpoints, requires an explicit non-production target and a separate branch-verification acknowledgement, serializes migrations with a PostgreSQL advisory lock, and records SHA-256 migration checksums. It is not part of application startup or deployment and has not been run against Neon.
 - Added migration-runner tests for dry-run behavior, production/pooled-endpoint rejection, checksum mismatch, unknown migrations, advisory-lock cleanup, and failed migrations. CI now exercises the dry-run command without opening a database connection.
