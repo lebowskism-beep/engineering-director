@@ -4,10 +4,15 @@ import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { workspaceFilePath, validateWorkspaceText } from "../../src/sandbox/workspace-path.js";
 import { containsHighConfidenceSecret, isSensitiveWorkspacePath } from "../../src/sandbox/isolated-node-tests.js";
 import {
+  assertWorkspaceTrackingCapacity,
   registerWorkspaceFile,
   setWorkspaceBaseline,
   listRegisteredWorkspaceFiles,
 } from "../lib/workspace-baselines.js";
+import {
+  assertWorkspaceCapacity,
+  measureWorkspaceUsage,
+} from "../../src/sandbox/workspace-usage.js";
 import {
   beginWorkspaceMutation,
   getWorkspaceRevision,
@@ -35,7 +40,7 @@ function canonicalRepository(repository: string): string {
 }
 
 export default defineTool({
-  description: "Restore a previously committed durable checkpoint into an empty session workspace. This writes the checkpoint's registered files into the current workspace, restores their immutable source-baseline metadata, and does not write to GitHub. It requires explicit human approval and refuses to overwrite any already registered workspace files.",
+  description: "Restore a previously committed durable checkpoint into an empty session workspace. This writes the checkpoint's registered files into the current workspace, restores their immutable source-baseline metadata, and does not write to GitHub. It requires explicit human approval and refuses to overwrite existing workspace files.",
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
@@ -67,6 +72,9 @@ export default defineTool({
       `Restore checkpoint ${input.snapshotId} (source workspace revision ${input.checkpointRevision}) into the empty ${canonicalRepository(input.repository)} session workspace. This writes files to the current workspace but does not modify GitHub. The current durable workspace revision is ${input.workspaceDatabaseRevision}. Approve only if you intend to restore this exact checkpoint.`,
   },
   async execute(input: RestoreInput, ctx) {
+    if (process.env.VERCEL !== "1") {
+      throw new Error("Workspace checkpoint restore is available only in the hosted application runtime.");
+    }
     const repository = canonicalRepository(input.repository);
     const caller = requireWorkspaceCaller(ctx);
     if (caller.tenantRole === "viewer") {
@@ -135,6 +143,30 @@ export default defineTool({
       });
 
       const sandbox = await ctx.getSandbox();
+      const usage = await measureWorkspaceUsage(sandbox, repository);
+      if (usage.fileCount !== 0) {
+        throw new Error("The session workspace contains existing files. Refusing to overwrite or mix them with a checkpoint restore.");
+      }
+      const totalBytes = entries.reduce(
+        (total, entry) => total + Buffer.byteLength(entry.content, "utf8"),
+        0,
+      );
+      assertWorkspaceCapacity({
+        usage,
+        additionalBytes: totalBytes,
+        additionalFiles: entries.length,
+      });
+      for (const entry of entries) {
+        assertWorkspaceTrackingCapacity(repository, entry.path, entry.baseline !== null);
+        const existing = await sandbox.readTextFile({
+          path: entry.target.path,
+          signal: ctx.abortSignal,
+        });
+        if (existing !== null) {
+          throw new Error("A checkpoint target path already exists in the session workspace. Refusing to overwrite it.");
+        }
+      }
+
       let restoredBytes = 0;
       for (let index = 0; index < entries.length; index += 1) {
         if (index % 20 === 0) await operation.renewBeforeWrite();
@@ -146,7 +178,15 @@ export default defineTool({
         await sandbox.writeTextFile({
           path: entry.target.path,
           content: entry.content,
+          signal: ctx.abortSignal,
         });
+        const verified = await sandbox.readTextFile({
+          path: entry.target.path,
+          signal: ctx.abortSignal,
+        });
+        if (verified !== entry.content) {
+          throw new Error("A restored workspace file failed its read-back verification.");
+        }
         registerWorkspaceFile(repository, entry.path, entry.baseline !== null);
         if (entry.baseline) {
           setWorkspaceBaseline(repository, entry.path, entry.baseline);
