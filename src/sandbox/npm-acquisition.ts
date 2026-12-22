@@ -61,13 +61,11 @@ async function readBoundedBody(response: Response): Promise<Uint8Array> {
   const reader = response.body.getReader();
   const chunks: Buffer[] = [];
   let totalBytes = 0;
-  let completed = false;
 
   try {
     while (true) {
       const result = await reader.read();
       if (result.done) {
-        completed = true;
         break;
       }
       totalBytes += result.value.byteLength;
