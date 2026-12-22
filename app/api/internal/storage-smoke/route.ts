@@ -9,13 +9,27 @@ export const revalidate = 0;
 
 const PREVIEW_STORAGE_BRANCH_ID = "br-morning-bar-bm4iwmge";
 
-function safeFailureDetails(error: unknown): { errorName: string; httpStatus: number | null } {
+function safeFailureDetails(error: unknown): {
+  errorName: string;
+  httpStatus: number | null;
+  s3Code: string | null;
+} {
   const errorName = error instanceof Error ? error.name : "UnknownError";
   const message = error instanceof Error ? error.message : "";
+  const record = typeof error === "object" && error !== null
+    ? error as { status?: unknown; s3Code?: unknown }
+    : {};
+  const status = typeof record.status === "number" && Number.isInteger(record.status)
+    ? record.status
+    : null;
   const match = /HTTP (\d{3})/.exec(message);
+  const s3Code = typeof record.s3Code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(record.s3Code)
+    ? record.s3Code
+    : null;
   return {
     errorName,
-    httpStatus: match ? Number(match[1]) : null,
+    httpStatus: status ?? (match ? Number(match[1]) : null),
+    s3Code,
   };
 }
 
