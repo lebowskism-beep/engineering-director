@@ -43,7 +43,7 @@
 - [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
 - [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
 - [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
-- [ ] Verify the latest Node 24.x feature-branch preview and run a live Eve session/sandbox smoke test; a READY build alone does not prove runtime behavior.
+- [ ] Deploy the latest Node 24.x feature branch to Preview and run a live Eve session/sandbox smoke test. The earlier Preview deployment on commit `21089c6` failed under Turbopack; the current webpack build passes CI, but Vercel's free API deployment quota blocked a fresh Preview deployment on the current commit.
 - [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
 - [ ] Confirm Neon region, selected Production branch, backup/retention settings, and Preview-to-branch mapping.
 - [x] Add the first application SQL migration for tenant membership, workspaces, agent sessions, approvals, idempotent operations, quota reservations, and audit events; migration is committed but not yet applied.
