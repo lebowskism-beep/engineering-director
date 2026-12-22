@@ -37,8 +37,10 @@
 - [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
 - [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
 - [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
+- [x] Add bounded static syntax validation for staged JavaScript, TypeScript, and JSON files without executing repository code.
 - [ ] Add fixed server-side project validation command templates with timeout, cancellation, output caps, and exit-code checks.
 - [x] CI typecheck, all 57 unit tests, and Eve build pass.
+- [ ] Verify static validation in a live Eve session against representative project files.
 - [ ] Complete independent security review.
 
 ## Phase 4: approvals and durable delivery
