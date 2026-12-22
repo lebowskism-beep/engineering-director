@@ -46,7 +46,7 @@ Before any side-effecting tools are introduced:
 ## Dependency acquisition implementation boundary
 
 - The internal broker reads package-lock.json itself through the fixed-host GitHub adapter at a full immutable commit SHA. It verifies the returned repository, path, ref, and content size before selecting the package entry.
-- It derives the tarball URL and SRI metadata from that lockfile, invokes the fixed-origin downloader, and independently verifies returned bytes. It returns artifact bytes only to trusted server-side callers; no model-facing tool or sandbox transfer is currently wired.
+- It derives the tarball URL and SRI metadata from that lockfile, invokes the fixed-origin downloader, and independently verifies returned bytes. It returns artifact bytes only to trusted server-side callers. The separate graph-acquisition coordinator passes independently verified bytes to the deny-network Vercel Sandbox transaction adapter; no model-facing tool invokes this path.
 - The lockfile artifact selector accepts lockfile text and an exact package key, then derives the URL and integrity metadata from that existing entry. The key cannot override either value. It validates npm lockfile v2/v3, package-key structure, the fixed registry origin, and strong integrity metadata.
 - The selector does not fetch the lockfile or prove its commit provenance. Only a future trusted broker that fetches the authoritative lockfile itself at an immutable SHA may call it for acquisition.
 
