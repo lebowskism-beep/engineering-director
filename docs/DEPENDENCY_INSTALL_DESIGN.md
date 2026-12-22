@@ -36,7 +36,7 @@ Approval is bound to the exact tool input. It is not a substitute for authorizat
 
 - Offline lockfile rewriting currently supports npm lockfile v3 only. The planner can inspect v2 and v3, but an eventual installer must either implement and test v2 rewriting or block v2 plans.
 - The planner's 100-package cap is not an aggregate download-size budget. A separate aggregate byte cap and per-account concurrency/spend controls are mandatory.
-- A 50 MiB per-artifact download cap does not constrain expanded archive size. Archive preflight and hard disk/resource limits are still required.
+- A 50 MiB per-artifact download cap does not constrain expanded archive size. The preflight caps each expanded tarball at 100 MiB, but aggregate expanded-size budgets and hard disk/resource limits are still required.
 - The 100 KB GitHub file-read/staging limit excludes many real-world package lockfiles. A bounded large-file acquisition path is required before ordinary repositories are supported.
 - The isolated runtime must match the approved Node engine and npm version. Runtime discovery and mismatch handling are not implemented.
 - Projects requiring native build steps or install lifecycle scripts may not work with scripts disabled. The system must report this instead of silently enabling scripts.
