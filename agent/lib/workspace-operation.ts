@@ -131,7 +131,7 @@ export async function beginWorkspaceOperation(
     operationId: claim.operationId,
     async renewBeforeWrite() {
       const result = await withDatabaseTransaction((client) =>
-        renewOperationLease(client, fence),
+        renewOperationLease(client, { ...fence, leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS }),
       );
       requireFenceStatus(result);
     },
