@@ -43,6 +43,9 @@ export async function stageRepositoryFile(
 
   const existingBaseline = await dependencies.readWorkspaceFile(baseline.path);
   const existingWorkingFile = await dependencies.readWorkspaceFile(target.path);
+  if (existingBaseline === null && existingWorkingFile !== null) {
+    throw new Error("A workspace file already exists without a protected baseline; refusing to overwrite it.");
+  }
   if (existingBaseline !== null && existingBaseline !== source.content) {
     throw new Error("A different baseline already exists for this workspace file.");
   }
