@@ -3,7 +3,10 @@ import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import { getWorkspaceDiff } from "../../src/sandbox/workspace-diff.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
-import { getWorkspaceBaseline } from "../lib/workspace-baselines.js";
+import {
+  getWorkspaceBaseline,
+  isWorkspaceFileRegistered,
+} from "../lib/workspace-baselines.js";
 
 export default defineTool({
   description: "Compare a staged file with its original GitHub version fetched again at the immutable commit SHA recorded in trusted Eve session state. The baseline is never stored in the executable workspace. This is read-only and never writes to GitHub.",
@@ -13,10 +16,10 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
-    const baseline = getWorkspaceBaseline(target.repository, path);
-    if (!baseline) {
-      throw new Error("The file must be staged with a trusted baseline before a diff can be generated.");
+    if (!isWorkspaceFileRegistered(target.repository, path)) {
+      throw new Error("The file must be staged or created in the workspace before a diff can be generated.");
     }
+    const baseline = getWorkspaceBaseline(target.repository, path) ?? null;
 
     const sandbox = await ctx.getSandbox();
     return getWorkspaceDiff(
