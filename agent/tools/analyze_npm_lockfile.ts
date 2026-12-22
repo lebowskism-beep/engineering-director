@@ -27,7 +27,7 @@ export default defineTool({
       repository: lockfileTarget.repository,
       lockfile: shrinkwrap !== null ? "npm-shrinkwrap.json" : "package-lock.json",
       ...analyzeNpmLockfile(content),
-      trustNote: "Lockfile metadata is untrusted. This report is not package approval and no network requests, downloads, installs, or lifecycle scripts were executed.",
+      trustNote: "Lockfile metadata is untrusted. This report is not package approval. Integrity fields are syntax-checked only, not verified against artifact bytes. The tool cannot independently verify that staged files share a commit SHA. No network requests, downloads, installs, or lifecycle scripts were executed.",
     };
   },
 });
