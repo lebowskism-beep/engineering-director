@@ -42,6 +42,7 @@ export default defineTool({
           location: string;
         };
       }
+      const claimedOperation = operation;
       const result = await stageRepositoryFile(
         { repository, path, commitSha },
         {
@@ -51,7 +52,7 @@ export default defineTool({
             return sandbox.readTextFile({ path: filePath });
           },
           async writeFile(file) {
-            await operation!.renewBeforeWrite();
+            await claimedOperation.renewBeforeWrite();
             const sandbox = await ctx.getSandbox();
             await sandbox.writeTextFile(file);
           },
@@ -65,7 +66,7 @@ export default defineTool({
           },
         },
       );
-      await operation.complete(result);
+      await claimedOperation.complete(result);
       return result;
     } catch (error) {
       if (operation?.status === "claimed") {
