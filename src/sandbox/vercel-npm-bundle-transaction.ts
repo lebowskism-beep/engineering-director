@@ -332,6 +332,9 @@ export async function beginVercelNpmBundleTransaction(
         const snapshot = await sandbox.snapshot();
         finalized = true;
         cleanupListener();
+        // The immutable snapshot is now the bundle. Stop the temporary builder
+        // VM immediately instead of leaving it alive until its session timeout.
+        await sandbox.stop().catch(() => undefined);
         return {
           bundleId: snapshot.snapshotId,
           artifactCount: staged.size,
