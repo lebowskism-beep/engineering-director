@@ -26,6 +26,7 @@
 - Added an internal transactional npm v3 dependency-bundle coordinator and Vercel Sandbox snapshot adapter. The adapter creates a fresh deny-network microVM, stages verified tarballs, runs archive preflight without extraction, records package metadata, and commits the bundle as an immutable snapshot.
 - Added separate agent-facing `acquire_npm_dependency_bundle` and `install_npm_dependencies` tools. Both use an always-required human approval prompt and session-scoped state to bind calls to the exact source plan and verified bundle. The installer reads only registered working files, verifies artifact hashes, installs offline with lifecycle scripts disabled, and runs only the fixed Node test command. Live hosted approval/microVM verification and exact npm toolchain provisioning remain open.
 - Added fresh human approval to the dependency-free `run_node_tests` tool, so all project-code execution paths require per-call approval. Added explicit command timeouts for runtime checks, artifact hashing, archive preflight, npm installation, and Node tests.
+- Added a bounded exact-version npm CLI metadata resolver and trusted artifact acquisition primitive. They validate registry package/version identity, Node engine range, fixed tarball origin/path, strong SRI metadata, and independently verify downloaded CLI archive bytes. The artifact is not yet staged into dependency bundles or executed.
 
 ## Phase 1
 - Established private repository baseline and recovery anchor.
