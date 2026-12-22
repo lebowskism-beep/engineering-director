@@ -141,3 +141,12 @@
 - Refreshed the technical-debt register to remove obsolete claims that the application UI, initial Neon schema, or all project execution are absent. Remaining hosted-verification and durable-recovery gaps are explicit.
 - Updated release gates and roadmap evidence to identify the current feature-branch head, successful CI runs #1940/#1941, the older deployed Preview revision, and the unresolved Vercel Hobby deployment quota.
 - No application code, database state, credentials, deployment settings, or production resources were changed by this documentation pass.
+
+## Postgres Workflow world integration checkpoint (2026-12-22)
+
+- Added the exact `@workflow/world-postgres@5.8.1` dependency and generated the pnpm lockfile in the repository's Node 24 / pnpm 10 CI environment. The generated lockfile was committed to the feature branch; no manual lockfile editing was used.
+- Updated `agent/agent.ts` to select the Postgres world through `experimental.workflow.world` only when `WORKFLOW_TARGET_WORLD=@workflow/world-postgres` is explicitly configured. The default/Vercel selection remains unchanged when the variable is absent.
+- CI now runs the pinned package's `pnpm exec bootstrap` against its isolated PostgreSQL 17 service, builds Eve with the Postgres world selected, generates a fresh 32-byte test encryption key, and starts the self-hosted Next.js/Eve process with encrypted Postgres storage.
+- GitHub Actions run `51194005369` on commit `b3bfc35` passed PostgreSQL World bootstrap, application schema/migration checks, TypeScript, unit tests, Eve/Nitro build, Next.js production build, encrypted runtime startup, and the Eve health smoke test.
+- This verifies initial integration and startup only. A real Eve session/approval/stream has not yet been written to Postgres and recovered after a process restart; callback, schedule, multi-replica, and production route-protection tests remain release gates.
+- Production encryption keys, Neon connection strings, external hosting, and proxy rules have not been provisioned or changed. CI uses an ephemeral test-only key and an isolated disposable database.
