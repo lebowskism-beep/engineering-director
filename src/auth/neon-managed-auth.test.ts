@@ -140,6 +140,79 @@ describe("Neon Managed Better Auth verification", () => {
     expect(resolveWorkspace).toHaveBeenCalledWith(tenantId, workspaceId, userSubject);
   });
 
+  it("automatically selects the only active workspace", async () => {
+    const workspaceId = "20000000-0000-4000-8000-000000000002";
+    const resolveDefaultMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
+    const resolveDefaultWorkspaces = vi.fn(async () => [{
+      tenantId,
+      workspaceId,
+      userSubject,
+      role: "owner" as const,
+      status: "active" as const,
+    }]);
+    const auth = neonManagedAuth({ jwks, resolveDefaultMembership, resolveDefaultWorkspaces });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: { authorization: `Bearer ${validToken}` },
+    });
+
+    await expect(auth(request)).resolves.toMatchObject({
+      principalId: `${tenantId}:${userSubject}`,
+      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject },
+    });
+    expect(resolveDefaultWorkspaces).toHaveBeenCalledWith(tenantId, userSubject);
+  });
+
+  it("requires workspace selection when multiple active workspaces exist", async () => {
+    const workspace = (id: string) => ({
+      tenantId,
+      workspaceId: id,
+      userSubject,
+      role: "owner" as const,
+      status: "active" as const,
+    });
+    const auth = neonManagedAuth({
+      jwks,
+      resolveDefaultMembership: vi.fn(async () => ({
+        tenantId,
+        userSubject,
+        role: "owner" as const,
+      })),
+      resolveDefaultWorkspaces: vi.fn(async () => [
+        workspace("20000000-0000-4000-8000-000000000002"),
+        workspace("30000000-0000-4000-8000-000000000003"),
+      ]),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: { authorization: `Bearer ${validToken}` },
+    });
+
+    await expect(auth(request)).rejects.toThrow("Choose one of your workspaces");
+  });
+
+  it("leaves workspace scope unset when the tenant has no active workspaces", async () => {
+    const auth = neonManagedAuth({
+      jwks,
+      resolveDefaultMembership: vi.fn(async () => ({
+        tenantId,
+        userSubject,
+        role: "owner" as const,
+      })),
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: { authorization: `Bearer ${validToken}` },
+    });
+
+    await expect(auth(request)).resolves.toMatchObject({
+      attributes: { tenantId, tenantRole: "owner", userSubject },
+    });
+    await expect(auth(request)).resolves.not.toHaveProperty("attributes.workspaceId");
+  });
+
   it("rejects workspace selection without an explicit tenant header", async () => {
     const resolveDefaultMembership = vi.fn(async () => ({
       tenantId,
