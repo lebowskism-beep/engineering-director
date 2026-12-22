@@ -1,5 +1,5 @@
+import { getExecutionProvider } from "./execution-provider.js";
 import { Writable } from "node:stream";
-import { Sandbox } from "@vercel/sandbox";
 import { satisfies, valid, validRange } from "semver";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 import { createNpmInstallPlanFromSources } from "./npm-install-plan-service.js";
@@ -451,19 +451,14 @@ const NPM_INSTALL_ENV = {
 export async function installNpmDependenciesInIsolatedSandbox(
   input: OfflineInstallInput,
   dependencies: OfflineInstallDependencies = {
-    createSandbox: async (snapshotId, signal) => {
-      if (process.env.VERCEL !== "1") {
-        throw new Error("Isolated npm installation is available only in the hosted Vercel runtime.");
-      }
-      return Sandbox.create({
-        source: { type: "snapshot", snapshotId },
+    createSandbox: async (snapshotId, signal) =>
+      getExecutionProvider().createFromSnapshot(snapshotId, {
         persistent: false,
         networkPolicy: "deny-all",
         timeout: INSTALL_SESSION_TIMEOUT_MS,
         resources: { vcpus: 1 },
         signal,
-      });
-    },
+      }),
   },
 ): Promise<OfflineInstallReport> {
   const startedAt = Date.now();
