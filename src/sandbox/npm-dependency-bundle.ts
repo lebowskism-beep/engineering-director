@@ -62,6 +62,10 @@ export interface NpmDependencyBundleDependencies {
     repository: string;
     commitSha: string;
     planId: string;
+    packageJsonSha256: string;
+    packageLockSha256: string;
+    packageManager: string;
+    nodeEngine: string | null;
     expectedPackageCount: number;
     maxCompressedBytes: number;
     maxExpandedBytes: number;
@@ -307,6 +311,10 @@ export async function acquireNpmDependencyBundle(
     repository: target.canonical,
     commitSha,
     planId: plan.planId!,
+    packageJsonSha256: plan.packageJsonSha256,
+    packageLockSha256: plan.packageLockSha256,
+    packageManager: plan.packageManager!,
+    nodeEngine: plan.nodeEngine,
     expectedPackageCount: plan.packageCount,
     maxCompressedBytes,
     maxExpandedBytes,
