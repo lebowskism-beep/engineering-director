@@ -23,7 +23,7 @@ trap cleanup EXIT
 
 start_server() {
   local log_file="$1"
-  setsid pnpm dev --hostname 127.0.0.1 --port 3000 >"$log_file" 2>&1 &
+  setsid pnpm exec eve dev --no-ui --port 3000 >"$log_file" 2>&1 &
   server_pid=$!
 
   for attempt in $(seq 1 90); do
@@ -38,14 +38,13 @@ start_server() {
   done
 
   cat "$log_file"
-  echo "Local Next.js/Eve development server did not become healthy."
+  echo "Local Eve development server did not become healthy."
   return 1
 }
 
-export EVE_NEXT_PRODUCTION_PORT=4274
 export WORKFLOW_PROBE_SIGNAL_FILE=/tmp/engineering-director-postgres-restart-probe.json
 rm -f "$WORKFLOW_PROBE_SIGNAL_FILE"
-start_server /tmp/engineering-director-next-before-restart.log
+start_server /tmp/engineering-director-eve-before-restart.log
 
 pnpm exec eve eval offline/postgres-restart \
   --url http://127.0.0.1:3000 \
@@ -74,7 +73,7 @@ fi
 # durable sleep. Terminate the entire
 # Next.js/Eve process group, then start a fresh process against the same DB.
 stop_server
-start_server /tmp/engineering-director-next-after-restart.log
+start_server /tmp/engineering-director-eve-after-restart.log
 
 for attempt in $(seq 1 120); do
   if ! kill -0 "$eval_pid" 2>/dev/null; then
