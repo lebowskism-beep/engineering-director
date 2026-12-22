@@ -1,6 +1,5 @@
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth.js";
 import { createWorkspaceForUser, WorkspaceProvisioningError } from "../../../src/db/workspace-provisioning.js";
-import { listActiveWorkspaces } from "../../../src/db/workspaces.js";
 import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction.js";
 import { parseRepositoryTarget } from "../../../src/security/repository-target.js";
 import { resolveActiveTenantForUser, TenantSelectionError } from "../../../src/web/tenant-context.js";
