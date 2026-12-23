@@ -341,7 +341,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
           spriteId: state.spriteId,
           spriteName: state.spriteName,
           externalGroupId: state.externalGroupId,
-          outcome: "lost",
+          outcome: "cancelled",
           errorCode: "sandbox_idle_stopped",
         });
       }
@@ -362,7 +362,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
           spriteId: state.spriteId,
           spriteName: state.spriteName,
           externalGroupId: state.externalGroupId,
-          outcome: "lost",
+          outcome: "cancelled",
           errorCode: "sandbox_session_ended",
         });
       }
