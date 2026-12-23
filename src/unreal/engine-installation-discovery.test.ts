@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories, getDefaultUnrealEngineInstallationJournalFiles, resolveUnrealEngineAssociation, type UnrealEngineInstallation } from "./engine-installation-discovery.js";
+import { discoverDefaultUnrealEngineInstallations, discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories, getDefaultUnrealEngineInstallationJournalFiles, resolveUnrealEngineAssociation, type UnrealEngineInstallation } from "./engine-installation-discovery.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -354,4 +354,57 @@ describe("discoverUnrealEngineInstallations", () => {
     expect(linked.installations).toEqual([]);
     expect(linked.warnings[0]?.code).toBe("installation_journal_unavailable");
   });
+
+  it("discovers the default platform locations together", async () => {
+    const f = await fixture();
+    const home = path.join(f.base, "home");
+    const journalDirectory = path.join(home, ".local", "share", "com.epicgames.eglv2");
+    await mkdir(journalDirectory, { recursive: true });
+    const journalPath = path.join(journalDirectory, "installations.jsonl");
+    await writeFile(journalPath, [
+      JSON.stringify({ version: 1, writtenAt: "2026-12-23T00:00:00Z", entries: 1 }),
+      JSON.stringify({
+        installationId: "C".repeat(32),
+        complete: true,
+        dir: f.install,
+        platform: "Linux",
+        artifactId: "UE_5.5",
+        writtenAt: "2026-12-23T00:00:01Z",
+      }),
+    ].join("\\n"));
+
+    const result = await discoverDefaultUnrealEngineInstallations({
+      platform: "linux",
+      environment: {},
+      homeDirectory: home,
+    });
+    expect(result.scannedLocationCount).toBe(1);
+    expect(result.installations).toHaveLength(1);
+    expect(result.installations[0]).toMatchObject({
+      root: f.install,
+      sourceKind: "v2_installation_journal",
+      version: "5.5.2",
+    });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("reports zero conventional Windows journal locations without LOCALAPPDATA", async () => {
+    const result = await discoverDefaultUnrealEngineInstallations({
+      platform: "win32",
+      environment: {},
+      homeDirectory: "C:\\\\Users\\\\tester",
+    });
+    expect(result.scannedLocationCount).toBe(1);
+    expect(result.installations).toEqual([]);
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it("rejects unsupported host platforms", async () => {
+    await expect(discoverDefaultUnrealEngineInstallations({
+      platform: "freebsd" as never,
+      environment: {},
+      homeDirectory: "/home/tester",
+    })).rejects.toThrow("Unsupported Unreal Engine host platform");
+  });
+
 });

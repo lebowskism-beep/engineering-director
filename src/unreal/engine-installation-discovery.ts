@@ -557,3 +557,50 @@ export async function discoverUnrealEngineInstallations(
     warnings,
   };
 }
+
+
+export interface UnrealDefaultEngineDiscoveryOptions {
+  readonly platform?: UnrealHostPlatform;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly homeDirectory?: string;
+  readonly maxManifestFiles?: number;
+  readonly maxJournalLines?: number;
+}
+
+export interface UnrealDefaultEngineDiscoveryResult extends UnrealEngineDiscoveryResult {
+  /** Number of platform-default manifest directories and journal files attempted. */
+  readonly scannedLocationCount: number;
+}
+
+/**
+ * Discover Unreal installations using the conventional Epic Launcher locations
+ * for the selected host. This includes legacy .item manifests and the v2 JSONL
+ * installation journal. It remains read-only and never launches UnrealEditor.
+ */
+export async function discoverDefaultUnrealEngineInstallations(
+  options: UnrealDefaultEngineDiscoveryOptions = {},
+): Promise<UnrealDefaultEngineDiscoveryResult> {
+  const platform = options.platform ?? process.platform as UnrealHostPlatform;
+  if (platform !== "win32" && platform !== "darwin" && platform !== "linux") {
+    throw new Error("Unsupported Unreal Engine host platform.");
+  }
+  const environment = options.environment ?? process.env;
+  const homeDirectory = options.homeDirectory ?? homedir();
+  const manifestDirectories = getDefaultUnrealEngineManifestDirectories(
+    platform, environment, homeDirectory,
+  );
+  const installationJournalFiles = getDefaultUnrealEngineInstallationJournalFiles(
+    platform, environment, homeDirectory,
+  );
+  const discovered = await discoverUnrealEngineInstallations({
+    manifestDirectories,
+    installationJournalFiles,
+    platform,
+    maxManifestFiles: options.maxManifestFiles,
+    maxJournalLines: options.maxJournalLines,
+  });
+  return {
+    ...discovered,
+    scannedLocationCount: manifestDirectories.length + installationJournalFiles.length,
+  };
+}
