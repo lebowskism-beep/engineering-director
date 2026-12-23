@@ -69,6 +69,7 @@ export function UnrealCompanionPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [pendingDeviceId, setPendingDeviceId] = useState("");
   const [pendingGrantProjectId, setPendingGrantProjectId] = useState("");
+  const [pendingCommandProjectId, setPendingCommandProjectId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deviceName, setDeviceName] = useState("Unreal companion");
@@ -268,6 +269,43 @@ export function UnrealCompanionPanel({
     }
   }
 
+  async function queueDiscovery(project: CompanionProject) {
+    if (!project.discoveryGrantId) {
+      setError("Grant read-only discovery before queuing a command.");
+      return;
+    }
+    if (pendingCommandProjectId) return;
+    setPendingCommandProjectId(project.projectId);
+    setError("");
+    setNotice("");
+    try {
+      const result = await requestDeviceApi<{
+        queued: boolean;
+        commandId: string;
+        expiresInMs: number;
+      }>("/api/unreal/bridge/commands", tenantId, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.projectId,
+          deviceId: project.deviceId,
+          grantId: project.discoveryGrantId,
+        }),
+      });
+      if (tenantRef.current === tenantId) {
+        setNotice(
+          `Queued read-only discovery command ${result.commandId}. On ${project.deviceName}, run: ed-unreal-companion poll --server-url <origin> --device-id ${project.deviceId}`,
+        );
+      }
+    } catch (reason) {
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "The discovery command could not be queued.");
+      }
+    } finally {
+      setPendingCommandProjectId("");
+    }
+  }
+
   if (!canManage || !tenantId) return null;
 
   return (
@@ -282,7 +320,7 @@ export function UnrealCompanionPanel({
         </button>
       </div>
       <p className="muted companion-description">
-        Start one-time enrollment and manage paired devices. The native pairing CLI is in preview; the authenticated live connection and Unreal Editor integration are still under development.
+        Enroll paired devices, grant read-only project discovery, and queue signed local checks. The companion can poll and report metadata results; continuous Editor automation is still under development.
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
@@ -358,7 +396,7 @@ export function UnrealCompanionPanel({
           </div>
         </div>
         <p className="muted companion-description">
-          Registration stores project metadata only. A project has no execution or Editor permissions until an owner explicitly grants capabilities.
+          Registration stores project metadata only. Discovery is read-only and requires an active owner-granted capability. Commands expire after two minutes and never accept local paths or shell instructions.
         </p>
         {loading ? <p className="muted">Loading registered projects…</p> : projects.length === 0 ? (
           <div className="companion-empty">
@@ -378,16 +416,26 @@ export function UnrealCompanionPanel({
                   {project.discoveryGrantId ? <span>Read-only discovery grant ID: {project.discoveryGrantId}</span> : null}
                   <span>{project.discoveryGrantId ? "Read-only discovery: enabled" : "Read-only discovery: disabled"}</span>
                 </div>
-                <button
-                  className={project.discoveryGrantId ? "quiet-button danger-button" : "quiet-button"}
-                  type="button"
-                  disabled={pendingGrantProjectId !== ""}
-                  onClick={() => void changeDiscoveryGrant(project)}
-                >
-                  {pendingGrantProjectId === project.projectId
-                    ? "Updating…"
-                    : project.discoveryGrantId ? "Revoke discovery" : "Grant read-only discovery"}
-                </button>
+                <div className="companion-project-actions">
+                  <button
+                    className={project.discoveryGrantId ? "quiet-button danger-button" : "quiet-button"}
+                    type="button"
+                    disabled={pendingGrantProjectId !== "" || pendingCommandProjectId !== ""}
+                    onClick={() => void changeDiscoveryGrant(project)}
+                  >
+                    {pendingGrantProjectId === project.projectId
+                      ? "Updating…"
+                      : project.discoveryGrantId ? "Revoke discovery" : "Grant read-only discovery"}
+                  </button>
+                  <button
+                    className="quiet-button"
+                    type="button"
+                    disabled={!project.discoveryGrantId || pendingCommandProjectId !== "" || pendingGrantProjectId !== ""}
+                    onClick={() => void queueDiscovery(project)}
+                  >
+                    {pendingCommandProjectId === project.projectId ? "Queuing…" : "Queue discovery"}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
