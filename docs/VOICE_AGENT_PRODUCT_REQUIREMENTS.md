@@ -1,6 +1,6 @@
 # Voice-first agent and capability parity requirements
 
-Status: Product requirement accepted. A first Android live-speech transport prototype is implemented; full product acceptance remains incomplete.
+Status: Product requirement accepted. Android hosted real-time voice and an initial local turn-based voice-to-agent path are implemented behind explicit configuration; full product acceptance and physical-device verification remain incomplete.
 
 ## Product outcome
 
@@ -164,7 +164,7 @@ The first end-to-end voice path uses GPT-Live 1.2 over WebRTC as the speech inte
 - The Android client requests microphone permission at runtime. Starting a voice session is an explicit user action; ending it closes the live session. Closing voice does not cancel an already-running Eve task. Users can choose from the provider's documented built-in voice IDs; the selected voice is stored in Android secure local storage and applies to the next session. Recent user and assistant transcript captions are visible in the workspace.
 - Input and output transcript fragments are retained as bounded rolling context and correlated with delegation offsets. The latest user request is sent to Eve with that context; speech recognition is treated as fallible user-provided input, not verified fact. Delegated tasks are serialized, and queued requests are not described as started until the backend begins processing them.
 - Existing native approval and question interactions remain authoritative. Spoken agreement cannot bypass a required approval; the user must complete the approval in the workspace UI.
-- Hosted realtime voice is disabled unless `ENGINEERING_DIRECTOR_VOICE_MODE=hosted`, `ENGINEERING_DIRECTOR_VOICE_ENABLED=true`, and a server-side `OPENAI_API_KEY` are all configured. A missing/unknown mode defaults to `off`; `local` mode is explicitly rejected by the hosted-session route and never falls through to OpenAI. No provider session is created by default. The local speech/local reasoning pipeline is specified in `docs/ZERO_METERED_COST_VOICE_ARCHITECTURE.md` but is not implemented yet.
+- Hosted realtime voice is disabled unless `ENGINEERING_DIRECTOR_VOICE_MODE=hosted`, `ENGINEERING_DIRECTOR_VOICE_ENABLED=true`, and a server-side `OPENAI_API_KEY` are all configured. A missing/unknown mode defaults to `off`; `local` mode is explicitly rejected by the hosted-session route and never falls through to OpenAI. No provider session is created by default. The initial local speech/local reasoning path is implemented: Android on-device ASR/TTS, authenticated tenant-scoped Eve handoff, server-side Ollama model selection, and spoken local replies. It is turn-based, requires explicit local routing configuration, and has not yet passed live Ollama/device/network-audit verification.
 
 Current implementation also bounds the rolling transcript, serializes a small number of in-flight/queued delegations as operational backpressure, stops microphone capture when the app backgrounds, and exposes a visible microphone/usage notice. Unexpected channel/peer failure is surfaced instead of being presented as a successful reconnect.
 
@@ -205,4 +205,4 @@ A local/self-hosted voice mode is a product requirement. It must not silently ca
 
 ### Local model preflight status
 
-The Ollama capability preflight in `src/ai/local-model-runtime.ts` is groundwork only. It must not be treated as an enabled local model provider until an Eve-compatible provider adapter, runtime tool-call tests, streaming/cancellation tests, and authenticated integration tests exist.
+The Ollama capability preflight in `src/ai/local-model-runtime.ts`, the OpenAI-compatible local model adapter in `src/ai/local-model-provider.ts`, tool-call/streaming/cancellation tests, authenticated local-model status route, and Android local speech-to-agent wiring are implemented. Mock-based CI tests do not establish live compatibility with the user's Ollama runtime. The operator-run `scripts/eval-local-ollama.mjs`, physical Android device tests, and end-to-end network-call audit remain required before local voice can be described as runtime-verified.
