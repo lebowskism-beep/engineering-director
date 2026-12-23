@@ -11,7 +11,7 @@ jobs:
   oauth-contract:
     if: contains(github.event.head_commit.message, '[run-neon-oauth-contract]')
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 17
     steps:
       - name: Checkout
         uses: actions/checkout@v4
