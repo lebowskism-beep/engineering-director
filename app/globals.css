@@ -663,11 +663,19 @@ input, select, textarea, .composer textarea {
 .companion-device-copy { display: grid; gap: 4px; min-width: 0; }
 .companion-device-copy strong { font-size: 12px; }
 .companion-device-copy span { color: var(--muted); font: 10px var(--mono); overflow-wrap: anywhere; }
+.companion-project-actions {
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
 .danger-button { color: #ffb4b4; }
 .danger-button:disabled { opacity: .55; }
 @media (max-width: 600px) {
   .companion-panel { padding: 18px; }
   .companion-device { align-items: flex-start; flex-direction: column; }
+  .companion-project-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
 }
 
 
