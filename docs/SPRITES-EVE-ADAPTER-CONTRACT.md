@@ -44,16 +44,23 @@ The official `@fly/sprites` JavaScript SDK (source reviewed at `superfly/sprites
 It is not sufficient as the durable transport without modification:
 
 - Its public `SpawnOptions` exposes `sessionId` but not `outputOffset`; its attach URL therefore cannot resume from the SQL registry's committed byte offset.
-- Its current public command abstraction does not expose the low-level reconnect lifecycle needed to distinguish transient close codes and replay output from an explicit offset.
-- Its WebSocket URL builder places environment variables in repeated URL query parameters. Environment values can therefore appear in URL diagnostics or infrastructure logs. Do not pass credentials or secret values this way without an explicit security decision and compensating controls.
+- Its public command abstraction does not expose the low-level reconnect lifecycle needed to distinguish transient close codes and replay output from an explicit offset.
+- Its WebSocket URL builder places command arguments and environment values in query parameters. These can appear in URL diagnostics or infrastructure logs.
 
-Decision: do not adopt the SDK's public `SpriteCommand` as the recovery transport unchanged. Use a narrowly scoped, version-pinned connector against the documented Sprites 2 WebSocket API, or contribute/maintain an SDK extension that exposes output-offset attachment and safe environment delivery. The connector must use authenticated upgrade headers, map pre-upgrade HTTP failures, bound handshake/session-info waits, and avoid logging full command URLs.
+The current connector uses Undici's Node-only WebSocket handshake headers and the documented output-offset attach parameter. It does **not** put model-authored command text in the WebSocket URL: it stages a uniquely named temporary script through the supported `PUT /fs/write` request body, then starts a fixed Bash wrapper that references only the random path. The script attempts to remove itself as its first instruction, and `**/.ed-exec-*.sh` is ignored by Git as a fallback for interrupted staging. The working directory must be writable by the sandbox user for self-removal to succeed. Sprites writes the staged file with mode `0644`; other processes in the same tenant Sprite may briefly be able to read it before it self-deletes, so do not put credentials in command text.
+
+Environment forwarding is deliberately rejected. A separate secret-delivery contract is required before passing arbitrary environment values to an untrusted coding process.
+
+The script upload is a preparation step, not a command start. If it fails or its result is uncertain, the connector refuses to open the WebSocket, so the command is not executed. A hidden orphan file may remain and is ignored by Git. The API documents that a 503 can occur after a write partially or fully completed; the connector does not blindly retry that write.
+
+Decision: do not adopt the SDK's public `SpriteCommand` as the recovery transport unchanged. Use the narrow connector against the documented Sprites 2 WebSocket API, with authenticated upgrade headers, preflight status mapping, bounded handshakes, and explicit output-offset attachment.
 
 Sources reviewed:
 - `https://github.com/superfly/sprites-js/blob/main/src/exec.ts`
 - `https://github.com/superfly/sprites-js/blob/main/src/websocket.ts`
 - `https://docs.fly.io/sprites/api/2026-12-01/websockets/open-an-exec-session`
 - `https://docs.fly.io/sprites/api/2026-12-01/websockets/attach-to-an-exec-session`
+- `https://docs.fly.io/sprites/api/2026-12-01/filesystem/write-a-file`
 
 ## Critical durability boundary
 
