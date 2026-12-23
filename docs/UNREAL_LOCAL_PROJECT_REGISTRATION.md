@@ -1,0 +1,45 @@
+# Unreal Local Project Registration
+
+Status: registration service boundary and unit tests implemented. A desktop picker, persistent local registry adapter, device pairing flow, companion transport, and request dispatch are not implemented.
+
+## Registration contract
+
+`registerSelectedLocalUnrealProject` in `src/unreal/local-project-registration.ts` accepts two injected dependencies:
+
+- A picker callback supplied by the trusted local companion UI. It returns a selected project root and a selected `.uproject` descriptor, or `null` when cancelled.
+- A registry store with an atomic `insertIfAbsent` operation.
+
+The remote agent must never call the picker with a path argument or provide either path itself. The native host owns the picker interaction and passes the result to this service only after explicit local user selection.
+
+## Validation performed
+
+1. Require absolute paths from the picker adapter.
+2. Require the selected root to be a real directory, then canonicalize it with `realpath`.
+3. Require the selected descriptor to be lexically contained beneath the canonical root and end in `.uproject`.
+4. Pass the descriptor through `readLocalUnrealProject`, which independently validates path components, rejects symlinks/junctions, checks containment, and applies inventory limits.
+5. Generate a random opaque project UUID and capture root device/inode identity metadata.
+6. Insert through an atomic store operation. Duplicate roots and storage failures do not produce a successful registration.
+
+The service does not write files or execute processes.
+
+## Persistence requirements
+
+A production store adapter must:
+
+- Persist registrations only in a per-user companion data directory with restrictive OS permissions.
+- Use atomic writes or a transactional database and enforce uniqueness for canonical roots.
+- Validate record schema and root identity when loading records.
+- Treat missing, corrupt, or inaccessible storage as unavailable. Never silently create an empty registry and imply that prior registrations remain active.
+- Support explicit project revocation and credential revocation before exposing project operations.
+
+The current repository contains only the store interface and a test-only in-memory adapter. No durable local store is claimed.
+
+## Security boundary
+
+This module is not a desktop application, OS sandbox, pairing protocol, or transport. It does not protect against a fully compromised local OS account. The picker callback is a trust boundary: production wiring must originate from a native file-picker UI, not from a web page, model tool, or remotely supplied request.
+
+The registration service is not yet connected to the server-side project registry or capability-grant tables. A later pairing/enrollment operation must bind the local project ID and canonical root identity to the server-issued project ID without allowing a remote caller to replace the selected root.
+
+## Verification
+
+The unit tests cover successful selection, picker cancellation, descriptor path escape, symlink rejection, duplicate registration, persistence failure, and malformed picker paths. Full TypeScript/unit/build/CI verification is pending for the implementation commit.
