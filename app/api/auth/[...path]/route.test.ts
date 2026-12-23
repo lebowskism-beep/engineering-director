@@ -28,6 +28,17 @@ describe("Neon Managed Auth route cache policy", () => {
     }
   });
 
+  it("preserves redirect headers while applying a mutable cache policy", async () => {
+    mocks.handlers.GET.mockResolvedValueOnce(
+      Response.redirect("https://example.test/auth/callback", 302),
+    );
+    const response = await GET(new Request("https://example.test/api/auth/sign-in"));
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://example.test/auth/callback");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it.each([
     ["GET", GET],
     ["POST", POST],
