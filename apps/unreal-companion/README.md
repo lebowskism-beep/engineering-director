@@ -12,8 +12,8 @@ There is deliberately no plaintext-file fallback when the operating-system crede
 
 ## Pairing
 
-1. In Engineering Director, an authenticated tenant owner/admin starts a five-minute pairing session.
-2. Copy the one-time pairing JSON returned by the start endpoint.
+1. In Engineering Director, open the Unreal companion devices panel and start pairing. This action is available to tenant owners/admins and creates a five-minute session.
+2. Copy the one-time pairing JSON from the panel. The secret is held only in the current page state and is not stored in local storage.
 3. Run:
 
    ```sh
