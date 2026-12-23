@@ -100,7 +100,7 @@ export async function findActiveUnrealBridgeDeviceIdentity(
     typeof row.userSubject !== "string" ||
     row.userSubject.length < 1 ||
     row.userSubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(row.userSubject)
+    /[\u0000-\u001f\u007f]/.test(row.userSubject)
   ) {
     throw new Error("Stored Unreal bridge device identity is malformed.");
   }
@@ -124,7 +124,7 @@ export async function registerUnrealBridgeProject(
     input.displayName.trim() !== input.displayName ||
     input.displayName.length < 1 ||
     input.displayName.length > 160 ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.displayName)
+    /[\u0000-\u001f\u007f]/.test(input.displayName)
   ) {
     throw new Error("Unreal bridge project registration input is invalid.");
   }
