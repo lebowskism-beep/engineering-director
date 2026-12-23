@@ -504,7 +504,7 @@ export async function grantUnrealBridgeProjectDiscovery(
     !validUuid(input.grantId) ||
     input.grantedBySubject.length < 1 ||
     input.grantedBySubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.grantedBySubject)
+    /[\u0000-\u001f\u007f]/.test(input.grantedBySubject)
   ) {
     throw new Error("Unreal bridge discovery grant input is invalid.");
   }
@@ -598,7 +598,7 @@ export async function revokeUnrealBridgeProjectDiscovery(
     !validUuid(grantId) ||
     revokedBySubject.length < 1 ||
     revokedBySubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(revokedBySubject)
+    /[\u0000-\u001f\u007f]/.test(revokedBySubject)
   ) {
     throw new Error("Unreal bridge discovery revocation input is invalid.");
   }
