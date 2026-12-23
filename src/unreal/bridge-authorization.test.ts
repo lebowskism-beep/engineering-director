@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import { createUnrealBridgeDeviceKeyPair, signUnrealBridgeRequest } from "./bridge-auth.js";
-import { authorizeUnrealBridgeRequest } from "./bridge-authorization.js";
+import {
+  authorizeUnrealBridgeCompanionRequest,
+  authorizeUnrealBridgeRequest,
+} from "./bridge-authorization.js";
 import type { UnrealBridgeV2Request } from "./bridge-protocol-v2.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -24,6 +27,21 @@ function request(command: "capabilities" | "discover-registered-project" = "disc
     : { ...common, command, projectId, grantId };
 }
 
+function registrationRequest(overrides: Partial<Extract<UnrealBridgeV2Request, { command: "register-project" }>> = {}): Extract<UnrealBridgeV2Request, { command: "register-project" }> {
+  return {
+    protocolVersion: 2,
+    requestId: "b31e6c90-4d21-4b76-8c2a-9f10d3e5b7c9",
+    deviceId,
+    tenantId,
+    issuedAt: now,
+    expiresAt: now + 30_000,
+    nonce: "zyxwvutsrqponmlkjihgfedcba9876543210_-",
+    command: "register-project",
+    displayName: "My Unreal Game",
+    ...overrides,
+  };
+}
+
 function client(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
   const queue = [...responses];
   const query = vi.fn(async () => {
@@ -33,6 +51,43 @@ function client(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>
   });
   return { query, asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient };
 }
+
+describe("authorizeUnrealBridgeCompanionRequest", () => {
+  it("authenticates a paired device without a browser token and allows project registration", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(registrationRequest(), keys.privateKeyPem);
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: true, request: signed.request });
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a registration signed for another tenant", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(
+      registrationRequest({ tenantId: "50000000-0000-4000-8000-000000000005" }),
+      keys.privateKeyPem,
+    );
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: false, reason: "invalid_tenant" });
+  });
+
+  it("denies inactive or revoked device identities before signature processing", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(registrationRequest(), keys.privateKeyPem);
+    const db = client([{ rows: [], rowCount: 0 }]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: false, reason: "device_not_authorized" });
+    expect(db.query).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("authorizeUnrealBridgeRequest", () => {
   it("authenticates the device, consumes a nonce, and checks the exact project grant", async () => {
