@@ -108,7 +108,7 @@ describe("read-only Unreal project discovery", () => {
       projectPath: "Game.uproject",
       descriptorText: " ".repeat(1024 * 1024 + 1),
       files: [],
-    })).toMatchObject({ ok: false, reason: "invalid_file_inventory" });
+    })).toMatchObject({ ok: false, reason: "input_too_large" });
 
     expect(discoverUnrealProject({
       projectPath: "Game.uproject",
