@@ -51,7 +51,7 @@ Unreal Engine is a first-class planned development target. The current implement
 - Parse `.uproject` descriptors and classify C++ versus Blueprint projects from a bounded project inventory.
 - Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling.
 - Validate a small, versioned bridge request protocol for read-only capability and project-discovery requests.
-- Discover Epic Games Launcher engine installations from legacy `.item` manifests and the newer v2 JSONL journal on Windows, macOS, and Linux, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values. Detection and association lookup are not proof that the editor launches or that a project builds.
+- Discover Epic Games Launcher engine installations from legacy `.item` manifests and the newer v2 JSONL journal on Windows, macOS, and Linux, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values. Detection and association lookup are not proof that the editor launches or that a project builds. Compose a read-only capability report that summarizes project inventory, scanned installation locations, association matches, and outstanding implementation states without claiming authorization or runtime verification.
 - Maintain a security design for a future authenticated local companion, project pairing, capability grants, and allowlisted editor operations.
 
 Implementation and verification boundaries are explicit:

@@ -2,7 +2,7 @@
 
 ## Current capability
 
-The local Unreal discovery module can inspect Epic Games Launcher `.item` manifests and report installations whose engine metadata and platform editor binary are present. It is read-only: it does not launch Unreal Editor, compile projects, alter engine files, access project content, or invoke a shell.
+The local Unreal discovery module can inspect legacy Epic Games Launcher `.item` manifests and the newer v2 JSONL installation journal, then report installations whose engine metadata and platform editor binary are present. It is read-only: it does not launch Unreal Editor, compile projects, alter engine files, access project content, or invoke a shell.
 
 The discovery result means **detected**, not runnable, authorized, or verified. A binary's presence does not prove that it starts successfully or that a project can be built with it.
 
@@ -70,3 +70,9 @@ Each result includes `sourcePath` and `sourceKind` (`legacy_manifest` or `v2_ins
 `resolveUnrealEngineAssociation(association, installations)` maps a project's version-style `EngineAssociation` to detected installations. Major/minor associations such as `5.5` may be ambiguous when multiple patch builds are installed; exact patch associations narrow the result. GUID-based source-build associations remain unmatched until a source-build registry is implemented.
 
 A match is only a candidate engine selection. It does not establish project compatibility or successful compilation.
+
+## Composed capability report
+
+`buildUnrealCapabilityReport()` combines a project-discovery result with an engine-discovery result. It reports project kind and inventory counts, the number of installation locations scanned, detected installations, project `EngineAssociation` resolution, and explicit implementation states for the local companion, Editor automation, C++ builds, Blueprint/asset authoring, play-testing, profiling, and packaging.
+
+The report deliberately uses `none_found_in_scanned_locations` rather than claiming no engine is installed when a scan returns no results. It does not mark a detected editor binary as runnable, authorized, or verified. The future companion must supply those states only from authenticated capability grants and observed execution evidence.
