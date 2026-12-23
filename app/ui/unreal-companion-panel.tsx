@@ -99,6 +99,7 @@ export function UnrealCompanionPanel({
   const [pendingDeviceId, setPendingDeviceId] = useState("");
   const [pendingGrantProjectId, setPendingGrantProjectId] = useState("");
   const [pendingCommandProjectId, setPendingCommandProjectId] = useState("");
+  const [pendingCancelCommandId, setPendingCancelCommandId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deviceName, setDeviceName] = useState("Unreal companion");
@@ -343,6 +344,36 @@ export function UnrealCompanionPanel({
     }
   }
 
+  async function cancelCommand(command: CompanionCommand) {
+    if (command.state !== "pending" && command.state !== "claimed") return;
+    if (pendingCancelCommandId) return;
+    if (!window.confirm("Cancel this discovery command? A companion that has already claimed it will be unable to submit a valid result after cancellation.")) return;
+    setPendingCancelCommandId(command.commandId);
+    setError("");
+    setNotice("");
+    try {
+      await requestDeviceApi<{ cancelled: boolean; commandId: string }>(
+        "/api/unreal/bridge/commands",
+        tenantId,
+        {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ commandId: command.commandId }),
+        },
+      );
+      if (tenantRef.current === tenantId) {
+        setNotice(`Discovery command ${command.commandId} was cancelled.`);
+        await loadDevices(true);
+      }
+    } catch (reason) {
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "The discovery command could not be cancelled.");
+      }
+    } finally {
+      setPendingCancelCommandId("");
+    }
+  }
+
   if (!canManage || !tenantId) return null;
 
   return (
@@ -471,6 +502,20 @@ export function UnrealCompanionPanel({
                   <span>{project.discoveryGrantId ? "Read-only discovery: enabled" : "Read-only discovery: disabled"}</span>
                 </div>
                 <div className="companion-project-actions">
+                  {(() => {
+                    const latestCommand = commands.find((command) => command.projectId === project.projectId);
+                    if (!latestCommand || (latestCommand.state !== "pending" && latestCommand.state !== "claimed")) return null;
+                    return (
+                      <button
+                        className="quiet-button danger-button"
+                        type="button"
+                        disabled={pendingCancelCommandId !== ""}
+                        onClick={() => void cancelCommand(latestCommand)}
+                      >
+                        {pendingCancelCommandId === latestCommand.commandId ? "Cancelling…" : "Cancel command"}
+                      </button>
+                    );
+                  })()}
                   <button
                     className={project.discoveryGrantId ? "quiet-button danger-button" : "quiet-button"}
                     type="button"
