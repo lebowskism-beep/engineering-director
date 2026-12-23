@@ -40,7 +40,7 @@ export async function authorizeUnrealBridgeRequest(
   now = Date.now(),
 ): Promise<UnrealBridgeAuthorizationResult> {
   if (!isValidTenantId(tenantId)) return { ok: false, reason: "invalid_tenant" };
-  if (userSubject.length < 1 || userSubject.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(userSubject)) {
+  if (userSubject.length < 1 || userSubject.length > 255 || /[\u0000-\u001f\u007f]/.test(userSubject)) {
     return { ok: false, reason: "invalid_actor" };
   }
   if (

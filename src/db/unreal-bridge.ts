@@ -30,7 +30,7 @@ export async function findActiveUnrealBridgeDevicePublicKey(
   userSubject: string,
 ): Promise<string | null> {
   if (!isValidTenantId(tenantId) || !validUuid(deviceId) ||
-      userSubject.length < 1 || userSubject.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(userSubject)) {
+      userSubject.length < 1 || userSubject.length > 255 || /[\u0000-\u001f\u007f]/.test(userSubject)) {
     throw new Error("Unreal bridge device lookup requires valid tenant, device, and user IDs.");
   }
   const result = await client.query(
