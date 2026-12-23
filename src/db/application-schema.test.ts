@@ -30,6 +30,11 @@ const unrealBridgeSecurityMigration = readFileSync(
   "utf8",
 );
 
+const unrealBridgeDeviceDisplayNameMigration = readFileSync(
+  new URL("../../db/migrations/0012_unreal_bridge_device_display_name.sql", import.meta.url),
+  "utf8",
+);
+
 describe("application foundation migration contract", () => {
   it("keeps provider-owned Neon auth tables outside the application migration", () => {
     expect(migration).toContain("CREATE SCHEMA IF NOT EXISTS app");
@@ -171,5 +176,16 @@ describe("Unreal bridge security migration contract", () => {
     expect(unrealBridgeSecurityMigration).toContain("PRIMARY KEY (device_id, nonce)");
     expect(unrealBridgeSecurityMigration).toContain("VALUES ('0010_unreal_bridge_security')");
     expect(unrealBridgeSecurityMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+});
+
+
+describe("Unreal bridge device display-name migration contract", () => {
+  it("adds a bounded non-empty display name with a legacy-safe default", () => {
+    expect(unrealBridgeDeviceDisplayNameMigration).toContain("ALTER TABLE app.unreal_bridge_devices");
+    expect(unrealBridgeDeviceDisplayNameMigration).toContain("ADD COLUMN display_name text NOT NULL DEFAULT 'Unreal companion'");
+    expect(unrealBridgeDeviceDisplayNameMigration).toContain("CHECK (length(display_name) BETWEEN 1 AND 80)");
+    expect(unrealBridgeDeviceDisplayNameMigration).toContain("VALUES ('0012_unreal_bridge_device_display_name')");
+    expect(unrealBridgeDeviceDisplayNameMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 });
