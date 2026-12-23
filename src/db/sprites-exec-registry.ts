@@ -585,3 +585,141 @@ export async function finishActiveSpritesExecsForSession(
   );
   return result.rowCount ?? result.rows.length;
 }
+
+
+export interface SpritesExecOutputChunk extends SpritesExecScope {
+  sequence: number;
+  startOffset: number;
+  endOffset: number;
+  channel: "stdout" | "stderr";
+  bytes: Uint8Array;
+}
+
+function mapOutputChunk(row: Record<string, unknown>, scope: SpritesExecScope): SpritesExecOutputChunk {
+  if (
+    typeof row.sequence !== "string" && typeof row.sequence !== "number" ||
+    typeof row.startOffset !== "string" && typeof row.startOffset !== "number" ||
+    typeof row.endOffset !== "string" && typeof row.endOffset !== "number" ||
+    (row.channel !== "stdout" && row.channel !== "stderr") ||
+    !(row.bytes instanceof Uint8Array)
+  ) {
+    throw new SpritesExecRegistryError("storage_invariant", "Stored Sprites output chunk is invalid.");
+  }
+  const sequence = parseCounter(row.sequence, "output sequence");
+  const startOffset = parseCounter(row.startOffset, "output start offset");
+  const endOffset = parseCounter(row.endOffset, "output end offset");
+  if (
+    endOffset <= startOffset ||
+    endOffset - startOffset !== row.bytes.byteLength ||
+    sequence !== startOffset
+  ) {
+    throw new SpritesExecRegistryError("storage_invariant", "Stored Sprites output chunk offsets are inconsistent.");
+  }
+  return {
+    ...scope,
+    sequence,
+    startOffset,
+    endOffset,
+    channel: row.channel,
+    bytes: new Uint8Array(row.bytes),
+  };
+}
+
+/**
+ * Persist one output chunk and advance the process offset under the same caller
+ * transaction. If the insert fails, the caller's transaction must roll back
+ * the offset update as well. Sequence is the chunk's starting byte offset.
+ */
+export async function appendSpritesExecOutputChunk(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    owner: string;
+    expectedVersion: number;
+    expectedOffset: number;
+    channel: "stdout" | "stderr";
+    bytes: Uint8Array;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+    !Number.isSafeInteger(input.expectedOffset) || input.expectedOffset < 0 ||
+    !(input.bytes instanceof Uint8Array) ||
+    input.bytes.byteLength < 1 ||
+    input.bytes.byteLength > 64 * 1024 ||
+    (input.channel !== "stdout" && input.channel !== "stderr")
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites output chunk is invalid.");
+  }
+  const nextOffset = input.expectedOffset + input.bytes.byteLength;
+  if (!Number.isSafeInteger(nextOffset)) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites output offset exceeds safe integer bounds.");
+  }
+
+  const advanced = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET output_offset = $6::bigint,
+         last_output_at = now(),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND attach_owner = $4
+       AND attach_lease_expires_at > now()
+       AND version = $5::bigint
+       AND output_offset = $7::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [
+      input.tenantId, input.eveSessionId, input.providerProcessId,
+      input.owner, input.expectedVersion, nextOffset, input.expectedOffset,
+    ],
+  );
+  if (advanced.rowCount !== 1 || !advanced.rows[0]) return { status: "conflict" };
+
+  await client.query(
+    `INSERT INTO app.sprites_exec_output_chunks (
+       tenant_id, eve_session_id, provider_process_id,
+       chunk_sequence, start_offset, end_offset, channel, chunk_bytes
+     ) VALUES ($1::uuid, $2, $3::uuid, $4::bigint, $5::bigint, $6::bigint, $7, $8::bytea)`,
+    [
+      input.tenantId, input.eveSessionId, input.providerProcessId,
+      input.expectedOffset, input.expectedOffset, nextOffset, input.channel, input.bytes,
+    ],
+  );
+  return mapUpdated(advanced);
+}
+
+/** Read a bounded, ordered page of binary output for process recovery/replay. */
+export async function listSpritesExecOutputChunks(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & { fromOffset?: number; limit?: number },
+): Promise<SpritesExecOutputChunk[]> {
+  validateScope(input);
+  const fromOffset = input.fromOffset ?? 0;
+  const limit = input.limit ?? 256;
+  if (
+    !Number.isSafeInteger(fromOffset) || fromOffset < 0 ||
+    !Number.isInteger(limit) || limit < 1 || limit > 512
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites output replay range is invalid.");
+  }
+  const result = await client.query(
+    `SELECT chunk_sequence::text AS sequence,
+            start_offset::text AS "startOffset",
+            end_offset::text AS "endOffset",
+            channel,
+            chunk_bytes AS bytes
+     FROM app.sprites_exec_output_chunks
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND start_offset >= $4::bigint
+     ORDER BY start_offset ASC
+     LIMIT $5::integer`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, fromOffset, limit],
+  );
+  return result.rows.map((row) => mapOutputChunk(row as Record<string, unknown>, input));
+}

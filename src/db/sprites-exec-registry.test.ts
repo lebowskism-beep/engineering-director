@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   advanceSpritesExecOutputOffset,
+  appendSpritesExecOutputChunk,
   claimSpritesExecAttachment,
   createStartingSpritesExec,
   finishActiveSpritesExecsForSession,
   finishSpritesExec,
   finishStartingSpritesExec,
+  listSpritesExecOutputChunks,
   recordSpritesExecSession,
   renewSpritesExecAttachment,
   releaseSpritesExecAttachment,
