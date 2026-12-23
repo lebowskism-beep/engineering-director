@@ -16,6 +16,8 @@ const MAX_PAIRING_TTL_MS: u64 = 5 * 60 * 1000;
 const COMPLETE_PATH: &str = "/api/unreal/bridge/pairing/complete";
 const REGISTER_PROJECT_PATH: &str = "/api/unreal/bridge/projects/register";
 const DISCOVER_PROJECT_PATH: &str = "/api/unreal/bridge/projects/discover";
+const COMMAND_POLL_PATH: &str = "/api/unreal/bridge/commands/poll";
+const COMMAND_RESULT_PATH: &str = "/api/unreal/bridge/commands/result";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -127,6 +129,14 @@ pub fn validate_project_registration_url(value: &str) -> Result<Url, String> {
 
 pub fn validate_project_discovery_url(value: &str) -> Result<Url, String> {
     validate_server_url_for_path(value, DISCOVER_PROJECT_PATH)
+}
+
+pub fn validate_command_poll_url(value: &str) -> Result<Url, String> {
+    validate_server_url_for_path(value, COMMAND_POLL_PATH)
+}
+
+pub fn validate_command_result_url(value: &str) -> Result<Url, String> {
+    validate_server_url_for_path(value, COMMAND_RESULT_PATH)
 }
 
 fn validate_server_url_for_path(value: &str, endpoint_path: &str) -> Result<Url, String> {
@@ -272,6 +282,24 @@ mod tests {
         );
         assert!(validate_project_discovery_url("https://example.test/other").is_err());
         assert!(validate_project_discovery_url("http://example.test").is_err());
+    }
+
+    #[test]
+    fn validates_command_poll_and_result_endpoints_without_accepting_paths() {
+        assert_eq!(
+            validate_command_poll_url("https://engineering.example.test")
+                .expect("poll URL")
+                .path(),
+            COMMAND_POLL_PATH,
+        );
+        assert_eq!(
+            validate_command_result_url("https://engineering.example.test")
+                .expect("result URL")
+                .path(),
+            COMMAND_RESULT_PATH,
+        );
+        assert!(validate_command_poll_url("https://example.test/other").is_err());
+        assert!(validate_command_result_url("http://example.test").is_err());
     }
 
     #[test]
