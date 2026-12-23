@@ -4,6 +4,7 @@ import {
   findActiveUnrealBridgeDeviceIdentity,
   findActiveUnrealBridgeDevicePublicKey,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
+  recordUnrealBridgeDeviceSeen,
 } from "../db/unreal-bridge.js";
 import { isValidTenantId } from "../db/tenant-memberships.js";
 import {
@@ -145,6 +146,10 @@ export async function authorizeUnrealBridgeCompanionRequest(
         verified.request.tenantId !== tenantId) {
       return { ok: false, reason: "invalid_tenant" };
     }
+
+    // Do not let unauthenticated traffic refresh the device's last-seen timestamp.
+    await recordUnrealBridgeDeviceSeen(client, tenantId, verified.request.deviceId);
+
     if (verified.request.command === "capabilities" || verified.request.command === "register-project" ||
         verified.request.command === "poll-commands") {
       return { ok: true, request: verified.request };
