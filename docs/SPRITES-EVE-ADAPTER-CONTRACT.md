@@ -36,6 +36,24 @@ The public types are in Eve 1.24.0 `packages/eve/src/sandbox/provider.ts` and `p
 - Use a safe, bounded file-transfer protocol over exec until Sprites 2 file API operations are supported. Validate absolute paths, reject traversal/NUL, and pass paths as safely quoted data, never by concatenating untrusted path text into shell source. Bound file size, command duration, and transfer chunks.
 - Cancellation must close/abort the remote process tree and be idempotent. Closing a local socket alone is not proof that the command stopped.
 
+## Official JavaScript SDK assessment
+
+The official `@fly/sprites` JavaScript SDK (source reviewed at `superfly/sprites-js`, version 0.3.0) uses Node 24's WebSocket implementation with custom authorization headers and provides Node-style command streams. It supports detached sessions and reattaching by session ID.
+
+It is not sufficient as the durable transport without modification:
+
+- Its public `SpawnOptions` exposes `sessionId` but not `outputOffset`; its attach URL therefore cannot resume from the SQL registry's committed byte offset.
+- Its current public command abstraction does not expose the low-level reconnect lifecycle needed to distinguish transient close codes and replay output from an explicit offset.
+- Its WebSocket URL builder places environment variables in repeated URL query parameters. Environment values can therefore appear in URL diagnostics or infrastructure logs. Do not pass credentials or secret values this way without an explicit security decision and compensating controls.
+
+Decision: do not adopt the SDK's public `SpriteCommand` as the recovery transport unchanged. Use a narrowly scoped, version-pinned connector against the documented Sprites 2 WebSocket API, or contribute/maintain an SDK extension that exposes output-offset attachment and safe environment delivery. The connector must use authenticated upgrade headers, map pre-upgrade HTTP failures, bound handshake/session-info waits, and avoid logging full command URLs.
+
+Sources reviewed:
+- `https://github.com/superfly/sprites-js/blob/main/src/exec.ts`
+- `https://github.com/superfly/sprites-js/blob/main/src/websocket.ts`
+- `https://docs.fly.io/sprites/api/2026-12-01/websockets/open-an-exec-session`
+- `https://docs.fly.io/sprites/api/2026-12-01/websockets/attach-to-an-exec-session`
+
 ## Critical durability boundary
 
 Eve's `SandboxConnection` is a live connection object. Its `spawn()` method can create processes after `start()` has returned, but the provider lifecycle's JSON `state` is returned only by `start()` and is later supplied to `resume()` / lifecycle hooks. The connection contract has no callback for updating that state when a later exec session is created.
