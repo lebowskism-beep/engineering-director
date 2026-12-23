@@ -35,7 +35,7 @@ describe("Unreal bridge protocol v2", () => {
       ok: true,
       request: { command: "register-project", tenantId: "10000000-0000-4000-8000-000000000001", displayName: "My Unreal Game" },
     });
-    for (const displayName of ["", " leading", "trailing ", "bad\\nname", "x".repeat(161)]) {
+    for (const displayName of ["", " leading", "trailing ", "bad\\u000aname", "x".repeat(161)]) {
       expect(parseUnrealBridgeV2Request(JSON.stringify({
         ...base,
         command: "register-project",
