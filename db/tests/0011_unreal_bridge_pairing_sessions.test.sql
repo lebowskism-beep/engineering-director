@@ -58,9 +58,25 @@ BEGIN
     NULL;
   END;
 
-  UPDATE app.unreal_bridge_pairing_sessions
-  SET status = 'consumed', consumed_at = now()
-  WHERE id = '92000000-0000-4000-8000-000000000011';
+  WITH consumed AS (
+    UPDATE app.unreal_bridge_pairing_sessions
+    SET status = 'consumed', consumed_at = now()
+    WHERE id = '92000000-0000-4000-8000-000000000011'
+      AND status = 'pending'
+      AND expires_at > now()
+      AND failed_attempts < 5
+    RETURNING tenant_id, user_subject
+  )
+  INSERT INTO app.unreal_bridge_devices (
+    id, tenant_id, user_subject, public_key_pem
+  )
+  SELECT
+    '93000000-0000-4000-8000-000000000011',
+    consumed.tenant_id,
+    consumed.user_subject,
+    '-----BEGIN PUBLIC KEY----- test-ed25519-public-key-material-abcdefghijklmnopqrstuvwxyz0123456789 -----END PUBLIC KEY-----'
+  FROM consumed;
+
   SELECT count(*) INTO v_count
   FROM app.unreal_bridge_pairing_sessions
   WHERE id = '92000000-0000-4000-8000-000000000011'
@@ -68,6 +84,38 @@ BEGIN
     AND consumed_at IS NOT NULL;
   IF v_count <> 1 THEN
     RAISE EXCEPTION 'consumed pairing session state was not persisted';
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM app.unreal_bridge_devices
+  WHERE id = '93000000-0000-4000-8000-000000000011'
+    AND tenant_id = '91000000-0000-4000-8000-000000000011'
+    AND user_subject = 'unreal-pairing-test-user';
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'consumed pairing session did not atomically register its device';
+  END IF;
+
+  WITH consumed AS (
+    UPDATE app.unreal_bridge_pairing_sessions
+    SET status = 'consumed', consumed_at = now()
+    WHERE id = '92000000-0000-4000-8000-000000000011'
+      AND status = 'pending'
+      AND expires_at > now()
+      AND failed_attempts < 5
+    RETURNING tenant_id, user_subject
+  )
+  INSERT INTO app.unreal_bridge_devices (
+    id, tenant_id, user_subject, public_key_pem
+  )
+  SELECT
+    '94000000-0000-4000-8000-000000000011',
+    consumed.tenant_id,
+    consumed.user_subject,
+    '-----BEGIN PUBLIC KEY----- test-ed25519-public-key-material-abcdefghijklmnopqrstuvwxyz0123456789 -----END PUBLIC KEY-----'
+  FROM consumed;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'already consumed pairing session was claimed twice';
   END IF;
 END $pairing_constraints$;
 
