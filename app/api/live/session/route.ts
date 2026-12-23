@@ -12,6 +12,10 @@ import {
   isValidLiveVoiceOffer,
   LiveVoiceProviderError,
 } from "../../../../src/voice/live-session";
+import {
+  isHostedVoiceAvailable,
+  resolveVoiceExecutionMode,
+} from "../../../../src/voice/voice-mode";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_SDP_LENGTH = 128_000;
@@ -88,11 +92,15 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse("Tenant access could not be verified.", 503);
   }
 
-  if (process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED !== "true") {
-    return errorResponse("Voice sessions are not enabled on this server.", 503);
+  const voiceMode = resolveVoiceExecutionMode();
+  if (voiceMode === "local") {
+    return errorResponse("Local voice mode is not available on this server yet. No hosted provider was contacted.", 503);
   }
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return errorResponse("The live voice provider is not configured on this server.", 503);
+  if (voiceMode !== "hosted" || !isHostedVoiceAvailable()) {
+    return errorResponse("Hosted voice is off. Select hosted mode and explicitly enable it to use a metered provider.", 503);
+  }
+  const apiKey = process.env.OPENAI_API_KEY!;
+
 
   let body: unknown;
   try {
