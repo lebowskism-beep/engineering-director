@@ -57,7 +57,7 @@ function sameOriginOrNativeBearer(request: Request): boolean {
     // Native clients do not have a browser origin. This API accepts bearer
     // tokens only (never cookie identity), and authenticateNeonUser verifies
     // the token before any database operation.
-    return /^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+    return /^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
   }
   try {
     return new URL(origin).origin === new URL(request.url).origin;
