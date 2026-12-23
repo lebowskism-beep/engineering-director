@@ -46,7 +46,7 @@ Arbitrary shell, general project builds, user-defined package-manager commands, 
 
 ## Unreal Engine development status
 
-Unreal Engine is a first-class development target. The repository now has Phase 0 discovery foundations and a partial native companion enrollment/registration foundation:
+Unreal Engine is a first-class development target. The repository now has Phase 0 discovery foundations plus a signed native-companion command path for one narrowly scoped read-only operation:
 
 - Parse `.uproject` descriptors and classify C++ versus Blueprint projects from a bounded project inventory.
 - Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling.
@@ -55,17 +55,19 @@ Unreal Engine is a first-class development target. The repository now has Phase 
 - Register opaque project metadata from the paired companion without transmitting local filesystem paths or project contents. The native companion stores the canonical local project root in a bounded, locked, atomic per-user registry and supports link/list/inspect/unlink commands.
 - Manage registered devices and projects in the tenant owner/admin UI. Owners/admins can grant and revoke the first supported capability, `project:discover`, scoped to one project/device. A partial unique index prevents duplicate active grants, and the server checks the exact active grant during signed request authorization.
 - Maintain signed protocol-v2 request validation, Ed25519 verification, durable nonce replay protection, and tenant/device/project-grant authorization.
+- Poll the server over outbound HTTPS for one owner-approved `project:discover` command at a time. The Rust companion revalidates the locally registered project descriptor, then submits a signed, bounded, metadata-only result. The server rechecks the active grant, device, tenant, command scope, and lease before recording completion.
+- Run the companion in one-shot mode or continuous polling mode with a configurable interval, bounded retry backoff, and graceful Ctrl+C shutdown. The transport is periodic HTTPS polling, not a persistent push channel.
 
 Implementation and verification boundaries remain explicit:
 
-- The companion still has no authenticated outbound live transport, reconnect loop, cloud-to-device dispatch, or local request dispatcher. The authorization endpoint does not execute project operations.
-- The first discovery grant is not a file-read, write, build, shell, or Editor permission. Those capabilities remain unavailable.
+- The companion uses periodic authenticated HTTPS polling and signed result submission. Persistent push/IPC, real-host installation validation, and physical-device end-to-end testing remain outstanding. The legacy authorization endpoint still does not itself execute project operations.
+- The first discovery grant permits only bounded validation of the registered local `.uproject` descriptor and a metadata-only result. It is not a general file-read, write, build, shell, or Editor permission. Those capabilities remain unavailable.
 - OS-level race-free filesystem isolation, Windows native file-ID verification, and explicit Windows registry ACL verification remain outstanding.
 - Unreal Editor automation, Blueprint and `.uasset` authoring, C++ compilation, automated play-testing, profiling, and packaging are not implemented.
 - Linux source-build installation discovery outside the Epic Launcher journal is not implemented.
 - No arbitrary shell or general project-build command is exposed.
 
-This is still an incomplete Unreal development bridge, not an end-to-end Unreal game-development capability. The companion can pair and register metadata locally, but a real authenticated connection and read-only discovery dispatch must pass cross-platform and end-to-end verification before the first bridge milestone is considered complete. See [local project registration](docs/UNREAL_LOCAL_PROJECT_REGISTRATION.md), [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md).
+This is still an incomplete Unreal development bridge, not an end-to-end Unreal game-development capability. The signed polling and result path is implemented and covered by server and companion tests; Linux and Windows companion CI pass, while macOS CI and real-host end-to-end verification remain outstanding. The first bridge milestone is not considered complete until the companion is installed and exercised against a real service and local Unreal project. See [local project registration](docs/UNREAL_LOCAL_PROJECT_REGISTRATION.md), [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md).
 
 ## Identity and database status
 
