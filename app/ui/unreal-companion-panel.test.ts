@@ -13,7 +13,7 @@ describe("UnrealCompanionPanel", () => {
     expect(html).toContain("Unreal companion devices");
     expect(html).toContain("New companion name");
     expect(html).toContain("Start pairing");
-    expect(html).toContain("No paired companions");
+    expect(html).toContain("Loading registered devices…");
     expect(html).toContain("live connection and Unreal Editor integration are still under development");
   });
 
