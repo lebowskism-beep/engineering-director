@@ -70,7 +70,7 @@ The current Preview resource `https://api.engineering-director.test` and its pub
 ## Current limitations
 
 - The AuthFn and its JWT/tenant behavior have unit tests using a local test key.
-- The frontend sign-in UI and supported Neon client SDK integration are not implemented.
+- The isolated `apps/oauth-pages` application contains sign-in/sign-up and OAuth consent pages using `@neon/auth/next`. This is the native-app OAuth authorization surface, not the main product's browser sign-in and Eve bearer-token client integration; that main-app integration remains outstanding.
 - Real Managed Auth session JWT and OAuth access-token signatures/claims have been verified against the connected Preview JWKS. Real Android secure-storage, refresh-token rotation, logout/revocation, and browser/native callback behavior remain to be tested.
 - The initial application schema migration has not been applied to Neon. Until a verified Preview branch has the schema, customer bearer requests fail closed with an authorization-service error.
 - Tenant roles are carried into Eve context, but role-specific tool permissions are not yet enforced.
