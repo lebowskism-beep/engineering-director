@@ -146,6 +146,18 @@ pub fn load_device_tenant_id(device_id: &str) -> Result<String> {
     Ok(tenant)
 }
 
+/// Require a locally requested tenant to match the tenant bound to the paired device.
+pub fn validate_tenant_binding(requested_tenant_id: &str, paired_tenant_id: &str) -> Result<()> {
+    let requested = Uuid::parse_str(requested_tenant_id)
+        .context("The requested tenant ID is invalid.")?;
+    let paired = Uuid::parse_str(paired_tenant_id)
+        .context("The paired device tenant binding is invalid.")?;
+    if requested != paired {
+        bail!("The requested tenant does not match this paired device's tenant binding.");
+    }
+    Ok(())
+}
+
 /// Remove a pending key and tenant binding only when the server definitively rejected enrollment.
 pub fn discard_pending_key(session_id: &str) -> Result<()> {
     let pending = pending_entry(session_id)?;
@@ -162,7 +174,7 @@ pub fn discard_pending_key(session_id: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{same_device_key, same_tenant_id};
+    use super::{same_device_key, same_tenant_id, validate_tenant_binding};
 
     #[test]
     fn recovery_key_comparison_requires_exact_key_bytes() {
@@ -181,5 +193,17 @@ mod tests {
             "10000000-0000-4000-8000-000000000002"
         ));
         assert!(!same_tenant_id("not-a-uuid", expected));
+    }
+
+    #[test]
+    fn requested_local_link_tenant_must_match_the_paired_device() {
+        let paired = "10000000-0000-4000-8000-000000000001";
+        assert!(validate_tenant_binding(paired, paired).is_ok());
+        assert!(validate_tenant_binding(
+            "10000000-0000-4000-8000-000000000002",
+            paired
+        )
+        .is_err());
+        assert!(validate_tenant_binding("invalid", paired).is_err());
     }
 }
