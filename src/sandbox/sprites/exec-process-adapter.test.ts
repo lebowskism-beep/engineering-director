@@ -264,7 +264,7 @@ describe("Sprites exec process adapter", () => {
       signal: controller.signal,
     });
     controller.abort();
-    await expect(process.wait()).rejects.toThrow("reconnect stopped by test");
+    await expect(process.wait()).rejects.toMatchObject({ name: "AbortError" });
     expect(connector.kill).toHaveBeenCalledWith({
       spriteName: identity.spriteName,
       sessionId: "remote-exec-1",
