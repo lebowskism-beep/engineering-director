@@ -36,13 +36,13 @@ pub fn store_pending_key(session_id: &str, key: &[u8; 32]) -> Result<()> {
 
 /// Promote the pending key to its server-assigned device identity.
 pub fn promote_pending_key(session_id: &str, device_id: &str) -> Result<()> {
+    let target = device_entry(device_id)?;
     let pending = pending_entry(session_id)?;
     let mut secret = pending.get_secret()?;
     if secret.len() != 32 {
         secret.zeroize();
         bail!("The pending device key in the OS credential store is malformed.");
     }
-    let target = device_entry(device_id)?;
     match target.get_secret() {
         Ok(mut existing) => {
             let same_key = same_device_key(existing.as_slice(), secret.as_slice());
@@ -63,10 +63,23 @@ pub fn promote_pending_key(session_id: &str, device_id: &str) -> Result<()> {
             return Err(error.into());
         }
     }
-    target.set_secret(&secret)?;
+    if let Err(error) = target.set_secret(&secret) {
+        secret.zeroize();
+        return Err(error.into());
+    }
     secret.zeroize();
     pending.delete_credential()?;
     Ok(())
+}
+
+/// Remove a pending key only when the server definitively rejected enrollment.
+pub fn discard_pending_key(session_id: &str) -> Result<()> {
+    let pending = pending_entry(session_id)?;
+    match pending.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 #[cfg(test)]
@@ -82,12 +95,3 @@ mod tests {
     }
 }
 
-/// Remove a pending key only when the server definitively rejected enrollment.
-pub fn discard_pending_key(session_id: &str) -> Result<()> {
-    let pending = pending_entry(session_id)?;
-    match pending.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()),
-        Err(error) => Err(error.into()),
-    }
-}
