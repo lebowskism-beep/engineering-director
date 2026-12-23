@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  registerSelectedLocalUnrealProject,
+  registerSelectedLocalUnrealProject,\n  verifyRegisteredLocalUnrealProject,
   type LocalUnrealProjectRegistration,
   type LocalUnrealProjectRegistryStore,
 } from "./local-project-registration.js";
