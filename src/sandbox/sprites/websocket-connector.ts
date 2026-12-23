@@ -428,7 +428,7 @@ export function createSpritesWebSocketConnector(
       url.searchParams.set("path", "/bin/bash");
       url.searchParams.append("cmd", "/bin/bash");
       url.searchParams.append("cmd", "-lc");
-      const scriptPath = `${request.workingDirectory!.replace(/\\/+$/, "")}/${scriptName}`;
+      const scriptPath = `${request.workingDirectory!.replace(/\/+$/, "")}/${scriptName}`;
       url.searchParams.append("cmd", `exec /bin/bash -- ${shellQuote(scriptPath)}`);
       url.searchParams.set("dir", request.workingDirectory!);
     } else if (request.outputOffset !== undefined) {
