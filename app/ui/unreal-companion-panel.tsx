@@ -13,6 +13,7 @@ type CompanionDevice = {
 
 type PairingMaterial = {
   sessionId: string;
+  tenantId: string;
   pairingSecret: string;
   challenge: string;
   deviceName: string;
