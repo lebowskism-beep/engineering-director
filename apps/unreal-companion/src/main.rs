@@ -328,9 +328,7 @@ async fn discover_project(
             "No local project path is linked on this machine. Use link-project to associate a selected .uproject file."
         );
     }
-    println!(
-        "This operation returned metadata only. No project files were read or transferred."
-    );
+    println!("This operation returned metadata only. No project files were read or transferred.");
     Ok(())
 }
 
