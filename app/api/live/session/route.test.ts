@@ -49,11 +49,13 @@ function request(body: unknown = { sdp: OFFER }, headers: Record<string, string>
 }
 
 describe("POST /api/live/session", () => {
+  const previousMode = process.env.ENGINEERING_DIRECTOR_VOICE_MODE;
   const previousEnabled = process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
   const previousApiKey = process.env.OPENAI_API_KEY;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.ENGINEERING_DIRECTOR_VOICE_MODE = "hosted";
     process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "true";
     process.env.OPENAI_API_KEY = "server-only-key";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
@@ -74,6 +76,8 @@ describe("POST /api/live/session", () => {
   });
 
   afterEach(() => {
+    if (previousMode === undefined) delete process.env.ENGINEERING_DIRECTOR_VOICE_MODE;
+    else process.env.ENGINEERING_DIRECTOR_VOICE_MODE = previousMode;
     if (previousEnabled === undefined) delete process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
     else process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = previousEnabled;
     if (previousApiKey === undefined) delete process.env.OPENAI_API_KEY;
@@ -115,18 +119,32 @@ describe("POST /api/live/session", () => {
   });
 
   it("keeps paid voice disabled unless the server feature flag is enabled", async () => {
+    process.env.ENGINEERING_DIRECTOR_VOICE_MODE = "hosted";
     process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "false";
     expect((await POST(request())).status).toBe(503);
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 
   it("fails closed when the paid voice feature flag is unset, even if an API key exists", async () => {
-    delete process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
+    delete process.env.ENGINEERING_DIRECTOR_VOICE_MODE;
+    process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "true";
     process.env.OPENAI_API_KEY = "server-only-key";
     expect((await POST(request())).status).toBe(503);
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 
+
+  it("does not route local mode to the hosted realtime provider", async () => {
+    process.env.ENGINEERING_DIRECTOR_VOICE_MODE = "local";
+    process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "true";
+    process.env.OPENAI_API_KEY = "server-only-key";
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringContaining("No hosted provider was contacted"),
+    });
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
 
   it("validates and forwards restored voice history to the provider", async () => {
     const history = [
