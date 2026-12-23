@@ -126,6 +126,7 @@ export async function POST(request: Request): Promise<Response> {
 
     return response({
       sessionId: material.sessionId,
+      tenantId,
       pairingSecret: material.pairingSecret,
       challenge: material.challenge,
       deviceName,
