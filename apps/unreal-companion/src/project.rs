@@ -82,8 +82,8 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
     let file_version = object.get("FileVersion").and_then(Value::as_u64);
     let engine_association = match object.get("EngineAssociation") {
         None | Some(Value::Null) => None,
-        Some(Value::String(value)) if !value.trim().is_empty()
-            && value.trim() == value
+        Some(Value::String(value)) if value.trim().is_empty() => None,
+        Some(Value::String(value)) if value.trim() == value
             && value.len() <= 128
             && !value.chars().any(char::is_control) => Some(value.clone()),
         Some(_) => return Err("The .uproject EngineAssociation field is invalid.".to_owned()),
@@ -194,6 +194,39 @@ mod tests {
         );
 
         fs::remove_dir_all(path.parent().expect("parent")).expect("cleanup");
+    }
+
+    #[test]
+    fn extracts_bounded_engine_module_and_plugin_metadata() {
+        let path = temp_project_path("uproject");
+        fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+        fs::write(
+            &path,
+            br#"{"FileVersion":3,"EngineAssociation":"5.4","Modules":[{"Name":"Zeta"},{"Name":"Alpha"}],"Plugins":[{"Name":"ModelingTools"},{"Name":"Niagara"}]}"#,
+        ).expect("descriptor");
+
+        let result = inspect_uproject(&path).expect("metadata");
+        assert_eq!(result.file_version, Some(3));
+        assert_eq!(result.engine_association.as_deref(), Some("5.4"));
+        assert_eq!(result.module_names, vec!["Alpha", "Zeta"]);
+        assert_eq!(result.plugin_names, vec!["ModelingTools", "Niagara"]);
+
+        fs::remove_dir_all(path.parent().expect("parent")).expect("cleanup");
+    }
+
+    #[test]
+    fn rejects_malformed_module_and_plugin_names() {
+        for descriptor in [
+            br#"{"Modules":[{"Name":"../escape"}]}"#.as_slice(),
+            br#"{"Plugins":[{"Name":"Bad Plugin"}]}"#.as_slice(),
+            br#"{"EngineAssociation":" invalid "}"#.as_slice(),
+        ] {
+            let path = temp_project_path("uproject");
+            fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+            fs::write(&path, descriptor).expect("descriptor");
+            assert!(inspect_uproject(&path).is_err());
+            fs::remove_dir_all(path.parent().expect("parent")).expect("cleanup");
+        }
     }
 
     #[test]
