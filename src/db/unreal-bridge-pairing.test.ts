@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   completeUnrealBridgePairingSession,
@@ -123,6 +124,9 @@ describe("Unreal bridge pairing persistence", () => {
     }, now)).rejects.toThrow("completion input is invalid");
     await expect(completeUnrealBridgePairingSession(client.asClient, {
       sessionId, deviceId, publicKeyPem: "not a key",
+    }, now)).rejects.toThrow("completion input is invalid");
+    await expect(completeUnrealBridgePairingSession(client.asClient, {
+      sessionId, deviceId, publicKeyPem: rsaPublicKeyPem,
     }, now)).rejects.toThrow("completion input is invalid");
     expect(client.query).not.toHaveBeenCalled();
   });
