@@ -388,10 +388,7 @@ fn platform_file_identity(
 }
 
 #[cfg(not(any(unix, windows)))]
-fn platform_file_identity(
-    _path: &Path,
-    _metadata: &fs::Metadata,
-) -> Result<Option<String>> {
+fn platform_file_identity(_path: &Path, _metadata: &fs::Metadata) -> Result<Option<String>> {
     Ok(None)
 }
 
