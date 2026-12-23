@@ -4,18 +4,15 @@ export interface LiveTranscriptDelta {
   startMs: number;
   endMs: number;
 }
-
 export interface ClientDelegation {
   delegationId: string;
   message: string;
   context: string;
 }
-
 export interface LiveServerEvent {
   type: string;
   [key: string]: unknown;
 }
-
 export function parseLiveServerEvent(value: unknown): LiveServerEvent | null {
   if (typeof value !== "string") return null;
   try {
@@ -27,7 +24,6 @@ export function parseLiveServerEvent(value: unknown): LiveServerEvent | null {
     return null;
   }
 }
-
 export class LiveVoiceTranscriptLedger {
   private readonly fragments: LiveTranscriptDelta[] = [];
   private lastDelegationOffset = 0;
@@ -39,15 +35,11 @@ export class LiveVoiceTranscriptLedger {
         ? "assistant"
         : null;
     if (!role || typeof event.delta !== "string") return null;
-
     const startMs = event.start_ms;
     const endMs = event.end_ms;
     if (
-      typeof startMs !== "number" ||
-      !Number.isFinite(startMs) ||
-      typeof endMs !== "number" ||
-      !Number.isFinite(endMs) ||
-      endMs < startMs
+      typeof startMs !== "number" || !Number.isFinite(startMs) ||
+      typeof endMs !== "number" || !Number.isFinite(endMs) || endMs < startMs
     ) return null;
 
     const fragment: LiveTranscriptDelta = { role, text: event.delta, startMs, endMs };
@@ -63,7 +55,6 @@ export class LiveVoiceTranscriptLedger {
     if (event.type !== "session.delegation.created") return null;
     if (typeof event.offset_ms !== "number" || !Number.isFinite(event.offset_ms)) return null;
     if (typeof event.delegation !== "object" || event.delegation === null) return null;
-
     const delegation = event.delegation as Record<string, unknown>;
     if (delegation.target !== "client" || typeof delegation.id !== "string" || !delegation.id) {
       return null;
@@ -76,13 +67,10 @@ export class LiveVoiceTranscriptLedger {
       fragment.startMs <= offsetMs + 1_000 &&
       fragment.endMs >= this.lastDelegationOffset
     );
+    const currentSet = new Set(currentUserFragments);
     const message = currentUserFragments.map((fragment) => fragment.text).join("").trim();
-
     const context = this.fragments
-      .filter((fragment) =>
-        fragment.startMs < this.lastDelegationOffset ||
-        (fragment.role === "assistant" && fragment.startMs <= offsetMs + 1_000)
-      )
+      .filter((fragment) => fragment.endMs <= offsetMs + 1_000 && !currentSet.has(fragment))
       .map((fragment) => `${fragment.role === "user" ? "User" : "Assistant"}: ${fragment.text}`)
       .join("\n")
       .slice(-8_000);
@@ -91,7 +79,6 @@ export class LiveVoiceTranscriptLedger {
     return { delegationId: delegation.id, message, context };
   }
 }
-
 export function createLiveContextAppend(
   type: "session.thinking.append" | "session.commentary.append",
   delegationId: string,
