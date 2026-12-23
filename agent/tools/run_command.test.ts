@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
     runDurable: vi.fn(),
   },
   environment: { name: "sprites-test-environment" },
+  requireWorkspaceCaller: vi.fn(),
 }));
 
 vi.mock("eve/tools", () => ({
@@ -12,6 +13,9 @@ vi.mock("eve/tools", () => ({
 }));
 vi.mock("../sandbox.js", () => ({
   environment: mocks.environment,
+}));
+vi.mock("../../src/auth/tenant-caller.js", () => ({
+  requireWorkspaceCaller: mocks.requireWorkspaceCaller,
 }));
 
 import runCommandTool from "./run_command.js";
@@ -61,6 +65,7 @@ describe("run_command", () => {
     vi.stubEnv("ENGINEERING_DIRECTOR_SANDBOX_PROVIDER", "sprites");
     vi.stubEnv("SPRITES_API_TOKEN", "server-side-test-token");
     mocks.sandbox.runDurable.mockResolvedValue(processResult());
+    mocks.requireWorkspaceCaller.mockReturnValue({ tenantRole: "member" });
   });
 
   afterEach(() => {
@@ -89,6 +94,16 @@ describe("run_command", () => {
     expect(definition.approval.request({
       toolInput: { command: "pwd", workingDirectory: "/etc" },
     })).toMatchObject({ type: "denied" });
+  });
+
+  it("blocks viewer-role members before opening the command sandbox", async () => {
+    mocks.requireWorkspaceCaller.mockReturnValue({ tenantRole: "viewer" });
+    const ctx = context();
+
+    await expect(definition.execute({ command: "touch protected.txt" }, ctx))
+      .rejects.toThrow("write access");
+    expect(ctx.getSandbox).not.toHaveBeenCalled();
+    expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
   });
 
   it("uses Eve call identity for durable execution and returns bounded process output", async () => {
