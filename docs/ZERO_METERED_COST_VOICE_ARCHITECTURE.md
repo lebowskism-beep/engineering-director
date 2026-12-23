@@ -1,6 +1,6 @@
 # Zero-metered-cost voice architecture
 
-Status: Architecture decision and implementation contract. Server-side local reasoning-model selection is implemented behind an explicit operator setting. Android offline speech recognition, offline text-to-speech, and the complete local voice path are not implemented yet.
+Status: Architecture decision and implementation contract. Server-side local reasoning-model selection and an Android native on-device speech module are implemented behind explicit configuration. Physical-device verification and complete local conversation orchestration remain outstanding.
 
 ## Objective
 
@@ -35,6 +35,20 @@ The adapter's tests exercise the OpenAI-compatible tool-call round trip with a d
 The configured runtime must be reachable from the **Eve agent server process**. A cloud-hosted backend cannot reach an end user's laptop or Android device through `127.0.0.1`. To use a laptop-hosted Ollama instance, run the backend on that same host or provide a trusted HTTPS endpoint reachable by the backend. Never expose an unauthenticated Ollama listener directly to the public internet.
 
 This adapter does not implement local speech recognition or speech synthesis. It is a local reasoning-model capability that can later be combined with the Android on-device audio components below.
+
+## Implemented Android offline speech module
+
+The local Android module lives at apps/android/modules/ed-offline-speech and is autolinked by Expo.
+
+- Speech recognition checks SpeechRecognizer.isOnDeviceRecognitionAvailable and uses SpeechRecognizer.createOnDeviceSpeechRecognizer only on Android 12/API 31 or newer. It never falls back to the general system recognizer or a network recognizer.
+- Partial/final transcripts and listening state are exposed to JavaScript as native events. Cancellation destroys the recognizer.
+- Text-to-speech selects only installed Android voices where Voice.isNetworkConnectionRequired is false. If no matching local voice exists, speech output fails instead of using a network voice.
+- The module exposes capability checks and requires the app to obtain Android's runtime microphone permission before recognition.
+- OfflineSpeechControls provides a device test panel for local dictation and local speech output. It explicitly states that agent reasoning is a separate server-side setting.
+
+The module has passed Android TypeScript checking, Expo JavaScript export, Expo local-module autolinking resolution, and native project generation in the isolated development environment. A local Android SDK was not available for Kotlin compilation in that environment. The Android CI build is the required native compile check. Physical-device testing must still verify API-level support, microphone permission, downloaded offline recognition language packs, installed offline TTS voices, interruption, and lifecycle cleanup.
+
+The test panel is not yet an end-to-end voice assistant: recognized text is not automatically submitted to Eve, and Eve responses are not automatically spoken. Local reasoning remains a separate server-side model choice, and the backend must be able to reach its configured Ollama runtime. No hosted voice fallback is introduced.
 
 ## Target data flow
 

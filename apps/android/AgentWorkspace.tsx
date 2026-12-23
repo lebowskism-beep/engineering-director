@@ -25,6 +25,7 @@ import {
 } from "../../src/mobile/interaction-lifecycle";
 import { NativeInteractionQueue } from "./NativeInteractionQueue";
 import { LiveVoiceControls } from "./LiveVoiceControls";
+import { OfflineSpeechControls } from "./OfflineSpeechControls";
 import { handleLiveVoiceTask } from "./voice-task-handler";
 import type { LiveVoiceController } from "./LiveVoiceSession";
 import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
@@ -551,6 +552,7 @@ export function AgentWorkspace(props: Props) {
         onTranscript={handleVoiceTranscript}
         onReady={setVoiceController}
       />
+      <OfflineSpeechControls />
       {voiceTranscript.length > 0 ? (
         <View style={styles.voiceTranscriptPanel}>
           <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
