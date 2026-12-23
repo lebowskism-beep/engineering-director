@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Result};
+use ed25519_dalek::SigningKey;
 use clap::{Parser, Subcommand};
 use engineering_director_unreal_companion::{
     bridge_protocol::{
@@ -26,6 +27,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroize;
 
@@ -436,26 +438,52 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
     let signing_key = load_device_signing_key(&device_id)
         .context("The paired device signing key is unavailable in the OS credential store.")?;
     let poll_endpoint = validate_command_poll_url(server_url).map_err(anyhow::Error::msg)?;
-    let poll_request = poll_commands_request(
-        &device_id,
-        &tenant_id,
-        now_unix_ms().map_err(anyhow::Error::msg)?,
-    )
-    .map_err(anyhow::Error::msg)?;
-    let signed_poll = sign_request(poll_request, &signing_key).map_err(anyhow::Error::msg)?;
-    let poll_body =
-        serde_json::to_vec(&signed_poll).context("Could not encode the signed poll request.")?;
-
+    let result_endpoint = validate_command_result_url(server_url).map_err(anyhow::Error::msg)?;
     let client = Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(Policy::none())
         .no_proxy()
         .build()
         .context("Could not initialize the HTTPS client.")?;
+    let registry_path = default_registry_path()?;
+
+    run_pending_command_once_with(
+        &client,
+        &poll_endpoint,
+        &result_endpoint,
+        &tenant_id,
+        &device_id,
+        &signing_key,
+        &registry_path,
+    )
+    .await
+}
+
+/// Execute one signed poll/dispatch/result cycle with injected local dependencies.
+/// This keeps the CLI's OS credential boundary separate from the transport contract
+/// and allows the exact HTTP exchange to be tested against a loopback service.
+async fn run_pending_command_once_with(
+    client: &Client,
+    poll_endpoint: &Url,
+    result_endpoint: &Url,
+    tenant_id: &str,
+    device_id: &str,
+    signing_key: &SigningKey,
+    registry_path: &Path,
+) -> Result<()> {
+    let poll_request = poll_commands_request(
+        device_id,
+        tenant_id,
+        now_unix_ms().map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let signed_poll = sign_request(poll_request, signing_key).map_err(anyhow::Error::msg)?;
+    let poll_body =
+        serde_json::to_vec(&signed_poll).context("Could not encode the signed poll request.")?;
     let poll_response = client
-        .post(poll_endpoint)
+        .post(poll_endpoint.clone())
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .header("x-engineering-director-tenant", &tenant_id)
+        .header("x-engineering-director-tenant", tenant_id)
         .body(poll_body)
         .send()
         .await
@@ -497,7 +525,7 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
     }
 
     let outcome =
-        match inspect_registered_project(&default_registry_path()?, &project_id, &device_id) {
+        match inspect_registered_project(registry_path, &project_id, device_id) {
             Ok(project) if project.tenant_id == tenant_id => {
                 let descriptor = project
                     .canonical_root
@@ -533,9 +561,8 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         CommandResultOutcome::Completed { .. } => "completed",
         CommandResultOutcome::Failed { .. } => "failed",
     };
-    let result_endpoint = validate_command_result_url(server_url).map_err(anyhow::Error::msg)?;
     let result_request = report_command_result_request(
-        &device_id,
+        device_id,
         &command_id,
         &project_id,
         &grant_id,
@@ -543,13 +570,13 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         now_unix_ms().map_err(anyhow::Error::msg)?,
     )
     .map_err(anyhow::Error::msg)?;
-    let signed_result = sign_request(result_request, &signing_key).map_err(anyhow::Error::msg)?;
+    let signed_result = sign_request(result_request, signing_key).map_err(anyhow::Error::msg)?;
     let result_body = serde_json::to_vec(&signed_result)
         .context("Could not encode the signed command result.")?;
     let result_response = client
-        .post(result_endpoint)
+        .post(result_endpoint.clone())
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .header("x-engineering-director-tenant", &tenant_id)
+        .header("x-engineering-director-tenant", tenant_id)
         .body(result_body)
         .send()
         .await
