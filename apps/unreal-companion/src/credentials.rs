@@ -15,6 +15,10 @@ fn device_entry(device_id: &str) -> Result<Entry> {
     Ok(Entry::new(SERVICE_NAME, &format!("device:{device_id}"))?)
 }
 
+fn same_device_key(existing: &[u8], pending: &[u8]) -> bool {
+    existing.len() == 32 && pending.len() == 32 && existing == pending
+}
+
 /// Store a newly generated device key before making the network claim.
 pub fn store_pending_key(session_id: &str, key: &[u8; 32]) -> Result<()> {
     let entry = pending_entry(session_id)?;
@@ -41,7 +45,7 @@ pub fn promote_pending_key(session_id: &str, device_id: &str) -> Result<()> {
     let target = device_entry(device_id)?;
     match target.get_secret() {
         Ok(mut existing) => {
-            let same_key = existing.as_slice() == secret.as_slice();
+            let same_key = same_device_key(existing.as_slice(), secret.as_slice());
             existing.zeroize();
             if !same_key {
                 secret.zeroize();
@@ -67,12 +71,14 @@ pub fn promote_pending_key(session_id: &str, device_id: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::same_device_key;
+
     #[test]
     fn recovery_key_comparison_requires_exact_key_bytes() {
         let expected = [7u8; 32];
-        assert_eq!(expected.as_slice(), expected.as_slice());
-        assert_ne!(expected.as_slice(), [8u8; 32].as_slice());
-        assert_ne!(expected.as_slice(), [7u8; 31].as_slice());
+        assert!(same_device_key(&expected, &expected));
+        assert!(!same_device_key(&expected, &[8u8; 32]));
+        assert!(!same_device_key(&expected, &[7u8; 31]));
     }
 }
 
