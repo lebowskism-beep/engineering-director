@@ -1,0 +1,284 @@
+import type { DatabaseTransactionClient } from "./transaction.js";
+import { isValidTenantId } from "./tenant-memberships.js";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_RESULT_BYTES = 64 * 1024;
+const MAX_COMMAND_TTL_MS = 10 * 60 * 1000;
+const MAX_LEASE_MS = 60 * 1000;
+
+function validUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+export interface UnrealBridgeCommandInput {
+  readonly tenantId: string;
+  readonly deviceId: string;
+  readonly projectId: string;
+  readonly grantId: string;
+  readonly commandId: string;
+  readonly requestedBySubject: string;
+  readonly expiresAt: number;
+}
+
+export interface UnrealBridgeClaimedCommand {
+  readonly commandId: string;
+  readonly projectId: string;
+  readonly grantId: string;
+  readonly operation: "project:discover";
+  readonly expiresAt: number;
+  readonly attempt: number;
+}
+
+/** Enqueue one short-lived read-only discovery command under owner/admin scope. */
+export async function enqueueUnrealBridgeDiscoveryCommand(
+  client: DatabaseTransactionClient,
+  input: UnrealBridgeCommandInput,
+  now = Date.now(),
+): Promise<string | null> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !validUuid(input.deviceId) ||
+    !validUuid(input.projectId) ||
+    !validUuid(input.grantId) ||
+    !validUuid(input.commandId) ||
+    input.requestedBySubject.length < 1 ||
+    input.requestedBySubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(input.requestedBySubject) ||
+    !Number.isSafeInteger(input.expiresAt) ||
+    input.expiresAt <= now ||
+    input.expiresAt > now + MAX_COMMAND_TTL_MS
+  ) {
+    throw new Error("Unreal bridge command input is invalid.");
+  }
+
+  const scope = await client.query(
+    `SELECT project.id
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant ON tenant.id = project.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = tenant.id AND membership.user_subject = $6
+     INNER JOIN app.unreal_bridge_project_grants AS grant_record
+       ON grant_record.tenant_id = project.tenant_id
+      AND grant_record.project_id = project.id
+      AND grant_record.device_id = device.id
+     WHERE project.tenant_id = $1::uuid
+       AND project.id = $2::uuid
+       AND device.id = $3::uuid
+       AND grant_record.id = $4::uuid
+       AND grant_record.capability = 'project:discover'
+       AND grant_record.status = 'active'
+       AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+     LIMIT 1
+     FOR UPDATE OF project, device, tenant, membership, grant_record`,
+    [input.tenantId, input.projectId, input.deviceId, input.grantId, input.commandId, input.requestedBySubject],
+  );
+  if (scope.rowCount !== 1) return null;
+
+  const inserted = await client.query(
+    `INSERT INTO app.unreal_bridge_commands (
+       id, tenant_id, device_id, project_id, grant_id, operation, expires_at
+     ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+               'project:discover', to_timestamp($6::double precision / 1000.0))
+     RETURNING id`,
+    [input.commandId, input.tenantId, input.deviceId, input.projectId, input.grantId, input.expiresAt],
+  );
+  const row = inserted.rows[0] as Record<string, unknown> | undefined;
+  return inserted.rowCount === 1 && typeof row?.id === "string" && validUuid(row.id)
+    ? row.id
+    : null;
+}
+
+/** Claim at most one pending or lease-expired command for this authenticated device. */
+export async function claimUnrealBridgeCommand(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+  leaseMs = 30_000,
+): Promise<UnrealBridgeClaimedCommand | null> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId) ||
+      !Number.isSafeInteger(leaseMs) || leaseMs < 1_000 || leaseMs > MAX_LEASE_MS) {
+    throw new Error("Unreal bridge command claim scope or lease is invalid.");
+  }
+
+  await client.query(
+    `UPDATE app.unreal_bridge_commands
+     SET state = 'expired', lease_expires_at = NULL, finished_at = now()
+     WHERE tenant_id = $1::uuid AND device_id = $2::uuid
+       AND state IN ('pending', 'claimed') AND expires_at <= now()`,
+    [tenantId, deviceId],
+  );
+
+  const result = await client.query(
+    `WITH candidate AS (
+       SELECT command.id
+       FROM app.unreal_bridge_commands AS command
+       INNER JOIN app.unreal_bridge_projects AS project
+         ON project.tenant_id = command.tenant_id
+        AND project.id = command.project_id
+        AND project.device_id = command.device_id
+       INNER JOIN app.unreal_bridge_devices AS device
+         ON device.tenant_id = command.tenant_id AND device.id = command.device_id
+       INNER JOIN app.tenants AS tenant ON tenant.id = command.tenant_id
+       INNER JOIN app.unreal_bridge_project_grants AS grant_record
+         ON grant_record.tenant_id = command.tenant_id
+        AND grant_record.id = command.grant_id
+        AND grant_record.project_id = command.project_id
+        AND grant_record.device_id = command.device_id
+       INNER JOIN app.tenant_memberships AS membership
+         ON membership.tenant_id = device.tenant_id
+        AND membership.user_subject = device.user_subject
+       WHERE command.tenant_id = $1::uuid
+         AND command.device_id = $2::uuid
+         AND command.expires_at > now()
+         AND command.attempts < 5
+         AND (command.state = 'pending'
+           OR (command.state = 'claimed' AND command.lease_expires_at <= now()))
+         AND project.status = 'active'
+         AND device.status = 'active'
+         AND tenant.status = 'active'
+         AND membership.status = 'active'
+         AND grant_record.status = 'active'
+         AND grant_record.capability = 'project:discover'
+         AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
+       ORDER BY command.created_at, command.id
+       FOR UPDATE OF command SKIP LOCKED
+       LIMIT 1
+     )
+     UPDATE app.unreal_bridge_commands AS command
+     SET state = 'claimed',
+         claimed_at = now(),
+         lease_expires_at = now() + ($3::double precision * interval '1 millisecond'),
+         attempts = command.attempts + 1
+     FROM candidate
+     WHERE command.id = candidate.id
+     RETURNING command.id AS "commandId",
+               command.project_id AS "projectId",
+               command.grant_id AS "grantId",
+               command.operation,
+               (extract(epoch FROM command.expires_at) * 1000)::bigint AS "expiresAt",
+               command.attempts AS attempt`,
+    [tenantId, deviceId, leaseMs],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const expiresAt = Number(row.expiresAt);
+  if (
+    typeof row.commandId !== "string" || !validUuid(row.commandId) ||
+    typeof row.projectId !== "string" || !validUuid(row.projectId) ||
+    typeof row.grantId !== "string" || !validUuid(row.grantId) ||
+    row.operation !== "project:discover" ||
+    !Number.isSafeInteger(expiresAt) ||
+    !Number.isInteger(row.attempt) || (row.attempt as number) < 1 || (row.attempt as number) > 5
+  ) throw new Error("Stored Unreal bridge command is malformed.");
+  return {
+    commandId: row.commandId,
+    projectId: row.projectId,
+    grantId: row.grantId,
+    operation: "project:discover",
+    expiresAt,
+    attempt: row.attempt as number,
+  };
+}
+
+/** Cancel a queued command under the active owner/admin tenant membership. */
+export async function cancelUnrealBridgeCommand(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  commandId: string,
+  requestedBySubject: string,
+): Promise<boolean> {
+  if (!isValidTenantId(tenantId) || !validUuid(commandId) ||
+      requestedBySubject.length < 1 || requestedBySubject.length > 255 ||
+      /[\u0000-\u001f\u007f]/.test(requestedBySubject)) {
+    throw new Error("Unreal bridge command cancellation input is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.unreal_bridge_commands AS command
+     SET state = 'cancelled', lease_expires_at = NULL, finished_at = now()
+     FROM app.tenant_memberships AS membership
+     INNER JOIN app.tenants AS tenant ON tenant.id = membership.tenant_id
+     WHERE command.tenant_id = $1::uuid
+       AND command.id = $2::uuid
+       AND command.state IN ('pending', 'claimed')
+       AND membership.tenant_id = command.tenant_id
+       AND membership.user_subject = $3
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+       AND tenant.status = 'active'
+     RETURNING command.id`,
+    [tenantId, commandId, requestedBySubject],
+  );
+  return result.rowCount === 1;
+}
+
+/** Complete or fail a command only while its device lease and grant remain active. */
+export async function finishUnrealBridgeCommand(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+  commandId: string,
+  outcome: { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly failureCode: string },
+): Promise<boolean> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId) || !validUuid(commandId)) {
+    throw new Error("Unreal bridge command completion scope is invalid.");
+  }
+  let resultJson: string | null = null;
+  let failureCode: string | null = null;
+  if (outcome.ok) {
+    resultJson = JSON.stringify(outcome.result);
+    if (resultJson === undefined || new TextEncoder().encode(resultJson).byteLength > MAX_RESULT_BYTES) {
+      throw new Error("Unreal bridge command result exceeds the size limit.");
+    }
+    JSON.parse(resultJson);
+  } else {
+    failureCode = outcome.failureCode;
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(failureCode)) {
+      throw new Error("Unreal bridge command failure code is invalid.");
+    }
+  }
+  const result = await client.query(
+    `UPDATE app.unreal_bridge_commands AS command
+     SET state = $4,
+         lease_expires_at = NULL,
+         finished_at = now(),
+         result = $5::jsonb,
+         failure_code = $6
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant ON tenant.id = project.tenant_id
+     INNER JOIN app.unreal_bridge_project_grants AS grant_record
+       ON grant_record.tenant_id = project.tenant_id
+      AND grant_record.project_id = project.id
+      AND grant_record.device_id = device.id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
+     WHERE command.tenant_id = $1::uuid
+       AND command.device_id = $2::uuid
+       AND command.id = $3::uuid
+       AND command.state = 'claimed'
+       AND command.lease_expires_at > now()
+       AND project.tenant_id = command.tenant_id
+       AND project.id = command.project_id
+       AND device.id = command.device_id
+       AND grant_record.id = command.grant_id
+       AND grant_record.status = 'active'
+       AND grant_record.capability = 'project:discover'
+       AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     RETURNING command.id`,
+    [tenantId, deviceId, commandId, outcome.ok ? "completed" : "failed", resultJson, failureCode],
+  );
+  return result.rowCount === 1;
+}
