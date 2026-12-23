@@ -58,7 +58,7 @@ export async function enqueueUnrealBridgeDiscoveryCommand(
        ON device.tenant_id = project.tenant_id AND device.id = project.device_id
      INNER JOIN app.tenants AS tenant ON tenant.id = project.tenant_id
      INNER JOIN app.tenant_memberships AS membership
-       ON membership.tenant_id = tenant.id AND membership.user_subject = $6
+       ON membership.tenant_id = tenant.id AND membership.user_subject = $5
      INNER JOIN app.unreal_bridge_project_grants AS grant_record
        ON grant_record.tenant_id = project.tenant_id
       AND grant_record.project_id = project.id
@@ -77,7 +77,7 @@ export async function enqueueUnrealBridgeDiscoveryCommand(
        AND membership.role IN ('owner', 'admin')
      LIMIT 1
      FOR UPDATE OF project, device, tenant, membership, grant_record`,
-    [input.tenantId, input.projectId, input.deviceId, input.grantId, input.commandId, input.requestedBySubject],
+    [input.tenantId, input.projectId, input.deviceId, input.grantId, input.requestedBySubject],
   );
   if (scope.rowCount !== 1) return null;
 
@@ -112,6 +112,14 @@ export async function claimUnrealBridgeCommand(
      SET state = 'expired', lease_expires_at = NULL, finished_at = now()
      WHERE tenant_id = $1::uuid AND device_id = $2::uuid
        AND state IN ('pending', 'claimed') AND expires_at <= now()`,
+    [tenantId, deviceId],
+  );
+
+  await client.query(
+    `UPDATE app.unreal_bridge_commands
+     SET state = 'expired', lease_expires_at = NULL, finished_at = now()
+     WHERE tenant_id = $1::uuid AND device_id = $2::uuid
+       AND state = 'claimed' AND attempts >= 5 AND lease_expires_at <= now()`,
     [tenantId, deviceId],
   );
 
