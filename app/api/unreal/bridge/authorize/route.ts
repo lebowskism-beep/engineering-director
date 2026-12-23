@@ -107,6 +107,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!result.ok) {
       switch (result.reason) {
         case "invalid_tenant":
+        case "invalid_actor":
         case "invalid_envelope":
           return response({ error: "The bridge request is invalid." }, 400);
         case "device_not_authorized":

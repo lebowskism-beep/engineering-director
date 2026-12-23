@@ -115,6 +115,7 @@ describe("POST /api/unreal/bridge/authorize", () => {
   });
 
   it.each([
+    ["invalid_actor", 400],
     ["invalid_signature", 401],
     ["device_not_authorized", 403],
     ["grant_denied", 403],
