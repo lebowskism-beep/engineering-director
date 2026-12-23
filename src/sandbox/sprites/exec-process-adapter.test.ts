@@ -264,4 +264,33 @@ describe("Sprites exec process adapter", () => {
     expect(db.state.state).toBe("cancelled");
   });
 
+  it("rejects environment payloads beyond Sprites provider limits before connecting", async () => {
+    const db = registryFixture();
+    const connector = {
+      connect: vi.fn(async () => socket([sessionInfo()])),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+    });
+    const tooManyVariables = Object.fromEntries(
+      Array.from({ length: 65 }, (_, index) => [`VAR_${index}`, "value"]),
+    );
+
+    await expect(adapter.spawn({
+      identity,
+      command: "true",
+      workingDirectory: "/workspace",
+      env: tooManyVariables,
+    })).rejects.toMatchObject({ code: "provider_failed" });
+    await expect(adapter.spawn({
+      identity,
+      command: "true",
+      workingDirectory: "/".padEnd(4098, "x"),
+    })).rejects.toMatchObject({ code: "provider_failed" });
+    expect(connector.connect).not.toHaveBeenCalled();
+  });
+
 });
