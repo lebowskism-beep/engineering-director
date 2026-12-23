@@ -206,14 +206,23 @@ pub fn report_command_result_request(
                 || report.display_name.chars().any(char::is_control)
                 || report.file_version.is_some_and(|version| version == 0)
                 || report.engine_association.as_ref().is_some_and(|value| {
-                    value.trim() != value || value.len() > 128 || value.chars().any(char::is_control)
+                    value.trim() != value
+                        || value.len() > 128
+                        || value.chars().any(char::is_control)
                 })
                 || report.module_names.len() > 64
                 || report.plugin_names.len() > 64
-                || report.module_names.iter().chain(report.plugin_names.iter()).any(|name| {
-                    name.is_empty() || name.len() > 80
-                        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-                })
+                || report
+                    .module_names
+                    .iter()
+                    .chain(report.plugin_names.iter())
+                    .any(|name| {
+                        name.is_empty()
+                            || name.len() > 80
+                            || !name.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
+                            })
+                    })
                 || !report.local_project_linked
                 || !report.descriptor_validated
                 || !report.metadata_only
