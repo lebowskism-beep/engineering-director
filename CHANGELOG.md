@@ -182,3 +182,11 @@
 - Verified production Next.js OAuth sign-in, consent, and callback routes, including CSP anti-framing, no-referrer, noindex, and no-store response headers.
 - Re-verified PostgreSQL schema and migration checks, typecheck, unit tests, Eve/Nitro and Next.js builds, self-hosted Eve health, ordinary durable Workflow eval, and forced Eve process-restart recovery against the same PostgreSQL database.
 - The forced-restart test now passes on this latest PR head. This remains a deterministic CI proof for an in-flight Workflow run, not proof of real user session/approval/stream persistence or multi-replica production behavior.
+
+
+## Preview OAuth provider contract-test setup (2026-12-22)
+
+- Enabled the Neon OAuth Provider only on the isolated Preview branch, with the hosted sign-in and consent pages.
+- Registered one public client, `Engineering Director Android (Preview)`, using Authorization Code + PKCE and the hosted HTTPS callback bridge.
+- Linked the client to the temporary, non-resolving test resource `https://api.engineering-director.test`. This is not the final API audience and must not be used in a release.
+- Added a one-off live contract probe that creates a disposable Preview test account, retrieves a Managed Auth session JWT, performs the OAuth authorization-code flow, verifies both tokens against Neon JWKS, and checks that each token is rejected by the other token profile. The test is currently running; the disposable user will be deleted after its ID is collected.
