@@ -20,8 +20,12 @@ pub struct PairingPayload {
     #[serde(rename = "pairingSecret")]
     pub pairing_secret: String,
     pub challenge: String,
+    #[serde(rename = "deviceName")]
+    pub device_name: Option<String>,
     #[serde(rename = "expiresAt")]
     pub expires_at: u64,
+    #[serde(rename = "expiresInSeconds")]
+    pub expires_in_seconds: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -142,7 +146,9 @@ mod tests {
             session_id: "20000000-0000-4000-8000-000000000002".to_owned(),
             pairing_secret: URL_SAFE_NO_PAD.encode([7u8; 32]),
             challenge: URL_SAFE_NO_PAD.encode([9u8; 32]),
+            device_name: Some("Desktop companion".to_owned()),
             expires_at: 1_800_000_300_000,
+            expires_in_seconds: Some(300),
         }
     }
 
