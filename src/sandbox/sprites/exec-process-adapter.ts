@@ -756,12 +756,26 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         throw new SpritesExecAdapterError("session_lost", "The durable Sprites exec process is not recoverable.");
       }
       const claimed = await claim(input.scope, record.version);
-      const socket = await options.connector.connect({
-        spriteName: claimed.spriteName,
-        sessionId: claimed.execSessionId!,
-        outputOffset: claimed.outputOffset,
-        signal: input.signal,
-      });
+      let socket: SpritesExecSocket;
+      try {
+        socket = await options.connector.connect({
+          spriteName: claimed.spriteName,
+          sessionId: claimed.execSessionId!,
+          outputOffset: claimed.outputOffset,
+          signal: input.signal,
+        });
+      } catch (error) {
+        if (error instanceof SpritesExecConnectError && error.kind === "not_found") {
+          await finish(input.scope, claimed.version, "lost", undefined, "session_not_found");
+          throw new SpritesExecAdapterError("session_lost", "The remote Sprites exec session no longer exists.");
+        }
+        if (error instanceof SpritesExecConnectError && error.kind === "unauthorized") {
+          // Keep the record running. A fresh worker/token may still recover it
+          // after this worker's lease expires.
+          throw new SpritesExecAdapterError("token_expired", "The Sprites token cannot attach to this session.");
+        }
+        throw error;
+      }
       const iterator = socket.events[Symbol.asyncIterator]();
       const first = await iterator.next();
       if (first.done || assertSessionInfo(first.value) !== claimed.execSessionId) {
