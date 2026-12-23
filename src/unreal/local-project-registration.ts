@@ -131,3 +131,55 @@ export async function registerSelectedLocalUnrealProject(
     return { ok: false, reason: "registry_unavailable", message: "The project could not be registered safely." };
   }
 }
+
+
+export type VerifyLocalUnrealProjectRegistrationResult =
+  | { readonly ok: true; readonly project: Awaited<ReturnType<typeof readLocalUnrealProject>> extends infer T ? Extract<T, { ok: true }> : never }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid_registration" | "project_root_changed" | "project_unavailable";
+      readonly message: string;
+    };
+
+/**
+ * Revalidates the registered root identity immediately before a local operation.
+ * Callers must not cache a successful result as a permanent authorization grant.
+ * This detects common replacement/symlink changes; it is not an OS sandbox and
+ * does not eliminate races between validation and subsequent filesystem use.
+ */
+export async function verifyRegisteredLocalUnrealProject(
+  registration: LocalUnrealProjectRegistration,
+): Promise<VerifyLocalUnrealProjectRegistrationResult> {
+  try {
+    if (
+      registration.schemaVersion !== 1 ||
+      !path.isAbsolute(registration.canonicalRoot) ||
+      !registration.projectId ||
+      !registration.descriptorRelativePath.toLowerCase().endsWith(".uproject")
+    ) {
+      return { ok: false, reason: "invalid_registration", message: "The saved project registration is invalid." };
+    }
+    const rootStat = await lstat(registration.canonicalRoot);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+      return { ok: false, reason: "project_root_changed", message: "The registered project root is no longer the same directory." };
+    }
+    const canonicalNow = await realpath(registration.canonicalRoot);
+    if (
+      canonicalNow !== registration.canonicalRoot ||
+      String(rootStat.dev) !== registration.rootDevice ||
+      String(rootStat.ino) !== registration.rootInode
+    ) {
+      return { ok: false, reason: "project_root_changed", message: "The registered project root identity has changed. Re-register the project locally." };
+    }
+    const project = await readLocalUnrealProject({
+      approvedProjectRoot: registration.canonicalRoot,
+      projectPath: registration.descriptorRelativePath,
+    });
+    if (!project.ok) {
+      return { ok: false, reason: "project_unavailable", message: "The registered Unreal project could not be safely inspected." };
+    }
+    return { ok: true, project };
+  } catch {
+    return { ok: false, reason: "project_unavailable", message: "The registered Unreal project is unavailable." };
+  }
+}
