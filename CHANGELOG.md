@@ -174,3 +174,11 @@
 - Created a free Render Preview web service in Ohio using a Render Blueprint. Render generates the private cookie-signing secret. The app is live at https://engineering-director-oauth-preview-xgbj.onrender.com.
 - Added that exact HTTPS origin to the isolated Neon Preview branch's trusted origins and configured its OAuth login and consent page URLs. The OAuth provider remains disabled; no resource audience or native public client has been registered because the API's OAuth access-token claim profile still needs validation.
 - Suspended the first, incorrectly configured static-server attempt after the corrected Next.js service went live. No paid hosting, custom domain, production deployment, or Production Neon Auth setting was changed.
+
+
+## Full Preview OAuth and durable workflow CI checkpoint (2026-12-22)
+
+- CI run #51205906326 passed on commit `d0e819607eaa29f465880803a801755eb098a560`.
+- Verified production Next.js OAuth sign-in, consent, and callback routes, including CSP anti-framing, no-referrer, noindex, and no-store response headers.
+- Re-verified PostgreSQL schema and migration checks, typecheck, unit tests, Eve/Nitro and Next.js builds, self-hosted Eve health, ordinary durable Workflow eval, and forced Eve process-restart recovery against the same PostgreSQL database.
+- The forced-restart test now passes on this latest PR head. This remains a deterministic CI proof for an in-flight Workflow run, not proof of real user session/approval/stream persistence or multi-replica production behavior.
