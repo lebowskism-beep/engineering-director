@@ -4,6 +4,7 @@ import {
   SpritesExecConnectError,
   type SpritesExecConnector,
   type SpritesExecSocket,
+  type SpritesExecSocketClose,
   type SpritesExecSocketEventOrClose,
   type SpritesExecSocketRequest,
 } from "./exec-process-adapter.js";
