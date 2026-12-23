@@ -75,9 +75,11 @@ async fn main() -> Result<()> {
             println!("Recovered the paired device key for {device_id}.");
             Ok(())
         }
-        Command::RegisterProject { server_url, device_id, project_file } => {
-            register_project(&server_url, &device_id, &project_file).await
-        }
+        Command::RegisterProject {
+            server_url,
+            device_id,
+            project_file,
+        } => register_project(&server_url, &device_id, &project_file).await,
     }
 }
 
@@ -107,7 +109,8 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
     )
     .map_err(anyhow::Error::msg)?;
     let signed = sign_request(request, &signing_key).map_err(anyhow::Error::msg)?;
-    let body = serde_json::to_vec(&signed).context("Could not encode the signed project registration.")?;
+    let body =
+        serde_json::to_vec(&signed).context("Could not encode the signed project registration.")?;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(15))
@@ -132,13 +135,15 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
     };
 
     if !response.status().is_success() {
-        bail!("Project registration was rejected with HTTP {}.", response.status());
+        bail!(
+            "Project registration was rejected with HTTP {}.",
+            response.status()
+        );
     }
 
-    let registered: ProjectRegistrationResponse = response
-        .json()
-        .await
-        .context("The registration response was invalid. Check the project inventory before retrying.")?;
+    let registered: ProjectRegistrationResponse = response.json().await.context(
+        "The registration response was invalid. Check the project inventory before retrying.",
+    )?;
     if !registered.registered
         || Uuid::parse_str(&registered.project_id).is_err()
         || registered.display_name != metadata.display_name
