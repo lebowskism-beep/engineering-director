@@ -40,7 +40,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         expect(body.labels).toContain("engineering-director-managed");
         return response(201, { ...sprite(name), external_group_id: externalGroupId });
       }
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name, "running"), external_group_id: externalGroupId });
       }
       if (method === "POST" && path.endsWith("/policy/network")) {
@@ -83,7 +83,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         externalGroupId = body.external_group_id;
         return response(201, { ...sprite(name), external_group_id: externalGroupId });
       }
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name), external_group_id: externalGroupId });
       }
       if (method === "GET" && path.endsWith("/policy/network")) return response(200, { rules: [] });
@@ -105,7 +105,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         name = JSON.parse(String(init?.body)).name;
         return response(409, { code: "already_exists" });
       }
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name), external_group_id: "someone-else" });
       }
       if (method === "GET" && path.startsWith("/v1/sprites/")) return response(404);
@@ -131,7 +131,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         externalGroupId = body.external_group_id;
         return response(201, { ...sprite(name), external_group_id: externalGroupId });
       }
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name, stopped ? "cold" : "running"), external_group_id: externalGroupId });
       }
       if (method === "POST" && path.endsWith("/policy/network")) return response(200);
@@ -165,7 +165,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, {
           ...sprite(name, stopped ? "cold" : "running"),
           external_group_id: externalGroupId,
@@ -216,7 +216,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         spriteReads += 1;
         return spriteReads === 1
           ? response(404)
@@ -247,7 +247,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name, status), external_group_id: externalGroupId });
       }
       if (method === "GET" && path.endsWith("/policy/network")) {
@@ -291,7 +291,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
-      if (method === "GET" && path === `/v1/sprites/${name}`) {
+      if (method === "GET" && path.endsWith(`/sprites/${name}`)) {
         return response(200, { ...sprite(name, status), external_group_id: externalGroupId });
       }
       if (method === "GET" && path.endsWith("/policy/network")) return response(200, { rules: [] });
