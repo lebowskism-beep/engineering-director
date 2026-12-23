@@ -21,7 +21,7 @@ describe("direct agent model routing", () => {
     {
       id: "anthropic/claude-sonnet-5.5",
       provider: "anthropic.messages",
-      modelId: "claude-sonnet-5.5",
+      modelId: "claude-sonnet-5-5",
       contextWindow: 1_000_000,
     },
   ] as const)("creates the reviewed direct model for $id", ({ id, provider, modelId, contextWindow }) => {
