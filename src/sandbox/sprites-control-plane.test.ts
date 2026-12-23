@@ -239,7 +239,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
 
   it("resumes an existing stopped Sprite only after verifying its deny-all policy", async () => {
     const digest = createHash("sha256")
-      .update(identity.namespace).update("\\0").update(identity.sessionId).digest("hex");
+      .update(identity.namespace).update("\0").update(identity.sessionId).digest("hex");
     const name = `ed-${digest.slice(0, 40)}`;
     const externalGroupId = `engineering-director:${digest}`;
     let status = "cold";
@@ -283,7 +283,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
 
   it("stops and refuses to resume an existing Sprite whose deny-all policy drifted", async () => {
     const digest = createHash("sha256")
-      .update(identity.namespace).update("\\0").update(identity.sessionId).digest("hex");
+      .update(identity.namespace).update("\0").update(identity.sessionId).digest("hex");
     const name = `ed-${digest.slice(0, 40)}`;
     const externalGroupId = `engineering-director:${digest}`;
     let status = "running";
