@@ -24,6 +24,8 @@ import {
   createInteractionLifecycle,
 } from "../../src/mobile/interaction-lifecycle";
 import { NativeInteractionQueue } from "./NativeInteractionQueue";
+import { LiveVoiceControls } from "./LiveVoiceControls";
+import type { LiveVoiceController } from "./LiveVoiceSession";
 
 const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
 
@@ -146,6 +148,9 @@ export function AgentWorkspace(props: Props) {
   const [awaitingSettlementIds, setAwaitingSettlementIds] = useState<string[]>([]);
   const viewRef = useRef<SessionView>(emptySessionView());
   const lifecycleRef = useRef(createInteractionLifecycle());
+  const busyRef = useRef(false);
+  const voiceControllerRef = useRef<LiveVoiceController | null>(null);
+  const pendingVoiceDelegationRef = useRef<string | null>(null);
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
     baseUrl: props.baseUrl,
@@ -187,8 +192,22 @@ export function AgentWorkspace(props: Props) {
   const consume = useCallback(async (
     response: { stream(): AsyncIterable<SessionStreamEvent> },
   ) => {
+    let replyText = "";
+    let interactionRequired = false;
+    let interactionSettled = false;
+    let turnSettled = false;
+
     for await (const event of response.stream()) {
       const received = event as unknown as ReceivedEvent;
+      const data = dataRecord(event);
+      if (event.type === "content.delta" && typeof data.delta === "string") replyText += data.delta;
+      if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
+        replyText = data.value;
+      }
+      if (event.type === "interaction.opened") interactionRequired = true;
+      if (event.type === "interaction.settled") interactionSettled = true;
+      if (event.type === "turn.settled") turnSettled = true;
+
       viewRef.current = foldEvents(viewRef.current, [received]);
       applyInteractionLifecycleEvent(received, lifecycleRef.current);
       setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
@@ -196,7 +215,7 @@ export function AgentWorkspace(props: Props) {
       setLines((current) => applyEvent(current, event));
       if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
       if (event.type === "interaction.opened") {
-        const request = dataRecord(event).request;
+        const request = data.request;
         const kind = typeof request === "object" && request !== null
           ? (request as Record<string, unknown>).kind
           : undefined;
@@ -208,34 +227,41 @@ export function AgentWorkspace(props: Props) {
         setStatus("Response sent. Waiting for the agent service to confirm it.");
       }
       if (event.type === "interaction.settled") {
-        const outcome = dataRecord(event).outcome;
+        const outcome = data.outcome;
         setStatus(typeof outcome === "string"
           ? `Agent request settled: ${outcome}.`
           : "Agent request settled.");
       }
     }
+
+    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
   }, []);
 
-  const send = useCallback(async () => {
-    const message = draft.trim();
-    if (!message || busy || submittingInteractionId !== null) return;
+  const sendMessage = useCallback(async (message: string, voiceDelegationId?: string) => {
+    const normalized = message.trim();
+    if (!normalized) throw new Error("Enter an instruction before sending.");
+    if (busyRef.current || submittingInteractionId !== null) {
+      throw new Error("The agent is already processing a request.");
+    }
+
+    busyRef.current = true;
     setBusy(true);
     setError(null);
-    setDraft("");
     setLines((current) => [...current, {
       id: `user:${Date.now()}`,
       role: "user",
-      text: message,
+      text: normalized,
     }]);
     setStatus("Sending to the agent…");
+
     try {
       let session;
       let response;
       if (sessionId) {
         session = client.sessions.attach(sessionId);
-        response = await session.send(message);
+        response = await session.send(normalized);
       } else {
-        const created = await client.sessions.create({ message });
+        const created = await client.sessions.create({ message: normalized });
         session = created.session;
         response = created.delivery;
         viewRef.current = emptySessionView();
@@ -246,14 +272,54 @@ export function AgentWorkspace(props: Props) {
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
       setStatus("Agent is working…");
-      await consume(response);
+      const result = await consume(response);
+      if (voiceDelegationId && result.interactionRequired) {
+        pendingVoiceDelegationRef.current = voiceDelegationId;
+      }
+      return result;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The agent request failed.");
       setStatus("Connection interrupted. Your server-side session may still be running.");
+      throw caught;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
-  }, [busy, client, consume, draft, props.storage, sessionId, submittingInteractionId]);
+  }, [client, consume, props.storage, sessionId, submittingInteractionId]);
+
+  const send = useCallback(async () => {
+    const message = draft.trim();
+    if (!message || busy || submittingInteractionId !== null) return;
+    setDraft("");
+    try {
+      await sendMessage(message);
+    } catch {
+      // The shared sender has already surfaced the error in the workspace.
+    }
+  }, [busy, draft, sendMessage, submittingInteractionId]);
+
+  const handleVoiceTask = useCallback(async (message: string, delegationId: string) => {
+    if (openInteractions(viewRef.current).length > 0) {
+      pendingVoiceDelegationRef.current = delegationId;
+      return {
+        text: "The agent needs a response or approval on screen. Please review that request before continuing.",
+      };
+    }
+    const result = await sendMessage(message, delegationId);
+    if (result.interactionRequired) {
+      return {
+        text: "The agent needs a response or approval. Please review the request on screen and choose an option.",
+      };
+    }
+    return {
+      text: result.replyText || "The agent has processed the request. Check the workspace for its latest status.",
+    };
+  }, [sendMessage]);
+
+  const setVoiceController = useCallback((controller: LiveVoiceController | null) => {
+    voiceControllerRef.current = controller;
+    if (!controller) pendingVoiceDelegationRef.current = null;
+  }, []);
 
   const answerInteraction = useCallback(async (answer: Answer) => {
     if (!sessionId || submittingInteractionId !== null || busy) return;
@@ -264,7 +330,15 @@ export function AgentWorkspace(props: Props) {
       const session = client.sessions.attach(sessionId);
       const delivery = await session.respond([answer]);
       setStatus("Response submitted. Waiting for authoritative confirmation…");
-      await consume(delivery);
+      const result = await consume(delivery);
+      const pendingDelegationId = pendingVoiceDelegationRef.current;
+      if (result.interactionSettled && pendingDelegationId) {
+        voiceControllerRef.current?.sendCommentary(
+          pendingDelegationId,
+          result.replyText || "Your response was recorded. The agent is continuing.",
+        );
+        if (result.turnSettled) pendingVoiceDelegationRef.current = null;
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your response could not be submitted.");
       setStatus("The request remains pending unless the agent service confirms otherwise.");
@@ -289,6 +363,7 @@ export function AgentWorkspace(props: Props) {
     if (busy || submittingInteractionId !== null) return;
     try {
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
+      pendingVoiceDelegationRef.current = null;
       viewRef.current = emptySessionView();
       lifecycleRef.current = createInteractionLifecycle();
       setAwaitingSettlementIds([]);
@@ -338,6 +413,14 @@ export function AgentWorkspace(props: Props) {
         onAnswer={answerInteraction}
       />
       <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      <LiveVoiceControls
+        baseUrl={props.baseUrl}
+        tenantId={props.tenantId}
+        getAccessToken={props.getAccessToken}
+        fetch={props.fetch}
+        onTask={handleVoiceTask}
+        onReady={setVoiceController}
+      />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       <TextInput
         accessibilityLabel="Message the engineering agent"

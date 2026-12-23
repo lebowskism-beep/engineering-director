@@ -4,17 +4,28 @@
     "slug": "engineering-director",
     "version": "0.1.0",
     "scheme": "engineeringdirector",
-    "platforms": ["android"],
+    "platforms": [
+      "android"
+    ],
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "android": {
       "package": "com.engineeringdirector.app",
       "versionCode": 1,
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
-      ["expo-secure-store", { "configureAndroidBackup": false }]
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
+      "@config-plugins/react-native-webrtc"
     ]
   }
 }

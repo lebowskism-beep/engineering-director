@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateNeonUser: vi.fn(),
+  findActiveTenantMembership: vi.fn(),
+  isValidTenantId: vi.fn(),
+  withDatabaseTransaction: vi.fn(),
+  createLiveVoiceSession: vi.fn(),
+  isValidLiveVoiceOffer: vi.fn(),
+}));
+
+vi.mock("../../../../src/auth/neon-managed-auth", () => ({
+  authenticateNeonUser: mocks.authenticateNeonUser,
+}));
+vi.mock("../../../../src/db/tenant-memberships", () => ({
+  findActiveTenantMembership: mocks.findActiveTenantMembership,
+  isValidTenantId: mocks.isValidTenantId,
+}));
+vi.mock("../../../../src/db/transaction", () => ({
+  withDatabaseTransaction: mocks.withDatabaseTransaction,
+}));
+vi.mock("../../../../src/voice/live-session", () => ({
+  createLiveVoiceSession: mocks.createLiveVoiceSession,
+  isValidLiveVoiceOffer: mocks.isValidLiveVoiceOffer,
+  LiveVoiceProviderError: class LiveVoiceProviderError extends Error {
+    constructor(message: string, readonly status: number) {
+      super(message);
+      this.name = "LiveVoiceProviderError";
+    }
+  },
+}));
+
+import { POST } from "./route";
+
+const TENANT_ID = "11111111-1111-4111-8111-111111111111";
+const OFFER = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+
+function request(body: unknown = { sdp: OFFER }, headers: Record<string, string> = {}): Request {
+  return new Request("https://app.example.test/api/live/session", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer user-access-token",
+      "Content-Type": "application/json",
+      "x-engineering-director-tenant": TENANT_ID,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("POST /api/live/session", () => {
+  const previousEnabled = process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
+  const previousApiKey = process.env.OPENAI_API_KEY;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "true";
+    process.env.OPENAI_API_KEY = "server-only-key";
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
+    mocks.isValidTenantId.mockReturnValue(true);
+    mocks.isValidLiveVoiceOffer.mockImplementation((sdp: string) => sdp.startsWith("v=0\r\nm=audio "));
+    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
+      work({ query: vi.fn(), release: vi.fn() }),
+    );
+    mocks.findActiveTenantMembership.mockResolvedValue({
+      tenantId: TENANT_ID,
+      userSubject: "user-subject-1",
+      role: "owner",
+    });
+    mocks.createLiveVoiceSession.mockResolvedValue({
+      sessionId: "live_test_123",
+      answerSdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+    });
+  });
+
+  afterEach(() => {
+    if (previousEnabled === undefined) delete process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
+    else process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = previousEnabled;
+    if (previousApiKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousApiKey;
+  });
+
+  it("authenticates tenant access and returns a private client-delegated session", async () => {
+    const response = await POST(request({ sdp: OFFER, voice: "cedar" }));
+    expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toEqual({
+      sessionId: "live_test_123",
+      sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+    });
+    expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(
+      expect.anything(), TENANT_ID, "user-subject-1",
+    );
+    expect(mocks.createLiveVoiceSession).toHaveBeenCalledWith(expect.objectContaining({
+      apiKey: "server-only-key",
+      sdp: OFFER,
+      voice: "cedar",
+      safetyIdentifier: expect.stringMatching(/^[a-f0-9]{64}$/),
+    }));
+  });
+
+  it("rejects unauthenticated callers before tenant lookup", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    const response = await POST(request());
+    expect(response.status).toBe(401);
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
+  it("requires a selected tenant and active membership", async () => {
+    expect((await POST(request({ sdp: OFFER }, { "x-engineering-director-tenant": "" }))).status).toBe(400);
+    mocks.findActiveTenantMembership.mockResolvedValue(null);
+    expect((await POST(request())).status).toBe(403);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps paid voice disabled unless the server feature flag is enabled", async () => {
+    process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED = "false";
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin browser requests", async () => {
+    const response = await POST(request({ sdp: OFFER }, { origin: "https://attacker.example" }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed offers and unsupported content types", async () => {
+    expect((await POST(request({ sdp: "not-an-sdp" }))).status).toBe(400);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+    const wrongType = await POST(new Request("https://app.example.test/api/live/session", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer user-access-token",
+        "Content-Type": "text/plain",
+        "x-engineering-director-tenant": TENANT_ID,
+      },
+      body: OFFER,
+    }));
+    expect(wrongType.status).toBe(415);
+  });
+});
