@@ -20,6 +20,8 @@ const COMPLETE_PATH: &str = "/api/unreal/bridge/pairing/complete";
 pub struct PairingPayload {
     #[serde(rename = "sessionId")]
     pub session_id: String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: String,
     #[serde(rename = "pairingSecret")]
     pub pairing_secret: String,
     pub challenge: String,
@@ -43,12 +45,16 @@ pub struct PairingResponse {
     pub paired: bool,
     #[serde(rename = "deviceId")]
     pub device_id: String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: String,
 }
 
 impl PairingPayload {
     pub fn validate(&self, now_ms: u64) -> Result<(), String> {
         Uuid::parse_str(&self.session_id)
             .map_err(|_| "The pairing session ID is invalid.".to_owned())?;
+        Uuid::parse_str(&self.tenant_id)
+            .map_err(|_| "The pairing tenant ID is invalid.".to_owned())?;
         let mut secret = decode_canonical_32(&self.pairing_secret)
             .ok_or_else(|| "The pairing secret is invalid.".to_owned())?;
         secret.zeroize();
@@ -171,6 +177,7 @@ mod tests {
     fn payload() -> PairingPayload {
         PairingPayload {
             session_id: "20000000-0000-4000-8000-000000000002".to_owned(),
+            tenant_id: "10000000-0000-4000-8000-000000000001".to_owned(),
             pairing_secret: URL_SAFE_NO_PAD.encode([7u8; 32]),
             challenge: URL_SAFE_NO_PAD.encode([9u8; 32]),
             device_name: Some("Desktop companion".to_owned()),
