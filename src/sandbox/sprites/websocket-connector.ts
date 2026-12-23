@@ -271,11 +271,64 @@ export function createSpritesWebSocketConnector(
   }
   const fetcher = options.fetch ?? globalThis.fetch;
 
+  async function verifyUpgradeAccess(request: SpritesExecSocketRequest): Promise<void> {
+    const resourcePath = request.sessionId === undefined
+      ? `sprites/${encodeURIComponent(request.spriteName)}`
+      : `sprites/${encodeURIComponent(request.spriteName)}/exec`;
+    let response: Response;
+    try {
+      response = await fetcher(new URL(resourcePath, `${API_BASE_URL}/`), {
+        headers: {
+          authorization: `Bearer ${token}`,
+          "sprites-api-version": API_VERSION,
+        },
+        ...(request.signal ? { signal: request.signal } : {}),
+        redirect: "error",
+      });
+    } catch (error) {
+      if (request.signal?.aborted) throw request.signal.reason ?? error;
+      throw new SpritesExecConnectError("transient", "Unable to verify Sprites WebSocket access.");
+    }
+    if (!response.ok) {
+      await response.text();
+      throw mapHttpFailure(response.status, "Sprites rejected the WebSocket access check.");
+    }
+    if (request.sessionId === undefined) {
+      await response.text();
+      return;
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new SpritesExecConnectError("transient", "Sprites returned an invalid exec-session list.");
+    }
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("sessions" in body) ||
+      !Array.isArray(body.sessions)
+    ) {
+      throw new SpritesExecConnectError("transient", "Sprites returned an invalid exec-session list.");
+    }
+    const found = body.sessions.some((item) =>
+      typeof item === "object" &&
+      item !== null &&
+      "id" in item &&
+      item.id === request.sessionId
+    );
+    if (!found) {
+      throw new SpritesExecConnectError("not_found", "The remote Sprites exec session no longer exists.");
+    }
+  }
+
   async function connect(request: SpritesExecSocketRequest): Promise<SpritesExecSocket> {
     validateRequest(request);
     if (request.signal?.aborted) {
       throw request.signal.reason ?? new Error("Operation aborted.");
     }
+    await verifyUpgradeAccess(request);
 
     const path = request.sessionId === undefined
       ? `sprites/${encodeURIComponent(request.spriteName)}/exec`
