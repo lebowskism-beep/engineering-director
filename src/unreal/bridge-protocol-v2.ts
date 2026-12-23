@@ -28,6 +28,7 @@ export type UnrealBridgeV2Request =
       readonly protocolVersion: typeof UNREAL_BRIDGE_V2;
       readonly requestId: string;
       readonly deviceId: string;
+      readonly tenantId: string;
       readonly issuedAt: number;
       readonly expiresAt: number;
       readonly nonce: string;
@@ -151,10 +152,13 @@ export function parseUnrealBridgeV2Request(
 
   if (value.command === "register-project") {
     if (!exactKeys(value, [
-      "protocolVersion", "requestId", "deviceId", "issuedAt", "expiresAt",
+      "protocolVersion", "requestId", "deviceId", "tenantId", "issuedAt", "expiresAt",
       "nonce", "command", "displayName",
     ])) {
       return { ok: false, reason: "invalid_request", message: "The project registration request contains unsupported fields." };
+    }
+    if (!validUuid(value.tenantId)) {
+      return { ok: false, reason: "invalid_identity", message: "The project registration tenant ID must be a UUID." };
     }
     if (
       typeof value.displayName !== "string" ||
@@ -171,6 +175,7 @@ export function parseUnrealBridgeV2Request(
         protocolVersion: UNREAL_BRIDGE_V2,
         requestId: value.requestId,
         deviceId: value.deviceId,
+        tenantId: value.tenantId,
         issuedAt: value.issuedAt as number,
         expiresAt: value.expiresAt as number,
         nonce: value.nonce,
