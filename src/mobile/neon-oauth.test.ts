@@ -135,6 +135,19 @@ describe("native Neon OAuth PKCE client", () => {
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
+  it("rejects a callback with an unexpected port or userinfo", async () => {
+    const context = createOptions({
+      openAuthorizationSession: vi.fn(async () => ({
+        type: "success" as const,
+        url: "engineeringdirector://oauth:444/callback?code=code&state=state_" + "s".repeat(43),
+      })),
+    });
+    const auth = createNeonMobileAuthClient(context.options);
+
+    await expect(auth.signIn()).rejects.toThrow("did not match the registered app URI");
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
   it("rejects a callback from a different deep-link destination", async () => {
     const context = createOptions({
       openAuthorizationSession: vi.fn(async () => ({
