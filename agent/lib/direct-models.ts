@@ -28,7 +28,7 @@ export function createDirectAgentModelSelection(
       };
     case "anthropic/claude-sonnet-5.5":
       return {
-        model: anthropic(modelId),
+        model: anthropic("claude-sonnet-5-5"),
         modelContextWindowTokens: 1_000_000,
       };
     default:
