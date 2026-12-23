@@ -215,3 +215,16 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Audit compaction, subagents, dynamic subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists for hidden Gateway paths.
 - [ ] Establish the authorized server-side provider credential strategy; never treat a Vercel Gateway key as a direct provider key.
 - [ ] Verify direct-provider tool calling, streaming, token usage, cancellation, compaction, and failure handling before removing Gateway credentials/dependencies.
+
+## Fly Sprites 2 secure provisioning prototype
+
+- [x] Implement deterministic, namespace-scoped Sprite identity using a hash of the Eve session ID.
+- [x] Create Sprites stopped (`start: false`) with bounded resources and ownership metadata.
+- [x] Apply and read back the exact host-enforced deny-all policy before start.
+- [x] Verify resource ownership on deterministic-name collisions.
+- [x] Re-verify policy after startup and stop/fail closed on drift.
+- [x] Add injected-HTTP unit tests for create ordering, policy refusal, ownership collision, and post-start policy drift.
+- [ ] Run typecheck and full unit tests for the prototype.
+- [ ] Add concurrency and process-interruption fault injection around create, policy, and start.
+- [ ] Implement the Eve `SandboxConnection` command/file contract, WebSocket exec streaming, cancellation, and durable cross-process resume state.
+- [ ] Validate against one explicitly authorized Fly Sprite with no customer source or credentials.
