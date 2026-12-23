@@ -58,6 +58,7 @@ export type UnrealProjectDiscoveryResult =
 
 const MAX_PROJECT_DESCRIPTOR_BYTES = 1024 * 1024;
 const MAX_PROJECT_INVENTORY_FILES = 100_000;
+const MAX_PROJECT_INVENTORY_BYTES = 16 * 1024 * 1024;
 const MAX_PROJECT_PATH_LENGTH = 1_024;
 
 function normalizeRelativePath(value: string): string | null {
@@ -140,8 +141,25 @@ export function discoverUnrealProject(
     ? projectPath.slice(0, projectPath.lastIndexOf("/"))
     : "";
   const normalizedFiles: string[] = [];
+  let inventoryBytes = 0;
 
   for (const path of input.files) {
+    if (typeof path !== "string") {
+      return {
+        ok: false,
+        reason: "invalid_file_inventory",
+        message: "The project file inventory contains a non-string path.",
+      };
+    }
+    inventoryBytes += Buffer.byteLength(path, "utf8");
+    if (inventoryBytes > MAX_PROJECT_INVENTORY_BYTES) {
+      return {
+        ok: false,
+        reason: "input_too_large",
+        message: "The Unreal project file inventory exceeds the 16 MiB size limit.",
+      };
+    }
+
     const normalized = normalizeRelativePath(path);
     if (!normalized) {
       return {
