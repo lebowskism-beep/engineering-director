@@ -37,17 +37,15 @@ function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 12_000): Promi
   if (peer.iceGatheringState === "complete") return Promise.resolve();
 
   return new Promise((resolve, reject) => {
-    const previous = peer.onicegatheringstatechange;
     const timeout = setTimeout(() => {
-      peer.onicegatheringstatechange = previous;
+      peer.onicegatheringstatechange = null;
       reject(new Error("The secure audio connection could not gather network candidates."));
     }, timeoutMs);
 
-    peer.onicegatheringstatechange = (event) => {
-      previous?.(event);
+    peer.onicegatheringstatechange = () => {
       if (peer.iceGatheringState === "complete") {
         clearTimeout(timeout);
-        peer.onicegatheringstatechange = previous;
+        peer.onicegatheringstatechange = null;
         resolve();
       }
     };
@@ -87,6 +85,7 @@ export class LiveVoiceSession implements LiveVoiceController {
         throw new Error("Microphone permission is required for voice conversations.");
       }
     }
+    if (this.stopping) throw new Error("The voice session start was cancelled.");
 
     try {
       this.localStream = await mediaDevices.getUserMedia({ audio: true, video: false });
@@ -102,7 +101,9 @@ export class LiveVoiceSession implements LiveVoiceController {
 
       const channel = peer.createDataChannel("oai-events");
       this.channel = channel;
-      channel.onmessage = (event) => this.handleMessage(event.data);
+      channel.onmessage = (event) => {
+        this.handleMessage((event as unknown as { data: unknown }).data);
+      };
       channel.onerror = () => this.options.onError("The voice event channel encountered an error.");
       channel.onclose = () => {
         if (!this.stopping) this.options.onStatus("reconnecting");
