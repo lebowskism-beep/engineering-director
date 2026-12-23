@@ -144,7 +144,9 @@ export function UnrealCompanionPanel({
       setPairingTenantId(tenantId);
       setNotice("One-time pairing payload created. It expires in five minutes.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "A pairing session could not be created.");
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "A pairing session could not be created.");
+      }
     } finally {
       setStartingPairing(false);
     }
