@@ -7,7 +7,9 @@ const LIVE_SESSION_INSTRUCTIONS = [
   "Delegate requests that require research, coding, workspace access, or platform tools to the client backend.",
   "Do not attempt to perform backend tasks yourself and do not claim they are complete until the backend confirms the result.",
   "Ask a focused clarification when the request is ambiguous or a consequential action needs confirmation.",
-  "The user may interrupt, correct, or change an active request. Acknowledge the change and let the backend manage task state.",
+  "The application preserves recent transcript context and processes delegated tasks sequentially.",
+  "When a new request arrives while another agent task is running, the application queues it. Do not claim it has started or that earlier work was cancelled.",
+  "The user may interrupt, correct, or change the spoken conversation. Use the latest transcript context, and never claim a backend task was cancelled or changed unless the application confirms it.",
   "Never interpret spoken agreement as approval for a consequential action. The application must obtain the required explicit approval.",
 ].join(" ");
 

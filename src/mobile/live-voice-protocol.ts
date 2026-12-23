@@ -8,6 +8,7 @@ export interface LiveTranscriptDelta {
 export interface ClientDelegation {
   delegationId: string;
   message: string;
+  context: string;
 }
 
 export interface LiveServerEvent {
@@ -28,7 +29,7 @@ export function parseLiveServerEvent(value: unknown): LiveServerEvent | null {
 }
 
 export class LiveVoiceTranscriptLedger {
-  private readonly userFragments: LiveTranscriptDelta[] = [];
+  private readonly fragments: LiveTranscriptDelta[] = [];
   private lastDelegationOffset = 0;
 
   record(event: LiveServerEvent): LiveTranscriptDelta | null {
@@ -47,20 +48,14 @@ export class LiveVoiceTranscriptLedger {
       typeof endMs !== "number" ||
       !Number.isFinite(endMs) ||
       endMs < startMs
-    ) {
-      return null;
-    }
+    ) return null;
 
-    const fragment: LiveTranscriptDelta = {
-      role,
-      text: event.delta,
-      startMs,
-      endMs,
-    };
-    if (role === "user") {
-      this.userFragments.push(fragment);
-      if (this.userFragments.length > 500) this.userFragments.splice(0, this.userFragments.length - 500);
-    }
+    const fragment: LiveTranscriptDelta = { role, text: event.delta, startMs, endMs };
+    this.fragments.push(fragment);
+    while (
+      this.fragments.length > 500 ||
+      this.fragments.reduce((total, item) => total + item.text.length, 0) > 12_000
+    ) this.fragments.shift();
     return fragment;
   }
 
@@ -75,19 +70,25 @@ export class LiveVoiceTranscriptLedger {
     }
 
     const offsetMs = event.offset_ms;
-    const fragments = this.userFragments.filter((fragment) =>
+    const currentUserFragments = this.fragments.filter((fragment) =>
+      fragment.role === "user" &&
       fragment.startMs >= this.lastDelegationOffset &&
       fragment.startMs <= offsetMs + 1_000 &&
       fragment.endMs >= this.lastDelegationOffset
     );
-    const message = fragments.map((fragment) => fragment.text).join("").trim();
+    const message = currentUserFragments.map((fragment) => fragment.text).join("").trim();
+
+    const context = this.fragments
+      .filter((fragment) =>
+        fragment.startMs < this.lastDelegationOffset ||
+        (fragment.role === "assistant" && fragment.startMs <= offsetMs + 1_000)
+      )
+      .map((fragment) => `${fragment.role === "user" ? "User" : "Assistant"}: ${fragment.text}`)
+      .join("\n")
+      .slice(-8_000);
 
     this.lastDelegationOffset = offsetMs;
-    for (let index = this.userFragments.length - 1; index >= 0; index -= 1) {
-      if (this.userFragments[index]!.endMs <= offsetMs) this.userFragments.splice(index, 1);
-    }
-
-    return { delegationId: delegation.id, message };
+    return { delegationId: delegation.id, message, context };
   }
 }
 

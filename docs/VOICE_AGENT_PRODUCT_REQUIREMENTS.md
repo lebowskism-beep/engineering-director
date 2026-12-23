@@ -136,6 +136,7 @@ The first end-to-end voice path uses GPT-Live 1.2 over WebRTC as the speech inte
 - The server creates the live session only after bearer authentication and active tenant-membership verification. The OpenAI API key remains server-side.
 - Live speech uses client delegation. The Android client correlates transcript fragments with delegation IDs, sends each delegated request through the existing Eve session, and returns verified agent output through Live commentary events.
 - The Android client requests microphone permission at runtime. Starting a voice session is an explicit user action; ending it closes the live session. Closing voice does not cancel an already-running Eve task.
+- Input and output transcript fragments are retained as bounded rolling context and correlated with delegation offsets. The latest user request is sent to Eve with that context; speech recognition is treated as fallible user-provided input, not verified fact. Delegated tasks are serialized, and queued requests are not described as started until the backend begins processing them.
 - Existing native approval and question interactions remain authoritative. Spoken agreement cannot bypass a required approval; the user must complete the approval in the workspace UI.
 - Live voice is disabled unless `ENGINEERING_DIRECTOR_VOICE_ENABLED=true` and a server-side `OPENAI_API_KEY` are configured. No provider session is created by default.
 

@@ -311,8 +311,14 @@ export function AgentWorkspace(props: Props) {
         text: "The agent needs a response or approval. Please review the request on screen and choose an option.",
       };
     }
+    if (result.turnSettled && result.replyText) {
+      return { text: result.replyText };
+    }
+    if (result.turnSettled) {
+      return { text: "The agent finished its turn but returned no summary. Check the workspace for the result." };
+    }
     return {
-      text: result.replyText || "The agent has processed the request. Check the workspace for its latest status.",
+      text: "The agent has not confirmed completion yet. Check the workspace for its current status.",
     };
   }, [sendMessage]);
 
