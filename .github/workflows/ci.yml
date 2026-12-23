@@ -58,7 +58,6 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
           # Assert 0002 recorded itself before 0003's legacy compatibility insert.
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0002_user_model_preferences.test.sql
-          # Assert 0002 recorded itself before 0003's legacy compatibility insert.
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0003_workspace_snapshots.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0004_sprites_exec_registry.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0005_sprites_exec_output_ledger.sql
