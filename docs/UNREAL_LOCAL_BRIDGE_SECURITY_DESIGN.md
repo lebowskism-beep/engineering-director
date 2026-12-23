@@ -29,7 +29,7 @@ The feature branch now includes `apps/unreal-companion`, a Rust CLI with an init
 - Stores a pending key before the network request and provides a recovery command if the server response or credential promotion is interrupted. Existing pending keys are never overwritten.
 - Attempts to zeroize transient secret buffers and does not log pairing material.
 
-The Rust package and three-platform CI workflow are present, but the first full Rust CI run has not completed yet. The CLI is not yet packaged or installed on a real host. It only performs pairing and local key storage; it does not open a live channel, enumerate projects, or execute Unreal operations.
+The Rust package and two-platform CI workflow are present. Ubuntu and Windows have passed formatting, tests, Clippy, and release builds; macOS is deferred because its runner remained queued and native credential-store behavior is unverified. The CLI is not yet packaged or installed on a real host. It only performs pairing and local key storage; it does not open a live channel, enumerate projects, or execute Unreal operations.
 
 ### Replay-record retention
 
