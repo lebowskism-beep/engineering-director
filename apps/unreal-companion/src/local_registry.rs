@@ -462,6 +462,33 @@ mod tests {
         fs::remove_dir_all(&registry_dir).expect("registry cleanup");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn requires_re_registration_for_legacy_roots_without_file_identity() {
+        let (root, project) = fixture();
+        let registry_dir = root.with_extension("registry-data");
+        let registry = registry_dir.join("local-projects.json");
+        let (server_id, device_id, tenant_id) = ids();
+        register_project(&registry, server_id, device_id, tenant_id, &project)
+            .expect("register");
+        let mut document: serde_json::Value =
+            serde_json::from_slice(&fs::read(&registry).expect("read registry"))
+                .expect("parse registry");
+        document["projects"][0]["rootIdentity"] = serde_json::Value::Null;
+        fs::write(
+            &registry,
+            serde_json::to_vec_pretty(&document).expect("serialize legacy registry"),
+        )
+        .expect("write legacy registry");
+        let error = inspect_registered_project(&registry, server_id, device_id)
+            .expect_err("legacy registration must be rejected");
+        assert!(error
+            .to_string()
+            .contains("predates native root identity checks"));
+        fs::remove_dir_all(&root).expect("remove project root");
+        fs::remove_dir_all(&registry_dir).expect("remove registry directory");
+    }
+
     #[test]
     fn rejects_duplicate_roots_and_invalid_descriptors() {
         let (root, project) = fixture();
