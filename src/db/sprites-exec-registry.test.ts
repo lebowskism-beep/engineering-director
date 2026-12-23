@@ -111,7 +111,7 @@ describe("Sprites exec durable registry", () => {
   });
 
   it("fences all active process leases when the owning Sprite ends", async () => {
-    const client = createClient([{ rows: [{ id }, { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }], rowCount: 2 }]);
+    const client = createClient([{ rows: [{ finishedCount: "2" }], rowCount: 1 }]);
     const count = await finishActiveSpritesExecsForSession(client.asClient, {
       tenantId,
       eveSessionId,
@@ -125,6 +125,10 @@ describe("Sprites exec durable registry", () => {
     expect(client.query.mock.calls[0]?.[0]).toContain("lifecycle_state IN ('starting', 'running')");
     expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = NULL");
     expect(client.query.mock.calls[0]?.[0]).toContain("AND sprite_name = $4");
+    expect(client.query.mock.calls[0]?.[0]).toContain("INSERT INTO app.sprites_exec_termination_outbox");
+    expect(client.query.mock.calls[0]?.[0]).toContain("FROM fenced");
+    expect(client.query.mock.calls[0]?.[0]).toContain("WHERE exec_session_id IS NOT NULL");
+    expect(client.query.mock.calls[0]?.[0]).toContain("ON CONFLICT (tenant_id, process_id) DO NOTHING");
   });
 
   it("rejects invalid tenant and Sprite identity before database access", async () => {
