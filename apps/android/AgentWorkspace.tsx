@@ -165,9 +165,9 @@ export function AgentWorkspace(props: Props) {
       } else {
         const created = await client.sessions.create({ message });
         session = created.session;
-        delivery = created.delivery;
-        setSessionId(session.sessionId);
-        await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.sessionId);
+        response = created.response;
+        setSessionId(created.response.sessionId);
+        await props.storage.setItemAsync(SESSION_STORAGE_KEY, created.response.sessionId);
       }
       setStatus("Agent is working…");
       await consume(response);
