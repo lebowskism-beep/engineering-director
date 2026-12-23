@@ -278,7 +278,7 @@ describe("discoverUnrealEngineInstallations", () => {
         artifactId: "UE_5.5",
         writtenAt: "2026-12-23T00:00:01Z",
       }),
-    ].join("\\n"));
+    ].join("\n"));
     const result = await discoverUnrealEngineInstallations({
       manifestDirectories: [],
       installationJournalFiles: [journalPath],
@@ -310,7 +310,7 @@ describe("discoverUnrealEngineInstallations", () => {
       JSON.stringify(record(deletedId, true, f.install)),
       JSON.stringify({ installationId: deletedId, deleted: true, writtenAt: "2026-12-23T00:00:02Z" }),
       JSON.stringify(record(deletedId, false, path.join(f.base, "unfinished-reinstall"))),
-    ].join("\\n"));
+    ].join("\n"));
     const result = await discoverUnrealEngineInstallations({
       manifestDirectories: [],
       installationJournalFiles: [journalPath],
@@ -326,7 +326,7 @@ describe("discoverUnrealEngineInstallations", () => {
     await writeFile(journalPath, [
       JSON.stringify({ version: 1 }),
       "{",
-    ].join("\\n"));
+    ].join("\n"));
     const malformed = await discoverUnrealEngineInstallations({
       manifestDirectories: [],
       installationJournalFiles: [journalPath],
