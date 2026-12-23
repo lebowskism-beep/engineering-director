@@ -443,7 +443,7 @@ mod tests {
     fn rejects_symlinked_registry_file_and_parent_directory() {
         use std::os::unix::fs::symlink;
 
-        let root = fixture();
+        let (root, _project) = fixture();
         let real_registry = root.join("real-registry.json");
         fs::write(&real_registry, br#"{"schema_version":1,"projects":[]}"#).expect("registry file");
         let alias_registry = root.join("alias-registry.json");
