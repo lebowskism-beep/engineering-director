@@ -7,16 +7,16 @@ const mocks = vi.hoisted(() => ({
   claimUnrealBridgeCommand: vi.fn(),
 }));
 
-vi.mock("../../../../../src/db/tenant-memberships", () => ({
+vi.mock("../../../../../../src/db/tenant-memberships", () => ({
   isValidTenantId: mocks.isValidTenantId,
 }));
-vi.mock("../../../../../src/db/transaction", () => ({
+vi.mock("../../../../../../src/db/transaction", () => ({
   withDatabaseTransaction: mocks.withDatabaseTransaction,
 }));
-vi.mock("../../../../../src/unreal/bridge-authorization", () => ({
+vi.mock("../../../../../../src/unreal/bridge-authorization", () => ({
   authorizeUnrealBridgeCompanionRequest: mocks.authorizeUnrealBridgeCompanionRequest,
 }));
-vi.mock("../../../../../src/db/unreal-bridge-commands", () => ({
+vi.mock("../../../../../../src/db/unreal-bridge-commands", () => ({
   claimUnrealBridgeCommand: mocks.claimUnrealBridgeCommand,
 }));
 
