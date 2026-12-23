@@ -234,3 +234,17 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Verify self-hosted `withEve` forwards the caller Bearer token to the local Eve service and Neon Managed Auth remains the verifier.
 - [x] Confirm the only application `vercelOidc()` path is conditional on `VERCEL === "1"` for legacy Vercel output-service calls.
 - [ ] Remove the conditional OIDC import/path together with the final Vercel runtime/output-service retirement. Do not add replacement service auth for the self-hosted same-origin path.
+
+
+## Sprites 2 Eve provider contract research (2026-12-23)
+
+- [x] Retrieve and review the exact Eve 1.24.0 `SandboxConnection` and lifecycle type definitions from the pinned release source.
+- [x] Confirm that Eve's provider state is returned at sandbox start and has no connection-level update callback for exec sessions created later.
+- [x] Identify the need for a shared durable exec-session registry; `ctx.storagePath` is host-local and is not a cross-worker durability guarantee.
+- [x] Record the byte-level Sprites WebSocket frame protocol and 30-second reattach constraint.
+- [ ] Specify and test the shared registry's atomic attach claim, offset advancement, tenant scoping, and expiry/reconciliation.
+- [ ] Implement the injected WebSocket frame parser/state machine and fake-socket tests.
+- [ ] Implement cancellable process streaming and safe binary file transfer.
+- [ ] Implement and test the complete Eve provider lifecycle before any runtime wiring.
+- [ ] Obtain explicit authorization before provisioning a no-customer-data Fly proof resource.
+- Contract detail: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
