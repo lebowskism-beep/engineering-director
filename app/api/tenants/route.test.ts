@@ -86,6 +86,7 @@ describe("tenant API", () => {
   it("lists only the authenticated user's active organizations", async () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
     });
