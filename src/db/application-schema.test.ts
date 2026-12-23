@@ -90,6 +90,7 @@ describe("application foundation migration contract", () => {
     expect(spritesExecRegistryMigration).toContain("REFERENCES app.agent_sessions (tenant_id, eve_session_id)");
     expect(spritesExecRegistryMigration).toContain("UNIQUE (tenant_id, exec_session_id)");
     expect(spritesExecRegistryMigration).toContain("output_offset bigint NOT NULL DEFAULT 0");
+    expect(spritesExecRegistryMigration).toContain("CHECK (lifecycle_state NOT IN ('running', 'exited') OR exec_session_id IS NOT NULL)");
     expect(spritesExecRegistryMigration).toContain("version bigint NOT NULL DEFAULT 0");
     expect(spritesExecRegistryMigration).toContain("attach_lease_expires_at timestamptz");
     expect(spritesExecRegistryMigration).toContain("lifecycle_state IN ('starting', 'running', 'exited', 'cancelled', 'lost', 'failed')");
