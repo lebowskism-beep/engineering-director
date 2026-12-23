@@ -310,4 +310,62 @@ describe("native Neon OAuth PKCE client", () => {
       pageOrigin: "http://login.example.test",
     })).toThrow("clean HTTPS");
   });
+
+  it("does not restore a refreshed session when sign-out races an in-flight refresh", async () => {
+    let resolveResponse!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => { resolveResponse = resolve; });
+    const store = createStore(JSON.stringify({
+      version: 1,
+      accessToken: "expired-access-token",
+      refreshToken: "refresh-token",
+      expiresAt: 1_799_999_000_000,
+    }));
+    const context = createOptions({
+      secureStore: store.store,
+      fetch: vi.fn<typeof globalThis.fetch>().mockReturnValue(response),
+    });
+    const auth = createNeonMobileAuthClient(context.options);
+
+    const pendingToken = auth.getAccessToken();
+    await vi.waitFor(() => expect(context.fetch).toHaveBeenCalledOnce());
+    await auth.signOut();
+    resolveResponse(Response.json({
+      access_token: "late-refreshed-token",
+      refresh_token: "late-rotated-token",
+      token_type: "Bearer",
+      expires_in: 3600,
+    }));
+
+    await expect(pendingToken).resolves.toBeNull();
+    expect(store.read()).toBeNull();
+    await expect(auth.getAccessToken()).resolves.toBeNull();
+    expect(await auth.hasSession()).toBe(false);
+  });
+
+  it("does not cache a secure-store read that completes after sign-out", async () => {
+    let resolveRead!: (value: string | null) => void;
+    const read = new Promise<string | null>((resolve) => { resolveRead = resolve; });
+    const store = createStore();
+    const secureStore: MobileSecureTokenStore = {
+      getItemAsync: vi.fn(() => read),
+      setItemAsync: store.store.setItemAsync,
+      deleteItemAsync: store.store.deleteItemAsync,
+    };
+    const context = createOptions({ secureStore });
+    const auth = createNeonMobileAuthClient(context.options);
+
+    const pendingSession = auth.hasSession();
+    await auth.signOut();
+    resolveRead(JSON.stringify({
+      version: 1,
+      accessToken: "stale-access-token",
+      refreshToken: "stale-refresh-token",
+      expiresAt: 1_800_003_600_000,
+    }));
+
+    await expect(pendingSession).resolves.toBe(false);
+    await expect(auth.hasSession()).resolves.toBe(false);
+    expect(store.read()).toBeNull();
+  });
+
 });
