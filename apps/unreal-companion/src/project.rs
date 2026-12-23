@@ -116,7 +116,7 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
 fn parse_descriptor_names(value: Option<&Value>, label: &str) -> Result<Vec<String>, String> {
     let Some(value) = value else { return Ok(Vec::new()) };
     let entries = value.as_array().ok_or_else(|| format!("The .uproject {label} list is invalid."))?;
-    if entries.len() > 128 {
+    if entries.len() > 64 {
         return Err(format!("The .uproject {label} list exceeds its entry limit."));
     }
     let mut names = Vec::with_capacity(entries.len());
@@ -124,7 +124,7 @@ fn parse_descriptor_names(value: Option<&Value>, label: &str) -> Result<Vec<Stri
         let object = entry.as_object().ok_or_else(|| format!("A .uproject {label} entry is invalid."))?;
         let name = object.get("Name").and_then(Value::as_str)
             .ok_or_else(|| format!("A .uproject {label} entry has no valid name."))?;
-        if name.trim() != name || name.is_empty() || name.len() > 128
+        if name.trim() != name || name.is_empty() || name.len() > 80
             || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
         {
             return Err(format!("A .uproject {label} name is invalid."));
