@@ -46,12 +46,15 @@ describe("Sprites exec WebSocket protocol", () => {
   });
 
   it("requires a valid initial session_info text message", () => {
-    expect(decodeSpritesExecSessionInfo('{"type":"session_info","session_id":"exec-123"}')).toEqual({
+    expect(decodeSpritesExecSessionInfo('{"type":"session_info","session_id":"exec-123","tty":false}')).toEqual({
       sessionId: "exec-123",
+      tty: false,
     });
     expect(() => decodeSpritesExecSessionInfo("not json")).toThrow("not valid JSON");
     expect(() => decodeSpritesExecSessionInfo('{"type":"other","session_id":"exec-123"}')).toThrow("valid session_info");
-    expect(() => decodeSpritesExecSessionInfo('{"type":"session_info","session_id":""}')).toThrow("valid session_info");
+    expect(() => decodeSpritesExecSessionInfo('{"type":"session_info","session_id":"","tty":false}')).toThrow("valid session_info");
+    expect(() => decodeSpritesExecSessionInfo('{"type":"session_info","session_id":"exec-123","tty":true}')).toThrow("valid session_info");
+    expect(() => decodeSpritesExecSessionInfo('{"type":"session_info","session_id":"exec-123"}')).toThrow("valid session_info");
   });
 
   it("encodes stdin and EOF without text conversion", () => {
