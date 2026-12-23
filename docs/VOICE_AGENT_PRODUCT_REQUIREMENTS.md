@@ -1,0 +1,103 @@
+# Voice-first agent and capability parity requirements
+
+Status: Product requirement accepted; implementation not yet started.
+
+## Product outcome
+
+Engineering Director must be usable as a natural-speech AI agent. A user can speak an outcome in ordinary language, in a conversational tone, and the agent can understand the request, plan the work, use the platform's available capabilities, and carry the task through to completion with appropriate progress updates and approval gates.
+
+Voice is a first-class interaction surface for the same agent. It is not a separate assistant with a smaller tool set, weaker reasoning, shorter context, or a different permission model.
+
+## Core requirements
+
+### 1. Full capability parity
+
+- Voice and text clients connect to the same authenticated agent/session backend.
+- Spoken requests can invoke the same authorized capabilities available to typed requests: repository inspection, planning, file creation and editing, terminal execution, tests, debugging, code review, workspace operations, model selection, and future tools.
+- The agent may choose and sequence available tools to accomplish the user's requested outcome. It should not require the user to name internal tools or prescribe implementation steps.
+- Long-running work continues independently of the live audio connection. Disconnecting, changing devices, or switching to text must not silently discard the task.
+- The user can inspect what the agent is doing, receive progress and completion notifications, and resume the same task in text or voice.
+- Capability availability is determined by authorization, policy, workspace state, and provider support, not by whether the request arrived as speech or text.
+
+### 2. Natural voice interaction
+
+- Support low-latency streaming speech input and streaming speech output.
+- Support natural conversational delivery, including pauses, emphasis, appropriate prosody, and configurable speaking pace.
+- Provide a broad selectable voice library, with distinct voice identities and clear previews. Voice choices should cover varied vocal characteristics and styles without making unsupported claims about voice identity.
+- Allow users to change voice and speaking preferences without losing session state.
+- Support interruption/barge-in: the user can interrupt speech, correct the agent, ask a follow-up, or stop spoken output without corrupting the underlying task.
+- Distinguish listening, thinking, tool execution, waiting for approval, speaking, and completed/failed states.
+- Provide a reliable text transcript and accessible controls. Voice must never be the only way to understand or control an operation.
+- Handle noisy audio, silence, partial utterances, recognition uncertainty, and connection loss explicitly. Confirm consequentially ambiguous instructions before acting.
+
+### 3. No arbitrary tiny context or interaction caps
+
+- Do not impose arbitrary product-level message counts, short conversation windows, or small fixed context ceilings when the selected model/provider supports more.
+- Read and respect each model's verified context-window and output limits. Never advertise a context size larger than the active model actually supports.
+- Build context assembly from the active conversation, relevant project files, repository structure, durable task state, user-approved memory, and retrieved evidence.
+- Use hierarchical project indexing and retrieval so large repositories and long histories remain usable without blindly placing every byte into every prompt.
+- When compaction is necessary, preserve decisions, constraints, task state, changed files, test evidence, unresolved questions, and source references. Do not silently discard critical context.
+- Keep durable task and execution state outside the model context. A context reset or model switch must not erase the work record.
+- Make context use and any truncation/compaction visible when material. Preserve access to the underlying transcript and source artifacts.
+- Model/provider limits, rate limits, quotas, and infrastructure constraints must be represented accurately and surfaced before or when they affect the user. Do not disguise provider limits as arbitrary Engineering Director limits.
+
+### 4. Model and voice provider flexibility
+
+- Use provider-neutral interfaces for speech recognition, speech synthesis, and realtime audio/model sessions.
+- Support multiple model providers and model families where technically and contractually available.
+- Allow voice choice to be independent of reasoning-model choice where the providers permit it.
+- Maintain a capability registry so the agent knows which tools, modalities, and model features are actually available in the current session.
+- Handle provider outages, rate limits, and model fallback without losing the durable task or falsely claiming that an operation completed.
+- Keep provider credentials server-side or in a secure user-controlled credential store. Never expose secrets to the model transcript, client logs, or execution workspace.
+
+### 5. Agent autonomy with safety and user control
+
+- The user describes the desired outcome; the agent determines a plan and selects appropriate tools.
+- The agent can execute multi-step work, verify results, detect failures, recover where safe, and report evidence rather than merely generating instructions.
+- Existing approval requirements remain in force for consequential actions, including destructive operations, external publication/deployment, spending, permission changes, and other policy-defined actions.
+- Voice input does not bypass authentication, tenant isolation, workspace boundaries, tool authorization, command controls, or approval gates.
+- Provide clear spoken and visible confirmation for actions that require approval. Never treat an ambiguous utterance or background audio as consent.
+- Support stop, cancel, pause, and handoff controls. Cancellation must be propagated to the underlying operation where supported, with truthful reporting when a remote operation cannot be stopped immediately.
+
+## Architecture direction
+
+1. **Shared agent session:** Web, Android, and voice clients use the same session identity, transcript, task records, authorization checks, and tool orchestration.
+2. **Voice transport layer:** A replaceable realtime audio transport handles microphone input, streaming transcription or audio-model input, synthesized audio, interruption, and connection recovery.
+3. **Speech provider interfaces:** Separate recognition and synthesis adapters from the agent core. A realtime speech/model provider may implement both, but the platform must not depend on one vendor-specific voice stack.
+4. **Capability registry:** The agent receives a verified description of the tools and modalities enabled for the current user, tenant, workspace, and model.
+5. **Durable task execution:** Long-running operations and their outputs are stored independently of the audio socket and model context, with resumable status and evidence.
+6. **Context service:** Assemble model-specific context from live session state, indexed project content, durable decisions, and retrieved sources. Compaction must be loss-aware and testable.
+7. **Voice preferences:** Store the selected voice and speech settings as user preferences, with safe defaults and no coupling to workspace permissions.
+
+## Acceptance criteria
+
+- A user can start a task by speaking naturally and complete it without switching to text solely because the voice interface lacks a tool.
+- A spoken request to create or modify a project artifact follows the same planning, approval, execution, and verification path as the equivalent typed request.
+- The user can interrupt the agent, correct it, and continue without losing the task or corrupting the transcript.
+- The user can choose among a substantial catalog of distinct voices and preview them before selecting one.
+- A voice session can disconnect and later resume the same durable agent session and any supported in-progress task.
+- A long-running task can outlive the realtime audio connection and continue to report durable progress.
+- Large project context is handled through verified model limits, retrieval, indexing, and durable state rather than a hard-coded tiny conversation limit.
+- Context compaction preserves tested task-critical state and provides traceability to source files and prior decisions.
+- Provider limits and product quotas are explicit, accurate, and not presented as unlimited service.
+- Voice and text requests enforce identical tenant, workspace, tool, and approval policies.
+- Automated tests cover interruption, partial/uncertain recognition, reconnect, task resumption, provider failure, context compaction, and capability parity.
+- End-to-end tests prove at least one real voice-initiated multi-step software task through completion in a controlled environment before public release.
+
+## Explicit non-goals and claims to avoid
+
+- Do not promise infinite context, infinite compute, or unlimited third-party provider usage.
+- Do not create a voice-only agent with a separate or reduced tool implementation.
+- Do not claim natural speech quality, broad voice availability, or low latency until measured with real providers and representative devices.
+- Do not silently truncate conversation or project context.
+- Do not allow speech recognition uncertainty to authorize consequential actions.
+- Do not make voice support a prerequisite for the first safe text-based release, but design the shared session and capability architecture so voice can be added without rebuilding the agent core.
+
+## Delivery sequence
+
+1. Finalize shared session, durable task, capability registry, and context-service contracts.
+2. Select and benchmark speech/realtime providers for latency, naturalness, voice catalog breadth, streaming reliability, pricing, privacy, and platform support.
+3. Implement provider-neutral audio transport and user voice preferences.
+4. Add interruption, reconnect, transcript synchronization, and long-running task handoff.
+5. Verify voice/text capability parity using the same multi-step task suite.
+6. Run accessibility, privacy, security, load, and cost tests before public enablement.
