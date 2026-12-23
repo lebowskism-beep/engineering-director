@@ -133,9 +133,9 @@ export function AgentWorkspace(props: Props) {
   }, [client, props.storage]);
 
   const consume = useCallback(async (
-    response: AsyncIterable<SessionStreamEvent>,
+    response: { stream(): AsyncIterable<SessionStreamEvent> },
   ) => {
-    for await (const event of response) {
+    for await (const event of response.stream()) {
       setLines((current) => applyEvent(current, event));
       if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
       if (event.type === "interaction.opened") {
@@ -165,9 +165,9 @@ export function AgentWorkspace(props: Props) {
       } else {
         const created = await client.sessions.create({ message });
         session = created.session;
-        response = created.response;
-        setSessionId(created.response.sessionId);
-        await props.storage.setItemAsync(SESSION_STORAGE_KEY, created.response.sessionId);
+        response = created.delivery;
+        setSessionId(session.id);
+        await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
       setStatus("Agent is working…");
       await consume(response);
