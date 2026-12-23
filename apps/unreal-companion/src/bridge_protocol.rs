@@ -183,6 +183,20 @@ mod tests {
     }
 
     #[test]
+    fn canonical_capabilities_payload_matches_the_typescript_protocol_vector() {
+        let request = BridgeRequest::Capabilities {
+            protocol_version: 2,
+            request_id: "20000000-0000-4000-8000-000000000002".to_owned(),
+            device_id: "30000000-0000-4000-8000-000000000003".to_owned(),
+            issued_at: 1_800_000_000_000,
+            expires_at: 1_800_000_060_000,
+            nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-".to_owned(),
+        };
+        let expected = br#"[2,\"20000000-0000-4000-8000-000000000002\",\"30000000-0000-4000-8000-000000000003\",1800000000000,1800000060000,\"abcdefghijklmnopqrstuvwxyz0123456789_-\",\"capabilities\"]"#;
+        assert_eq!(canonical_payload(&request).expect("canonical payload"), expected);
+    }
+
+    #[test]
     fn creates_registration_and_discovery_requests_without_local_paths() {
         let registration = register_project_request(DEVICE_ID, TENANT_ID, "My Unreal Game", NOW)
             .expect("registration request");
