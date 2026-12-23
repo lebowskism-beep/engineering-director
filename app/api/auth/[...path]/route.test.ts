@@ -51,7 +51,7 @@ describe("Neon Managed Auth route cache policy", () => {
     const request = new Request("https://example.test/api/auth/session", {
       method,
     });
-    const response = await route(request);
+    const response = await route(request, routeContext);
 
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("pragma")).toBe("no-cache");
