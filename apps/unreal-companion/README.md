@@ -37,7 +37,7 @@ ed-unreal-companion register-project \
   --project-file "/path/to/MyGame/MyGame.uproject"
 ```
 
-The selected path is an explicit local CLI argument. The companion rejects symbolic-link path components, requires a regular `.uproject` file, limits descriptor inspection to 1 MiB, and validates the JSON structure. It derives the display name from the descriptor filename.
+The selected path is an explicit local CLI argument. The companion rejects a symbolic-link project root or descriptor, requires a regular `.uproject` file, limits descriptor inspection to 1 MiB, and validates the JSON structure. It canonicalizes the selected descriptor and project root; symlinked ancestor components are resolved to their canonical target rather than rejected. This is path validation, not a race-free filesystem sandbox. It derives the display name from the descriptor filename.
 
 The signed request sends the tenant/device identity, short-lived request envelope, nonce, signature, and display name. It does **not** send the local filesystem path or descriptor contents. The server stores opaque project metadata only.
 
