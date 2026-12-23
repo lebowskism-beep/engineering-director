@@ -621,16 +621,13 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
             }
             currentRecord = await renew(scope, currentRecord.version);
             await delay(Math.min(250, remaining), signal);
-            const timeoutSignal = AbortSignal.timeout(Math.min(8_000, remaining));
-            const connectSignal = signal
-              ? AbortSignal.any([signal, timeoutSignal])
-              : timeoutSignal;
             try {
               activeSocket = await options.connector.connect({
                 spriteName: currentRecord.spriteName,
                 sessionId: currentRecord.execSessionId!,
                 outputOffset: currentRecord.outputOffset,
-                signal: connectSignal,
+                connectTimeoutMs: Math.min(8_000, remaining),
+                signal,
               });
             } catch (error) {
               if (signal?.aborted) throw error;
@@ -650,9 +647,6 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
                 if (error.kind === "rejected") {
                   throw new SpritesExecAdapterError("provider_failed", error.message);
                 }
-              } else if (timeoutSignal.aborted && !signal?.aborted) {
-                // A timed-out upgrade is transient while the provider's
-                // documented reattach window remains open.
               } else {
                 throw error;
               }
@@ -907,16 +901,13 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           throw new SpritesExecAdapterError("session_lost", "The Sprites exec reattach window expired.");
         }
         currentRecord = await renew(input.scope, currentRecord.version);
-        const timeoutSignal = AbortSignal.timeout(Math.min(8_000, remaining));
-        const connectSignal = input.signal
-          ? AbortSignal.any([input.signal, timeoutSignal])
-          : timeoutSignal;
         try {
           socket = await options.connector.connect({
             spriteName: currentRecord.spriteName,
             sessionId: currentRecord.execSessionId!,
             outputOffset: currentRecord.outputOffset,
-            signal: connectSignal,
+            connectTimeoutMs: Math.min(8_000, remaining),
+            signal: input.signal,
           });
         } catch (error) {
           if (input.signal?.aborted) throw input.signal.reason ?? error;
@@ -931,7 +922,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
             if (error.kind === "rejected") {
               throw new SpritesExecAdapterError("provider_failed", error.message);
             }
-          } else if (!timeoutSignal.aborted) {
+          } else {
             throw error;
           }
           await delay(250, input.signal);
