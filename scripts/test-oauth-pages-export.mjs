@@ -22,6 +22,6 @@ const callback = await readFile(join(output, "oauth/callback/index.html"), "utf8
 
 if (!login.includes("Sign in to continue")) throw new Error("Sign-in page title missing from static export.");
 if (!consent.includes("Authorize access?")) throw new Error("Consent page title missing from static export.");
-if (!callback.includes("oauth/callback")) throw new Error("Native callback bridge missing from static export.");
+if (!callback.includes("Returning to the app")) throw new Error("Native callback bridge page missing from static export.");
 
 process.stdout.write("OAuth static export contains login, consent, and native callback pages.\n");
