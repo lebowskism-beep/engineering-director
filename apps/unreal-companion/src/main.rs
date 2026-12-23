@@ -191,6 +191,26 @@ struct ProjectRegistrationResponse {
 async fn register_project(server_url: &str, device_id: &str, project_file: &Path) -> Result<()> {
     Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
     let metadata = inspect_uproject(project_file).map_err(anyhow::Error::msg)?;
+    let registry_path = default_registry_path()?;
+    let canonical_descriptor = std::fs::canonicalize(project_file)
+        .context("Could not canonicalize the selected project descriptor.")?;
+    let canonical_root = canonical_descriptor
+        .parent()
+        .context("The selected project descriptor has no parent directory.")?;
+    for existing in list_projects(&registry_path)? {
+        if existing.device_id == device_id && existing.canonical_root == canonical_root {
+            let verified = inspect_registered_project(
+                &registry_path,
+                &existing.server_project_id,
+                device_id,
+            )?;
+            println!(
+                "This local project is already registered as {} ({}).",
+                verified.display_name, verified.server_project_id
+            );
+            return Ok(());
+        }
+    }
     let endpoint = validate_project_registration_url(server_url).map_err(anyhow::Error::msg)?;
     let tenant_id = load_device_tenant_id(device_id)
         .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
@@ -246,7 +266,6 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
         bail!("The server returned an invalid project registration result.");
     }
 
-    let registry_path = default_registry_path()?;
     let local_record = match link_local_project(
         &registry_path,
         &registered.project_id,
