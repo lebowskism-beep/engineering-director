@@ -92,9 +92,12 @@ export async function POST(request: Request): Promise<Response> {
     body.value === null ||
     Array.isArray(body.value) ||
     Object.keys(body.value).length !== 1 ||
-    !("deviceName" in body.value) ||
-    !isValidUnrealBridgeDeviceName(body.value.deviceName)
+    !("deviceName" in body.value)
   ) {
+    return response({ error: "A valid companion device name is required." }, 400);
+  }
+  const deviceName = body.value.deviceName;
+  if (!isValidUnrealBridgeDeviceName(deviceName)) {
     return response({ error: "A valid companion device name is required." }, 400);
   }
 
@@ -109,7 +112,7 @@ export async function POST(request: Request): Promise<Response> {
         userSubject: identity.userSubject,
         secretHash: material.secretHash,
         challenge: material.challenge,
-        deviceName: body.value.deviceName,
+        deviceName,
         expiresAt: material.expiresAt,
       });
       return true;
@@ -120,7 +123,7 @@ export async function POST(request: Request): Promise<Response> {
       sessionId: material.sessionId,
       pairingSecret: material.pairingSecret,
       challenge: material.challenge,
-      deviceName: body.value.deviceName,
+      deviceName,
       expiresAt: material.expiresAt,
       expiresInSeconds: 300,
     }, 201);
