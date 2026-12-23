@@ -382,7 +382,15 @@ describe("native Neon OAuth PKCE client", () => {
         await store.store.deleteItemAsync(key);
       }),
     };
-    const context = createOptions({ secureStore });
+    const context = createOptions({
+      secureStore,
+      fetch: vi.fn<typeof globalThis.fetch>().mockImplementation(async () => Response.json({
+        access_token: "preview-access-token",
+        refresh_token: "preview-refresh-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+      })),
+    });
     const auth = createNeonMobileAuthClient(context.options);
     await auth.signIn();
 
