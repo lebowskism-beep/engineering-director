@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   oauth-contract:
-    if: contains(github.event.head_commit.message, '[run-neon-oauth-contract]')
+    if: contains(github.event.head_commit.message, 'RFC 9068')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
