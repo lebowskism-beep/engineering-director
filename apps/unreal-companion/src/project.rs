@@ -120,6 +120,7 @@ fn reject_symlink_project_entries(path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::path::PathBuf;
     use uuid::Uuid;
 
     fn temp_project_path(extension: &str) -> PathBuf {
