@@ -39,6 +39,7 @@ describe("Unreal bridge protocol v2", () => {
       expect(parseUnrealBridgeV2Request(JSON.stringify({
         ...base,
         command: "register-project",
+        tenantId: "10000000-0000-4000-8000-000000000001",
         displayName,
       }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
     }
