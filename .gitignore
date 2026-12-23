@@ -9,3 +9,4 @@ coverage/
 .DS_Store
 apps/oauth-pages/.next/
 apps/oauth-pages/out/
+**/.ed-exec-*.sh
