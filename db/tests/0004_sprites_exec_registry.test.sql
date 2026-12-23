@@ -48,7 +48,9 @@ INSERT INTO app.sprites_exec_processes (
   'starting'
 );
 
-DO $$
+DO $
+DECLARE
+  affected integer;
 BEGIN
   BEGIN
     INSERT INTO app.sprites_exec_processes (
@@ -151,6 +153,63 @@ BEGIN
   EXCEPTION WHEN unique_violation THEN
     NULL;
   END;
+
+  INSERT INTO app.sprites_exec_processes (
+    id, tenant_id, eve_session_id, provider_process_id,
+    sprite_id, sprite_name, external_group_id, exec_session_id,
+    lifecycle_state, attach_owner, attach_lease_expires_at
+  ) VALUES (
+    '94000000-0000-4000-8000-000000000006',
+    '91000000-0000-4000-8000-000000000001',
+    'sprites-registry-test-eve-session',
+    '95000000-0000-4000-8000-000000000006',
+    'sprite-registry-test',
+    'ed-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    'engineering-director:registry-test',
+    'cleanup-exec-session',
+    'running',
+    'worker-cleanup',
+    now() + interval '10 seconds'
+  );
+
+  UPDATE app.sprites_exec_processes
+  SET lifecycle_state = 'cancelled',
+      error_code = 'sandbox_session_ended',
+      completed_at = now(),
+      attach_owner = NULL,
+      attach_lease_expires_at = NULL,
+      version = version + 1,
+      updated_at = now()
+  WHERE tenant_id = '91000000-0000-4000-8000-000000000001'
+    AND eve_session_id = 'sprites-registry-test-eve-session'
+    AND sprite_id = 'sprite-registry-test'
+    AND external_group_id = 'engineering-director:registry-test'
+    AND lifecycle_state IN ('starting', 'running');
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  IF affected <> 2 THEN
+    RAISE EXCEPTION 'Expected session cleanup to fence two active Sprites processes, got %', affected;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM app.sprites_exec_processes
+    WHERE tenant_id = '91000000-0000-4000-8000-000000000001'
+      AND eve_session_id = 'sprites-registry-test-eve-session'
+      AND lifecycle_state IN ('starting', 'running')
+  ) THEN
+    RAISE EXCEPTION 'Session cleanup left active Sprites process records behind';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM app.sprites_exec_processes
+    WHERE tenant_id = '91000000-0000-4000-8000-000000000001'
+      AND eve_session_id = 'sprites-registry-test-eve-session'
+      AND lifecycle_state = 'cancelled'
+      AND completed_at IS NOT NULL
+      AND attach_owner IS NULL
+      AND attach_lease_expires_at IS NULL
+  ) <> 2 THEN
+    RAISE EXCEPTION 'Session cleanup did not persist terminal state and clear both leases';
+  END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM app.schema_migrations
