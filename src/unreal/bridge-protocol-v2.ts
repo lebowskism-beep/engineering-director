@@ -165,7 +165,7 @@ export function parseUnrealBridgeV2Request(
       value.displayName.trim() !== value.displayName ||
       value.displayName.length < 1 ||
       value.displayName.length > 160 ||
-      /[\\u0000-\\u001f\\u007f]/.test(value.displayName)
+      /[\u0000-\u001f\u007f]/.test(value.displayName)
     ) {
       return { ok: false, reason: "invalid_request", message: "The project display name is invalid." };
     }
