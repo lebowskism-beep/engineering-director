@@ -1,31 +1,34 @@
 # Unreal Local Bridge: Security and Integration Design
 
-Status: design proposal for the next implementation phase. This document does not claim that a bridge host, pairing flow, transport, or Unreal Editor automation exists.
+Status: implementation in progress. Server-side pairing, device revocation, device inventory, and an owner/admin management panel are implemented on the feature branch. There is still no desktop companion, authenticated live transport, or Unreal Editor automation.
 
 ## Implemented authorization foundation and remaining boundary
 
-The repository now contains a **server-side authorization gate prototype**, not a working local companion:
+The repository contains server-side authorization and enrollment foundations, plus an owner/admin device-management UI. It is not yet a working local companion.
 
 - Protocol-v2 request validation with bounded payloads, short expiry windows, UUID-scoped device/project/grant identifiers, and strict command allowlisting.
 - Ed25519 device request signing and signature verification.
 - Durable database nonce claims to reject replay across process restarts and concurrent workers.
 - Tenant-scoped checks for an active device, active tenant membership, active registered project, and the exact active `project:discover` grant.
 - A same-origin-when-present, authenticated `POST /api/unreal/bridge/authorize` endpoint with bounded request-body parsing and non-cacheable responses.
+- An authenticated owner/admin pairing-start endpoint that creates a five-minute, single-use session and returns the 256-bit secret once.
+- A native-companion pairing-completion endpoint that accepts no user access token. It requires the one-time 256-bit secret and Ed25519 proof, locks the session row, revalidates the initiating user's active owner/admin membership, counts invalid attempts, and atomically consumes the session while registering the device.
+- Authenticated owner/admin device inventory and revocation endpoints, plus a dashboard panel for device review and explicit revocation confirmation.
 
-The authorization endpoint returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data.
+The authorization endpoint still returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data. Pairing registers an identity; it does not establish a live connection.
 
 ### Replay-record retention
 
 The durable nonce table intentionally retains consumed request nonces until their request expiry. A bounded cleanup primitive, `pruneExpiredUnrealBridgeNonces`, now deletes expired rows in batches of at most 5,000 using `FOR UPDATE SKIP LOCKED`, so concurrent maintenance workers do not contend on the same rows. The helper is not called from the authorization request path and is not yet wired to a scheduled maintenance runner. A trusted server-side maintenance task must invoke it periodically before this prototype is suitable for sustained production traffic. Do not expose nonce cleanup as a user-controlled API.
 
 Not implemented:
-- Device enrollment/pairing and user-visible approval UI.
-- Device or project revocation APIs and project registration UI.
-- Desktop companion executable, OS credential-store integration, or outbound authenticated TLS/IPC transport.
+- Desktop companion executable and OS credential-store integration.
+- Outbound authenticated TLS/IPC transport, server-to-companion message delivery, reconnect, request dispatch, or local capability response.
+- Project registration UI and project-scoped device grant management UI.
 - Server-to-companion message delivery, reconnect, request dispatch, or local capability response.
 - Unreal Editor integration, build/test execution, Blueprint/asset authoring, profiling, or packaging.
 
-Migration `0010_unreal_bridge_security` and its database tests are part of the feature branch and CI. The migration has **not** been applied to a production database. The authorization prototype must not be described as a complete bridge or as an operational pairing system.
+Migration `0010_unreal_bridge_security` and its database tests are part of the feature branch and CI. The migration has **not** been applied to a production database. The server-side pairing flow is implemented, but must not be described as a complete bridge or as an operational local connection. The migration has not been applied to production.
 
 
 ## Scope
@@ -67,13 +70,15 @@ A direct local IPC transport may be used when a native desktop client is present
 
 ## Pairing and device identity
 
-Pairing must be an explicit, user-visible action:
-1. The user starts pairing from the local companion.
-2. The companion creates a cryptographically random, single-use pairing secret with at least 128 bits of entropy and a short expiry (recommended: five minutes).
-3. The user enters or scans the pairing code in an already authenticated Engineering Director session.
-4. The service binds the resulting device identity to the authenticated user and workspace and returns a short-lived enrollment response.
-5. The companion stores its long-lived device credential in the OS credential store, not in project files or plaintext configuration.
-6. Pairing secrets are single-use, rate-limited, never logged, and invalidated after success, expiry, or repeated failed attempts.
+The implemented server-side pairing ceremony currently works as follows:
+1. An authenticated tenant owner/admin starts pairing from the Engineering Director service.
+2. The service creates a cryptographically random 256-bit single-use secret and independent 256-bit challenge, with a five-minute expiry. Only the SHA-256 secret hash is persisted; the raw secret is returned once.
+3. The companion generates an Ed25519 key pair and signs the domain-separated payload containing protocol label, version, session ID, and challenge.
+4. The companion submits the session ID, one-time secret, public key, and proof signature to the completion endpoint. It does not need a user access token.
+5. The server locks the pending session, revalidates the initiating user's active owner/admin membership, verifies the secret in constant time and the Ed25519 proof, and registers the device while consuming the session atomically.
+6. Invalid attempts are counted and the session locks after five failures. Expired, consumed, locked, and invalid sessions fail closed.
+
+Still required: a desktop companion that securely stores its private key in the OS credential store, a user-facing start-pairing flow that hands the one-time material to that companion, and device-credential rotation/revocation in the companion itself.
 
 Use a public/private device key pair when the platform can store the private key securely. Otherwise, use a high-entropy random credential protected by the OS keychain and support rotation and revocation. Do not treat a user-entered short numeric PIN as a bearer credential.
 
