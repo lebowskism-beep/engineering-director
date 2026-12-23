@@ -104,7 +104,7 @@ VALUES
 
 DO $
 DECLARE
-  v_deleted integer;
+  v_deleted uuid;
   v_remaining integer;
 BEGIN
   WITH expired AS (
