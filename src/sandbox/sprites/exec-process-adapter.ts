@@ -9,6 +9,7 @@ import {
   renewSpritesExecAttachment,
   listSpritesExecOutputChunks,
   type SpritesExecIdentity,
+  type SpritesExecMutation,
   type SpritesExecRecord,
   type SpritesExecScope,
 } from "../../db/sprites-exec-registry.js";
@@ -522,7 +523,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       // never skips bytes that were acknowledged by the database.
       for (let offset = 0; offset < frame.data.byteLength; offset += 64 * 1024) {
         const bytes = frame.data.subarray(offset, Math.min(offset + 64 * 1024, frame.data.byteLength));
-        const persisted = await options.withTransaction((client) =>
+        const persisted: SpritesExecMutation = await options.withTransaction((client) =>
           appendSpritesExecOutputChunk(client, {
             ...scope,
             owner: options.workerId,

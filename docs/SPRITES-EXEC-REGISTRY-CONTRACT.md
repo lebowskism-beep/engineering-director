@@ -1,6 +1,6 @@
 # Sprites exec registry transaction contract
 
-Status: tenant-scoped SQL repository, metadata registry, binary output-ledger schema, injected Sprites exec process adapter, and authenticated WebSocket connector are implemented as separate components. Migration `0004_sprites_exec_registry.sql` defines process metadata; migration `0005_sprites_exec_output_ledger.sql` defines binary-safe stdout/stderr chunk storage. `src/db/sprites-exec-registry.ts` implements scoped metadata operations; `src/sandbox/sprites/exec-process-adapter.ts` coordinates spawn, session persistence, leases, byte streams, offset replay, and reconnects; `src/sandbox/sprites/websocket-connector.ts` constructs authenticated versioned exec/attach requests and remote kill calls through an injected server-side WebSocket factory. Connector tests cover request construction, attachment offsets, error mapping, and idempotent missing-session cancellation. Environment values are blocked from URL query strings unless explicitly opted in. CI applies both migrations and runs PostgreSQL constraint tests, but it does not yet prove concurrent worker behavior against a live shared database. The output ledger schema is not yet wired into the adapter: output bytes currently flow through bounded in-memory channels, and the metadata offset is not a durable replayable byte ledger. The WebSocket factory is backed by Undici for Node runtime handshake headers, but the connector is not yet wired to Eve's provider lifecycle. Do not treat this as end-to-end sandbox execution.
+Status: tenant-scoped SQL process metadata, a binary output ledger, an injected Sprites exec process adapter, and an authenticated WebSocket connector are implemented. Migration `0004_sprites_exec_registry.sql` defines process metadata; migration `0005_sprites_exec_output_ledger.sql` defines binary-safe stdout/stderr chunk storage. The repository's `appendSpritesExecOutputChunk()` updates the process output offset and inserts the corresponding chunk in the same caller-owned database transaction. The adapter writes bounded 64 KiB chunks before exposing them to consumers. On worker recovery, it reads ordered ledger pages, verifies contiguous offsets, replays persisted stdout/stderr, then continues the attached remote process at the committed output offset. A missing or inconsistent chunk fails closed rather than presenting incomplete output. The WebSocket connector is backed by Undici for Node handshake headers. The Eve provider remains opt-in and has not been live-tested against a provisioned Sprite. Process IDs are still random on the generic sandbox path and are not yet bound to Eve `ctx.callId` or a payload hash. Do not claim exactly-once command execution.
 
 ## Scope and invariants
 
@@ -48,13 +48,13 @@ Implement these as short SQL transactions or single conditional statements. All 
 - Keep the WebSocket attached for the command's lifetime whenever possible.
 - Persist each output chunk before exposing it to the consumer-facing stream. The append and process offset update must be one database transaction.
 - On transient socket loss, claim/retain the process record and reattach immediately using the saved remote session ID and last committed output offset.
-- Once the durable ledger is integrated, replay chunks by monotonically increasing sequence and byte offset. Consumers must be able to resume without depending on an in-memory stream buffer.
+- On worker recovery, replay chunks by monotonically increasing sequence and byte offset before consuming new frames from the attached remote socket. Consumers must not depend on the previous worker's in-memory stream buffer.
 - A process worker crash must not cause a second worker to attach concurrently while a valid lease exists.
 - A stale worker must be fenced out by owner + version + lease checks even if its old socket later emits frames.
 - If the provider's 30-second reattach window expires, preserve the fact that execution was lost. Do not report success, infer an exit code, or automatically repeat the command.
-- The existing adapter has not yet implemented durable output persistence or consumer acknowledgements. Until that work is complete, do not claim crash-safe output replay or exactly-once delivery.
+- The adapter persists and replays output chunks, but it does not yet implement consumer acknowledgements, ledger retention, or byte quotas. This provides worker-restart replay for retained chunks, not exactly-once delivery to a consumer.
 
-## Required tests before Eve provider integration
+## Required tests before enabling Sprites for customer workloads
 
 - Two workers race to claim one running process; exactly one claim succeeds.
 - A stale owner cannot renew, advance output, release another worker's lease, or set terminal state.
@@ -70,4 +70,4 @@ Implement these as short SQL transactions or single conditional statements. All 
 
 ## Gate
 
-Do not wire this repository into Eve or enable Sprites until SQL-backed concurrency tests, durable output-ledger repository tests, the injected WebSocket process adapter, cancellation tests, file-transfer tests, provider contract tests, and a no-customer-data live proof have passed. No migration has been applied to Neon and no Fly resource has been provisioned.
+Do not enable Sprites for customer workloads until SQL-backed concurrency tests, durable output-ledger repository tests, adapter recovery tests, cancellation tests, file-transfer tests, provider contract tests, output quotas/retention, and a no-customer-data live proof have passed. No migration has been applied to Neon and no Fly resource has been provisioned.
