@@ -613,7 +613,7 @@ export async function revokeUnrealBridgeProjectDiscovery(
        ON tenant.id = project.tenant_id
      INNER JOIN app.tenant_memberships AS membership
        ON membership.tenant_id = tenant.id
-      AND membership.user_subject = $5
+      AND membership.user_subject = $4
      WHERE grant_record.tenant_id = $1::uuid
        AND grant_record.project_id = $2::uuid
        AND grant_record.id = $3::uuid
@@ -628,7 +628,7 @@ export async function revokeUnrealBridgeProjectDiscovery(
        AND membership.status = 'active'
        AND membership.role IN ('owner', 'admin')
      RETURNING grant_record.id`,
-    [tenantId, projectId, grantId, "project:discover", revokedBySubject],
+    [tenantId, projectId, grantId, revokedBySubject],
   );
   return result.rowCount === 1 && result.rows.length === 1;
 }
