@@ -107,6 +107,8 @@ describe("Unreal bridge pairing persistence", () => {
     expect(sql).toContain("UPDATE app.unreal_bridge_pairing_sessions");
     expect(sql).toContain("status = 'consumed'");
     expect(sql).toContain("INSERT INTO app.unreal_bridge_devices");
+    expect(sql).toContain("display_name");
+    expect(sql).toContain("consumed.device_name");
     expect(sql).toContain("expires_at >");
     expect(values).toEqual([sessionId, deviceId, publicKeyPem, now, 5]);
   });
