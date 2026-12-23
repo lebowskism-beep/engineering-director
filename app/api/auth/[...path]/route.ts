@@ -5,9 +5,14 @@ export const runtime = "nodejs";
 type AuthHandlers = ReturnType<ReturnType<typeof getNeonAuth>["handler"]>;
 
 function privateAuthResponse(response: Response): Response {
-  response.headers.set("Cache-Control", "no-store");
-  response.headers.set("Pragma", "no-cache");
-  return response;
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
+  headers.set("Pragma", "no-cache");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export const GET: AuthHandlers["GET"] = async (...args) =>
