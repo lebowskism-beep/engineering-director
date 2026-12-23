@@ -72,7 +72,7 @@ describe("Unreal bridge durable command queue", () => {
     });
     expect(db.query).toHaveBeenCalledTimes(3);
     expect(db.query.mock.calls[1]?.[0]).toContain("attempts >= 5");
-    expect(db.query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF command SKIP LOCKED");
+    expect(db.query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF command, project, device, tenant, grant_record, membership SKIP LOCKED");
     expect(db.query.mock.calls[2]?.[0]).toContain("grant_record.status = 'active'");
     expect(db.query.mock.calls[2]?.[0]).toContain("command.attempts < 5");
   });
