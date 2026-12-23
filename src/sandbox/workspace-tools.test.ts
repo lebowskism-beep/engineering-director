@@ -10,6 +10,7 @@ vi.mock("../../agent/lib/workspace-revisions.js", () => ({
 }));
 
 vi.mock("../../agent/lib/workspace-operation.js", () => ({
+  requireCallerWorkspaceRepository: async () => undefined,
   beginWorkspaceOperation: async () => ({
     status: "claimed",
     operationId: "70000000-0000-4000-8000-000000000007",

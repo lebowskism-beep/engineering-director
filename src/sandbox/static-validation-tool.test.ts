@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+vi.mock("../../agent/lib/workspace-operation.js", () => ({
+  requireCallerWorkspaceRepository: vi.fn(async () => undefined),
+}));
+
 import validateWorkspaceFile from "../../agent/tools/validate_workspace_file.js";
 
 describe("validate_workspace_file tool", () => {
