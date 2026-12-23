@@ -981,7 +981,6 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         })(),
       };
       return createProcess(currentRecord, wrappedSocket, input.signal);
-    }
     },
   };
 }
