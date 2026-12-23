@@ -1,0 +1,181 @@
+use serde_json::Value;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+const MAX_UPROJECT_BYTES: u64 = 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalUnrealProjectMetadata {
+    pub display_name: String,
+}
+
+/// Inspect only the selected .uproject descriptor. The filesystem path is never returned.
+pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, String> {
+    reject_symlink_components(path)?;
+    if !path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("uproject"))
+    {
+        return Err("Select an Unreal .uproject descriptor.".to_owned());
+    }
+
+    let canonical_path = fs::canonicalize(path)
+        .map_err(|_| "The selected Unreal project descriptor is unavailable.".to_owned())?;
+    let metadata = fs::symlink_metadata(&canonical_path)
+        .map_err(|_| "The selected Unreal project descriptor is unavailable.".to_owned())?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err("The selected Unreal project descriptor must be a regular file.".to_owned());
+    }
+    if metadata.len() > MAX_UPROJECT_BYTES {
+        return Err("The Unreal project descriptor exceeds the 1 MiB inspection limit.".to_owned());
+    }
+
+    let mut file = File::open(&canonical_path)
+        .map_err(|_| "The selected Unreal project descriptor could not be opened.".to_owned())?;
+    let opened_metadata = file
+        .metadata()
+        .map_err(|_| "The selected Unreal project descriptor could not be inspected.".to_owned())?;
+    if !opened_metadata.is_file() || opened_metadata.len() > MAX_UPROJECT_BYTES {
+        return Err("The selected Unreal project descriptor is not a bounded regular file.".to_owned());
+    }
+
+    let mut bytes = Vec::with_capacity(opened_metadata.len() as usize);
+    file.take(MAX_UPROJECT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "The selected Unreal project descriptor could not be read.".to_owned())?;
+    if bytes.len() as u64 > MAX_UPROJECT_BYTES {
+        return Err("The Unreal project descriptor exceeds the 1 MiB inspection limit.".to_owned());
+    }
+
+    let descriptor: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "The selected .uproject descriptor is not valid JSON.".to_owned())?;
+    let object = descriptor
+        .as_object()
+        .ok_or_else(|| "The selected .uproject descriptor must contain a JSON object.".to_owned())?;
+    if object
+        .get("FileVersion")
+        .is_some_and(|version| !version.as_u64().is_some_and(|value| value > 0))
+    {
+        return Err("The .uproject descriptor has an invalid FileVersion.".to_owned());
+    }
+    if object.get("Modules").is_some_and(|modules| !modules.is_array()) {
+        return Err("The .uproject Modules field must be an array.".to_owned());
+    }
+    if object.get("Plugins").is_some_and(|plugins| !plugins.is_array()) {
+        return Err("The .uproject Plugins field must be an array.".to_owned());
+    }
+
+    let display_name = canonical_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| "The Unreal project filename is not valid Unicode.".to_owned())?
+        .to_owned();
+    if display_name.trim() != display_name
+        || display_name.is_empty()
+        || display_name.len() > 160
+        || display_name.chars().any(char::is_control)
+    {
+        return Err("The Unreal project filename is not a valid display name.".to_owned());
+    }
+
+    Ok(LocalUnrealProjectMetadata { display_name })
+}
+
+fn reject_symlink_components(path: &Path) -> Result<(), String> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|_| "The current directory is unavailable.".to_owned())?
+            .join(path)
+    };
+
+    let mut current = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {
+                current.push(component.as_os_str());
+            }
+            Component::ParentDir => {
+                current.push(component.as_os_str());
+            }
+            Component::Normal(_) => current.push(component.as_os_str()),
+        }
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|_| "A selected Unreal project path component is unavailable.".to_owned())?;
+        if metadata.file_type().is_symlink() {
+            return Err("The selected Unreal project path must not contain symbolic links.".to_owned());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use uuid::Uuid;
+
+    fn temp_project_path(extension: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join(format!("ed-unreal-project-{}", Uuid::new_v4()))
+            .join(format!("SampleGame.{extension}"))
+    }
+
+    #[test]
+    fn inspects_a_valid_project_descriptor_without_returning_its_path() {
+        let path = temp_project_path("uproject");
+        fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+        fs::write(
+            &path,
+            br#"{"FileVersion":3,"Modules":[],"Plugins":[]}"#,
+        )
+        .expect("descriptor");
+
+        let result = inspect_uproject(&path).expect("project metadata");
+        assert_eq!(
+            result,
+            LocalUnrealProjectMetadata {
+                display_name: "SampleGame".to_owned(),
+            }
+        );
+
+        fs::remove_dir_all(path.parent().expect("parent")).expect("cleanup");
+    }
+
+    #[test]
+    fn rejects_invalid_descriptors_extensions_and_oversized_files() {
+        let invalid = temp_project_path("uproject");
+        fs::create_dir_all(invalid.parent().expect("parent")).expect("directory");
+        fs::write(&invalid, b"not json").expect("descriptor");
+        assert!(inspect_uproject(&invalid).is_err());
+
+        let wrong_extension = invalid.with_extension("txt");
+        fs::write(&wrong_extension, b"{}").expect("file");
+        assert!(inspect_uproject(&wrong_extension).is_err());
+
+        let oversized = invalid.with_file_name("Large.uproject");
+        fs::write(&oversized, vec![b' '; (MAX_UPROJECT_BYTES + 1) as usize])
+            .expect("large descriptor");
+        assert!(inspect_uproject(&oversized).is_err());
+
+        fs::remove_dir_all(invalid.parent().expect("parent")).expect("cleanup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_descriptors() {
+        use std::os::unix::fs::symlink;
+
+        let real = temp_project_path("uproject");
+        fs::create_dir_all(real.parent().expect("parent")).expect("directory");
+        fs::write(&real, br#"{"FileVersion":3}"#).expect("descriptor");
+        let alias = real.with_file_name("Alias.uproject");
+        symlink(&real, &alias).expect("symlink");
+
+        assert!(inspect_uproject(&alias).is_err());
+        fs::remove_dir_all(real.parent().expect("parent")).expect("cleanup");
+    }
+}
