@@ -298,7 +298,8 @@ export function parseUnrealBridgeV2Request(
           value.outcome.report.displayName.length > 160 ||
           /[\u0000-\u001f\u007f]/.test(value.outcome.report.displayName) ||
           !(value.outcome.report.fileVersion === null ||
-            (Number.isSafeInteger(value.outcome.report.fileVersion) && value.outcome.report.fileVersion > 0)) ||
+            (typeof value.outcome.report.fileVersion === "number" &&
+             Number.isSafeInteger(value.outcome.report.fileVersion) && value.outcome.report.fileVersion > 0)) ||
           !(value.outcome.report.engineAssociation === null ||
             (typeof value.outcome.report.engineAssociation === "string" &&
              value.outcome.report.engineAssociation.trim() === value.outcome.report.engineAssociation &&
