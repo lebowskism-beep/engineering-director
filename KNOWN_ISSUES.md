@@ -95,17 +95,17 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Android debug APK build and artifact upload are now verified. Android CI run #51213048749 passed on commit `4ae5b1453f33a5427ed814cb3c04e453c46eb238`; artifact `engineering-director-android-debug` is 48,884,530 bytes and expires 2027-01-06.
 - Main platform CI run #51213048863 passed on the same commit, including PostgreSQL migrations, typecheck, unit tests, production builds, OAuth-page server test, self-hosted Eve health and internal Workflow-route checks, durable Workflow execution, and forced-process-restart recovery.
 - The APK has not been installed or exercised on a physical Android device. Real Preview browser authorization, callback handoff, secure persistence on-device, refresh/rotation against Neon, tenant/workspace selection, and live Eve interaction remain release gates.
-- The current app is an authentication and workspace-selection scaffold with an authenticated Eve health check. It does not yet provide the complete mobile agent workspace: streamed chat events, approvals, cancellation, reconnect, and session recovery still need implementation and device-level verification.
+- The native app now includes a first agent workspace with streamed chat, tool/task activity, cooperative cancellation, transcript restoration, and native approval/question decisions. Physical-device reconnect/resume and end-to-end live Preview behavior remain unverified.
 - The custom `engineeringdirector://oauth/callback` scheme is for controlled Preview testing only. Public release requires a verified Android App Link and the actual release certificate fingerprint.
 - The OAuth resource and public client are Preview-only test configuration. They must not be reused in a production build. No release signing key, production OAuth client/resource, production API host, or production deployment is configured.
-- Vercel exit remains incomplete until the Vercel Sandbox execution provider and AI Gateway routing are replaced and the remaining Vercel runtime dependencies are removed. The self-hosted Next.js/Eve CI proof does not itself complete the migration.
+- Vercel exit remains incomplete until both Vercel sandbox paths are replaced: Eve's per-session workspace provider and the separate disposable test/install execution provider. Vercel AI Gateway routing and the legacy Vercel OIDC output-service path must also be retired. Self-hosted Next.js/Eve CI does not complete this migration.
 
 ## Native Android agent workspace: implementation and verification status
 
 - A first native conversation workspace is now implemented on the feature branch. It uses Eve's typed Client SDK to create and attach durable sessions, send messages, stream reply events, surface tool/task activity, and request cooperative cancellation.
 - The local device stores only the active session ID in Android SecureStore. The authoritative transcript is fetched from the durable Eve session snapshot after restoration.
-- CI runs #51252317558 (main CI) and #51252317736 (Android native client CI) are pending/queued for the initial implementation. Do not treat this feature as build-verified until both pass.
-- Native approval/question controls are not implemented. When an approval or question interaction is encountered, the UI explains that a human decision is pending and directs the user to the web client. It does not auto-approve or silently continue.
+- Main platform CI run #51256688823 passed, including the interaction lifecycle unit tests and forced-process-restart recovery. Android run #51256688938 is still compiling the debug APK; do not claim the approval UI is APK-build-verified until artifact upload succeeds.
+- Native approval/question controls are implemented. The UI submits approve/deny, structured options, and free-text answers using the original interaction ID; restores pending requests from durable history; keeps sign-in interactions separate; and waits for authoritative settlement.
 - No physical-device test or live Preview conversation test has been completed for this increment.
 
 
@@ -116,3 +116,12 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Sign-in interactions are deliberately not rendered as approvals. They continue through the web sign-in flow.
 - Main platform CI run #51256139771 passed. Android run #51256139828 passed dependency installation, Expo compatibility, TypeScript, Metro export, and native project generation; Gradle APK compilation and artifact upload are still pending.
 - No physical-device test or live Preview approval/question interaction has been completed. The debug APK is not a release build.
+
+
+## Vercel-exit provider research update (2026-12-23)
+
+- Fly Sprites 2 is the leading candidate for a controlled sandbox proof of concept because it documents hardware-isolated persistent microVMs and host-enforced outbound egress policies. It is not provisioned or approved.
+- Sprites 2 is currently Virginia-only and is not covered by Fly's SOC 2 report or EU data-processing terms. Its JavaScript SDK also lacks several file read/list/move/delete methods on the v2 API; command execution is the documented workaround. These are evaluation and production-readiness gates.
+- Daytona remains a candidate, but current docs restrict per-sandbox `networkBlockAll` customization to Tier 3/4; Tier 3 requires a $500 top-up. No Daytona account or resource has been created.
+- The architecture now records two separate sandbox migrations: Eve's long-lived per-session workspace provider and the disposable test/install execution provider. Passing one does not complete the Vercel exit.
+- No external sandbox account, token, paid tier, or workload has been created.
