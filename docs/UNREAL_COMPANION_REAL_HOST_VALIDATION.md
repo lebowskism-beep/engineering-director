@@ -22,7 +22,7 @@ Use a local development server or an explicitly designated non-production test e
 - A paired-device management panel and a project inventory entry.
 - A local Unreal project containing a valid `.uproject` descriptor.
 - A supported Rust toolchain and the platform's OS credential-store service.
-- A private workstation account. Windows registry ACL verification and native file-ID identity checks are still outstanding, so do not use a shared or untrusted Windows profile for this validation.
+- A private workstation account. Windows native root file identity is implemented and covered by CI, but Windows registry ACL verification remains outstanding. Do not use a shared or untrusted Windows profile for this validation.
 
 The current transport requires outbound HTTPS for non-loopback server origins. Loopback development origins may use HTTP where the companion URL validator permits it.
 
