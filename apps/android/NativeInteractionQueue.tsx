@@ -11,16 +11,19 @@ import { APPROVE_OPTION_ID, DENY_OPTION_ID } from "eve/events";
 
 type Props = {
   interactions: readonly Interaction[];
+  awaitingSettlementIds: readonly string[];
   submittingInteractionId: string | null;
   onAnswer: (answer: Answer) => Promise<void>;
 };
 
 export function NativeInteractionQueue({
   interactions,
+  awaitingSettlementIds,
   submittingInteractionId,
   onAnswer,
 }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const awaiting = new Set(awaitingSettlementIds);
 
   if (interactions.length === 0) return null;
 
@@ -30,7 +33,7 @@ export function NativeInteractionQueue({
       {interactions.map((item) => {
         const request = item.request;
         const isSubmitting = submittingInteractionId === item.interactionId;
-        const answerPending = item.answer !== undefined;
+        const answerPending = item.answer !== undefined || awaiting.has(item.interactionId);
         const controlsDisabled = submittingInteractionId !== null || answerPending;
         const options = request.options?.length
           ? request.options
@@ -100,10 +103,7 @@ export function NativeInteractionQueue({
                   disabled={controlsDisabled || !(drafts[item.interactionId] ?? "").trim()}
                   onPress={() => {
                     const text = (drafts[item.interactionId] ?? "").trim();
-                    if (!text) return;
-                    void onAnswer({ interactionId: item.interactionId, text }).then(() => {
-                      setDrafts((current) => ({ ...current, [item.interactionId]: "" }));
-                    });
+                    if (text) void onAnswer({ interactionId: item.interactionId, text });
                   }}
                   style={[
                     styles.submit,
