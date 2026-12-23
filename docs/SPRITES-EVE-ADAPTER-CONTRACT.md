@@ -62,6 +62,20 @@ Sources reviewed:
 - `https://docs.fly.io/sprites/api/2026-12-01/websockets/attach-to-an-exec-session`
 - `https://docs.fly.io/sprites/api/2026-12-01/filesystem/write-a-file`
 
+## Sprites 2 filesystem transport
+
+The Sprites 2 filesystem surface is not equivalent to a normal POSIX filesystem API. Its documented read/list endpoints are not supported for Sprites 2; the supported HTTP file-write endpoint writes files as root. Do not use that endpoint for ordinary workspace files because root-owned files can become uneditable by the sandbox user.
+
+The current `src/sandbox/sprites/filesystem.ts` adapter therefore uses the process stream for workspace file operations:
+
+- Writes send a bounded binary framing header and file bytes through exec stdin. The fixed shell helper checks real paths against the configured workspace root, rejects symlink escapes, writes to a temporary file owned by the sandbox user, and atomically renames it into place.
+- Reads use `realpath` containment checks and base64 over stdout to preserve arbitrary bytes.
+- Removal uses `rm`/`rmdir` with parent-directory containment checks; recursive deletion is opt-in.
+- The workspace root is required. Lexical path checks are performed before starting a process, and remote realpath checks defend against existing symlink escapes.
+- Batch writes are sequential and are not a multi-file transaction. Per-file and aggregate size limits are enforced.
+
+The HTTP `PUT /fs/write` endpoint is reserved for short-lived command-script staging only. That script is written with mode `0644`, references a random path from the fixed WebSocket wrapper, and attempts to unlink itself immediately when execution begins. The working directory must be writable by the sandbox user. These staging files and interrupted atomic-write temporaries are ignored by Git.
+
 ## Critical durability boundary
 
 Eve's `SandboxConnection` is a live connection object. Its `spawn()` method can create processes after `start()` has returned, but the provider lifecycle's JSON `state` is returned only by `start()` and is later supplied to `resume()` / lifecycle hooks. The connection contract has no callback for updating that state when a later exec session is created.
