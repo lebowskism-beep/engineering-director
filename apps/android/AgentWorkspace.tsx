@@ -552,7 +552,19 @@ export function AgentWorkspace(props: Props) {
         onTranscript={handleVoiceTranscript}
         onReady={setVoiceController}
       />
-      <OfflineSpeechControls />
+      <OfflineSpeechControls
+        baseUrl={props.baseUrl}
+        tenantId={props.tenantId}
+        getAccessToken={props.getAccessToken}
+        fetch={props.fetch}
+        onSendTranscript={async (transcript) => {
+          const result = await sendMessage(transcript);
+          return {
+            replyText: result.replyText,
+            interactionRequired: result.interactionRequired,
+          };
+        }}
+      />
       {voiceTranscript.length > 0 ? (
         <View style={styles.voiceTranscriptPanel}>
           <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
