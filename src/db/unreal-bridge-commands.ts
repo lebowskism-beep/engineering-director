@@ -232,9 +232,12 @@ export async function finishUnrealBridgeCommand(
   tenantId: string,
   deviceId: string,
   commandId: string,
+  projectId: string,
+  grantId: string,
   outcome: { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly failureCode: string },
 ): Promise<boolean> {
-  if (!isValidTenantId(tenantId) || !validUuid(deviceId) || !validUuid(commandId)) {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId) || !validUuid(commandId) ||
+      !validUuid(projectId) || !validUuid(grantId)) {
     throw new Error("Unreal bridge command completion scope is invalid.");
   }
   let resultJson: string | null = null;
@@ -255,11 +258,11 @@ export async function finishUnrealBridgeCommand(
   }
   const result = await client.query(
     `UPDATE app.unreal_bridge_commands AS command
-     SET state = $4,
+     SET state = $6,
          lease_expires_at = NULL,
          finished_at = now(),
-         result = $5::jsonb,
-         failure_code = $6
+         result = $7::jsonb,
+         failure_code = $8
      FROM app.unreal_bridge_projects AS project
      INNER JOIN app.unreal_bridge_devices AS device
        ON device.tenant_id = project.tenant_id AND device.id = project.device_id
@@ -274,6 +277,8 @@ export async function finishUnrealBridgeCommand(
      WHERE command.tenant_id = $1::uuid
        AND command.device_id = $2::uuid
        AND command.id = $3::uuid
+       AND command.project_id = $4::uuid
+       AND command.grant_id = $5::uuid
        AND command.state = 'claimed'
        AND command.lease_expires_at > now()
        AND command.expires_at > now()
@@ -289,7 +294,7 @@ export async function finishUnrealBridgeCommand(
        AND tenant.status = 'active'
        AND membership.status = 'active'
      RETURNING command.id`,
-    [tenantId, deviceId, commandId, outcome.ok ? "completed" : "failed", resultJson, failureCode],
+    [tenantId, deviceId, commandId, projectId, grantId, outcome.ok ? "completed" : "failed", resultJson, failureCode],
   );
   return result.rowCount === 1;
 }
