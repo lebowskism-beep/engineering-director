@@ -121,6 +121,9 @@ Packaging is distinct from signing, store submission, release distribution, or p
 - Require explicit approval for deleting user assets, overwriting unrelated content, installing paid plugins/assets, accepting licenses, spending money, signing releases, publishing, or deploying.
 - Keep credentials and signing material out of source, logs, prompts, and generated artifacts.
 - Scope the local bridge to the selected project directory and explicit tool capabilities.
+- Treat project-discovery path validation as lexical validation only. The local filesystem provider must independently canonicalize the approved project root and every resolved file path, reject any path that escapes the root, and use race-resistant file opening where supported.
+- Do not follow symbolic links, Windows junctions, or reparse points during project inventory traversal. Report them as skipped entries unless a later, separately approved workflow defines a safe, explicit policy.
+- Reject absolute paths, traversal segments, alternate data streams, reserved Windows device names, trailing-dot/space segments, control characters, and oversized inputs before touching the filesystem.
 - Never expose arbitrary local filesystem or shell access merely because Unreal support is enabled.
 - Bound logs, process output, timeouts, and generated artifacts.
 - Record operations so an interrupted session can reconcile what actually happened.
