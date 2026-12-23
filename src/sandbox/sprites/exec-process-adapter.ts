@@ -834,7 +834,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         if (outcome === "failed") {
           // A terminal local failure must not leave the remote command running.
           try {
-            await cancelRemote();
+            await kill();
           } catch {
             // Preserve the original failure; reconciliation can inspect the remote process.
           }
