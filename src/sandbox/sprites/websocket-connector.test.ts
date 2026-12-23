@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createNodeSpritesWebSocketFactory,
   createSpritesWebSocketConnector,
   type SpritesWebSocketLike,
 } from "./websocket-connector.js";
@@ -183,6 +184,29 @@ describe("Sprites authenticated WebSocket connector", () => {
         data: JSON.stringify({ type: "session_info", session_id: "early-frame", tty: false }),
       },
     });
+  });
+
+  it("uses Undici's Node-only handshake headers and waits for the socket to open", async () => {
+    const fake = fakeSocket();
+    const constructor = vi.fn(function (
+      _url: string,
+      _options: { headers: Record<string, string> },
+    ) {
+      return fake.socket;
+    });
+    const factory = createNodeSpritesWebSocketFactory(
+      constructor as unknown as NonNullable<Parameters<typeof createNodeSpritesWebSocketFactory>[0]>,
+    );
+
+    const handle = await factory("wss://api.sprites.dev/v1/sprites/test/exec", {
+      headers: { authorization: "Bearer server-secret" },
+    });
+    expect(constructor).toHaveBeenCalledWith(
+      "wss://api.sprites.dev/v1/sprites/test/exec",
+      { headers: { authorization: "Bearer server-secret" } },
+    );
+    fake.listeners.get("open")?.();
+    await expect(handle.opened).resolves.toBeUndefined();
   });
 
 });
