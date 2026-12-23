@@ -5,6 +5,7 @@ import { withDatabaseTransaction } from "../../../../../src/db/transaction";
 import {
   cancelUnrealBridgeCommand,
   enqueueUnrealBridgeDiscoveryCommand,
+  listUnrealBridgeCommands,
 } from "../../../../../src/db/unreal-bridge-commands";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -125,3 +126,25 @@ export async function DELETE(request: Request): Promise<Response> {
     return reply({ error: "The discovery command could not be cancelled." }, 503);
   }
 }
+
+/** List recent command state and bounded metadata results for an active owner/admin. */
+export async function GET(request: Request): Promise<Response> {
+  const auth = await authenticateManager(request);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const projectId = url.searchParams.get("projectId") ?? undefined;
+  const rawLimit = url.searchParams.get("limit");
+  const limit = rawLimit === null ? 20 : Number(rawLimit);
+  if ((projectId !== undefined && !UUID_PATTERN.test(projectId)) ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    return reply({ error: "The command history filter is invalid." }, 400);
+  }
+  try {
+    const commands = await withDatabaseTransaction((client) =>
+      listUnrealBridgeCommands(client, auth.tenantId, auth.userSubject, projectId, limit));
+    return reply({ commands });
+  } catch {
+    return reply({ error: "The discovery command history is unavailable." }, 503);
+  }
+}
+
