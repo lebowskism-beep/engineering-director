@@ -4,6 +4,21 @@ import {
   type SpritesWebSocketLike,
 } from "./websocket-connector.js";
 
+function fakeFetch() {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/exec")) {
+      return new Response(JSON.stringify({
+        sessions: [{ id: "remote-exec-42" }, { id: "remote-exec" }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ name: "test-sprite" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+}
+
 function fakeSocket() {
   const listeners = new Map<string, (event?: unknown) => void>();
   const socket = {
@@ -25,6 +40,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
+      fetch: fakeFetch(),
     });
 
     await connector.connect({
@@ -96,6 +112,7 @@ describe("Sprites authenticated WebSocket connector", () => {
       webSocketFactory: vi.fn(() => {
         throw Object.assign(new Error("not found"), { status: 404 });
       }),
+      fetch: fakeFetch(),
     });
     await expect(missing.connect({
       spriteName: `ed-${"c".repeat(40)}`,
@@ -107,6 +124,7 @@ describe("Sprites authenticated WebSocket connector", () => {
       webSocketFactory: vi.fn(() => {
         throw Object.assign(new Error("unauthorized"), { status: 401 });
       }),
+      fetch: fakeFetch(),
     });
     await expect(unauthorized.connect({
       spriteName: `ed-${"c".repeat(40)}`,
