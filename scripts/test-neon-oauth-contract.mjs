@@ -232,9 +232,16 @@ try {
 
   const { payload: accessClaims, protectedHeader: accessHeader } = await verifyJwt(
     tokenResult.access_token,
-    { issuer: authBaseUrl, audience: resource },
+    {
+      issuer: authBaseUrl,
+      audience: resource,
+      requiredClaims: ["iss", "aud", "sub", "exp", "iat", "jti", "client_id"],
+    },
     "OAuth resource access token",
   );
+  if (accessHeader.typ !== "at+jwt") {
+    throw new Error("Neon OAuth access token must use the RFC 9068 at+jwt type.");
+  }
 
   const accessAudiences = Array.isArray(accessClaims.aud) ? accessClaims.aud : [accessClaims.aud];
   if (!accessAudiences.includes(resource)) {
@@ -285,6 +292,8 @@ try {
     oauth: {
       algorithm: accessHeader.alg,
       type: accessHeader.typ ?? null,
+      hasIssuedAt: typeof accessClaims.iat === "number",
+      hasJwtId: typeof accessClaims.jti === "string" && accessClaims.jti.length > 0,
       issuer: accessClaims.iss,
       audience: accessClaims.aud,
       clientId: accessClaims.client_id,
