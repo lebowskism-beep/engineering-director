@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  createUnrealBridgeDeviceSecret,
+  createUnrealBridgeDeviceKeyPair,
   signUnrealBridgeRequest,
   verifyUnrealBridgeSignedRequest,
 } from "./bridge-auth.js";
@@ -38,20 +38,19 @@ function capabilitiesRequest(): Extract<UnrealBridgeV2Request, { command: "capab
   };
 }
 
-function signed(request: UnrealBridgeV2Request, secret = createUnrealBridgeDeviceSecret()) {
-  return { secret, value: signUnrealBridgeRequest(request, secret) };
-}
-
 describe("authenticated Unreal bridge v2 requests", () => {
-  it("creates 256-bit device secrets", () => {
-    expect(createUnrealBridgeDeviceSecret()).toHaveLength(32);
+  it("creates an Ed25519 device key pair", () => {
+    const pair = createUnrealBridgeDeviceKeyPair();
+    expect(pair.privateKeyPem).toContain("PRIVATE KEY");
+    expect(pair.publicKeyPem).toContain("PUBLIC KEY");
   });
 
   it("authenticates a signed registered-project request and consumes its nonce", async () => {
     const request = projectRequest();
-    const { secret, value } = signed(request);
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(request, keys.privateKeyPem);
     const consumeNonce = vi.fn(async () => true);
-    await expect(verifyUnrealBridgeSignedRequest(value, secret, consumeNonce, now)).resolves.toEqual({
+    await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, consumeNonce, now)).resolves.toEqual({
       ok: true, request,
     });
     expect(consumeNonce).toHaveBeenCalledWith({
@@ -61,62 +60,66 @@ describe("authenticated Unreal bridge v2 requests", () => {
 
   it("authenticates a capabilities request without a project grant", async () => {
     const request = capabilitiesRequest();
-    const { secret, value } = signed(request);
-    await expect(verifyUnrealBridgeSignedRequest(value, secret, async () => true, now))
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(request, keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, async () => true, now))
       .resolves.toEqual({ ok: true, request });
   });
 
   it("rejects a modified request and does not consume its nonce", async () => {
-    const { secret, value } = signed(projectRequest());
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(projectRequest(), keys.privateKeyPem);
     const consumeNonce = vi.fn(async () => true);
     const tampered = {
       ...value,
       request: { ...value.request, projectId: "e31f6a70-0d84-4e36-9a62-7b8c0d1e2f30" },
     };
-    await expect(verifyUnrealBridgeSignedRequest(tampered, secret, consumeNonce, now))
+    await expect(verifyUnrealBridgeSignedRequest(tampered, keys.publicKeyPem, consumeNonce, now))
       .resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
     expect(consumeNonce).not.toHaveBeenCalled();
   });
 
-  it("rejects incorrect secrets and malformed envelopes", async () => {
-    const { value } = signed(projectRequest());
-    await expect(verifyUnrealBridgeSignedRequest(value, createUnrealBridgeDeviceSecret(), async () => true, now))
+  it("rejects incorrect keys and malformed envelopes", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const wrongKeys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(projectRequest(), keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(value, wrongKeys.publicKeyPem, async () => true, now))
       .resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
-    await expect(verifyUnrealBridgeSignedRequest({ ...value, extra: true }, Buffer.alloc(32), async () => true, now))
+    await expect(verifyUnrealBridgeSignedRequest({ ...value, extra: true }, keys.publicKeyPem, async () => true, now))
       .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
-    await expect(verifyUnrealBridgeSignedRequest(value, Buffer.alloc(31), async () => true, now))
-      .resolves.toMatchObject({ ok: false, reason: "invalid_secret" });
+    await expect(verifyUnrealBridgeSignedRequest(value, "not a key", async () => true, now))
+      .resolves.toMatchObject({ ok: false, reason: "invalid_public_key" });
   });
 
   it("rejects expired, future-dated, and excessively long-lived requests before nonce storage", async () => {
-    const secret = createUnrealBridgeDeviceSecret();
+    const keys = createUnrealBridgeDeviceKeyPair();
     const consumeNonce = vi.fn(async () => true);
-    const expired = projectRequest({ expiresAt: now });
-    await expect(verifyUnrealBridgeSignedRequest(signUnrealBridgeRequest(expired, secret), secret, consumeNonce, now))
-      .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
-
-    const future = projectRequest({ issuedAt: now + 60_000, expiresAt: now + 90_000 });
-    await expect(verifyUnrealBridgeSignedRequest(signUnrealBridgeRequest(future, secret), secret, consumeNonce, now))
-      .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
-
-    const longLived = projectRequest({ expiresAt: now + 6 * 60_000 });
-    await expect(verifyUnrealBridgeSignedRequest(signUnrealBridgeRequest(longLived, secret), secret, consumeNonce, now))
-      .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
+    for (const request of [
+      projectRequest({ expiresAt: now }),
+      projectRequest({ issuedAt: now + 60_000, expiresAt: now + 90_000 }),
+      projectRequest({ expiresAt: now + 6 * 60_000 }),
+    ]) {
+      const value = signUnrealBridgeRequest(request, keys.privateKeyPem);
+      await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, consumeNonce, now))
+        .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
+    }
     expect(consumeNonce).not.toHaveBeenCalled();
   });
 
   it("rejects replayed nonces and fails closed when durable replay storage is unavailable", async () => {
-    const { secret, value } = signed(projectRequest());
-    await expect(verifyUnrealBridgeSignedRequest(value, secret, async () => false, now))
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(projectRequest(), keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, async () => false, now))
       .resolves.toMatchObject({ ok: false, reason: "replayed_request" });
-    await expect(verifyUnrealBridgeSignedRequest(value, secret, async () => { throw new Error("database unavailable"); }, now))
+    await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, async () => { throw new Error("database unavailable"); }, now))
       .resolves.toMatchObject({ ok: false, reason: "replay_store_unavailable" });
   });
 
   it("rejects unsupported nested commands", async () => {
-    const { secret, value } = signed(projectRequest());
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const value = signUnrealBridgeRequest(projectRequest(), keys.privateKeyPem);
     const tampered = { ...value, request: { ...value.request, command: "run-shell", commandText: "id" } };
-    await expect(verifyUnrealBridgeSignedRequest(tampered, secret, async () => true, now))
+    await expect(verifyUnrealBridgeSignedRequest(tampered, keys.publicKeyPem, async () => true, now))
       .resolves.toMatchObject({ ok: false, reason: "invalid_envelope" });
   });
 });
