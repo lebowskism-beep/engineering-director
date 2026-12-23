@@ -4,6 +4,7 @@ import {
   completeUnrealBridgePairingSession,
   createUnrealBridgePairingSession,
   lockPendingUnrealBridgePairingSession,
+  pruneExpiredUnrealBridgePairingSessions,
   recordUnrealBridgePairingFailure,
 } from "./unreal-bridge-pairing.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -131,6 +132,35 @@ describe("Unreal bridge pairing persistence", () => {
     await expect(completeUnrealBridgePairingSession(client.asClient, {
       sessionId, deviceId, publicKeyPem: rsaPublicKeyPem,
     }, now)).rejects.toThrow("completion input is invalid");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Unreal bridge pairing session cleanup", () => {
+  it("prunes in bounded batches with skip-locked concurrency", async () => {
+    const client = createClient([{ id: sessionId }, { id: deviceId }], 2);
+    await expect(pruneExpiredUnrealBridgePairingSessions(client.asClient, 250, now)).resolves.toBe(2);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("status IN ('pending', 'locked', 'expired')");
+    expect(sql).toContain("status = 'consumed'");
+    expect(sql).toContain("interval '7 days'");
+    expect(sql).toContain("FOR UPDATE SKIP LOCKED");
+    expect(sql).toContain("LIMIT $1");
+    expect(values).toEqual([250, now]);
+  });
+
+  it("returns zero when no sessions are eligible for cleanup", async () => {
+    const client = createClient([], 0);
+    await expect(pruneExpiredUnrealBridgePairingSessions(client.asClient, 100, now)).resolves.toBe(0);
+  });
+
+  it("rejects invalid batch sizes and clocks before querying", async () => {
+    const client = createClient();
+    for (const size of [0, -1, 1.5, 5_001]) {
+      await expect(pruneExpiredUnrealBridgePairingSessions(client.asClient, size, now)).rejects.toThrow("cleanup options are invalid");
+    }
+    await expect(pruneExpiredUnrealBridgePairingSessions(client.asClient, 10, -1)).rejects.toThrow("cleanup options are invalid");
     expect(client.query).not.toHaveBeenCalled();
   });
 });
