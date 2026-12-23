@@ -1,12 +1,24 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { neonManagedAuth, verifyNeonAccessToken } from "./neon-managed-auth.js";
+import {
+  authenticateNeonUser,
+  neonManagedAuth,
+  verifyNeonAccessToken,
+  verifyNeonOAuthAccessToken,
+} from "./neon-managed-auth.js";
 import { DEFAULT_AGENT_MODEL } from "../ai/model-catalog.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
 const issuer = "https://auth.example.test";
 const authBaseUrl = `${issuer}/neondb/auth`;
+const oauthResource = "https://api.example.test";
+const oauthClientId = "engineering-director-preview-client";
+const oauthConfig = {
+  issuer: authBaseUrl,
+  resource: oauthResource,
+  clientIds: [oauthClientId],
+};
 
 describe("Neon Managed Better Auth verification", () => {
   let jwks: ReturnType<typeof createLocalJWKSet>;
@@ -15,6 +27,11 @@ describe("Neon Managed Better Auth verification", () => {
   let wrongIssuerToken: string;
   let wrongAudienceToken: string;
   let fullPathIssuerToken: string;
+  let validOAuthToken: string;
+  let wrongOAuthIssuerToken: string;
+  let wrongOAuthAudienceToken: string;
+  let wrongOAuthClientToken: string;
+  let wrongOAuthTypeToken: string;
 
   beforeAll(async () => {
     vi.stubEnv("NEON_AUTH_BASE_URL", authBaseUrl);
@@ -67,6 +84,57 @@ describe("Neon Managed Better Auth verification", () => {
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(privateKey);
+
+    const oauthClaims = {
+      client_id: oauthClientId,
+      scope: "openid offline_access",
+    };
+    const oauthAudiences = [oauthResource, `${authBaseUrl}/oauth2/userinfo`];
+
+    validOAuthToken = await new SignJWT(oauthClaims)
+      .setProtectedHeader({ alg: "EdDSA", typ: "at+jwt", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience(oauthAudiences)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
+    wrongOAuthIssuerToken = await new SignJWT(oauthClaims)
+      .setProtectedHeader({ alg: "EdDSA", typ: "at+jwt", kid: "engineering-director-test" })
+      .setIssuer(`${authBaseUrl}/wrong`)
+      .setAudience(oauthAudiences)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
+    wrongOAuthAudienceToken = await new SignJWT(oauthClaims)
+      .setProtectedHeader({ alg: "EdDSA", typ: "at+jwt", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience("https://attacker.example.test")
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
+    wrongOAuthClientToken = await new SignJWT({ ...oauthClaims, client_id: "attacker-client" })
+      .setProtectedHeader({ alg: "EdDSA", typ: "at+jwt", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience(oauthAudiences)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
+    wrongOAuthTypeToken = await new SignJWT(oauthClaims)
+      .setProtectedHeader({ alg: "EdDSA", typ: "JWT", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience(oauthAudiences)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
   });
 
   afterAll(() => {
@@ -79,6 +147,52 @@ describe("Neon Managed Better Auth verification", () => {
     await expect(verifyNeonAccessToken(wrongIssuerToken, jwks, issuer)).rejects.toThrow();
     await expect(verifyNeonAccessToken(wrongAudienceToken, jwks, issuer)).rejects.toThrow();
     await expect(verifyNeonAccessToken(fullPathIssuerToken, jwks, issuer)).rejects.toThrow();
+  });
+
+  it("verifies Neon OAuth access tokens with a separate issuer, resource audience, type, and client allowlist", async () => {
+    await expect(verifyNeonOAuthAccessToken(validOAuthToken, jwks, oauthConfig)).resolves.toEqual({
+      userSubject,
+      clientId: oauthClientId,
+      scopes: ["openid", "offline_access"],
+    });
+    await expect(verifyNeonOAuthAccessToken(wrongOAuthIssuerToken, jwks, oauthConfig)).rejects.toThrow();
+    await expect(verifyNeonOAuthAccessToken(wrongOAuthAudienceToken, jwks, oauthConfig)).rejects.toThrow();
+    await expect(verifyNeonOAuthAccessToken(wrongOAuthClientToken, jwks, oauthConfig)).rejects.toThrow();
+    await expect(verifyNeonOAuthAccessToken(wrongOAuthTypeToken, jwks, oauthConfig)).rejects.toThrow();
+
+    // The two Neon token classes must never be interchangeable.
+    await expect(verifyNeonOAuthAccessToken(validToken, jwks, oauthConfig)).rejects.toThrow();
+    await expect(verifyNeonAccessToken(validOAuthToken, jwks, issuer)).rejects.toThrow();
+  });
+
+  it("authenticates an OAuth access token through the tenant-scoped Eve principal path", async () => {
+    const resolveMembership = vi.fn(async () => ({
+      tenantId,
+      userSubject,
+      role: "owner" as const,
+    }));
+    const auth = neonManagedAuth({
+      jwks,
+      issuer,
+      oauth: oauthConfig,
+      resolveMembership,
+      resolveDefaultWorkspaces: vi.fn(async () => []),
+      resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    });
+    const request = new Request("https://agent.example.test/eve/v1/session", {
+      headers: {
+        authorization: `Bearer ${validOAuthToken}`,
+        "x-engineering-director-tenant": tenantId,
+      },
+    });
+
+    await expect(auth(request)).resolves.toMatchObject({
+      authenticator: "neon-managed-better-auth",
+      principalId: `${tenantId}:${userSubject}`,
+      subject: userSubject,
+      attributes: { tenantId, tenantRole: "owner", userSubject },
+    });
+    expect(resolveMembership).toHaveBeenCalledWith(tenantId, userSubject);
   });
 
   it("maps a verified identity to a tenant-scoped Eve user principal", async () => {
