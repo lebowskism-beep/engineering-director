@@ -8,6 +8,10 @@ const MAX_UPROJECT_BYTES: u64 = 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalUnrealProjectMetadata {
     pub display_name: String,
+    pub file_version: Option<u64>,
+    pub engine_association: Option<String>,
+    pub module_names: Vec<String>,
+    pub plugin_names: Vec<String>,
 }
 
 /// Inspect only the selected .uproject descriptor. The filesystem path is never returned.
@@ -75,6 +79,18 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
         return Err("The .uproject Plugins field must be an array.".to_owned());
     }
 
+    let file_version = object.get("FileVersion").and_then(Value::as_u64);
+    let engine_association = match object.get("EngineAssociation") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if !value.trim().is_empty()
+            && value.trim() == value
+            && value.len() <= 128
+            && !value.chars().any(char::is_control) => Some(value.clone()),
+        Some(_) => return Err("The .uproject EngineAssociation field is invalid.".to_owned()),
+    };
+    let module_names = parse_descriptor_names(object.get("Modules"), "module")?;
+    let plugin_names = parse_descriptor_names(object.get("Plugins"), "plugin")?;
+
     let display_name = canonical_path
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -88,7 +104,36 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
         return Err("The Unreal project filename is not a valid display name.".to_owned());
     }
 
-    Ok(LocalUnrealProjectMetadata { display_name })
+    Ok(LocalUnrealProjectMetadata {
+        display_name,
+        file_version,
+        engine_association,
+        module_names,
+        plugin_names,
+    })
+}
+
+fn parse_descriptor_names(value: Option<&Value>, label: &str) -> Result<Vec<String>, String> {
+    let Some(value) = value else { return Ok(Vec::new()) };
+    let entries = value.as_array().ok_or_else(|| format!("The .uproject {label} list is invalid."))?;
+    if entries.len() > 128 {
+        return Err(format!("The .uproject {label} list exceeds its entry limit."));
+    }
+    let mut names = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let object = entry.as_object().ok_or_else(|| format!("A .uproject {label} entry is invalid."))?;
+        let name = object.get("Name").and_then(Value::as_str)
+            .ok_or_else(|| format!("A .uproject {label} entry has no valid name."))?;
+        if name.trim() != name || name.is_empty() || name.len() > 128
+            || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        {
+            return Err(format!("A .uproject {label} name is invalid."));
+        }
+        names.push(name.to_owned());
+    }
+    names.sort_unstable();
+    names.dedup();
+    Ok(names)
 }
 
 fn reject_symlink_project_entries(path: &Path) -> Result<(), String> {
@@ -141,6 +186,10 @@ mod tests {
             result,
             LocalUnrealProjectMetadata {
                 display_name: "SampleGame".to_owned(),
+                file_version: Some(3),
+                engine_association: None,
+                module_names: Vec::new(),
+                plugin_names: Vec::new(),
             }
         );
 
