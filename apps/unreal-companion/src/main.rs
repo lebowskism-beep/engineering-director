@@ -10,14 +10,14 @@ use engineering_director_unreal_companion::{
         create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
         validate_project_registration_url, validate_server_url, PairingPayload, PairingResponse,
     },
+    project::inspect_uproject,
 };
-use project::inspect_uproject;
 use reqwest::{redirect::Policy, Client, StatusCode};
 use rpassword::prompt_password;
+use serde::Deserialize;
 use serde_json::json;
 use std::path::PathBuf;
 use std::time::Duration;
-use serde::Deserialize;
 use uuid::Uuid;
 use zeroize::Zeroize;
 
