@@ -373,8 +373,13 @@ export function AgentWorkspace(props: Props) {
       const session = client.sessions.attach(sessionId);
       const delivery = await session.respond([answer]);
       setStatus("Response submitted. Waiting for authoritative confirmation…");
-      const result = await consume(delivery);
       const pendingDelegationId = pendingVoiceDelegationRef.current;
+      const result = await consume(
+        delivery,
+        pendingDelegationId
+          ? (progress) => voiceControllerRef.current?.sendProgress(pendingDelegationId, progress)
+          : undefined,
+      );
       if (result.interactionSettled && pendingDelegationId) {
         voiceControllerRef.current?.sendCommentary(
           pendingDelegationId,
