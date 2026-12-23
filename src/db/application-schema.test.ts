@@ -9,7 +9,12 @@ const modelPreferencesMigration = readFileSync(
   new URL("../../db/migrations/0002_user_model_preferences.sql", import.meta.url),
   "utf8",
 );
-const workspaceSnapshotsMigration = readFileSync(
+
+const spritesExecRegistryMigration = readFileSync(
+  new URL("../../db/migrations/0004_sprites_exec_registry.sql", import.meta.url),
+  "utf8",
+);
+\nconst workspaceSnapshotsMigration = readFileSync(
   new URL("../../db/migrations/0003_workspace_snapshots.sql", import.meta.url),
   "utf8",
 );
@@ -76,6 +81,20 @@ describe("application foundation migration contract", () => {
     expect(workspaceSnapshotsMigration).toContain("workspaces_last_checkpoint_fk");
     expect(workspaceSnapshotsMigration).toContain("'needs_reconciliation'");
     expect(workspaceSnapshotsMigration).toContain("VALUES ('0003_workspace_snapshots')");
+  });
+
+
+  it("creates a tenant-scoped durable Sprites exec registry without storing process payloads", () => {
+    expect(spritesExecRegistryMigration).toContain("CREATE TABLE IF NOT EXISTS app.sprites_exec_processes");
+    expect(spritesExecRegistryMigration).toContain("FOREIGN KEY (tenant_id, eve_session_id)");
+    expect(spritesExecRegistryMigration).toContain("REFERENCES app.agent_sessions (tenant_id, eve_session_id)");
+    expect(spritesExecRegistryMigration).toContain("UNIQUE (tenant_id, exec_session_id)");
+    expect(spritesExecRegistryMigration).toContain("output_offset bigint NOT NULL DEFAULT 0");
+    expect(spritesExecRegistryMigration).toContain("version bigint NOT NULL DEFAULT 0");
+    expect(spritesExecRegistryMigration).toContain("attach_lease_expires_at timestamptz");
+    expect(spritesExecRegistryMigration).toContain("lifecycle_state IN ('starting', 'running', 'exited', 'cancelled', 'lost', 'failed')");
+    expect(spritesExecRegistryMigration).toContain("VALUES ('0004_sprites_exec_registry')");
+    expect(spritesExecRegistryMigration).not.toMatch(/\b(command|environment|stdout|stderr|output_bytes|credential)\s+(text|jsonb|bytea)/i);
   });
 
   it("records the migration in the same transaction", () => {
