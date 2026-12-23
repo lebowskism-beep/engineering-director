@@ -58,6 +58,7 @@ import {
   getCallerWorkspaceDatabaseRevision,
   getCallerWorkspaceDatabaseRevisionState,
   withWorkspaceSnapshotLock,
+  requireCallerWorkspaceRepository,
 } from "./workspace-operation.js";
 
 const ctx = { session: { id: "eve-session-abc" } } as never;
@@ -139,6 +140,12 @@ describe("workspace snapshot coordination", () => {
     });
     await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("write access");
     expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("binds read tools to the caller's selected durable workspace repository", async () => {
+    await expect(requireCallerWorkspaceRepository(ctx, "acme/engineering-director")).resolves.toBeUndefined();
+    await expect(requireCallerWorkspaceRepository(ctx, "other/private-repo")).rejects.toThrow("does not match");
+    expect(mock.getWorkspaceDatabaseRevisionState).toHaveBeenCalledTimes(2);
   });
 
   it("returns the durable workspace revision for the verified caller", async () => {

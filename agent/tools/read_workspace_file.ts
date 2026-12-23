@@ -13,6 +13,7 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
+    await requireCallerWorkspaceRepository(ctx, target.repository);
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: target.path });
     if (content === null) {

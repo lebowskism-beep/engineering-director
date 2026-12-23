@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { MAX_WORKSPACE_FILE_BYTES, workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 import { validateStaticWorkspaceFile } from "../../src/sandbox/static-validation.js";
 
 export default defineTool({
@@ -11,6 +12,7 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
+    await requireCallerWorkspaceRepository(ctx, target.repository);
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: target.path });
     if (content === null) {
