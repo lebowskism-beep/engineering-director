@@ -107,6 +107,7 @@ describe("Unreal bridge durable command queue", () => {
       ok: true, result: { projectName: "My Game", fileCount: 12 },
     })).resolves.toBe(true);
     expect(db.query.mock.calls[0]?.[0]).toContain("command.lease_expires_at > now()");
+    expect(db.query.mock.calls[0]?.[0]).toContain("command.expires_at > now()");
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.id = command.grant_id");
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.status = 'active'");
     expect(db.query.mock.calls[0]?.[0]).toContain("command.state = 'claimed'");
