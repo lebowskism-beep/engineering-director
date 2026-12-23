@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import type { SpritesExecProcess } from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { SPRITES_WORKSPACE_ROOT } from "../providers/sprites-sandbox.js";
 import { environment } from "../sandbox.js";
@@ -115,6 +116,10 @@ export default defineTool({
     ].join("\n"),
   },
   async execute(input, ctx) {
+    const caller = requireWorkspaceCaller(ctx);
+    if (caller.tenantRole === "viewer") {
+      throw new Error("An active workspace member with write access is required to run commands.");
+    }
     if (process.env.ENGINEERING_DIRECTOR_SANDBOX_PROVIDER !== "sprites") {
       throw new Error("Durable command execution requires the opt-in Sprites sandbox.");
     }
