@@ -61,18 +61,24 @@ function sameOrigin(request: Request): boolean {
   }
 }
 
+function privateJson(body: unknown, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return Response.json(body, { ...init, headers });
+}
+
 async function identityOrResponse(request: Request) {
   try {
     const identity = await authenticateNeonUser(request);
     if (!identity) {
-      return { response: Response.json({ error: "Sign in to continue." }, { status: 401 }) };
+      return { response: privateJson({ error: "Sign in to continue." }, { status: 401 }) };
     }
     return { identity };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const status = message.includes("invalid or expired") ? 401 : 503;
     return {
-      response: Response.json(
+      response: privateJson(
         { error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." },
         { status },
       ),
@@ -87,9 +93,9 @@ export async function GET(request: Request): Promise<Response> {
     const tenants = await withDatabaseTransaction((client) =>
       readTenantOptions(client, auth.identity.userSubject),
     );
-    return Response.json({ tenants });
+    return privateJson({ tenants });
   } catch {
-    return Response.json({ error: "Organizations could not be loaded." }, { status: 503 });
+    return privateJson({ error: "Organizations could not be loaded." }, { status: 503 });
   }
 }
 
