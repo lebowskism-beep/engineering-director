@@ -274,3 +274,16 @@ The exact locked Eve 1.24.0 Next.js adapter supports the self-hosted architectur
 **Decision:** Do not introduce a second service-authentication scheme for self-hosting. Once the Vercel runtime/output-service route is removed, delete the conditional `vercelOidc()` branch and import. Keep Neon Managed Auth as the user/client authentication boundary and keep the separately gated CI restart bearer test-only. Do not remove the compatibility branch while any Vercel runtime still serves the agent.
 
 The remaining Vercel-specific pieces are therefore deployment/runtime compatibility, not a missing auth protocol: remove the Vercel runtime, then remove its conditional OIDC verifier in the same verified cutover.
+
+## Authoritative Preview state correction (2026-12-23)
+
+This section supersedes earlier environment-state statements in this ADR where they conflict with the live read-only inspection recorded here.
+
+- The connected Neon project is `engineering-director-preview`, with its isolated `preview` branch in `aws-us-east-2`.
+- The private `engineering-workspaces` Object Storage bucket **exists** on that branch. It was observed empty at the latest inspection. Earlier statements in this ADR saying that no bucket exists are stale.
+- The application schema is **not** present: the latest catalog inspection found no `app` schema, `app.schema_migrations` ledger, or application tables. Application migrations have not been applied to this Preview database. Earlier statements implying migration application or live snapshot persistence are stale.
+- The current Vercel Preview environment-variable listing for `feat/android-native-client-final` returned no variables. The branch-scoped storage credential is therefore not verified as wired into the application runtime. Earlier claims that it is stored in Vercel Preview variables are stale.
+- No live storage PUT/GET/read-back/integrity/cleanup test has passed. Bucket existence alone does not establish runtime connectivity or storage readiness.
+- No migration, storage write, deployment, or production change was performed as part of this inspection.
+
+The bucket's existence and the absence of application migrations are separate facts. Do not infer one from the other. Before a live acceptance test, independently verify the exact Preview branch, current free-tier entitlement/quota, runtime credential wiring, and rollback boundary.
