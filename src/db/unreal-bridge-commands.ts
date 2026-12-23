@@ -240,10 +240,12 @@ export async function finishUnrealBridgeCommand(
   let resultJson: string | null = null;
   let failureCode: string | null = null;
   if (outcome.ok) {
-    resultJson = JSON.stringify(outcome.result);
-    if (resultJson === undefined || new TextEncoder().encode(resultJson).byteLength > MAX_RESULT_BYTES) {
+    const encodedResult = JSON.stringify(outcome.result);
+    if (typeof encodedResult !== "string" ||
+        new TextEncoder().encode(encodedResult).byteLength > MAX_RESULT_BYTES) {
       throw new Error("Unreal bridge command result exceeds the size limit.");
     }
+    resultJson = encodedResult;
     JSON.parse(resultJson);
   } else {
     failureCode = outcome.failureCode;
