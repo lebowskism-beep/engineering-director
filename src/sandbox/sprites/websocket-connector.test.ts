@@ -168,7 +168,7 @@ describe("Sprites authenticated WebSocket connector", () => {
       command: "true",
       workingDirectory: "/workspace",
     });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(fake.listeners.has("message")).toBe(true));
     fake.listeners.get("message")?.({
       data: JSON.stringify({ type: "session_info", session_id: "early-frame", tty: false }),
     });
