@@ -448,14 +448,16 @@ input::placeholder, textarea::placeholder { color: #9aa5ae; }
 }
 
 
-/* The sign-in surface is a fixed viewport, not a scrolling document. */
+/* Both first-party and OAuth sign-in surfaces are fixed viewports, not scrolling documents. */
 html:has(.auth-shell),
-body:has(.auth-shell) {
+body:has(.auth-shell),
+html:has(.oauth-page),
+body:has(.oauth-page) {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
 }
-.auth-shell {
+.auth-shell, .oauth-page {
   height: 100vh;
   height: 100dvh;
   inset: 0;
@@ -471,29 +473,51 @@ body:has(.auth-shell) {
   width: 100%;
   z-index: 1;
 }
-.auth-card {
+.auth-card, .oauth-card {
   flex: 0 1 auto;
   max-height: 100%;
   min-height: 0;
 }
+.oauth-page {
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  position: fixed;
+  width: 100%;
+  z-index: 1;
+}
 @media (max-height: 700px) {
-  .auth-card { padding: 22px 24px; }
+  .auth-card, .oauth-card { padding: 22px 24px; }
   .auth-card .brand-mark { margin-bottom: 14px; }
   .auth-card > .muted { margin-bottom: 16px; }
   .auth-tabs { margin-bottom: 14px; }
   .stack-form { gap: 11px; }
   .auth-card .auth-footnote { margin-top: 14px; }
+  .oauth-card h1 { font-size: 28px; margin-bottom: 8px; }
+  .oauth-form { gap: 11px; margin-top: 18px; }
+  .oauth-footnote { margin-top: 14px; }
 }
 @media (max-height: 560px) {
-  .auth-card { padding: 14px 20px; }
+  .auth-card, .oauth-card { padding: 14px 20px; }
   .auth-card .brand-mark { height: 32px; margin-bottom: 8px; width: 32px; }
-  .auth-card h1 { font-size: 26px; margin-bottom: 7px; }
-  .auth-card > .muted { font-size: 12px; margin-bottom: 10px; }
+  .auth-card h1, .oauth-card h1 { font-size: 24px; margin-bottom: 7px; }
+  .auth-card > .muted, .oauth-card > .muted { font-size: 12px; margin-bottom: 10px; }
   .auth-tabs { margin-bottom: 9px; padding: 3px; }
   .auth-tabs button { padding: 7px; }
   .stack-form { gap: 8px; }
   .stack-form label { gap: 5px; }
   .stack-form input { padding: 9px 11px; }
+  .oauth-form { gap: 7px; margin-top: 12px; }
+  .oauth-form label { gap: 4px; }
+  .oauth-form input { min-height: 38px; padding: 7px 10px; }
+  .oauth-actions { gap: 8px; margin-top: 12px; }
+  .oauth-footnote { margin-top: 9px; }
   .primary-button.full-width { padding: 10px; }
 }
 
