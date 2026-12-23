@@ -19,9 +19,8 @@ const spriteName = "ed-" + "a".repeat(40);
 describe("Sprites 2 filesystem adapter", () => {
   it("writes raw bytes through the versioned fs/write API and verifies the receipt", async () => {
     const bytes = Uint8Array.of(0, 255, 1, 65);
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({
-      path: "/workspace/data.bin", size: bytes.byteLength,
-    }), { status: 200 }));
+    const fetcher = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(JSON.stringify({ path: "/workspace/data.bin", size: bytes.byteLength }), { status: 200 }));
     const spawn = vi.fn(async () => processResult(new Uint8Array()));
     const fs = createSpritesFilesystem({ token: "server-secret", spriteName, fetch: fetcher, spawn });
     await fs.writeFiles([{ path: "/workspace/data.bin", content: bytes }]);
@@ -76,11 +75,13 @@ describe("Sprites 2 filesystem adapter", () => {
     });
     const fs = createSpritesFilesystem({ token: "token", spriteName, spawn });
     await fs.removePath("/workspace/it's a file");
-    await fs.removePath("/workspace/old-folder", { recursive: true, force: true });
+    await fs.removePath("/workspace/old-folder", { recursive: true });
+    await fs.removePath("/workspace/force-folder", { recursive: true, force: true });
     expect(commands[0]).toContain("'/workspace/it'\\''s a file'");
     expect(commands[0]).toContain("rmdir --");
     expect(commands[0]).not.toContain("rm -rf");
-    expect(commands[1]).toBe("rm -rf -- '/workspace/old-folder'");
+    expect(commands[1]).toBe("rm -r -- '/workspace/old-folder'");
+    expect(commands[2]).toBe("rm -rf -- '/workspace/force-folder'");
   });
 
   it("rejects protected roots, duplicate paths, and oversized writes before side effects", async () => {
@@ -88,6 +89,9 @@ describe("Sprites 2 filesystem adapter", () => {
     const spawn = vi.fn(async () => processResult(new Uint8Array()));
     const fs = createSpritesFilesystem({ token: "token", spriteName, fetch: fetcher, spawn });
     await expect(fs.removePath("/workspace")).rejects.toThrow("protected");
+    await expect(fs.removePath("/workspace/../etc")).rejects.toThrow("invalid");
+    await expect(fs.writeFiles([{ path: "/workspace/../etc/passwd", content: new Uint8Array() }]))
+      .rejects.toThrow("invalid");
     await expect(fs.writeFiles([
       { path: "/workspace/a", content: new Uint8Array() },
       { path: "/workspace/a", content: new Uint8Array() },
