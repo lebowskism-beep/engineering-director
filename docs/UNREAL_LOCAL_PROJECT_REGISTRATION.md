@@ -32,7 +32,7 @@ A production store adapter must:
 - Treat missing, corrupt, or inaccessible storage as unavailable. Never silently create an empty registry and imply that prior registrations remain active.
 - Support explicit project revocation and credential revocation before exposing project operations.
 
-The TypeScript service still uses an injected store interface and does not itself provide durable persistence. Separately, the native Rust companion implements a versioned JSON registry in the per-user application data directory. It uses bounded reads, an inter-process lock, atomic replacement, and restrictive Unix directory/file permissions. On Windows it relies on the inherited LocalAppData profile ACL; explicit ACL verification is outstanding. Unix root device/inode identity is captured and rechecked. Windows native file-ID identity is not yet implemented.
+The TypeScript service still uses an injected store interface and does not itself provide durable persistence. Separately, the native Rust companion implements a versioned JSON registry in the per-user application data directory. It uses bounded reads, an inter-process lock, atomic replacement, and restrictive Unix directory/file permissions. On Windows it relies on the inherited LocalAppData profile ACL; explicit ACL verification is outstanding. Unix root device/inode identity is captured and rechecked. Windows root volume serial and file index are captured and rechecked through a handle opened with reparse-point following disabled.
 
 ## Security boundary
 
