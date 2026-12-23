@@ -65,9 +65,10 @@ async fn pair(server_url: &str) -> Result<()> {
         "Paste the one-time pairing JSON from Engineering Director (input hidden): ",
     )
     .context("Could not read the pairing payload.")?;
-    let mut payload: PairingPayload = serde_json::from_str(&raw_payload)
-        .context("The pairing payload is not valid JSON or contains unexpected fields.")?;
+    let parsed_payload = serde_json::from_str::<PairingPayload>(&raw_payload);
     raw_payload.zeroize();
+    let mut payload = parsed_payload
+        .context("The pairing payload is not valid JSON or contains unexpected fields.")?;
     payload
         .validate(now_unix_ms().map_err(anyhow::Error::msg)?)
         .map_err(anyhow::Error::msg)?;
@@ -81,9 +82,12 @@ async fn pair(server_url: &str) -> Result<()> {
 
     // Save the private key before the network request. If the response is lost,
     // the recover command can promote this pending key after the device ID is known.
-    store_pending_key(&session_id, &private_key).context(
-        "Could not store the device key in the OS credential store. Pairing was not sent.",
-    )?;
+    if let Err(error) = store_pending_key(&session_id, &private_key) {
+        private_key.zeroize();
+        return Err(error).context(
+            "Could not store the device key in the OS credential store. Pairing was not sent.",
+        );
+    }
     private_key.zeroize();
 
     let mut request_body = json!({
