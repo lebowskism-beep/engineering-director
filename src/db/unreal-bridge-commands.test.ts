@@ -4,6 +4,7 @@ import {
   claimUnrealBridgeCommand,
   enqueueUnrealBridgeDiscoveryCommand,
   finishUnrealBridgeCommand,
+  listUnrealBridgeCommands,
 } from "./unreal-bridge-commands.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
@@ -183,4 +184,60 @@ describe("Unreal bridge durable command queue", () => {
     })).rejects.toThrow("completion scope is invalid");
     expect(db.query).not.toHaveBeenCalled();
   });
+  it("lists bounded owner/admin command history with metadata-only results", async () => {
+    const db = clientWith([{
+      rows: [{
+        id: commandId,
+        device_id: deviceId,
+        project_id: projectId,
+        grant_id: grantId,
+        operation: "project:discover",
+        state: "completed",
+        created_at_ms: "1800000000000",
+        expires_at_ms: "1800000120000",
+        finished_at_ms: "1800000005000",
+        attempt: 1,
+        result: {
+          displayName: "My Game",
+          fileVersion: 3,
+          engineAssociation: "5.4",
+          moduleNames: ["Game"],
+          pluginNames: ["Niagara"],
+          localProjectLinked: true,
+          descriptorValidated: true,
+          metadataOnly: true,
+        },
+        failure_code: null,
+        requested_by_subject: "owner-subject",
+        cancelled_by_subject: null,
+      }],
+      rowCount: 1,
+    }]);
+    const commands = await listUnrealBridgeCommands(
+      db.value, tenantId, "owner-subject", projectId, 10,
+    );
+    expect(commands).toEqual([expect.objectContaining({
+      commandId, deviceId, projectId, grantId,
+      state: "completed",
+      createdAt: 1_800_000_000_000,
+      expiresAt: 1_800_000_120_000,
+      finishedAt: 1_800_000_005_000,
+      result: expect.objectContaining({ moduleNames: ["Game"], metadataOnly: true }),
+      requestedBySubject: "owner-subject",
+      cancelledBySubject: null,
+    })]);
+    expect(db.query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
+    expect(db.query.mock.calls[0]?.[1]).toEqual([tenantId, "owner-subject", projectId, 10]);
+  });
+
+  it("rejects invalid command history filters", async () => {
+    const db = clientWith([]);
+    await expect(listUnrealBridgeCommands(db.value, "bad", "owner-subject"))
+      .rejects.toThrow("history scope is invalid");
+    await expect(listUnrealBridgeCommands(db.value, tenantId, "owner-subject", "bad"))
+      .rejects.toThrow("history scope is invalid");
+    await expect(listUnrealBridgeCommands(db.value, tenantId, "owner-subject", undefined, 51))
+      .rejects.toThrow("history scope is invalid");
+  });
+
 });
