@@ -16,9 +16,9 @@ The remote agent must never call the picker with a path argument or provide eith
 1. Require absolute paths from the picker adapter.
 2. Require the selected root to be a real directory, then canonicalize it with `realpath`.
 3. Require the selected descriptor to be lexically contained beneath the canonical root and end in `.uproject`.
-4. Pass the descriptor through `readLocalUnrealProject`, which independently validates path components, rejects symlinks/junctions, checks containment, and applies inventory limits.
+4. Pass the descriptor through `readLocalUnrealProject`, which rejects a symlinked root and descriptor, independently validates path components, checks containment, applies inventory limits, and reads the descriptor in bounded chunks with before/after file identity and size checks.
 5. Generate a random opaque project UUID and capture root device/inode identity metadata.
-6. Insert through an atomic store operation. Duplicate roots and storage failures do not produce a successful registration.
+6. Recheck the selected root's device/inode identity after inspection, then insert through an atomic store operation. Duplicate roots and storage failures do not produce a successful registration.
 
 The service does not write files or execute processes.
 
@@ -42,13 +42,13 @@ The registration service is not yet connected to the server-side project registr
 
 ## Verification
 
-The unit tests cover successful selection, picker cancellation, descriptor path escape, symlink rejection, duplicate registration, persistence failure, and malformed picker paths. Full TypeScript/unit/build/CI verification is pending for the implementation commit.
+The unit tests cover successful selection, picker cancellation, descriptor path escape, symlinked roots and descriptors, duplicate registration, persistence failure, malformed picker paths, successful revalidation, and rejection after root replacement. CI run `51378303464` passed all 26 steps on the bounded-reader and root-revalidation implementation, including typecheck, unit tests, application builds, OAuth verification, self-hosted smoke tests, durable Workflow evaluation, and process-restart recovery.
 
 
 ## Revalidation before reuse
 
 The service also exports `verifyRegisteredLocalUnrealProject`. Before each local operation, callers should reload a registration from the trusted local store and invoke this verifier rather than treating a prior successful check as a permanent grant.
 
-The verifier checks the canonical root path, directory type, device and inode identity captured at registration, and re-runs the bounded project reader. It rejects a replaced or redirected root and unavailable/invalid project descriptors. This detects common root replacement and symlink changes, but does not eliminate filesystem time-of-check/time-of-use races. A native companion still needs OS-level isolation and should open/use project resources through the constrained reader/provider rather than trusting cached paths.
+The verifier checks the canonical root path, directory type, device and inode identity captured at registration, and re-runs the bounded project reader. It checks root identity again after inspection and rejects a replaced or redirected root and unavailable/invalid project descriptors. This detects common root replacement and symlink changes, but does not eliminate filesystem time-of-check/time-of-use races. A native companion still needs OS-level isolation and should open/use project resources through the constrained reader/provider rather than trusting cached paths.
 
 Additional tests cover successful revalidation and rejection after the registered root is deleted and recreated.
