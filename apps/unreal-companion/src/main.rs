@@ -1,7 +1,7 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use engineering_director_unreal_companion::{
-    bridge_protocol::{register_project_request, sign_request},
+    bridge_protocol::{discover_project_request, register_project_request, sign_request},
     credentials::{
         discard_pending_key, load_device_signing_key, load_device_tenant_id, promote_pending_key,
         store_pending_key, validate_tenant_binding,
@@ -12,7 +12,8 @@ use engineering_director_unreal_companion::{
     },
     pairing::{
         create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
-        validate_project_registration_url, validate_server_url, PairingPayload, PairingResponse,
+        validate_project_discovery_url, validate_project_registration_url, validate_server_url,
+        PairingPayload, PairingResponse,
     },
     project::inspect_uproject,
 };
@@ -77,6 +78,21 @@ enum Command {
         project_id: String,
         #[arg(long)]
         device_id: String,
+    },
+    /// Discover metadata for one project using an owner-granted read-only capability.
+    DiscoverProject {
+        /// Engineering Director origin, for example https://app.example.com
+        #[arg(long)]
+        server_url: String,
+        /// Paired device ID shown in the Engineering Director device inventory.
+        #[arg(long)]
+        device_id: String,
+        /// Server project ID shown in the project inventory.
+        #[arg(long)]
+        project_id: String,
+        /// Active read-only discovery grant ID shown in the project inventory.
+        #[arg(long)]
+        grant_id: String,
     },
     /// Register an explicitly selected local .uproject descriptor with the paired device.
     RegisterProject {
@@ -170,6 +186,12 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Command::DiscoverProject {
+            server_url,
+            device_id,
+            project_id,
+            grant_id,
+        } => discover_project(&server_url, &device_id, &project_id, &grant_id).await,
         Command::RegisterProject {
             server_url,
             device_id,
@@ -180,12 +202,114 @@ async fn main() -> Result<()> {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ProjectDiscoveryResponse {
+    discovered: bool,
+    #[serde(rename = "projectId")]
+    project_id: String,
+    #[serde(rename = "deviceId")]
+    device_id: String,
+    #[serde(rename = "displayName")]
+    display_name: String,
+    #[serde(rename = "registeredAt")]
+    registered_at: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ProjectRegistrationResponse {
     registered: bool,
     #[serde(rename = "projectId")]
     project_id: String,
     #[serde(rename = "displayName")]
     display_name: String,
+}
+
+async fn discover_project(
+    server_url: &str,
+    device_id: &str,
+    project_id: &str,
+    grant_id: &str,
+) -> Result<()> {
+    Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
+    Uuid::parse_str(project_id).context("The project ID is invalid.")?;
+    Uuid::parse_str(grant_id).context("The discovery grant ID is invalid.")?;
+
+    let endpoint = validate_project_discovery_url(server_url).map_err(anyhow::Error::msg)?;
+    let tenant_id = load_device_tenant_id(device_id)
+        .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
+    let signing_key = load_device_signing_key(device_id)
+        .context("The paired device signing key is unavailable in the OS credential store.")?;
+    let request = discover_project_request(
+        device_id,
+        project_id,
+        grant_id,
+        now_unix_ms().map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let signed = sign_request(request, &signing_key).map_err(anyhow::Error::msg)?;
+    let body = serde_json::to_vec(&signed).context("Could not encode the signed discovery request.")?;
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(Policy::none())
+        .no_proxy()
+        .build()
+        .context("Could not initialize the HTTPS client.")?;
+    let response = match client
+        .post(endpoint)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("x-engineering-director-tenant", &tenant_id)
+        .body(body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => bail!("The project discovery request failed ({error}). No project files were transferred."),
+    };
+
+    if !response.status().is_success() {
+        bail!("Project discovery was rejected with HTTP {}.", response.status());
+    }
+
+    let discovered: ProjectDiscoveryResponse = response
+        .json()
+        .await
+        .context("The project discovery response was invalid.")?;
+    if !discovered.discovered
+        || discovered.project_id != project_id
+        || discovered.device_id != device_id
+        || discovered.display_name.is_empty()
+        || discovered.display_name.len() > 160
+        || discovered.display_name.chars().any(char::is_control)
+        || discovered.registered_at == 0
+    {
+        bail!("The server returned invalid project discovery metadata.");
+    }
+
+    println!(
+        "Discovered '{}' ({}) on paired device {}.",
+        discovered.display_name, discovered.project_id, discovered.device_id
+    );
+    println!("Registered at Unix milliseconds: {}.", discovered.registered_at);
+
+    let registry_path = default_registry_path()?;
+    let local = list_projects(&registry_path)?
+        .into_iter()
+        .find(|record| {
+            record.server_project_id == project_id && record.device_id == device_id
+        });
+    if let Some(record) = local {
+        validate_tenant_binding(&record.tenant_id, &tenant_id)?;
+        let verified = inspect_registered_project(&registry_path, project_id, device_id)?;
+        if verified.display_name != discovered.display_name {
+            bail!("The local project descriptor name does not match the registered server metadata.");
+        }
+        println!("Verified local project root: {}", verified.canonical_root.display());
+    } else {
+        println!("No local project path is linked on this machine. Use link-project to associate a selected .uproject file.");
+    }
+    println!("This operation returned metadata only. No project files were read or transferred.");
+    Ok(())
 }
 
 async fn register_project(server_url: &str, device_id: &str, project_file: &Path) -> Result<()> {
@@ -284,7 +408,7 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
         local_record.display_name, registered.project_id, tenant_id
     );
     println!("Only the project ID and display name were sent. The local filesystem path and descriptor contents were not transmitted.");
-    println!("The local project path is stored only in the per-user companion registry. Project discovery and Unreal Editor control are not yet available.");
+    println!("The local project path is stored only in the per-user companion registry. Signed read-only metadata discovery is available with an owner-granted permission; project file access and Unreal Editor control are not yet available.");
     Ok(())
 }
 
