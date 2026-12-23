@@ -34,7 +34,8 @@ The public types are in Eve 1.24.0 `packages/eve/src/sandbox/provider.ts` and `p
 - Support attach/re-attach by exec session ID and output byte offset. The documented reattach window is only 30 seconds after disconnect.
 - Treat token expiry, Sprite/server restart, transient close, process exit, and expired reattach window as distinct states. A transient close must not be reported as process completion.
 - Use a safe, bounded file-transfer protocol over exec until Sprites 2 file API operations are supported. Validate absolute paths, reject traversal/NUL, and pass paths as safely quoted data, never by concatenating untrusted path text into shell source. Bound file size, command duration, and transfer chunks.
-- Cancellation must close/abort the remote process tree and be idempotent. Closing a local socket alone is not proof that the command stopped.
+- Cancellation must signal the remote process tree through a separately bounded cleanup request; never pass the already-aborted execution signal to the kill request. Closing a local socket alone is not proof that the command stopped.
+- Attachment leases must continue renewing while bounded output queues apply backpressure, not only while waiting for the next WebSocket event.
 
 ## Official JavaScript SDK assessment
 
