@@ -45,10 +45,9 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 37 platform and build tools
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools;platforms;android-37;build-tools;37.0.0"
 
       - name: Install locked Android dependencies
         working-directory: apps/android
