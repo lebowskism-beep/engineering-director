@@ -52,7 +52,14 @@ function safeProjectPath(value: unknown): value is string {
 
   const segments = value.split("/");
   return (
-    segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..") &&
+    segments.every((segment) =>
+      segment.length > 0 &&
+      segment !== "." &&
+      segment !== ".." &&
+      !segment.includes(":") &&
+      !/[. ]$/.test(segment) &&
+      !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(segment),
+    ) &&
     value.toLowerCase().endsWith(".uproject")
   );
 }
