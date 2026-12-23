@@ -4,6 +4,7 @@ import {
   defineSandboxProvider,
   SandboxSessionGoneError,
   type SandboxPrepareContext,
+  type SandboxPreparedArtifact,
   type SandboxSessionContext,
 } from "eve/sandbox/provider";
 import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/tenant-caller.js";
@@ -31,12 +32,12 @@ import { createSpritesFilesystem } from "../../src/sandbox/sprites/filesystem.js
 export const SPRITES_WORKSPACE_ROOT = "/home/sprite/workspace";
 const SPRITES_BOOTSTRAP_DIRECTORY = "/home/sprite";
 
-interface SpritesArtifact {
+interface SpritesArtifact extends Record<string, SandboxPreparedArtifact> {
   protocolVersion: 1;
   templateKey: string;
 }
 
-interface SpritesProviderState {
+interface SpritesProviderState extends Record<string, SandboxPreparedArtifact> {
   protocolVersion: 1;
   tenantId: string;
   workspaceId: string;
@@ -307,7 +308,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     async onSessionEnd(
       ctx: SandboxSessionContext,
       state: Readonly<SpritesProviderState> | null,
-      options: { signal?: AbortSignal },
+      options: { signal?: AbortSignal; reason: "completed" | "expired" | "failed" | "deleted" },
     ) {
       const caller = resolveCaller(ctx);
       if (state) validateState(state, ctx, caller);
