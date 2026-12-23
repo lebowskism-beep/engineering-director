@@ -1,0 +1,299 @@
+import {
+  SpritesExecConnectError,
+  type SpritesExecConnector,
+  type SpritesExecSocket,
+  type SpritesExecSocketEventOrClose,
+  type SpritesExecSocketRequest,
+} from "./exec-process-adapter.js";
+
+const API_BASE_URL = "https://api.sprites.dev/v1";
+const API_VERSION = "2026-12-01";
+
+interface SpritesWebSocketMessageEvent {
+  data: string | Uint8Array | ArrayBuffer;
+}
+
+interface SpritesWebSocketCloseEvent {
+  code: number;
+  reason?: string | Uint8Array;
+}
+
+interface SpritesWebSocketErrorEvent {
+  error?: unknown;
+  message?: string;
+}
+
+/** Minimal surface implemented by Node WebSocket clients that support custom headers. */
+export interface SpritesWebSocketLike {
+  readonly readyState: number;
+  binaryType: string;
+  addEventListener(
+    type: "open",
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void;
+  addEventListener(
+    type: "message",
+    listener: (event: SpritesWebSocketMessageEvent) => void,
+  ): void;
+  addEventListener(
+    type: "close",
+    listener: (event: SpritesWebSocketCloseEvent) => void,
+    options?: { once?: boolean },
+  ): void;
+  addEventListener(
+    type: "error",
+    listener: (event: SpritesWebSocketErrorEvent) => void,
+    options?: { once?: boolean },
+  ): void;
+  send(data: Uint8Array): void;
+  close(): void;
+}
+
+export interface SpritesWebSocketFactoryOptions {
+  headers: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/**
+ * The factory must use a server-side WebSocket implementation that supports
+ * handshake headers. Browser WebSocket is intentionally not accepted because
+ * it cannot safely send the required Bearer authorization header.
+ */
+export type SpritesWebSocketFactory = (
+  url: string,
+  options: SpritesWebSocketFactoryOptions,
+) => SpritesWebSocketLike | Promise<SpritesWebSocketLike>;
+
+export interface SpritesWebSocketConnectorOptions {
+  token: string;
+  webSocketFactory: SpritesWebSocketFactory;
+  fetch?: typeof globalThis.fetch;
+}
+
+function mapHttpFailure(status: number, message: string): SpritesExecConnectError {
+  if (status === 401 || status === 403) {
+    return new SpritesExecConnectError("unauthorized", message);
+  }
+  if (status === 404) {
+    return new SpritesExecConnectError("not_found", message);
+  }
+  if (status === 400 || status === 426) {
+    return new SpritesExecConnectError("rejected", message);
+  }
+  return new SpritesExecConnectError("transient", message);
+}
+
+function mapFactoryFailure(error: unknown): SpritesExecConnectError {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof error.status === "number"
+  ) {
+    return mapHttpFailure(error.status, "Sprites rejected the WebSocket upgrade.");
+  }
+  return new SpritesExecConnectError(
+    "transient",
+    error instanceof Error ? error.message : "Sprites WebSocket connection failed.",
+  );
+}
+
+function closeReason(value: string | Uint8Array | undefined): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Uint8Array) return new TextDecoder().decode(value);
+  return "";
+}
+
+function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<SpritesExecSocketEventOrClose> {
+  const queue: SpritesExecSocketEventOrClose[] = [];
+  const waiters: Array<(value: IteratorResult<SpritesExecSocketEventOrClose>) => void> = [];
+  let ended = false;
+
+  function push(event: SpritesExecSocketEventOrClose): void {
+    const waiter = waiters.shift();
+    if (waiter) waiter({ done: false, value: event });
+    else queue.push(event);
+  }
+
+  function end(): void {
+    ended = true;
+    while (waiters.length > 0 && queue.length === 0) {
+      waiters.shift()!({ done: true, value: undefined });
+    }
+  }
+
+  socket.addEventListener("message", (event) => {
+    if (
+      typeof event.data === "string" ||
+      event.data instanceof ArrayBuffer ||
+      event.data instanceof Uint8Array
+    ) {
+      push({ type: "message", data: event.data });
+    } else {
+      push({
+        type: "close",
+        code: 1011,
+        reason: "Sprites WebSocket returned an unsupported message type.",
+      });
+      end();
+      socket.close();
+    }
+  });
+
+  socket.addEventListener("error", (event) => {
+    push({
+      type: "close",
+      code: 1011,
+      reason: event.message || "Sprites WebSocket transport error.",
+    });
+    end();
+    socket.close();
+  });
+
+  socket.addEventListener("close", (event) => {
+    push({ type: "close", code: event.code, reason: closeReason(event.reason) });
+    end();
+  });
+
+  return {
+    [Symbol.asyncIterator]() {
+      return {
+        async next(): Promise<IteratorResult<SpritesExecSocketEventOrClose>> {
+          if (queue.length > 0) {
+            return { done: false, value: queue.shift()! };
+          }
+          if (ended) return { done: true, value: undefined };
+          return new Promise((resolve) => waiters.push(resolve));
+        },
+      };
+    },
+  };
+}
+
+function validateRequest(request: SpritesExecSocketRequest): void {
+  if (
+    !/^ed-[0-9a-f]{40}$/.test(request.spriteName) ||
+    (request.sessionId !== undefined &&
+      (!request.sessionId || request.sessionId.length > 255 || /[\u0000-\u001f]/.test(request.sessionId))) ||
+    (request.outputOffset !== undefined &&
+      (!Number.isSafeInteger(request.outputOffset) || request.outputOffset < 0))
+  ) {
+    throw new SpritesExecConnectError("rejected", "Sprites exec connection identity is invalid.");
+  }
+  if (request.sessionId === undefined) {
+    if (
+      typeof request.command !== "string" ||
+      request.command.length === 0 ||
+      request.command.length > 256 * 1024 ||
+      typeof request.workingDirectory !== "string" ||
+      !request.workingDirectory.startsWith("/")
+    ) {
+      throw new SpritesExecConnectError("rejected", "Sprites exec command request is invalid.");
+    }
+  }
+}
+
+export function createSpritesWebSocketConnector(
+  options: SpritesWebSocketConnectorOptions,
+): SpritesExecConnector {
+  const token = options.token.trim();
+  if (!token || token.length > 8192) {
+    throw new Error("A valid server-side Sprites API token is required.");
+  }
+  const fetcher = options.fetch ?? globalThis.fetch;
+
+  async function connect(request: SpritesExecSocketRequest): Promise<SpritesExecSocket> {
+    validateRequest(request);
+    if (request.signal?.aborted) {
+      throw request.signal.reason ?? new Error("Operation aborted.");
+    }
+
+    const path = request.sessionId === undefined
+      ? `/sprites/${encodeURIComponent(request.spriteName)}/exec`
+      : `/sprites/${encodeURIComponent(request.spriteName)}/exec/${encodeURIComponent(request.sessionId)}`;
+    const url = new URL(path, API_BASE_URL);
+    if (request.sessionId === undefined) {
+      // Eve supplies a Bash script. Pass it as one argument rather than
+      // interpolating user-controlled values into the transport URL structure.
+      url.searchParams.append("cmd", "/bin/bash");
+      url.searchParams.append("cmd", "-lc");
+      url.searchParams.append("cmd", request.command!);
+      url.searchParams.set("dir", request.workingDirectory!);
+      url.searchParams.set("tty", "false");
+      for (const [key, value] of Object.entries(request.env ?? {})) {
+        url.searchParams.append("env", `${key}=${value}`);
+      }
+    } else if (request.outputOffset !== undefined) {
+      url.searchParams.set("output_offset", String(request.outputOffset));
+    }
+
+    let socket: SpritesWebSocketLike;
+    try {
+      socket = await options.webSocketFactory(url.toString(), {
+        headers: {
+          authorization: `Bearer ${token}`,
+          "sprites-api-version": API_VERSION,
+        },
+        ...(request.signal ? { signal: request.signal } : {}),
+      });
+    } catch (error) {
+      throw mapFactoryFailure(error);
+    }
+
+    socket.binaryType = "arraybuffer";
+    if (request.signal?.aborted) {
+      socket.close();
+      throw request.signal.reason ?? new Error("Operation aborted.");
+    }
+
+    const events = createSocketEvents(socket);
+    return {
+      events,
+      send(data) {
+        if (socket.readyState !== 1) {
+          throw new SpritesExecConnectError("transient", "Sprites WebSocket is not open.");
+        }
+        socket.send(data);
+      },
+      close() {
+        if (socket.readyState === 0 || socket.readyState === 1) socket.close();
+      },
+    };
+  }
+
+  async function kill(input: {
+    spriteName: string;
+    sessionId: string;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    if (
+      !/^ed-[0-9a-f]{40}$/.test(input.spriteName) ||
+      !input.sessionId ||
+      input.sessionId.length > 255
+    ) {
+      throw new SpritesExecConnectError("rejected", "Sprites kill identity is invalid.");
+    }
+    const response = await fetcher(
+      `${API_BASE_URL}/sprites/${encodeURIComponent(input.spriteName)}/exec/${encodeURIComponent(input.sessionId)}/kill`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "sprites-api-version": API_VERSION,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ signal: "TERM" }),
+        ...(input.signal ? { signal: input.signal } : {}),
+        redirect: "error",
+      },
+    );
+    if (response.ok || response.status === 404) {
+      await response.text();
+      return;
+    }
+    throw mapHttpFailure(response.status, "Sprites rejected the remote process cancellation request.");
+  }
+
+  return { connect, kill };
+}
