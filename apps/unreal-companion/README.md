@@ -64,7 +64,7 @@ Remove only the local mapping:
 ed-unreal-companion unlink-project --project-id <server-project-id> --device-id <paired-device-id>
 ```
 
-Unlinking does not delete server metadata or revoke project grants. This does not yet grant project capabilities, transfer project files, discover the local project over a live connection, run commands, or control Unreal Editor.
+Unlinking does not delete server metadata or revoke project grants. A tenant owner/admin can separately grant or revoke the initial read-only `project:discover` capability from the Engineering Director project inventory. That grant currently authorizes the server-side request check only; it does not transfer project files or discover the local project over a live connection.
 
 ## Recovery
 
@@ -91,7 +91,7 @@ The repository CI workflow builds and tests the package on Ubuntu, Windows, and 
 
 ## Current limitations
 
-This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, grant project capabilities, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require authenticated outbound transport, a strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file and persist its local mapping in the per-user registry described above.
+This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, dispatch discovery requests to the local project registry, read project files, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require authenticated outbound transport, a strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file and persist its local mapping in the per-user registry described above.
 
 
 ## CI binaries
