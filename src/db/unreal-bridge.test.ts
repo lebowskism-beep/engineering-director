@@ -211,7 +211,7 @@ describe("Unreal bridge local project registration", () => {
 
   it("rejects invalid IDs and display names before querying", async () => {
     const client = createClient([]);
-    for (const displayName of ["", " leading", "trailing ", "bad\\nname", "x".repeat(161)]) {
+    for (const displayName of ["", " leading", "trailing ", "bad\\u000aname", "x".repeat(161)]) {
       await expect(registerUnrealBridgeProject(client.asClient, {
         tenantId, deviceId, projectId, displayName,
       })).rejects.toThrow("registration input is invalid");
