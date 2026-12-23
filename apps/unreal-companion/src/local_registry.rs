@@ -152,6 +152,11 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
     {
         bail!("The saved local project registration is malformed.");
     }
+    let root_entry = fs::symlink_metadata(&record.canonical_root)
+        .context("The registered project root is unavailable.")?;
+    if !root_entry.is_dir() || root_entry.file_type().is_symlink() {
+        bail!("The registered project root is no longer a real directory.");
+    }
     let canonical_root = fs::canonicalize(&record.canonical_root)
         .context("The registered project root is unavailable.")?;
     if canonical_root != record.canonical_root {
