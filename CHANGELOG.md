@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: White-and-silver spacecraft visual system
+- Replaced the dark/green web palette with a predominantly white ceramic-surface and cool-gray trim system, subtle brushed-metal borders, graphite typography, and restrained slate-blue controls.
+- Applied the same light spacecraft palette to the native Android sign-in, organization/workspace selection, agent chat, and approval/question surfaces.
+- Kept layout, authentication, session, workspace, and interaction behavior unchanged; this is a presentation-only change.
+- Verification pending CI and a refreshed Preview deployment.
+
+
 ## 2026-12-22: Android-first and Vercel-independent architecture proposal
 - Added ADR-0003 proposing an Expo + React Native Android client with native UI, secure JWT-based API access, GitHub Actions APK builds, and a Vercel-independent backend/runtime.
 - Recorded compatibility gates for Neon Managed Better Auth mobile token retrieval, refresh, and deep links; the existing app APIs currently authenticate with Bearer JWTs.
