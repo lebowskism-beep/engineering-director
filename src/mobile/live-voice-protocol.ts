@@ -51,6 +51,14 @@ export class LiveVoiceTranscriptLedger {
     return fragment;
   }
 
+  hasPendingUserText(): boolean {
+    return this.fragments.some((fragment) =>
+      fragment.role === "user" &&
+      fragment.startMs >= this.lastDelegationOffset &&
+      fragment.endMs >= this.lastDelegationOffset
+    );
+  }
+
   takeDelegation(event: LiveServerEvent): ClientDelegation | null {
     if (event.type !== "session.delegation.created") return null;
     if (typeof event.offset_ms !== "number" || !Number.isFinite(event.offset_ms)) return null;
@@ -64,18 +72,21 @@ export class LiveVoiceTranscriptLedger {
     const currentUserFragments = this.fragments.filter((fragment) =>
       fragment.role === "user" &&
       fragment.startMs >= this.lastDelegationOffset &&
-      fragment.startMs <= offsetMs + 1_000 &&
+      fragment.startMs <= offsetMs + 1_500 &&
       fragment.endMs >= this.lastDelegationOffset
     );
     const currentSet = new Set(currentUserFragments);
     const message = currentUserFragments.map((fragment) => fragment.text).join("").trim();
     const context = this.fragments
-      .filter((fragment) => fragment.endMs <= offsetMs + 1_000 && !currentSet.has(fragment))
+      .filter((fragment) => fragment.endMs <= offsetMs + 1_500 && !currentSet.has(fragment))
       .map((fragment) => `${fragment.role === "user" ? "User" : "Assistant"}: ${fragment.text}`)
       .join("\n")
       .slice(-8_000);
 
-    this.lastDelegationOffset = offsetMs;
+    this.lastDelegationOffset = Math.max(
+      offsetMs,
+      ...currentUserFragments.map((fragment) => fragment.endMs),
+    );
     return { delegationId: delegation.id, message, context };
   }
 }

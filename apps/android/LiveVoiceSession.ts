@@ -4,11 +4,11 @@ import {
   createLiveContextAppend,
   LiveVoiceTranscriptLedger,
   parseLiveServerEvent,
+  type LiveServerEvent,
 } from "../../src/mobile/live-voice-protocol";
 
 export type LiveVoiceStatus =
   | "idle" | "connecting" | "listening" | "reconnecting" | "closing" | "error";
-
 export interface LiveVoiceTaskResult { text: string; }
 export interface LiveVoiceController {
   sendCommentary(delegationId: string, content: string): void;
@@ -41,13 +41,17 @@ function waitForIceGathering(peer: RTCPeerConnection, timeoutMs = 12_000): Promi
 }
 
 export class LiveVoiceSession implements LiveVoiceController {
+  private static readonly MAX_QUEUED_DELEGATIONS = 5;
   private peer: RTCPeerConnection | null = null;
   private channel: ReturnType<RTCPeerConnection["createDataChannel"]> | null = null;
   private localStream: Awaited<ReturnType<typeof mediaDevices.getUserMedia>> | null = null;
   private readonly transcriptLedger = new LiveVoiceTranscriptLedger();
   private readonly seenDelegations = new Set<string>();
+  private readonly pendingDelegations: LiveServerEvent[] = [];
   private taskQueue: Promise<void> = Promise.resolve();
   private queuedDelegations = 0;
+  private pendingDelegationTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingDelegationStartedAt: number | null = null;
   private eventCounter = 0;
   private resolveStarted: (() => void) | null = null;
   private rejectStarted: ((error: Error) => void) | null = null;
@@ -176,6 +180,7 @@ export class LiveVoiceSession implements LiveVoiceController {
     this.stopping = true;
     this.options.onStatus("closing");
     this.rejectStarted?.(new Error("The voice session was closed while connecting."));
+    this.clearPendingDelegations();
 
     const channel = this.channel;
     if (channel?.readyState === "open") {
@@ -231,20 +236,45 @@ export class LiveVoiceSession implements LiveVoiceController {
       this.rejectStarted?.(new Error("The live voice service reported an error."));
       return;
     }
+    if (event.type === "session.input_transcript.delta") {
+      this.transcriptLedger.record(event);
+      if (this.pendingDelegations.length > 0) this.schedulePendingDelegation(700);
+      return;
+    }
+    if (event.type === "session.output_transcript.delta") {
+      this.transcriptLedger.record(event);
+      return;
+    }
+    if (event.type !== "session.delegation.created") return;
 
-    const delegation = this.transcriptLedger.takeDelegation(event);
-    const transcript = this.transcriptLedger.record(event);
-    if (transcript) return;
-    if (!delegation || this.seenDelegations.has(delegation.delegationId)) return;
-    this.seenDelegations.add(delegation.delegationId);
+    const metadata = typeof event.delegation === "object" && event.delegation !== null
+      ? event.delegation as Record<string, unknown>
+      : null;
+    const delegationId = metadata?.id;
+    if (
+      metadata?.target !== "client" ||
+      typeof delegationId !== "string" ||
+      !delegationId ||
+      this.seenDelegations.has(delegationId)
+    ) return;
+    this.seenDelegations.add(delegationId);
+
+    if (this.queuedDelegations >= LiveVoiceSession.MAX_QUEUED_DELEGATIONS) {
+      this.sendCommentary(
+        delegationId,
+        "The agent already has several requests queued. Wait for them to finish before sending another.",
+      );
+      return;
+    }
 
     const queuedBehindExistingTask = this.queuedDelegations > 0;
     this.queuedDelegations += 1;
+    this.pendingDelegations.push(event);
     const channel = this.channel;
     if (channel?.readyState === "open") {
       channel.send(JSON.stringify(createLiveContextAppend(
         "session.thinking.append",
-        delegation.delegationId,
+        delegationId,
         queuedBehindExistingTask
           ? "An earlier agent task is still running. This request is queued and has not started yet."
           : "",
@@ -252,9 +282,44 @@ export class LiveVoiceSession implements LiveVoiceController {
       )));
     }
 
-    if (!delegation.message) {
+    if (this.pendingDelegations.length === 1) {
+      this.pendingDelegationStartedAt = Date.now();
+      this.schedulePendingDelegation(
+        this.transcriptLedger.hasPendingUserText() ? 700 : 2_500,
+      );
+    }
+  }
+
+  private schedulePendingDelegation(quietMs: number): void {
+    if (this.pendingDelegations.length === 0) return;
+    if (this.pendingDelegationTimer) clearTimeout(this.pendingDelegationTimer);
+    const startedAt = this.pendingDelegationStartedAt ?? Date.now();
+    const remaining = Math.max(0, 2_500 - (Date.now() - startedAt));
+    this.pendingDelegationTimer = setTimeout(
+      () => this.dispatchPendingDelegation(),
+      Math.min(quietMs, remaining),
+    );
+  }
+
+  private dispatchPendingDelegation(): void {
+    this.pendingDelegationTimer = null;
+    const event = this.pendingDelegations.shift();
+    this.pendingDelegationStartedAt = null;
+    if (!event) return;
+
+    const delegation = this.transcriptLedger.takeDelegation(event);
+    if (!delegation) {
       this.queuedDelegations = Math.max(0, this.queuedDelegations - 1);
-      this.sendCommentary(delegation.delegationId, "I did not capture that request clearly. Please say it again.");
+      this.scheduleNextPendingDelegation();
+      return;
+    }
+    if (!delegation.message) {
+      this.sendCommentary(
+        delegation.delegationId,
+        "I did not capture that request clearly. Please say it again.",
+      );
+      this.queuedDelegations = Math.max(0, this.queuedDelegations - 1);
+      this.scheduleNextPendingDelegation();
       return;
     }
 
@@ -286,6 +351,24 @@ export class LiveVoiceSession implements LiveVoiceController {
     }).catch(() => {
       this.queuedDelegations = Math.max(0, this.queuedDelegations - 1);
     });
+
+    this.scheduleNextPendingDelegation();
+  }
+
+  private scheduleNextPendingDelegation(): void {
+    if (this.pendingDelegations.length === 0) return;
+    this.pendingDelegationStartedAt = Date.now();
+    this.schedulePendingDelegation(
+      this.transcriptLedger.hasPendingUserText() ? 700 : 2_500,
+    );
+  }
+
+  private clearPendingDelegations(): void {
+    if (this.pendingDelegationTimer) clearTimeout(this.pendingDelegationTimer);
+    this.pendingDelegationTimer = null;
+    this.pendingDelegations.length = 0;
+    this.pendingDelegationStartedAt = null;
+    this.queuedDelegations = 0;
   }
 
   private nextEventId(): string {
@@ -294,6 +377,7 @@ export class LiveVoiceSession implements LiveVoiceController {
   }
 
   private async releaseResources(): Promise<void> {
+    this.clearPendingDelegations();
     this.channel?.close();
     this.channel = null;
     this.peer?.close();

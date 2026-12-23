@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   LiveVoiceSession,
   type LiveVoiceController,
@@ -84,6 +84,13 @@ export function LiveVoiceControls(props: Props) {
     setStatus("idle");
   }, []);
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active" && sessionRef.current) void stop();
+    });
+    return () => subscription.remove();
+  }, [stop]);
+
   useEffect(() => () => {
     const session = sessionRef.current;
     sessionRef.current = null;
@@ -109,7 +116,7 @@ export function LiveVoiceControls(props: Props) {
       </Pressable>
       <View style={styles.statusBlock}>
         <Text accessibilityLiveRegion="polite" style={styles.status}>{STATUS_LABELS[status]}</Text>
-        <Text style={styles.costNote}>Live audio may incur provider usage charges.</Text>
+        <Text style={styles.costNote}>Microphone is active while voice is on. Live audio may incur provider usage charges.</Text>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       </View>
     </View>
