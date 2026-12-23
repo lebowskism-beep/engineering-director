@@ -855,3 +855,177 @@ async fn pair(server_url: &str) -> Result<()> {
     println!("The live companion connection and Unreal Editor integration are not yet available.");
     Ok(())
 }
+
+
+#[cfg(test)]
+mod command_cycle_tests {
+    use super::*;
+    use serde_json::Value;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    const TENANT_ID: &str = "10000000-0000-4000-8000-000000000001";
+    const DEVICE_ID: &str = "20000000-0000-4000-8000-000000000002";
+    const PROJECT_ID: &str = "30000000-0000-4000-8000-000000000003";
+    const GRANT_ID: &str = "40000000-0000-4000-8000-000000000004";
+    const COMMAND_ID: &str = "50000000-0000-4000-8000-000000000005";
+
+    async fn read_http_request(stream: &mut TcpStream) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            let count = stream.read(&mut chunk).await?;
+            if count == 0 {
+                bail!("The loopback client closed before sending a complete request.");
+            }
+            bytes.extend_from_slice(&chunk[..count]);
+            if bytes.len() > 32 * 1024 {
+                bail!("The loopback request exceeded the test limit.");
+            }
+            if let Some(header_end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&bytes[..header_end]);
+                let content_length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .context("The loopback request has no valid Content-Length header.")?;
+                if bytes.len() >= header_end + 4 + content_length {
+                    return Ok(bytes);
+                }
+            }
+        }
+    }
+
+    fn request_json(request: &[u8]) -> Result<Value> {
+        let header_end = request
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .context("The loopback request headers are incomplete.")?;
+        serde_json::from_slice(&request[header_end + 4..]).context("The loopback request body is invalid.")
+    }
+
+    async fn respond_json(stream: &mut TcpStream, value: &Value) -> Result<()> {
+        let body = serde_json::to_vec(value)?;
+        let headers = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(headers.as_bytes()).await?;
+        stream.write_all(&body).await?;
+        stream.shutdown().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn executes_signed_metadata_only_discovery_over_loopback_http() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("ed-companion-http-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root)?;
+        let descriptor = root.join("SampleGame.uproject");
+        std::fs::write(
+            &descriptor,
+            br#"{"FileVersion":3,"Modules":[{"Name":"Game"}],"Plugins":[{"Name":"ExamplePlugin"}]}"#,
+        )?;
+        let registry_path = root.join("registry").join("local-projects.json");
+        link_local_project(
+            &registry_path,
+            PROJECT_ID,
+            DEVICE_ID,
+            TENANT_ID,
+            &descriptor,
+        )?;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let poll_endpoint = Url::parse(&format!(
+            "http://{address}/api/unreal/bridge/commands/poll"
+        ))?;
+        let result_endpoint = Url::parse(&format!(
+            "http://{address}/api/unreal/bridge/commands/result"
+        ))?;
+        let expires_at = now_unix_ms().map_err(anyhow::Error::msg)? + 60_000;
+
+        let server = tokio::spawn(async move {
+            let (mut poll_stream, _) = listener.accept().await?;
+            let poll_bytes = read_http_request(&mut poll_stream).await?;
+            let poll_text = String::from_utf8_lossy(&poll_bytes).to_ascii_lowercase();
+            assert!(poll_text.contains(&format!("x-engineering-director-tenant: {TENANT_ID}")));
+            let poll_json = request_json(&poll_bytes)?;
+            assert_eq!(poll_json["request"]["command"], "poll-commands");
+            assert_eq!(poll_json["request"]["tenantId"], TENANT_ID);
+            assert!(poll_json["signature"].as_str().is_some());
+            respond_json(
+                &mut poll_stream,
+                &serde_json::json!({
+                    "polled": true,
+                    "commands": [{
+                        "commandId": COMMAND_ID,
+                        "projectId": PROJECT_ID,
+                        "grantId": GRANT_ID,
+                        "operation": "project:discover",
+                        "expiresAt": expires_at,
+                        "attempt": 1
+                    }]
+                }),
+            )
+            .await?;
+
+            let (mut result_stream, _) = listener.accept().await?;
+            let result_bytes = read_http_request(&mut result_stream).await?;
+            let result_text = String::from_utf8_lossy(&result_bytes);
+            assert!(!result_text.contains(root.to_string_lossy().as_ref()));
+            let result_json = request_json(&result_bytes)?;
+            assert_eq!(result_json["request"]["command"], "report-command-result");
+            assert_eq!(result_json["request"]["commandId"], COMMAND_ID);
+            assert_eq!(result_json["request"]["projectId"], PROJECT_ID);
+            assert_eq!(result_json["request"]["grantId"], GRANT_ID);
+            assert_eq!(result_json["request"]["outcome"]["status"], "completed");
+            assert_eq!(
+                result_json["request"]["outcome"]["report"]["displayName"],
+                "SampleGame"
+            );
+            assert_eq!(
+                result_json["request"]["outcome"]["report"]["moduleNames"][0],
+                "Game"
+            );
+            assert_eq!(
+                result_json["request"]["outcome"]["report"]["pluginNames"][0],
+                "ExamplePlugin"
+            );
+            assert!(result_json["signature"].as_str().is_some());
+            respond_json(
+                &mut result_stream,
+                &serde_json::json!({
+                    "accepted": true,
+                    "commandId": COMMAND_ID,
+                    "state": "completed"
+                }),
+            )
+            .await?;
+            Ok::<(), anyhow::Error>(())
+        });
+
+        let client = Client::builder()
+            .timeout(Duration::from_secs(5))
+            .redirect(Policy::none())
+            .no_proxy()
+            .build()?;
+        let signing_key = SigningKey::from_bytes(&[9u8; 32]);
+        run_pending_command_once_with(
+            &client,
+            &poll_endpoint,
+            &result_endpoint,
+            TENANT_ID,
+            DEVICE_ID,
+            &signing_key,
+            &registry_path,
+        )
+        .await?;
+        server.await??;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+}
