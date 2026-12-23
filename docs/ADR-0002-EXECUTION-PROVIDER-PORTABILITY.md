@@ -204,3 +204,24 @@ Official references:
 - https://docs.fly.io/sprites/sprites-2/egress-policies
 - https://docs.fly.io/sprites/sprites-2/sdks
 - https://github.com/superfly/sprites-js
+
+## Vercel AI Gateway exit path (2026-12-23)
+
+The exact locked Eve 1.24.0 release supports direct AI SDK model instances. Its `agent.ts` configuration accepts either a Gateway model ID string or a model instance; strings route through Vercel AI Gateway, while direct instances call the provider. Eve also ships `openai()` from `eve/models/openai` and `anthropic()` from `eve/models/anthropic`, so the current OpenAI/Anthropic model choices do not require adding separate AI SDK provider packages.
+
+The current `agent/agent.ts` dynamic selector returns the model ID string from `src/ai/model-catalog.ts`. That means ordinary agent turns are currently Gateway-routed. The first migration can preserve the existing allowlisted model IDs and switch the dynamic selector to return a direct Eve provider model instance for the selected provider. The dynamic selection API supports returning a model instance or a selection object, so no Eve upgrade is required.
+
+**Required migration controls:**
+- Map each allowlisted model ID to an explicit provider helper and provider-native model ID. Never pass a user/model-supplied provider name or arbitrary model ID directly to a provider factory.
+- Resolve provider credentials only from server-side secrets. Eve's direct helpers read `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`; those credentials are not currently provisioned by this migration and must not be copied from a Vercel AI Gateway key.
+- Supply verified context-window metadata for direct models. Gateway catalog lookup will no longer supply the context window for model instances.
+- Audit every model invocation surface, not only the root turn model: compaction, subagents, dynamic subagents, `auto()` choices/fallbacks, approval decision models, and any `agent({ models })` option. Eve documents that some decision-model defaults still route through AI Gateway even when the main turn model is direct.
+- Add provider contract tests for tool calling, streaming, cancellation, token usage, context compaction, model-specific reasoning configuration, and credential failure behavior.
+- Keep provider routing and model allowlists centralized in application code. Do not make provider selection a user-controlled URL or arbitrary endpoint.
+
+**Decision:** Direct OpenAI/Anthropic model instances are the preferred Vercel AI Gateway replacement path for the current model catalog. This removes the Gateway dependency for each verified direct model without forking Eve. Do not claim the AI Gateway exit complete until every model surface is audited and live direct-provider calls are tested with explicitly authorized provider credentials.
+
+Official references:
+- https://github.com/vercel/eve/blob/8ffca21/docs/agent-config.md
+- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/models/openai/index.ts
+- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/models/anthropic/index.ts
