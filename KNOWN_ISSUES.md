@@ -107,3 +107,12 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - CI runs #51252317558 (main CI) and #51252317736 (Android native client CI) are pending/queued for the initial implementation. Do not treat this feature as build-verified until both pass.
 - Native approval/question controls are not implemented. When an approval or question interaction is encountered, the UI explains that a human decision is pending and directs the user to the web client. It does not auto-approve or silently continue.
 - No physical-device test or live Preview conversation test has been completed for this increment.
+
+
+## Native Android interaction controls update (2026-12-23)
+
+- Native approval and question cards are implemented. The app submits decisions through Eve's typed `ClientSession.respond()` API and retains the original interaction ID.
+- Open interactions are reconstructed from the durable session snapshot. Submitted answers remain locked across app restoration until Eve emits `interaction.settled`; non-applied response outcomes can be retried.
+- Sign-in interactions are deliberately not rendered as approvals. They continue through the web sign-in flow.
+- Main platform CI run #51256139771 passed. Android run #51256139828 passed dependency installation, Expo compatibility, TypeScript, Metro export, and native project generation; Gradle APK compilation and artifact upload are still pending.
+- No physical-device test or live Preview approval/question interaction has been completed. The debug APK is not a release build.
