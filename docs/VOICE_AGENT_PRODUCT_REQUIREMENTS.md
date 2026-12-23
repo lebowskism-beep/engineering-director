@@ -101,3 +101,29 @@ Voice is a first-class interaction surface for the same agent. It is not a separ
 4. Add interruption, reconnect, transcript synchronization, and long-running task handoff.
 5. Verify voice/text capability parity using the same multi-step task suite.
 6. Run accessibility, privacy, security, load, and cost tests before public enablement.
+
+
+## 6. Native device control by voice
+
+Voice must be able to operate supported device capabilities, not merely answer questions about them. Device control is a first-class capability domain alongside software-development tools.
+
+- The Android client exposes a versioned, typed device-capability bridge to the authenticated agent. The bridge reports only capabilities actually available on that device, OS version, app state, granted permissions, and current restrictions.
+- The agent may select and sequence available device actions to fulfil a natural-language request, including opening apps and destinations, navigating supported app intents, searching or viewing user-selected content, managing reminders and alarms where authorized, controlling media, and opening system settings panels.
+- Use official Android APIs, intents, app links, and documented platform integrations first. Use AccessibilityService only as an optional, separately explained and explicitly user-enabled capability for workflows that cannot be supported through safer APIs. Never silently enable it or imply unrestricted control over every app.
+- Respect Android permission prompts, background-execution limits, lock-screen protections, battery restrictions, and OS-version differences. If an action requires user interaction or cannot be performed by the OS, guide the user to the exact system surface instead of pretending it succeeded.
+- Device capabilities are least-privilege and individually scoped. The agent must not gain broad contacts, messages, microphone, camera, location, files, notification, or accessibility access merely because voice is enabled.
+- Consequential actions such as sending messages, placing calls, sharing location, deleting content, purchasing, changing security settings, or granting permissions require clear confirmation at the point of action. Ambiguous speech and background audio are never consent.
+- Support visible and audible action previews, cancellation, action results, and an auditable history. Report whether an action completed, was blocked, needs permission, or was handed off to the user.
+- Device control must remain separate from model-generated reasoning: every action is validated by trusted native code against the capability registry, current permission state, user intent, and policy.
+- Design for Android first, with a provider-neutral device capability contract that can later support desktop and other operating systems without pretending their permissions and capabilities are identical.
+
+### Device-control acceptance criteria
+
+- A user can ask by voice to open a supported app or system destination and the client verifies the resulting state.
+- The agent can enumerate device capabilities and permissions without assuming unavailable APIs exist.
+- Permission-denied, unsupported, background-restricted, locked-device, and OS-version-specific cases fail safely with an actionable explanation.
+- High-impact actions require explicit confirmation and cannot be authorized by uncertain transcription or ambient audio.
+- Accessibility-based automation is opt-in, disclosed, revocable, and independently tested; core device control works without it where official APIs suffice.
+- Tests cover authorization, permission revocation, duplicate delivery, interruption/cancellation, stale device state, and truthful success/failure reporting.
+
+Detailed scope and Android implementation boundaries: [Device Control Requirements](./DEVICE_CONTROL_REQUIREMENTS.md).
