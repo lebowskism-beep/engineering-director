@@ -85,16 +85,31 @@ function canonicalPayload(request: UnrealBridgeV2Request): string {
       request.displayName,
     ]);
   }
+  if (request.command === "discover-registered-project") {
+    return JSON.stringify([
+      request.protocolVersion,
+      request.requestId,
+      request.deviceId,
+      request.projectId,
+      request.grantId,
+      request.issuedAt,
+      request.expiresAt,
+      request.nonce,
+      request.command,
+    ]);
+  }
   return JSON.stringify([
     request.protocolVersion,
     request.requestId,
     request.deviceId,
+    request.commandId,
     request.projectId,
     request.grantId,
     request.issuedAt,
     request.expiresAt,
     request.nonce,
     request.command,
+    request.outcome,
   ]);
 }
 
