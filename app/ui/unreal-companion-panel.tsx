@@ -18,6 +18,7 @@ type CompanionProject = {
   displayName: string;
   registeredAt: number;
   activeGrantCount: number;
+  discoveryGrantId: string | null;
 };
 
 type PairingMaterial = {
@@ -67,6 +68,7 @@ export function UnrealCompanionPanel({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingDeviceId, setPendingDeviceId] = useState("");
+  const [pendingGrantProjectId, setPendingGrantProjectId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deviceName, setDeviceName] = useState("Unreal companion");
@@ -213,6 +215,59 @@ export function UnrealCompanionPanel({
     }
   }
 
+  async function changeDiscoveryGrant(project: CompanionProject) {
+    if (pendingGrantProjectId) return;
+    const revoking = project.discoveryGrantId !== null;
+    if (revoking && !window.confirm(
+      `Revoke read-only discovery access for "${project.displayName}"? The companion will no longer be authorized to inspect this project.`,
+    )) return;
+
+    setPendingGrantProjectId(project.projectId);
+    setError("");
+    setNotice("");
+    try {
+      if (revoking && project.discoveryGrantId) {
+        await requestDeviceApi<{ revoked: boolean }>(
+          "/api/unreal/bridge/projects/grants",
+          tenantId,
+          {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ projectId: project.projectId, grantId: project.discoveryGrantId }),
+          },
+        );
+        if (tenantRef.current === tenantId) {
+          setProjects((current) => current.map((item) => item.projectId === project.projectId
+            ? { ...item, discoveryGrantId: null, activeGrantCount: Math.max(0, item.activeGrantCount - 1) }
+            : item));
+          setNotice(`Read-only discovery access revoked for "${project.displayName}".`);
+        }
+      } else {
+        const result = await requestDeviceApi<{ granted: boolean; grantId: string }>(
+          "/api/unreal/bridge/projects/grants",
+          tenantId,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ projectId: project.projectId }),
+          },
+        );
+        if (tenantRef.current === tenantId) {
+          setProjects((current) => current.map((item) => item.projectId === project.projectId
+            ? { ...item, discoveryGrantId: result.grantId, activeGrantCount: item.activeGrantCount + 1 }
+            : item));
+          setNotice(`Read-only discovery access granted to "${project.displayName}".`);
+        }
+      }
+    } catch (reason) {
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "The project capability could not be changed.");
+      }
+    } finally {
+      setPendingGrantProjectId("");
+    }
+  }
+
   if (!canManage || !tenantId) return null;
 
   return (
@@ -320,7 +375,18 @@ export function UnrealCompanionPanel({
                   <span>Device: {project.deviceName} ({project.deviceId})</span>
                   <span>Registered {formatDate(project.registeredAt)}</span>
                   <span>{project.activeGrantCount === 0 ? "No capabilities granted" : `${project.activeGrantCount} active capability grant${project.activeGrantCount === 1 ? "" : "s"}`}</span>
+                  <span>{project.discoveryGrantId ? "Read-only discovery: enabled" : "Read-only discovery: disabled"}</span>
                 </div>
+                <button
+                  className={project.discoveryGrantId ? "quiet-button danger-button" : "quiet-button"}
+                  type="button"
+                  disabled={pendingGrantProjectId !== ""}
+                  onClick={() => void changeDiscoveryGrant(project)}
+                >
+                  {pendingGrantProjectId === project.projectId
+                    ? "Updating…"
+                    : project.discoveryGrantId ? "Revoke discovery" : "Grant read-only discovery"}
+                </button>
               </li>
             ))}
           </ul>
