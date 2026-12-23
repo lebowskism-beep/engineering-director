@@ -34,6 +34,48 @@ describe("Engineering Director mobile API client", () => {
     expect(init?.method).toBe("GET");
   });
 
+  it("bootstraps the first personal organization when the account has no memberships", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(jsonResponse({ tenants: [] }))
+      .mockResolvedValueOnce(jsonResponse({
+        tenants: [{ tenantId: "tenant-new", name: "Personal workspace", role: "owner" }],
+      }));
+    const getAccessToken = vi.fn(async () => "fresh-jwt");
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken,
+      fetch,
+    });
+
+    await expect(client.listTenants()).resolves.toEqual([
+      { tenantId: "tenant-new", name: "Personal workspace", role: "owner" },
+    ]);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [url, init] = fetch.mock.calls[1]!;
+    expect(url).toBe("https://api.example.test/api/tenants");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fresh-jwt");
+    expect(new Headers(init?.headers).get("origin")).toBe("https://api.example.test");
+    expect(init?.body).toBeUndefined();
+  });
+
+  it("does not issue a bootstrap write when memberships already exist", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({
+        tenants: [{ tenantId: "tenant-existing", name: "Existing team", role: "member" }],
+      }),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.listTenants()).resolves.toHaveLength(1);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("scopes workspace listing to the selected organization", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       jsonResponse({

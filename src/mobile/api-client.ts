@@ -136,15 +136,53 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
     return parse(body);
   }
 
+  function parseTenantList(value: unknown): MobileTenant[] {
+    if (!isRecord(value) || !Array.isArray(value.tenants)) {
+      throw new Error("The server returned an invalid organization list.");
+    }
+    return value.tenants.map(parseTenant);
+  }
+
+  async function bootstrapPersonalTenant(): Promise<MobileTenant[]> {
+    const token = await options.getAccessToken();
+    if (!token || token.trim().length === 0) {
+      throw new MobileApiError("Sign in is required.", 401, "unauthenticated");
+    }
+
+    // Native clients do not receive a browser Origin header automatically.
+    // Supply the API's own origin so the server's same-origin write guard can
+    // distinguish this authenticated native request from a cross-site POST.
+    const response = await options.fetch(`${baseUrl}/api/tenants`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+        origin: new URL(baseUrl).origin,
+      },
+      redirect: "error",
+    });
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new MobileApiError("The server returned an unreadable response.", response.status);
+    }
+    if (!response.ok) {
+      const message = isRecord(body) && typeof body.error === "string"
+        ? body.error
+        : "The personal organization could not be initialized.";
+      const code = isRecord(body) && typeof body.code === "string" ? body.code : undefined;
+      throw new MobileApiError(message, response.status, code);
+    }
+    return parseTenantList(body);
+  }
+
   return {
-    /** Lists organizations available to the authenticated account. */
-    listTenants(): Promise<MobileTenant[]> {
-      return getJson("/api/tenants", (value) => {
-        if (!isRecord(value) || !Array.isArray(value.tenants)) {
-          throw new Error("The server returned an invalid organization list.");
-        }
-        return value.tenants.map(parseTenant);
-      });
+    /** Lists organizations, creating the idempotent first personal organization when needed. */
+    async listTenants(): Promise<MobileTenant[]> {
+      const tenants = await getJson("/api/tenants", parseTenantList);
+      return tenants.length > 0 ? tenants : bootstrapPersonalTenant();
     },
 
     /** Lists active workspaces inside an organization the user belongs to. */
