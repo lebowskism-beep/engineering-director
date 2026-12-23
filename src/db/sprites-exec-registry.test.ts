@@ -88,6 +88,34 @@ describe("Sprites exec durable registry", () => {
     expect(client.query.mock.calls[1]?.[0]).toContain("AND provider_process_id = $3::uuid");
   });
 
+  it("reuses the original database row when a stable process id is retried", async () => {
+    const retryIdentity = { ...identity, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+    const client = createClient([
+      { rows: [], rowCount: 0 },
+      { rows: [row({ id })], rowCount: 1 },
+    ]);
+    const result = await createStartingSpritesExec(client.asClient, retryIdentity);
+    expect(result.created).toBe(false);
+    expect(result.record.id).toBe(id);
+  });
+
+  it("fences all active process leases when the owning Sprite ends", async () => {
+    const client = createClient([{ rows: [{ id }, { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }], rowCount: 2 }]);
+    const count = await finishActiveSpritesExecsForSession(client.asClient, {
+      tenantId,
+      eveSessionId,
+      spriteId,
+      spriteName,
+      externalGroupId,
+      outcome: "lost",
+      errorCode: "sandbox_session_ended",
+    });
+    expect(count).toBe(2);
+    expect(client.query.mock.calls[0]?.[0]).toContain("lifecycle_state IN ('starting', 'running')");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = NULL");
+    expect(client.query.mock.calls[0]?.[0]).toContain("AND sprite_name = $4");
+  });
+
   it("rejects invalid tenant and Sprite identity before database access", async () => {
     const client = createClient([]);
     await expect(createStartingSpritesExec(client.asClient, {
