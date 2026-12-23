@@ -133,3 +133,13 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Artifact: `engineering-director-android-debug`, 48,884,533 bytes, SHA-256 `9fff9360ebb32fc3e593d328ce9e95ce18086b51d3ad3882ace07016c2ac9f2b`, expires 2027-01-06.
 - Main platform CI run #51256688823 also passed, including unit tests for response settlement/retry/restoration and the Postgres workflow process-restart recovery test.
 - This is a CI build artifact, not a release-signed APK. It has not yet been installed or tested on a physical Android device; real Preview authentication, live agent streaming, approval/question decisions, and app-restart behavior remain unverified on-device.
+
+## Fly Sprites 2 adapter security gate (2026-12-23)
+
+- Fly publishes `@flydotio/sprites-eve`, but the reviewed prototype applies deny-all only after creating/forking a running Sprite. Its own documentation acknowledges that a process crash in that interval leaves the Sprite unrestricted.
+- The prototype also applies network policy only on the create path. A retry that finds an existing Sprite does not re-verify its egress policy.
+- Do not adopt this adapter unchanged or treat the current tests as proof of crash-safe network isolation.
+- Sprites 2 API supports creating a Sprite with `start: false`. A hardened adapter should create stopped, set and read back the host-enforced deny-all policy, then allow command execution. The current JavaScript SDK does not expose the create-time `start` option, so the adapter needs a bounded raw API call or an upstream SDK fix.
+- On every resume, verify the resource's provider identity and deny-all policy before exposing a connection. Cleanup and policy verification must remain idempotent after caller interruption.
+- Current SDK file reads/list/move/copy/delete return 409 on Sprites 2; use bounded command execution for file operations. Prefer WebSocket `exec`/ `execFile` over HTTP streaming because the SDK documents ambiguous HTTP frame boundaries.
+- No Fly SDK dependency, account, token, Sprite, or customer workload has been added or provisioned. A live proof remains gated on explicit user authorization and must use no customer source or secrets.
