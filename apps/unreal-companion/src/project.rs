@@ -129,7 +129,8 @@ mod tests {
     use uuid::Uuid;
 
     fn temp_project_path(extension: &str) -> PathBuf {
-        std::env::temp_dir()
+        fs::canonicalize(std::env::temp_dir())
+            .expect("canonical temp directory")
             .join(format!("ed-unreal-project-{}", Uuid::new_v4()))
             .join(format!("SampleGame.{extension}"))
     }
