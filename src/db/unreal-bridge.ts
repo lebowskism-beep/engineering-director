@@ -397,6 +397,7 @@ export interface UnrealBridgeProjectSummary {
   readonly displayName: string;
   readonly registeredAt: number;
   readonly activeGrantCount: number;
+  readonly discoveryGrantId: string | null;
 }
 
 /** List bounded active project metadata for tenant owners and admins. */
@@ -420,7 +421,17 @@ export async function listActiveUnrealBridgeProjects(
                AND grant_record.project_id = project.id
                AND grant_record.device_id = project.device_id
                AND grant_record.status = 'active'
-               AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())) AS "activeGrantCount"
+               AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())) AS "activeGrantCount",
+            (SELECT grant_record.id
+             FROM app.unreal_bridge_project_grants AS grant_record
+             WHERE grant_record.tenant_id = project.tenant_id
+               AND grant_record.project_id = project.id
+               AND grant_record.device_id = project.device_id
+               AND grant_record.capability = 'project:discover'
+               AND grant_record.status = 'active'
+               AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
+             ORDER BY grant_record.created_at DESC
+             LIMIT 1) AS "discoveryGrantId"
      FROM app.unreal_bridge_projects AS project
      INNER JOIN app.unreal_bridge_devices AS device
        ON device.tenant_id = project.tenant_id
@@ -452,7 +463,9 @@ export async function listActiveUnrealBridgeProjects(
       row.displayName.length > 160 ||
       !Number.isSafeInteger(registeredAt) ||
       !Number.isInteger(row.activeGrantCount) ||
-      (row.activeGrantCount as number) < 0
+      (row.activeGrantCount as number) < 0 ||
+      (row.discoveryGrantId !== null &&
+        (typeof row.discoveryGrantId !== "string" || !validUuid(row.discoveryGrantId)))
     ) {
       throw new Error("Stored Unreal bridge project inventory is malformed.");
     }
@@ -463,6 +476,159 @@ export async function listActiveUnrealBridgeProjects(
       displayName: row.displayName,
       registeredAt,
       activeGrantCount: row.activeGrantCount as number,
+      discoveryGrantId: row.discoveryGrantId as string | null,
     };
   });
+}
+
+
+export interface GrantUnrealBridgeProjectDiscoveryInput {
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly grantId: string;
+  readonly grantedBySubject: string;
+}
+
+/**
+ * Create or return the single active read-only discovery grant.
+ * The project/device/membership rows are locked before the grant is changed.
+ * This helper must run inside the caller's database transaction.
+ */
+export async function grantUnrealBridgeProjectDiscovery(
+  client: DatabaseTransactionClient,
+  input: GrantUnrealBridgeProjectDiscoveryInput,
+): Promise<string | null> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !validUuid(input.projectId) ||
+    !validUuid(input.grantId) ||
+    input.grantedBySubject.length < 1 ||
+    input.grantedBySubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.grantedBySubject)
+  ) {
+    throw new Error("Unreal bridge discovery grant input is invalid.");
+  }
+
+  const scope = await client.query(
+    `SELECT project.device_id
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id
+      AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = project.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = $3
+     WHERE project.tenant_id = $1::uuid
+       AND project.id = $2::uuid
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+     LIMIT 1
+     FOR UPDATE OF project, device, tenant, membership`,
+    [input.tenantId, input.projectId, input.grantedBySubject],
+  );
+  if (scope.rowCount !== 1) return null;
+
+  await client.query(
+    `UPDATE app.unreal_bridge_project_grants
+     SET status = 'revoked', revoked_at = now()
+     WHERE tenant_id = $1::uuid
+       AND project_id = $2::uuid
+       AND capability = 'project:discover'
+       AND status = 'active'
+       AND expires_at IS NOT NULL
+       AND expires_at <= now()`,
+    [input.tenantId, input.projectId],
+  );
+
+  const inserted = await client.query(
+    `INSERT INTO app.unreal_bridge_project_grants (
+       id, tenant_id, project_id, device_id, capability, granted_by_subject
+     )
+     SELECT $1::uuid, project.tenant_id, project.id, project.device_id,
+            'project:discover', $4
+     FROM app.unreal_bridge_projects AS project
+     WHERE project.tenant_id = $2::uuid
+       AND project.id = $3::uuid
+       AND project.status = 'active'
+     ON CONFLICT (tenant_id, project_id, device_id, capability)
+       WHERE status = 'active'
+     DO NOTHING
+     RETURNING id`,
+    [input.grantId, input.tenantId, input.projectId, input.grantedBySubject],
+  );
+  if (inserted.rowCount === 1) {
+    const row = inserted.rows[0] as Record<string, unknown>;
+    if (typeof row.id !== "string" || !validUuid(row.id)) {
+      throw new Error("Stored Unreal bridge grant ID is malformed.");
+    }
+    return row.id;
+  }
+
+  const existing = await client.query(
+    `SELECT id
+     FROM app.unreal_bridge_project_grants
+     WHERE tenant_id = $1::uuid
+       AND project_id = $2::uuid
+       AND capability = 'project:discover'
+       AND status = 'active'
+       AND (expires_at IS NULL OR expires_at > now())
+     LIMIT 1`,
+    [input.tenantId, input.projectId],
+  );
+  const row = existing.rows[0] as Record<string, unknown> | undefined;
+  return typeof row?.id === "string" && validUuid(row.id) ? row.id : null;
+}
+
+/** Revoke only the selected active discovery grant in the selected tenant. */
+export async function revokeUnrealBridgeProjectDiscovery(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  projectId: string,
+  grantId: string,
+  revokedBySubject: string,
+): Promise<boolean> {
+  if (
+    !isValidTenantId(tenantId) ||
+    !validUuid(projectId) ||
+    !validUuid(grantId) ||
+    revokedBySubject.length < 1 ||
+    revokedBySubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(revokedBySubject)
+  ) {
+    throw new Error("Unreal bridge discovery revocation input is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.unreal_bridge_project_grants AS grant_record
+     SET status = 'revoked', revoked_at = now()
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id
+      AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = project.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = tenant.id
+      AND membership.user_subject = $5
+     WHERE grant_record.tenant_id = $1::uuid
+       AND grant_record.project_id = $2::uuid
+       AND grant_record.id = $3::uuid
+       AND grant_record.capability = 'project:discover'
+       AND grant_record.status = 'active'
+       AND project.tenant_id = grant_record.tenant_id
+       AND project.id = grant_record.project_id
+       AND project.device_id = grant_record.device_id
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+     RETURNING grant_record.id`,
+    [tenantId, projectId, grantId, "project:discover", revokedBySubject],
+  );
+  return result.rowCount === 1 && result.rows.length === 1;
 }
