@@ -130,3 +130,47 @@ export async function hasActiveUnrealBridgeProjectDiscoveryGrant(
   );
   return result.rowCount === 1 && result.rows.length === 1;
 }
+
+
+const MAX_UNREAL_BRIDGE_NONCE_PRUNE_BATCH = 5_000;
+
+/**
+ * Delete a bounded batch of expired replay-protection records.
+ *
+ * This is maintenance only: callers should run it periodically from a trusted
+ * server-side maintenance task, not from a client request. SKIP LOCKED allows
+ * multiple maintenance workers to prune concurrently without blocking active
+ * authorization transactions.
+ */
+export async function pruneExpiredUnrealBridgeNonces(
+  client: DatabaseTransactionClient,
+  batchSize = 1_000,
+): Promise<number> {
+  if (
+    !Number.isSafeInteger(batchSize) ||
+    batchSize < 1 ||
+    batchSize > MAX_UNREAL_BRIDGE_NONCE_PRUNE_BATCH
+  ) {
+    throw new RangeError(
+      `batchSize must be an integer between 1 and ${MAX_UNREAL_BRIDGE_NONCE_PRUNE_BATCH}.`,
+    );
+  }
+
+  const result = await client.query(
+    `WITH expired AS (
+       SELECT device_id, nonce
+       FROM app.unreal_bridge_request_nonces
+       WHERE expires_at <= now()
+       ORDER BY expires_at ASC
+       FOR UPDATE SKIP LOCKED
+       LIMIT $1
+     )
+     DELETE FROM app.unreal_bridge_request_nonces AS nonce_record
+     USING expired
+     WHERE nonce_record.device_id = expired.device_id
+       AND nonce_record.nonce = expired.nonce
+     RETURNING nonce_record.device_id`,
+    [batchSize],
+  );
+  return result.rowCount ?? result.rows.length;
+}
