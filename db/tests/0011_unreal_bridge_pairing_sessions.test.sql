@@ -133,7 +133,7 @@ END $pairing_constraints$;
 
 -- Bounded maintenance cleanup removes expired and old consumed sessions only.
 INSERT INTO app.unreal_bridge_pairing_sessions (
-  id, tenant_id, user_subject, secret_hash, challenge, device_name, status, failed_attempts, expires_at, consumed_at
+  id, tenant_id, user_subject, secret_hash, challenge, device_name, status, failed_attempts, created_at, expires_at, consumed_at
 ) VALUES
   (
     '95000000-0000-4000-8000-000000000011',
@@ -144,6 +144,7 @@ INSERT INTO app.unreal_bridge_pairing_sessions (
     'Expired pending',
     'pending',
     0,
+    now() - interval '2 hours',
     now() - interval '1 hour',
     NULL
   ),
@@ -156,6 +157,7 @@ INSERT INTO app.unreal_bridge_pairing_sessions (
     'Expired locked',
     'locked',
     5,
+    now() - interval '2 hours',
     now() - interval '1 hour',
     NULL
   ),
@@ -168,6 +170,7 @@ INSERT INTO app.unreal_bridge_pairing_sessions (
     'Old consumed',
     'consumed',
     0,
+    now() - interval '9 days',
     now() - interval '8 days',
     now() - interval '8 days'
   ),
@@ -180,6 +183,7 @@ INSERT INTO app.unreal_bridge_pairing_sessions (
     'Active pending',
     'pending',
     0,
+    now() - interval '1 minute',
     now() + interval '5 minutes',
     NULL
   ),
@@ -192,6 +196,7 @@ INSERT INTO app.unreal_bridge_pairing_sessions (
     'Recent consumed',
     'consumed',
     0,
+    now() - interval '2 days',
     now() - interval '1 day',
     now() - interval '1 day'
   );
