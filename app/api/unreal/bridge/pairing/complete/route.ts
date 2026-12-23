@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { authenticateNeonUser } from "../../../../../../src/auth/neon-managed-auth";
-import { findActiveTenantMembership, isValidTenantId } from "../../../../../../src/db/tenant-memberships";
+import { findActiveTenantMembership } from "../../../../../../src/db/tenant-memberships";
 import {
   completeUnrealBridgePairingSession,
   lockPendingUnrealBridgePairingSession,
@@ -13,7 +12,6 @@ import {
   verifyUnrealBridgePairingProof,
 } from "../../../../../../src/unreal/bridge-pairing";
 
-const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_BODY_BYTES = 12 * 1024;
 
 type CompletionResult =
@@ -70,29 +68,19 @@ async function readBody(request: Request): Promise<{ ok: true; value: unknown } 
 }
 
 /**
- * Completes a one-time pairing ceremony. A session row is locked while the
- * secret and Ed25519 proof are checked. Invalid proofs consume one attempt;
- * successful enrollment consumes the session and inserts the device atomically.
+ * Completes a one-time pairing ceremony for a native companion. The user-facing
+ * start endpoint requires an authenticated tenant owner/admin; this claim uses
+ * the one-time 256-bit secret and Ed25519 proof. The initiating user's active
+ * owner/admin membership is revalidated from the locked session before enrollment.
+ * Invalid proofs consume one attempt; success consumes the session and registers
+ * the device atomically. No user access token is sent to the companion.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!sameOriginWhenPresent(request)) return response({ error: "Request rejected." }, 403);
 
-  let identity: { userSubject: string } | null;
-  try {
-    identity = await authenticateNeonUser(request);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    const unauthorized = message.includes("invalid or expired");
-    return response(
-      { error: unauthorized ? "Sign-in has expired." : "Sign-in verification is unavailable." },
-      unauthorized ? 401 : 503,
-    );
-  }
-  if (!identity) return response({ error: "Sign in to complete companion pairing." }, 401);
-
-  const tenantId = request.headers.get(TENANT_HEADER);
-  if (!tenantId || !isValidTenantId(tenantId)) return response({ error: "Select a valid tenant." }, 400);
-
+  // Native companions authenticate this claim with the one-time high-entropy
+  // pairing secret and Ed25519 proof. The initiating user's authority is
+  // revalidated from the locked server-side session below.
   const body = await readBody(request);
   if (!body.ok) {
     return response({ error: body.status === 413 ? "Request body is too large." : "Request body is invalid." }, body.status);
@@ -124,18 +112,12 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const result = await withDatabaseTransaction<CompletionResult>(async (client) => {
-      const membership = await findActiveTenantMembership(client, tenantId, identity.userSubject);
+      const session = await lockPendingUnrealBridgePairingSession(client, sessionId);
+      if (!session) return { ok: false, reason: "invalid_or_expired" };
+
+      const membership = await findActiveTenantMembership(client, session.tenantId, session.userSubject);
       if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
         return { ok: false, reason: "forbidden" };
-      }
-
-      const session = await lockPendingUnrealBridgePairingSession(client, sessionId);
-      if (
-        !session ||
-        session.tenantId !== tenantId ||
-        session.userSubject !== identity.userSubject
-      ) {
-        return { ok: false, reason: "invalid_or_expired" };
       }
 
       const validSecret = matchesUnrealBridgePairingSecret(pairingSecret, session.secretHash);
