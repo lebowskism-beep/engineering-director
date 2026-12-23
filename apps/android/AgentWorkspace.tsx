@@ -133,9 +133,9 @@ export function AgentWorkspace(props: Props) {
   }, [client, props.storage]);
 
   const consume = useCallback(async (
-    delivery: { stream(): AsyncIterable<SessionStreamEvent> },
+    response: AsyncIterable<SessionStreamEvent>,
   ) => {
-    for await (const event of delivery.stream()) {
+    for await (const event of response) {
       setLines((current) => applyEvent(current, event));
       if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
       if (event.type === "interaction.opened") {
@@ -158,10 +158,10 @@ export function AgentWorkspace(props: Props) {
     setStatus("Sending to the agent…");
     try {
       let session;
-      let delivery;
+      let response;
       if (sessionId) {
         session = client.sessions.attach(sessionId);
-        delivery = await session.send(message);
+        response = await session.send(message);
       } else {
         const created = await client.sessions.create({ message });
         session = created.session;
@@ -170,7 +170,7 @@ export function AgentWorkspace(props: Props) {
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.sessionId);
       }
       setStatus("Agent is working…");
-      await consume(delivery);
+      await consume(response);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The agent request failed.");
       setStatus("Connection interrupted. Your server-side session may still be running.");
