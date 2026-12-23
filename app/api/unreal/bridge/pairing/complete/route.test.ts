@@ -69,14 +69,14 @@ describe("POST /api/unreal/bridge/pairing/complete", () => {
     mocks.matchesUnrealBridgePairingSecret.mockReturnValue(true);
     mocks.normalizeUnrealBridgePublicKeyPem.mockReturnValue(publicKeyPem);
     mocks.verifyUnrealBridgePairingProof.mockReturnValue(true);
-    mocks.completeUnrealBridgePairingSession.mockResolvedValue(deviceId);
+    mocks.completeUnrealBridgePairingSession.mockResolvedValue({ deviceId, tenantId });
     mocks.recordUnrealBridgePairingFailure.mockResolvedValue(1);
   });
 
   it("consumes a valid one-time secret and proof to register the device", async () => {
     const res = await POST(request());
     expect(res.status).toBe(201);
-    await expect(res.json()).resolves.toEqual({ paired: true, deviceId });
+    await expect(res.json()).resolves.toEqual({ paired: true, deviceId, tenantId });
     expect(mocks.lockPendingUnrealBridgePairingSession).toHaveBeenCalledWith(expect.anything(), sessionId);
     expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(expect.anything(), tenantId, "user-subject-1");
     expect(mocks.matchesUnrealBridgePairingSecret).toHaveBeenCalledWith(
