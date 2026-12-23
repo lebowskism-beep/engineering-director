@@ -174,3 +174,54 @@ export async function pruneExpiredUnrealBridgeNonces(
   );
   return result.rowCount ?? result.rows.length;
 }
+
+
+/**
+ * Revoke a paired device and all project grants in one transaction.
+ * The caller must enforce active tenant owner/admin membership.
+ */
+export async function revokeUnrealBridgeDevice(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<boolean> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
+    throw new Error("Unreal bridge device revocation requires valid tenant and device IDs.");
+  }
+
+  const result = await client.query(
+    `WITH revoked_device AS (
+       UPDATE app.unreal_bridge_devices
+       SET status = 'revoked', revoked_at = now()
+       WHERE tenant_id = $1::uuid
+         AND id = $2::uuid
+         AND status = 'active'
+       RETURNING tenant_id, id
+     ),
+     revoked_projects AS (
+       UPDATE app.unreal_bridge_projects AS project
+       SET status = 'revoked', revoked_at = now()
+       FROM revoked_device AS device
+       WHERE project.tenant_id = device.tenant_id
+         AND project.device_id = device.id
+         AND project.status = 'active'
+       RETURNING project.tenant_id, project.id, project.device_id
+     ),
+     revoked_grants AS (
+       UPDATE app.unreal_bridge_project_grants AS grant_record
+       SET status = 'revoked', revoked_at = now()
+       FROM revoked_projects AS project
+       WHERE grant_record.tenant_id = project.tenant_id
+         AND grant_record.project_id = project.id
+         AND grant_record.device_id = project.device_id
+         AND grant_record.status = 'active'
+       RETURNING grant_record.id
+     )
+     SELECT device.id
+     FROM revoked_device AS device
+     WHERE (SELECT count(*) FROM revoked_projects) >= 0
+       AND (SELECT count(*) FROM revoked_grants) >= 0`,
+    [tenantId, deviceId],
+  );
+  return result.rowCount === 1 && result.rows.length === 1;
+}
