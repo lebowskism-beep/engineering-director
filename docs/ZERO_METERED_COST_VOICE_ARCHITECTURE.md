@@ -83,9 +83,9 @@ The initial target is a user-operated Ollama-compatible runtime on a trusted com
 
 Before enabling a model for agent use, verify streaming responses, tool-call support, cancellation, context limits, and structured output behavior. Model names alone are not proof of capability. Do not advertise full agent capability parity until the selected local model passes the same tool-use and task tests as the hosted models.
 
-The current agent model catalog and Eve model adapter do not yet establish that this local route works. Implement and test a dedicated provider adapter rather than assuming that an OpenAI-compatible HTTP surface guarantees compatible tool semantics.
+The dedicated server-side provider adapter is now implemented in `src/ai/local-model-provider.ts`. It uses the OpenAI-compatible chat-completions interface, has deterministic tests for tool-call round trips, streaming, and cancellation, and is selected only when the operator explicitly sets `ENGINEERING_DIRECT_MODEL_ROUTING=local`. Live Ollama hardware/runtime compatibility and representative model task-quality evaluation remain outstanding.
 
-A first server-side Ollama capability preflight now exists in `src/ai/local-model-runtime.ts`. It validates operator-supplied endpoint syntax, queries the configured model's `/api/show` metadata, and refuses to mark models that do not advertise `tools` as eligible. This is diagnostic groundwork only: it is not yet wired into agent model selection, does not prove reliable tool execution, and does not make local reasoning available to users. Its endpoint and model ID must come exclusively from server configuration (`ED_LOCAL_MODEL_BASE_URL` and `ED_LOCAL_MODEL_ID`), never from an Android request.
+The Ollama capability preflight is wired into the Eve model-selection path. Every local model selection checks the server-configured runtime's `/api/show` metadata and refuses to proceed unless the model advertises `tools`. This remains a capability gate, not proof of reliable behavior across all models. The endpoint, model ID, and context window must come exclusively from server configuration (`ED_LOCAL_MODEL_BASE_URL`, `ED_LOCAL_MODEL_ID`, and `ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS`), never from an Android request.
 
 ## Interaction model and limitations
 
@@ -107,7 +107,7 @@ This is not yet Meta Muse-style full-duplex speech-to-speech. Streaming partial 
 
 1. Add an explicit mode/cost contract to server configuration and client preferences. Default to off until local mode is available; hosted mode requires explicit selection.
 2. Implement an Android native module for on-device speech recognition and local TTS, with runtime capability checks and no network fallback.
-3. Add a server-side local model adapter for the configured Ollama-compatible endpoint. Validate tool calls, streaming, cancellation, and context limits against the Eve runtime.
+3. Evaluate the implemented server-side Ollama adapter against a live local runtime and representative multi-step Eve tasks. Validate structured output, context limits, tool safety, latency, and recovery behavior.
 4. Add end-to-end tests proving that local mode cannot reach hosted speech or reasoning adapters.
 5. Add local-mode status, setup diagnostics, and a clear distinction between inference charges and infrastructure costs.
 6. Benchmark on-device recognition/TTS and local reasoning on representative devices and networks.
