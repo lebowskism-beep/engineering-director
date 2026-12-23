@@ -243,7 +243,7 @@ async fn discover_project(
     let endpoint = validate_project_discovery_url(server_url).map_err(anyhow::Error::msg)?;
     let tenant_id = load_device_tenant_id(&device_id)
         .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
-    let signing_key = load_device_signing_key(device_id)
+    let signing_key = load_device_signing_key(&device_id)
         .context("The paired device signing key is unavailable in the OS credential store.")?;
     let request = discover_project_request(
         &device_id,
