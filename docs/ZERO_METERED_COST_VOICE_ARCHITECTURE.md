@@ -25,6 +25,7 @@ The server-side Eve agent can now select an Ollama-compatible model when the ope
 - `ED_LOCAL_MODEL_BASE_URL=http://127.0.0.1:11434` for a local Ollama process, or an HTTPS URL for an operator-managed remote runtime
 - `ED_LOCAL_MODEL_ID` to an installed model identifier
 - `ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS` to the context length actually allocated by the runtime
+- `ED_LOCAL_MODEL_API_KEY` optionally supplies a server-only bearer credential for an operator-managed HTTPS gateway; the same credential is used for capability preflight and model requests
 
 The adapter uses `@ai-sdk/openai-compatible` and Ollama's OpenAI Chat Completions endpoint. It reports usage where the runtime supplies it. The provider is named `ollama`, so Eve does not mistake it for OpenAI and inject OpenAI-specific hosted capabilities.
 
