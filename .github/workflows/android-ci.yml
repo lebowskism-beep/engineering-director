@@ -1,12 +1,6 @@
 name: Android native client CI
 
 on:
-  pull_request:
-    branches: ["feat/**"]
-    paths:
-      - "apps/android/**"
-      - "src/mobile/**"
-      - ".github/workflows/android-ci.yml"
   push:
     branches: ["main"]
     paths:
