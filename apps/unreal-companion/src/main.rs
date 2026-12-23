@@ -851,7 +851,7 @@ async fn pair(server_url: &str) -> Result<()> {
         paired.device_id, paired.tenant_id
     );
     println!("The private key is stored in the operating system credential store.");
-    println!("The live companion connection and Unreal Editor integration are not yet available.");
+    println!("Signed HTTPS polling is available for owner-approved read-only project discovery; Unreal Editor automation is not yet available.");
     Ok(())
 }
 
