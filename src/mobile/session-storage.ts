@@ -6,7 +6,7 @@ function encodeScopePart(value: string, label: string): string {
     typeof value !== "string" ||
     value.length < 1 ||
     value.length > 512 ||
-    /[\\u0000-\\u001f\\u007f]/.test(value)
+    /[\u0000-\u001f\u007f]/.test(value)
   ) {
     throw new Error(`The mobile ${label} storage scope is invalid.`);
   }
