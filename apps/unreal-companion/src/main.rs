@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
-use ed25519_dalek::SigningKey;
 use clap::{Parser, Subcommand};
+use ed25519_dalek::SigningKey;
 use engineering_director_unreal_companion::{
     bridge_protocol::{
         discover_project_request, poll_commands_request, register_project_request,
@@ -524,39 +524,38 @@ async fn run_pending_command_once_with(
         bail!("The queued command is expired or outside the supported operation policy.");
     }
 
-    let outcome =
-        match inspect_registered_project(registry_path, &project_id, device_id) {
-            Ok(project) if project.tenant_id == tenant_id => {
-                let descriptor = project
-                    .canonical_root
-                    .join(&project.descriptor_relative_path);
-                match inspect_uproject(&descriptor) {
-                    Ok(metadata) if metadata.display_name == project.display_name => {
-                        CommandResultOutcome::Completed {
-                            report: ProjectDiscoveryReport {
-                                display_name: metadata.display_name,
-                                file_version: metadata.file_version,
-                                engine_association: metadata.engine_association,
-                                module_names: metadata.module_names,
-                                plugin_names: metadata.plugin_names,
-                                local_project_linked: true,
-                                descriptor_validated: true,
-                                metadata_only: true,
-                            },
-                        }
+    let outcome = match inspect_registered_project(registry_path, &project_id, device_id) {
+        Ok(project) if project.tenant_id == tenant_id => {
+            let descriptor = project
+                .canonical_root
+                .join(&project.descriptor_relative_path);
+            match inspect_uproject(&descriptor) {
+                Ok(metadata) if metadata.display_name == project.display_name => {
+                    CommandResultOutcome::Completed {
+                        report: ProjectDiscoveryReport {
+                            display_name: metadata.display_name,
+                            file_version: metadata.file_version,
+                            engine_association: metadata.engine_association,
+                            module_names: metadata.module_names,
+                            plugin_names: metadata.plugin_names,
+                            local_project_linked: true,
+                            descriptor_validated: true,
+                            metadata_only: true,
+                        },
                     }
-                    _ => CommandResultOutcome::Failed {
-                        failure_code: "local_descriptor_invalid".to_owned(),
-                    },
                 }
+                _ => CommandResultOutcome::Failed {
+                    failure_code: "local_descriptor_invalid".to_owned(),
+                },
             }
-            Ok(_) => CommandResultOutcome::Failed {
-                failure_code: "tenant_binding_mismatch".to_owned(),
-            },
-            Err(_) => CommandResultOutcome::Failed {
-                failure_code: "local_project_unavailable".to_owned(),
-            },
-        };
+        }
+        Ok(_) => CommandResultOutcome::Failed {
+            failure_code: "tenant_binding_mismatch".to_owned(),
+        },
+        Err(_) => CommandResultOutcome::Failed {
+            failure_code: "local_project_unavailable".to_owned(),
+        },
+    };
     let expected_state = match &outcome {
         CommandResultOutcome::Completed { .. } => "completed",
         CommandResultOutcome::Failed { .. } => "failed",
@@ -856,7 +855,6 @@ async fn pair(server_url: &str) -> Result<()> {
     Ok(())
 }
 
-
 #[cfg(test)]
 mod command_cycle_tests {
     use super::*;
@@ -906,7 +904,8 @@ mod command_cycle_tests {
             .windows(4)
             .position(|window| window == b"\r\n\r\n")
             .context("The loopback request headers are incomplete.")?;
-        serde_json::from_slice(&request[header_end + 4..]).context("The loopback request body is invalid.")
+        serde_json::from_slice(&request[header_end + 4..])
+            .context("The loopback request body is invalid.")
     }
 
     async fn respond_json(stream: &mut TcpStream, value: &Value) -> Result<()> {
@@ -941,9 +940,8 @@ mod command_cycle_tests {
 
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;
-        let poll_endpoint = Url::parse(&format!(
-            "http://{address}/api/unreal/bridge/commands/poll"
-        ))?;
+        let poll_endpoint =
+            Url::parse(&format!("http://{address}/api/unreal/bridge/commands/poll"))?;
         let result_endpoint = Url::parse(&format!(
             "http://{address}/api/unreal/bridge/commands/result"
         ))?;
