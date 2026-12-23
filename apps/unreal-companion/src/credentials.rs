@@ -160,7 +160,10 @@ mod tests {
     fn tenant_binding_comparison_requires_the_exact_uuid() {
         let expected = "10000000-0000-4000-8000-000000000001";
         assert!(same_tenant_id(expected, expected));
-        assert!(!same_tenant_id(expected, "10000000-0000-4000-8000-000000000002"));
+        assert!(!same_tenant_id(
+            expected,
+            "10000000-0000-4000-8000-000000000002"
+        ));
         assert!(!same_tenant_id("not-a-uuid", expected));
     }
 }
