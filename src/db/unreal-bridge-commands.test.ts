@@ -53,6 +53,35 @@ describe("Unreal bridge durable command queue", () => {
     expect(db.query).toHaveBeenCalledTimes(2);
   });
 
+  it("accepts PostgreSQL numeric-string active counts", async () => {
+    const db = clientWith([
+      { rows: [{ id: projectId }], rowCount: 1 },
+      { rows: [{ count: "0" }], rowCount: 1 },
+      { rows: [{ id: commandId }], rowCount: 1 },
+    ]);
+    await expect(enqueueUnrealBridgeDiscoveryCommand(db.value, {
+      tenantId, deviceId, projectId, grantId, commandId,
+      requestedBySubject: "owner-subject",
+      expiresAt: Date.now() + 60_000,
+    })).resolves.toBe(commandId);
+    expect(db.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails closed on malformed, negative, or unsafe active command counts", async () => {
+    for (const count of ["not-a-number", "-1", "9007199254740992"]) {
+      const db = clientWith([
+        { rows: [{ id: projectId }], rowCount: 1 },
+        { rows: [{ count }], rowCount: 1 },
+      ]);
+      await expect(enqueueUnrealBridgeDiscoveryCommand(db.value, {
+        tenantId, deviceId, projectId, grantId, commandId,
+        requestedBySubject: "owner-subject",
+        expiresAt: Date.now() + 60_000,
+      })).resolves.toBeNull();
+      expect(db.query).toHaveBeenCalledTimes(2);
+    }
+  });
+
   it("does not enqueue when project, device, membership or grant scope is inactive", async () => {
     const db = clientWith([{ rows: [], rowCount: 0 }]);
     await expect(enqueueUnrealBridgeDiscoveryCommand(db.value, {
