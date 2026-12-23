@@ -483,26 +483,23 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         bail!("The queued command is expired or outside the supported operation policy.");
     }
 
-    let outcome = match inspect_registered_project(
-        &default_registry_path()?,
-        &project_id,
-        &device_id,
-    ) {
-        Ok(project) if project.tenant_id == tenant_id => CommandResultOutcome::Completed {
-            report: ProjectDiscoveryReport {
-                display_name: project.display_name,
-                local_project_linked: true,
-                descriptor_validated: true,
-                metadata_only: true,
+    let outcome =
+        match inspect_registered_project(&default_registry_path()?, &project_id, &device_id) {
+            Ok(project) if project.tenant_id == tenant_id => CommandResultOutcome::Completed {
+                report: ProjectDiscoveryReport {
+                    display_name: project.display_name,
+                    local_project_linked: true,
+                    descriptor_validated: true,
+                    metadata_only: true,
+                },
             },
-        },
-        Ok(_) => CommandResultOutcome::Failed {
-            failure_code: "tenant_binding_mismatch".to_owned(),
-        },
-        Err(_) => CommandResultOutcome::Failed {
-            failure_code: "local_project_unavailable".to_owned(),
-        },
-    };
+            Ok(_) => CommandResultOutcome::Failed {
+                failure_code: "tenant_binding_mismatch".to_owned(),
+            },
+            Err(_) => CommandResultOutcome::Failed {
+                failure_code: "local_project_unavailable".to_owned(),
+            },
+        };
     let expected_state = match &outcome {
         CommandResultOutcome::Completed { .. } => "completed",
         CommandResultOutcome::Failed { .. } => "failed",
