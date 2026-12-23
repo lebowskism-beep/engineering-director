@@ -363,7 +363,7 @@ mod tests {
     #[test]
     fn persists_lists_revalidates_and_unlinks_local_registration() {
         let (root, project) = fixture();
-        let registry = root.join("data/local-projects.json");
+        let registry = root.with_extension("registry.json");
         let (server_id, device_id, tenant_id) = ids();
         let saved = register_project(&registry, server_id, device_id, tenant_id, &project)
             .expect("register");
@@ -393,7 +393,9 @@ mod tests {
         }
         assert!(unlink_project(&registry, server_id, device_id).expect("unlink"));
         assert!(list_projects(&registry).expect("empty list").is_empty());
-        fs::remove_dir_all(root).expect("cleanup");
+        fs::remove_dir_all(&root).expect("cleanup");
+        fs::remove_file(&registry).expect("registry cleanup");
+        fs::remove_file(registry.with_extension("lock")).expect("lock cleanup");
     }
 
     #[test]
