@@ -736,3 +736,7 @@ input, select, textarea, .composer textarea {
   .companion-pairing-row { align-items: stretch; flex-direction: column; }
   .companion-pairing-row .primary-button { width: 100%; }
 }
+
+.companion-project-section { margin-top: 26px; }
+.companion-project-section .section-title { margin-bottom: 8px; }
+.companion-project-section h3 { font-size: 12px; margin: 0; }
