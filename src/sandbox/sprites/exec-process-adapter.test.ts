@@ -408,6 +408,13 @@ describe("Sprites exec process adapter", () => {
     db.state.version = "3";
     db.state.attachOwner = "worker-old";
     db.state.attachLeaseExpiresAt = new Date(Date.now() + 350).toISOString();
+    db.chunks.push({
+      sequence: "0",
+      startOffset: "0",
+      endOffset: "2",
+      channel: "stdout",
+      bytes: Uint8Array.of(65, 66),
+    });
     const connection = socket([
       sessionInfo(),
       binary([2, 67]),
@@ -431,9 +438,13 @@ describe("Sprites exec process adapter", () => {
       },
     });
     const exit = await process.wait();
-    const stderr = await readBytes(process.stderr);
+    const [stdout, stderr] = await Promise.all([
+      readBytes(process.stdout),
+      readBytes(process.stderr),
+    ]);
 
     expect(exit).toEqual({ exitCode: 0 });
+    expect(stdout).toEqual(Uint8Array.of(65, 66));
     expect(stderr).toEqual(Uint8Array.of(67));
     expect(connector.connect).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: "remote-exec-1",
@@ -459,7 +470,7 @@ describe("Sprites exec process adapter", () => {
     );
     const connection = socket([
       sessionInfo(),
-      binary([3, 65]),
+      binary([1, 65]),
       binary([3, 0]),
     ]);
     const connector = {
