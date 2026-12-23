@@ -54,6 +54,7 @@ vi.mock("../../src/db/transaction.js", () => ({
 }));
 
 import {
+  beginWorkspaceOperation,
   getCallerWorkspaceDatabaseRevision,
   getCallerWorkspaceDatabaseRevisionState,
   withWorkspaceSnapshotLock,
@@ -71,6 +72,21 @@ describe("workspace snapshot coordination", () => {
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
     });
+  });
+
+  it("blocks viewers from claiming any workspace mutation before database access", async () => {
+    mock.requireWorkspaceCaller.mockReturnValue({
+      ...mock.caller,
+      tenantRole: "viewer",
+    });
+    await expect(
+      beginWorkspaceOperation(
+        { session: { id: "eve-session-abc" }, callId: "call-viewer-write" } as never,
+        "write_workspace_file",
+        { path: "README.md" },
+      ),
+    ).rejects.toThrow("write access");
+    expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
   it("holds a shared workspace-row lock while the immutable snapshot is collected", async () => {
