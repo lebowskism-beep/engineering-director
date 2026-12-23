@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLiveVoiceSession, LiveVoiceProviderError } from "./live-session.js";
+import type { LiveVoiceHistoryItem } from "../mobile/live-voice-protocol.js";
 
 const OFFER = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
 const ANSWER = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
@@ -34,6 +35,53 @@ describe("createLiveVoiceSession", () => {
       audio: { output: { voice: "marin" } },
     });
     expect(body.transport).toEqual({ type: "webrtc", sdp: OFFER });
+  });
+
+  it("seeds a new live session with validated prior conversation history", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      session: { id: "live_session_history" },
+      transport: { type: "webrtc", sdp: ANSWER },
+    }), { status: 201 }));
+    const history: LiveVoiceHistoryItem[] = [
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "Find the failing test." }],
+      },
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "I will inspect the test output." }],
+      },
+    ];
+
+    await createLiveVoiceSession({
+      apiKey: "server-only-key",
+      sdp: OFFER,
+      safetyIdentifier: SAFETY_ID,
+      history,
+      fetcher,
+    });
+
+    const [, init] = fetcher.mock.calls[0]!;
+    const body = JSON.parse(String(init?.body));
+    expect(body.session.input).toEqual(history);
+  });
+
+  it("rejects malformed startup history before calling the provider", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(createLiveVoiceSession({
+      apiKey: "server-only-key",
+      sdp: OFFER,
+      safetyIdentifier: SAFETY_ID,
+      history: [{
+        type: "message",
+        role: "system",
+        content: [],
+      }] as never,
+      fetcher,
+    })).rejects.toThrow("The live voice conversation history is invalid.");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("allows a selected voice while retaining client delegation", async () => {

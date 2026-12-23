@@ -4,6 +4,135 @@ export interface LiveTranscriptDelta {
   startMs: number;
   endMs: number;
 }
+
+export const MAX_LIVE_TRANSCRIPT_FRAGMENTS = 40;
+export const MAX_LIVE_TRANSCRIPT_CHARACTERS = 12_000;
+
+function boundTranscript(fragments: readonly LiveTranscriptDelta[]): LiveTranscriptDelta[] {
+  const bounded = fragments.slice(-MAX_LIVE_TRANSCRIPT_FRAGMENTS);
+  let characters = bounded.reduce((total, fragment) => total + fragment.text.length, 0);
+  while (bounded.length > 0 && characters > MAX_LIVE_TRANSCRIPT_CHARACTERS) {
+    characters -= bounded.shift()!.text.length;
+  }
+  return bounded;
+}
+
+export function parseStoredVoiceTranscript(value: string | null): LiveTranscriptDelta[] {
+  if (!value || value.length > 64_000) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const valid: LiveTranscriptDelta[] = [];
+  for (const item of parsed.slice(-MAX_LIVE_TRANSCRIPT_FRAGMENTS * 2)) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const fragment = item as Record<string, unknown>;
+    if (
+      (fragment.role !== "user" && fragment.role !== "assistant") ||
+      typeof fragment.text !== "string" || fragment.text.length === 0 ||
+      fragment.text.length > MAX_LIVE_TRANSCRIPT_CHARACTERS ||
+      typeof fragment.startMs !== "number" || !Number.isFinite(fragment.startMs) || fragment.startMs < 0 ||
+      typeof fragment.endMs !== "number" || !Number.isFinite(fragment.endMs) || fragment.endMs < fragment.startMs
+    ) continue;
+    valid.push({
+      role: fragment.role,
+      text: fragment.text,
+      startMs: fragment.startMs,
+      endMs: fragment.endMs,
+    });
+  }
+  return boundTranscript(valid);
+}
+
+export function formatLiveVoiceTranscriptContext(
+  fragments: readonly LiveTranscriptDelta[],
+): string {
+  const bounded = boundTranscript(fragments);
+  if (bounded.length === 0) return "";
+  return [
+    "Recent voice conversation transcript (context only; transcription may contain errors):",
+    ...bounded.map((fragment) => (fragment.role === "user" ? "User: " : "Assistant: ") + fragment.text),
+  ].join("\n");
+}
+
+export interface LiveVoiceHistoryItem {
+  type: "message";
+  role: "user" | "assistant";
+  content: [{
+    type: "input_text" | "output_text";
+    text: string;
+  }];
+}
+
+export const MAX_LIVE_SESSION_HISTORY_MESSAGES = 40;
+export const MAX_LIVE_SESSION_HISTORY_MESSAGE_CHARACTERS = 2_000;
+export const MAX_LIVE_SESSION_HISTORY_CHARACTERS = 4_000;
+
+export function createLiveSessionHistory(
+  fragments: readonly LiveTranscriptDelta[],
+): LiveVoiceHistoryItem[] {
+  const bounded = boundTranscript(fragments);
+  const selected: LiveVoiceHistoryItem[] = [];
+  let characters = 0;
+  for (let index = bounded.length - 1; index >= 0; index -= 1) {
+    const fragment = bounded[index]!;
+    const remaining = MAX_LIVE_SESSION_HISTORY_CHARACTERS - characters;
+    if (remaining <= 0) break;
+    const messageLimit = Math.min(remaining, MAX_LIVE_SESSION_HISTORY_MESSAGE_CHARACTERS);
+    const text = Array.from(fragment.text).slice(-messageLimit).join("");
+    if (!text.trim()) continue;
+    selected.unshift({
+      type: "message",
+      role: fragment.role,
+      content: [{
+        type: fragment.role === "user" ? "input_text" : "output_text",
+        text,
+      }],
+    });
+    characters += Array.from(text).length;
+  }
+  return selected;
+}
+
+export function parseLiveVoiceHistory(value: unknown): LiveVoiceHistoryItem[] | null {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_LIVE_SESSION_HISTORY_MESSAGES) return null;
+  const history: LiveVoiceHistoryItem[] = [];
+  let characters = 0;
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+    const message = item as Record<string, unknown>;
+    if (
+      message.type !== "message" ||
+      (message.role !== "user" && message.role !== "assistant") ||
+      !Array.isArray(message.content) ||
+      message.content.length !== 1
+    ) return null;
+    const part = message.content[0];
+    if (typeof part !== "object" || part === null || Array.isArray(part)) return null;
+    const content = part as Record<string, unknown>;
+    const expectedType = message.role === "user" ? "input_text" : "output_text";
+    if (
+      content.type !== expectedType ||
+      typeof content.text !== "string" ||
+      content.text.trim().length === 0 ||
+      Array.from(content.text).length > MAX_LIVE_SESSION_HISTORY_MESSAGE_CHARACTERS
+    ) return null;
+    characters += Array.from(content.text).length;
+    if (characters > MAX_LIVE_SESSION_HISTORY_CHARACTERS) return null;
+    history.push({
+      type: "message",
+      role: message.role,
+      content: [{ type: expectedType, text: content.text }],
+    });
+  }
+  return history;
+}
+
 export interface ClientDelegation {
   delegationId: string;
   message: string;
@@ -123,10 +252,10 @@ export function appendTranscriptFragment(
     fragment.startMs >= last.endMs &&
     fragment.startMs - last.endMs <= 1_500
   ) {
-    return [
+    return boundTranscript([
       ...current.slice(0, -1),
       { ...last, text: last.text + fragment.text, endMs: fragment.endMs },
-    ];
+    ]);
   }
-  return [...current, fragment].slice(-40);
+  return boundTranscript([...current, fragment]);
 }

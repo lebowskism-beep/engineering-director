@@ -120,6 +120,33 @@ describe("POST /api/live/session", () => {
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 
+  it("validates and forwards restored voice history to the provider", async () => {
+    const history = [
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "Find the failing test." }],
+      },
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "I will inspect the test output." }],
+      },
+    ];
+    const response = await POST(request({ sdp: OFFER, history }));
+    expect(response.status).toBe(201);
+    expect(mocks.createLiveVoiceSession).toHaveBeenCalledWith(expect.objectContaining({ history }));
+  });
+
+  it("rejects malformed restored voice history before provider access", async () => {
+    const response = await POST(request({
+      sdp: OFFER,
+      history: [{ type: "message", role: "system", content: [] }],
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
   it("rejects voice names that are not in the provider catalogue", async () => {
     const response = await POST(request({ sdp: OFFER, voice: "unsupported-voice" }));
     expect(response.status).toBe(400);

@@ -18,6 +18,8 @@ type Props = {
   fetch: typeof globalThis.fetch;
   onTask: (message: string, delegationId: string, onProgress: (content: string) => void) => Promise<LiveVoiceTaskResult>;
   onTranscript: (fragment: LiveTranscriptDelta) => void;
+  initialTranscript: LiveTranscriptDelta[];
+  enabled: boolean;
   onReady: (controller: LiveVoiceController | null) => void;
 };
 
@@ -44,7 +46,7 @@ export function LiveVoiceControls(props: Props) {
   }, [props.onReady]);
 
   const start = useCallback(async () => {
-    if (sessionRef.current || startingRef.current) return;
+    if (!props.enabled || sessionRef.current || startingRef.current) return;
     startingRef.current = true;
     setError(null);
     setStatus("connecting");
@@ -55,6 +57,7 @@ export function LiveVoiceControls(props: Props) {
       voice: props.voice,
       getAccessToken: props.getAccessToken,
       fetch: props.fetch,
+      initialTranscript: props.initialTranscript,
       onTask: props.onTask,
       onTranscript: props.onTranscript,
       onStatus: (nextStatus) => {
@@ -82,7 +85,7 @@ export function LiveVoiceControls(props: Props) {
     } finally {
       startingRef.current = false;
     }
-  }, [props.baseUrl, props.fetch, props.getAccessToken, props.onTask, props.onTranscript, props.tenantId, props.voice]);
+  }, [props.enabled, props.baseUrl, props.tenantId, props.voice, props.getAccessToken, props.fetch, props.initialTranscript, props.onTask, props.onTranscript]);
 
   const stop = useCallback(async () => {
     const session = sessionRef.current;
@@ -108,7 +111,7 @@ export function LiveVoiceControls(props: Props) {
   }, []);
 
   const active = status === "connecting" || status === "listening" || status === "speaking" || status === "reconnecting";
-  const disabled = status === "connecting" || status === "closing";
+  const disabled = !props.enabled || status === "connecting" || status === "closing";
 
   return (
     <View style={styles.container}>

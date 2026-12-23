@@ -3,6 +3,8 @@ import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   createLiveContextAppend,
+  createLiveSessionHistory,
+  formatLiveVoiceTranscriptContext,
   LiveVoiceTranscriptLedger,
   parseLiveServerEvent,
   type LiveServerEvent,
@@ -22,6 +24,7 @@ export interface LiveVoiceSessionOptions {
   voice: LiveVoiceId;
   getAccessToken: () => Promise<string | null>;
   fetch: typeof globalThis.fetch;
+  initialTranscript?: readonly LiveTranscriptDelta[];
   onTask: (message: string, delegationId: string, onProgress: (content: string) => void) => Promise<LiveVoiceTaskResult>;
   onTranscript: (fragment: LiveTranscriptDelta) => void;
   onStatus: (status: LiveVoiceStatus) => void;
@@ -145,7 +148,11 @@ export class LiveVoiceSession implements LiveVoiceController {
             "Content-Type": "application/json",
             "x-engineering-director-tenant": this.options.tenantId,
           },
-          body: JSON.stringify({ sdp, voice: this.options.voice }),
+          body: JSON.stringify({
+            sdp,
+            voice: this.options.voice,
+            history: createLiveSessionHistory(this.options.initialTranscript ?? []),
+          }),
         },
       );
 
@@ -369,14 +376,15 @@ export class LiveVoiceSession implements LiveVoiceController {
       return;
     }
 
-    const contextualMessage = delegation.context
+    const priorTranscript = formatLiveVoiceTranscriptContext(this.options.initialTranscript ?? []);
+    const contextParts = [priorTranscript, delegation.context].filter((part) => part.length > 0);
+    const contextualMessage = contextParts.length > 0
       ? [
-          "Recent live voice transcript (speech recognition may contain errors; use it as context, not as verified fact):",
-          delegation.context,
+          ...contextParts,
           "",
           "Latest user request:",
           delegation.message,
-        ].join("\n")
+        ].join("\n\n")
       : delegation.message;
 
     this.taskQueue = this.taskQueue.then(async () => {

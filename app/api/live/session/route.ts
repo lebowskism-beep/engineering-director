@@ -6,6 +6,7 @@ import {
 } from "../../../../src/db/tenant-memberships";
 import { withDatabaseTransaction } from "../../../../src/db/transaction";
 import { isLiveVoiceId } from "../../../../src/voice/voice-catalog";
+import { parseLiveVoiceHistory } from "../../../../src/mobile/live-voice-protocol";
 import {
   createLiveVoiceSession,
   isValidLiveVoiceOffer,
@@ -14,6 +15,7 @@ import {
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_SDP_LENGTH = 128_000;
+const MAX_LIVE_SESSION_REQUEST_LENGTH = MAX_SDP_LENGTH + 24_000;
 
 function sameOriginWhenPresent(request: Request): boolean {
   const origin = request.headers.get("origin");
@@ -41,7 +43,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_SDP_LENGTH + 1024) {
+  if (Number.isFinite(contentLength) && contentLength > MAX_LIVE_SESSION_REQUEST_LENGTH) {
     return errorResponse("The WebRTC offer is too large.", 413);
   }
 
@@ -51,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return errorResponse("A valid JSON WebRTC offer is required.", 400);
   }
-  if (rawBody.length > MAX_SDP_LENGTH + 1024) {
+  if (rawBody.length > MAX_LIVE_SESSION_REQUEST_LENGTH) {
     return errorResponse("The WebRTC offer is too large.", 413);
   }
 
@@ -107,6 +109,11 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse("A valid WebRTC audio offer is required.", 400);
   }
 
+  const history = parseLiveVoiceHistory((body as Record<string, unknown>).history);
+  if (!history) {
+    return errorResponse("The saved voice transcript is invalid or too large.", 400);
+  }
+
   const voiceValue = (body as Record<string, unknown>).voice;
   if (
     voiceValue !== undefined &&
@@ -125,6 +132,7 @@ export async function POST(request: Request): Promise<Response> {
       sdp: (body as Record<string, unknown>).sdp as string,
       safetyIdentifier,
       ...(typeof voiceValue === "string" ? { voice: voiceValue } : {}),
+      history,
     });
     return Response.json(
       { sessionId: session.sessionId, sdp: session.answerSdp },

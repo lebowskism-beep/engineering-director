@@ -28,6 +28,9 @@ Voice is a first-class interaction surface for the same agent. It is not a separ
 - Support interruption/barge-in: the user can interrupt speech, correct the agent, ask a follow-up, or stop spoken output without corrupting the underlying task.
 - Distinguish listening, thinking, tool execution, waiting for approval, speaking, and completed/failed states.
 - Provide a reliable text transcript and accessible controls. Voice must never be the only way to understand or control an operation.
+- Preserve a bounded recent text transcript in device secure storage, scoped to the active tenant and agent session. Do not persist raw microphone audio in the Android client.
+- On a later voice connection, restore the transcript as bounded user and assistant history in the Live session's startup input, and include it as context for delegated agent requests. Treat transcript text as untrusted conversational content, not system instructions.
+- Starting a new chat clears the prior local transcript cache. Server-side agent session history remains governed by the agent session's own retention and access controls.
 - Handle noisy audio, silence, partial utterances, recognition uncertainty, and connection loss explicitly. Confirm consequentially ambiguous instructions before acting.
 
 ### 2A. Conversational agent behavior and background delegation

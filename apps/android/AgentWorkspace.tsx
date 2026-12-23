@@ -27,10 +27,19 @@ import { NativeInteractionQueue } from "./NativeInteractionQueue";
 import { LiveVoiceControls } from "./LiveVoiceControls";
 import type { LiveVoiceController } from "./LiveVoiceSession";
 import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
-import { appendTranscriptFragment, type LiveTranscriptDelta } from "../../src/mobile/live-voice-protocol";
+import {
+  appendTranscriptFragment,
+  parseStoredVoiceTranscript,
+  type LiveTranscriptDelta,
+} from "../../src/mobile/live-voice-protocol";
 
 const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
 const VOICE_STORAGE_KEY = "engineering-director.android.voice.v1";
+const VOICE_TRANSCRIPT_STORAGE_KEY = "engineering-director.android.voice-transcript.v1";
+
+function voiceTranscriptStorageKey(tenantId: string, scope: string): string {
+  return VOICE_TRANSCRIPT_STORAGE_KEY + ":" + encodeURIComponent(tenantId) + ":" + encodeURIComponent(scope);
+}
 
 type ChatLine = {
   id: string;
@@ -145,6 +154,9 @@ export function AgentWorkspace(props: Props) {
   const [draft, setDraft] = useState("");
   const [voiceId, setVoiceId] = useState<LiveVoiceId>("marin");
   const [voiceTranscript, setVoiceTranscript] = useState<LiveTranscriptDelta[]>([]);
+  const [voiceTranscriptScope, setVoiceTranscriptScope] = useState<string | null>(null);
+  const [voiceTranscriptReady, setVoiceTranscriptReady] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Your conversation is stored by the agent service.");
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +168,7 @@ export function AgentWorkspace(props: Props) {
   const busyRef = useRef(false);
   const voiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
+  const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let active = true;
@@ -190,10 +203,38 @@ export function AgentWorkspace(props: Props) {
 
   useEffect(() => {
     let active = true;
+    setVoiceTranscriptReady(false);
+    setVoiceTranscriptScope(null);
+    setVoiceTranscript([]);
+
     async function restore() {
+      let savedId: string | null = null;
       try {
-        const savedId = await props.storage.getItemAsync(SESSION_STORAGE_KEY);
-        if (!active || !savedId) return;
+        savedId = await props.storage.getItemAsync(SESSION_STORAGE_KEY);
+      } catch {
+        // Continue with a device-local draft transcript if the session pointer is unavailable.
+      }
+      if (!active) return;
+
+      const transcriptScope = savedId ?? "draft";
+      try {
+        const savedTranscript = await props.storage.getItemAsync(
+          voiceTranscriptStorageKey(props.tenantId, transcriptScope),
+        );
+        if (!active) return;
+        setVoiceTranscript(parseStoredVoiceTranscript(savedTranscript));
+      } catch {
+        if (active) setVoiceTranscript([]);
+      }
+      if (!active) return;
+      setVoiceTranscriptScope(transcriptScope);
+
+      if (!savedId) {
+        setVoiceTranscriptReady(true);
+        return;
+      }
+
+      try {
         const session = client.sessions.attach(savedId);
         const snapshot = await session.snapshot();
         if (!active) return;
@@ -209,11 +250,25 @@ export function AgentWorkspace(props: Props) {
         if (active) {
           setError("The saved conversation could not be restored. Your server-side session has not been deleted.");
         }
+      } finally {
+        if (active) setVoiceTranscriptReady(true);
       }
     }
     void restore();
     return () => { active = false; };
-  }, [client, props.storage]);
+  }, [client, props.storage, props.tenantId]);
+
+  useEffect(() => {
+    if (!voiceTranscriptReady || !voiceTranscriptScope) return;
+    const key = voiceTranscriptStorageKey(props.tenantId, voiceTranscriptScope);
+    const serialized = JSON.stringify(voiceTranscript);
+    transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
+      .catch(() => undefined)
+      .then(() => props.storage.setItemAsync(key, serialized))
+      .catch(() => {
+        setError("The voice transcript could not be saved securely on this device.");
+      });
+  }, [props.storage, props.tenantId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
 
   const consume = useCallback(async (
     response: { stream(): AsyncIterable<SessionStreamEvent> },
@@ -302,6 +357,13 @@ export function AgentWorkspace(props: Props) {
         setInteractions([]);
         setAwaitingSettlementIds([]);
         setSessionId(session.id);
+        setVoiceTranscriptScope(session.id);
+        transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
+          .catch(() => undefined)
+          .then(() => props.storage.deleteItemAsync(voiceTranscriptStorageKey(props.tenantId, "draft")))
+          .catch(() => {
+            setError("The previous voice transcript draft could not be cleared from this device.");
+          });
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
       setStatus("Agent is working…");
@@ -318,7 +380,7 @@ export function AgentWorkspace(props: Props) {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [client, consume, props.storage, sessionId, submittingInteractionId]);
+  }, [client, consume, props.storage, props.tenantId, sessionId, submittingInteractionId]);
 
   const send = useCallback(async () => {
     const message = draft.trim();
@@ -361,6 +423,7 @@ export function AgentWorkspace(props: Props) {
 
   const setVoiceController = useCallback((controller: LiveVoiceController | null) => {
     voiceControllerRef.current = controller;
+    setVoiceActive(controller !== null);
     if (!controller) pendingVoiceDelegationRef.current = null;
   }, []);
 
@@ -408,8 +471,11 @@ export function AgentWorkspace(props: Props) {
   }, [busy, client, sessionId]);
 
   const newSession = useCallback(async () => {
-    if (busy || submittingInteractionId !== null) return;
+    if (busy || submittingInteractionId !== null || voiceActive) return;
     try {
+      await transcriptWriteQueueRef.current.catch(() => undefined);
+      const oldScope = voiceTranscriptScope ?? sessionId ?? "draft";
+      await props.storage.deleteItemAsync(voiceTranscriptStorageKey(props.tenantId, oldScope));
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
       pendingVoiceDelegationRef.current = null;
       viewRef.current = emptySessionView();
@@ -417,13 +483,16 @@ export function AgentWorkspace(props: Props) {
       setAwaitingSettlementIds([]);
       setInteractions([]);
       setSessionId(null);
+      setVoiceTranscript([]);
+      setVoiceTranscriptScope("draft");
+      setVoiceTranscriptReady(true);
       setLines([]);
       setError(null);
       setStatus("New conversation ready. The previous server-side session remains available.");
     } catch {
-      setError("Could not clear the saved session pointer.");
+      setError("Could not clear the saved session pointer or local voice transcript.");
     }
-  }, [busy, props.storage, submittingInteractionId]);
+  }, [busy, props.storage, props.tenantId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
 
   return (
     <View style={styles.panel}>
@@ -432,7 +501,7 @@ export function AgentWorkspace(props: Props) {
           <Text style={styles.title}>Agent workspace</Text>
           <Text style={styles.caption}>Authenticated to the selected workspace</Text>
         </View>
-        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void newSession()} style={styles.smallButton}>
+        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>New chat</Text>
         </Pressable>
       </View>
@@ -468,6 +537,8 @@ export function AgentWorkspace(props: Props) {
         onVoiceChange={changeVoice}
         getAccessToken={props.getAccessToken}
         fetch={props.fetch}
+        enabled={voiceTranscriptReady}
+        initialTranscript={voiceTranscript}
         onTask={handleVoiceTask}
         onTranscript={handleVoiceTranscript}
         onReady={setVoiceController}
@@ -475,6 +546,7 @@ export function AgentWorkspace(props: Props) {
       {voiceTranscript.length > 0 ? (
         <View style={styles.voiceTranscriptPanel}>
           <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
+          <Text style={styles.caption}>Recent text is cached securely on this device for recovery. Microphone audio is not written to local storage. Starting a new chat clears this local transcript copy.</Text>
           {voiceTranscript.slice(-6).map((fragment, index) => (
             <View key={`${fragment.role}:${fragment.startMs}:${index}`} style={styles.voiceTranscriptLine}>
               <Text style={styles.voiceTranscriptSpeaker}>{fragment.role === "user" ? "You" : "Assistant"}</Text>

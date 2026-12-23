@@ -1,4 +1,8 @@
 import { isLiveVoiceId, type LiveVoiceId } from "./voice-catalog.js";
+import {
+  parseLiveVoiceHistory,
+  type LiveVoiceHistoryItem,
+} from "../mobile/live-voice-protocol.js";
 
 const LIVE_SESSIONS_ENDPOINT = "https://api.openai.com/v1/live/sessions";
 const MAX_SDP_LENGTH = 128_000;
@@ -20,6 +24,7 @@ export interface CreateLiveVoiceSessionOptions {
   sdp: string;
   safetyIdentifier: string;
   voice?: LiveVoiceId;
+  history?: readonly LiveVoiceHistoryItem[];
   fetcher?: typeof fetch;
 }
 
@@ -63,6 +68,8 @@ export async function createLiveVoiceSession(
   if (!isValidLiveVoiceOffer(options.sdp)) {
     throw new Error("A valid WebRTC audio offer is required.");
   }
+  const history = parseLiveVoiceHistory(options.history ?? []);
+  if (!history) throw new Error("The live voice conversation history is invalid.");
 
   const fetcher = options.fetcher ?? fetch;
   let response: Response;
@@ -78,6 +85,7 @@ export async function createLiveVoiceSession(
         session: {
           model: "gpt-live-1.2",
           instructions: LIVE_SESSION_INSTRUCTIONS,
+          ...(history.length > 0 ? { input: history } : {}),
           audio: { output: { voice: options.voice ?? "marin" } },
           delegation: {
             type: "client",
