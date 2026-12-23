@@ -88,4 +88,11 @@ describe("Unreal bridge protocol v2", () => {
       executable: "cmd.exe",
     }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
   });
+
+  it("rejects invalid verification clock values", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "capabilities",
+    }), Number.NaN)).toMatchObject({ ok: false, reason: "invalid_auth_envelope" });
+  });
 });
