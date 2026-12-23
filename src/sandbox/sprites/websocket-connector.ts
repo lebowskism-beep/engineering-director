@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { WebSocket as UndiciWebSocket } from "undici";
 import {
   SpritesExecConnectError,
@@ -77,8 +78,6 @@ export interface SpritesWebSocketConnectorOptions {
   token: string;
   webSocketFactory: SpritesWebSocketFactory;
   fetch?: typeof globalThis.fetch;
-  /** Explicitly opt in to placing environment values in the provider's URL query string. */
-  allowEnvironmentInQuery?: boolean;
 }
 
 function mapHttpFailure(status: number, message: string): SpritesExecConnectError {
@@ -107,6 +106,11 @@ function mapFactoryFailure(error: unknown): SpritesExecConnectError {
     "transient",
     error instanceof Error ? error.message : "Sprites WebSocket connection failed.",
   );
+}
+
+function createCommandScript(command: string): Uint8Array {
+  // Model-authored code belongs in the HTTPS body, not a query string.
+  return new TextEncoder().encode(`#!/bin/bash\nrm -f -- "$0" 2>/dev/null || true\n${command}\n`);
 }
 
 function closeReason(value: string | Uint8Array | undefined): string {
@@ -198,7 +202,14 @@ function validateRequest(request: SpritesExecSocketRequest): void {
       request.command.length === 0 ||
       request.command.length > 256 * 1024 ||
       typeof request.workingDirectory !== "string" ||
-      !request.workingDirectory.startsWith("/")
+      !request.workingDirectory.startsWith("/") ||
+      request.workingDirectory.length > 4096 ||
+      /[\\u0000-\\u001f]/.test(request.workingDirectory) ||
+      request.workingDirectory === "/tmp" ||
+      request.workingDirectory.startsWith("/tmp/") ||
+      request.workingDirectory === "/var/tmp" ||
+      request.workingDirectory.startsWith("/var/tmp/") ||
+      request.command.includes("\\u0000")
     ) {
       throw new SpritesExecConnectError("rejected", "Sprites exec command request is invalid.");
     }
@@ -336,23 +347,24 @@ export function createSpritesWebSocketConnector(
       ? AbortSignal.any([request.signal, defaultTimeout])
       : defaultTimeout;
     const connectedRequest = { ...request, signal };
-    if (request.sessionId === undefined) {
-      const env = Object.entries(request.env ?? {});
-      if (env.length > 0 && !options.allowEnvironmentInQuery) {
-        throw new SpritesExecConnectError(
-          "rejected",
-          "Refusing to place process environment values in the Sprites WebSocket URL without explicit opt-in.",
-        );
-      }
-      if (env.length > 64 || env.some(([key, value]) =>
-        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-        typeof value !== "string" ||
-        value.includes("\u0000")
-      )) {
-        throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
-      }
+    if (request.sessionId === undefined && Object.keys(request.env ?? {}).length > 0) {
+      throw new SpritesExecConnectError(
+        "rejected",
+        "Sprites environment forwarding is disabled until a separate secret-delivery contract is implemented.",
+      );
     }
-    await verifyUpgradeAccess(connectedRequest);
+    try {
+      await verifyUpgradeAccess(connectedRequest);
+    } catch (error) {
+      if (
+        request.sessionId === undefined &&
+        error instanceof SpritesExecConnectError &&
+        error.kind === "transient"
+      ) {
+        throw new SpritesExecConnectError("rejected", "Sprites access preflight failed before command start.");
+      }
+      throw error;
+    }
 
     const path = request.sessionId === undefined
       ? `sprites/${encodeURIComponent(request.spriteName)}/exec`
@@ -363,30 +375,57 @@ export function createSpritesWebSocketConnector(
     url.searchParams.set("detachable", "true");
     url.searchParams.set("tty", "false");
     if (request.sessionId === undefined) {
-      const env = Object.entries(request.env ?? {});
-      if (env.length > 0 && !options.allowEnvironmentInQuery) {
-        throw new SpritesExecConnectError(
-          "rejected",
-          "Refusing to place process environment values in the Sprites WebSocket URL without explicit opt-in.",
-        );
+      const scriptName = `.ed-exec-${randomUUID()}.sh`;
+      const scriptBytes = createCommandScript(request.command!);
+      const writeUrl = new URL(
+        `sprites/${encodeURIComponent(request.spriteName)}/fs/write`,
+        `${API_BASE_URL}/`,
+      );
+      writeUrl.searchParams.set("path", scriptName);
+      writeUrl.searchParams.set("workingDir", request.workingDirectory!);
+      writeUrl.searchParams.set("mode", "0644");
+      writeUrl.searchParams.set("mkdirParents", "false");
+      let writeResponse: Response;
+      try {
+        writeResponse = await fetcher(writeUrl, {
+          method: "PUT",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "sprites-api-version": API_VERSION,
+            "content-type": "application/octet-stream",
+          },
+          body: scriptBytes,
+          signal: connectedRequest.signal,
+          redirect: "error",
+        });
+      } catch {
+        throw new SpritesExecConnectError("rejected", "Unable to stage the command script before process start.");
       }
-      if (env.length > 64 || env.some(([key, value]) =>
-        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-        typeof value !== "string" ||
-        value.includes("\u0000")
-      )) {
-        throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
+      if (!writeResponse.ok) {
+        await writeResponse.text();
+        throw new SpritesExecConnectError("rejected", "Sprites rejected command-script staging.");
       }
-      // Eve supplies a Bash script. Pass it as one argument rather than
-      // interpolating user-controlled values into the transport URL structure.
+      let writeResult: unknown;
+      try {
+        writeResult = await writeResponse.json();
+      } catch {
+        throw new SpritesExecConnectError("rejected", "Sprites returned an invalid command-script write result.");
+      }
+      if (
+        typeof writeResult !== "object" ||
+        writeResult === null ||
+        !("size" in writeResult) ||
+        writeResult.size !== scriptBytes.byteLength
+      ) {
+        throw new SpritesExecConnectError("rejected", "Sprites did not confirm the complete command-script write.");
+      }
+
+      // Only a random path and a fixed wrapper are exposed in the WebSocket URL.
       url.searchParams.set("path", "/bin/bash");
       url.searchParams.append("cmd", "/bin/bash");
       url.searchParams.append("cmd", "-lc");
-      url.searchParams.append("cmd", request.command!);
+      url.searchParams.append("cmd", `exec /bin/bash -- ${scriptName}`);
       url.searchParams.set("dir", request.workingDirectory!);
-      for (const [key, value] of env) {
-        url.searchParams.append("env", `${key}=${value}`);
-      }
     } else if (request.outputOffset !== undefined) {
       url.searchParams.set("output_offset", String(request.outputOffset));
     }
