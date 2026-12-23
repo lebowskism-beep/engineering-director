@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import { getWorkspaceDiff } from "../../src/sandbox/workspace-diff.js";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 import {
   getWorkspaceBaseline,
   getWorkspaceFileRecord,

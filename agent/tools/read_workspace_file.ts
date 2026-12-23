@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 import { z } from "zod";
 import {
   MAX_WORKSPACE_FILE_BYTES,
