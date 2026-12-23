@@ -174,3 +174,17 @@ Do not call the bridge production-ready until tests demonstrate:
 - Windows, macOS, and Linux packaging and installation behavior.
 
 The first milestone is complete only when a real companion process can be paired, registered to one local project, and perform read-only discovery through the authenticated channel. Unit tests for the parser and filesystem reader alone do not satisfy that gate.
+
+
+## Pairing persistence implementation milestone
+
+The feature branch now includes the durable storage foundation for explicit companion enrollment:
+
+- Migration `0011_unreal_bridge_pairing_sessions` adds tenant- and user-bound pending pairing sessions.
+- The database stores only a SHA-256 hash of the 256-bit one-time pairing secret, plus the independent 256-bit proof challenge. The raw secret is not persisted.
+- Sessions expire within five minutes, have a bounded device label, and allow at most five failed attempts before entering a locked state.
+- `src/db/unreal-bridge-pairing.ts` provides transaction-scoped creation, row-locked lookup of unexpired pending sessions, bounded failure accounting, and an atomic consume-and-device-insert operation.
+- The completion operation inserts the device and consumes the session in one SQL statement. Callers must verify the secret and Ed25519 proof while holding the session row lock, and must execute completion inside the same database transaction. If device insertion fails, the transaction must roll back the session consumption.
+- PostgreSQL regression coverage and TypeScript unit tests are included in CI.
+
+This is a persistence layer only. The authenticated pairing-start endpoint, secret-protected completion endpoint, proof-verification orchestration, device revocation API, native companion UX, and OS credential storage are not implemented yet. The migration is feature-branch code and must not be applied to production without separate approval. Expired pairing-session retention cleanup also remains to be scheduled as trusted server-side maintenance.
