@@ -1,0 +1,129 @@
+import type { DatabaseTransactionClient } from "./transaction.js";
+import { isValidTenantId } from "./tenant-memberships.js";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const NONCE_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const PUBLIC_KEY_PATTERN = /^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----$/;
+
+export interface UnrealBridgeNonceInput {
+  readonly deviceId: string;
+  readonly nonce: string;
+  readonly expiresAt: number;
+}
+
+export interface UnrealBridgeProjectGrantInput {
+  readonly tenantId: string;
+  readonly deviceId: string;
+  readonly projectId: string;
+  readonly grantId: string;
+}
+
+function validUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+/** Resolve a paired device's public key under its active tenant membership. */
+export async function findActiveUnrealBridgeDevicePublicKey(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<string | null> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
+    throw new Error("Unreal bridge device lookup requires valid tenant and device IDs.");
+  }
+  const result = await client.query(
+    `SELECT device.public_key_pem AS "publicKeyPem"
+     FROM app.unreal_bridge_devices AS device
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = device.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
+     WHERE device.tenant_id = $1::uuid
+       AND device.id = $2::uuid
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     LIMIT 1
+     FOR SHARE OF device, tenant, membership`,
+    [tenantId, deviceId],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  if (typeof row.publicKeyPem !== "string" || !PUBLIC_KEY_PATTERN.test(row.publicKeyPem)) {
+    throw new Error("Stored Unreal bridge public key is malformed.");
+  }
+  return row.publicKeyPem;
+}
+
+/**
+ * Atomically claims a nonce. The composite primary key is the replay boundary
+ * across concurrent workers and process restarts. A false result means replay.
+ */
+export async function consumeUnrealBridgeNonce(
+  client: DatabaseTransactionClient,
+  input: UnrealBridgeNonceInput,
+): Promise<boolean> {
+  if (
+    !validUuid(input.deviceId) ||
+    !NONCE_PATTERN.test(input.nonce) ||
+    !Number.isSafeInteger(input.expiresAt) ||
+    input.expiresAt <= Date.now()
+  ) {
+    throw new Error("Unreal bridge nonce claim is invalid or expired.");
+  }
+  const result = await client.query(
+    `INSERT INTO app.unreal_bridge_request_nonces (device_id, nonce, expires_at)
+     VALUES ($1::uuid, $2, to_timestamp($3::double precision / 1000.0))
+     ON CONFLICT (device_id, nonce) DO NOTHING
+     RETURNING device_id`,
+    [input.deviceId, input.nonce, input.expiresAt],
+  );
+  return result.rowCount === 1 && result.rows.length === 1;
+}
+
+/** Check the exact tenant/device/project/grant tuple for read-only discovery. */
+export async function hasActiveUnrealBridgeProjectDiscoveryGrant(
+  client: DatabaseTransactionClient,
+  input: UnrealBridgeProjectGrantInput,
+): Promise<boolean> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !validUuid(input.deviceId) ||
+    !validUuid(input.projectId) ||
+    !validUuid(input.grantId)
+  ) {
+    throw new Error("Unreal bridge project authorization requires valid scoped IDs.");
+  }
+  const result = await client.query(
+    `SELECT grant_record.id
+     FROM app.unreal_bridge_project_grants AS grant_record
+     INNER JOIN app.unreal_bridge_projects AS project
+       ON project.tenant_id = grant_record.tenant_id
+      AND project.id = grant_record.project_id
+      AND project.device_id = grant_record.device_id
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id
+      AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = project.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
+     WHERE grant_record.tenant_id = $1::uuid
+       AND grant_record.device_id = $2::uuid
+       AND grant_record.project_id = $3::uuid
+       AND grant_record.id = $4::uuid
+       AND grant_record.capability = 'project:discover'
+       AND grant_record.status = 'active'
+       AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     LIMIT 1
+     FOR SHARE OF grant_record, project, device, tenant, membership`,
+    [input.tenantId, input.deviceId, input.projectId, input.grantId],
+  );
+  return result.rowCount === 1 && result.rows.length === 1;
+}

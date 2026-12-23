@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_UNREAL_BRIDGE_REQUEST_TTL_MS,
+  parseUnrealBridgeV2Request,
+} from "./bridge-protocol-v2.js";
+
+const now = 1_800_000_000_000;
+const base = {
+  protocolVersion: 2,
+  requestId: "2f8a7c30-3f12-4a8e-9b21-8e5a6c2d14f0",
+  deviceId: "3f8a7c30-3f12-4a8e-9b21-8e5a6c2d14f0",
+  issuedAt: now,
+  expiresAt: now + 60_000,
+  nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-",
+};
+
+describe("Unreal bridge protocol v2", () => {
+  it("accepts a short-lived capabilities envelope", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "capabilities",
+    }), now)).toMatchObject({
+      ok: true,
+      request: { protocolVersion: 2, command: "capabilities" },
+    });
+  });
+
+  it("uses a registered project ID and explicit grant, never a remote path", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      projectId: "4f8a7c30-3f12-4a8e-9b21-8e5a6c2d14f0",
+      grantId: "5f8a7c30-3f12-4a8e-9b21-8e5a6c2d14f0",
+      command: "discover-registered-project",
+    }), now)).toMatchObject({
+      ok: true,
+      request: { command: "discover-registered-project" },
+    });
+  });
+
+  it("rejects expired requests", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      issuedAt: now - 60_000,
+      expiresAt: now - 1,
+      command: "capabilities",
+    }), now)).toMatchObject({ ok: false, reason: "request_expired" });
+  });
+
+  it("rejects requests with excessive validity windows", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      expiresAt: now + MAX_UNREAL_BRIDGE_REQUEST_TTL_MS + 1,
+      command: "capabilities",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_auth_envelope" });
+  });
+
+  it("rejects requests issued too far in the future", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      issuedAt: now + 30_001,
+      expiresAt: now + 60_000,
+      command: "capabilities",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_auth_envelope" });
+  });
+
+  it("rejects malformed identity, nonce, and missing grant identity", () => {
+    for (const request of [
+      { ...base, requestId: "bad", command: "capabilities" },
+      { ...base, nonce: "short", command: "capabilities" },
+      { ...base, projectId: "../project", grantId: "bad", command: "discover-registered-project" },
+    ]) {
+      expect(parseUnrealBridgeV2Request(JSON.stringify(request), now)).toMatchObject({ ok: false });
+    }
+  });
+
+  it("rejects unknown commands and generic command execution fields", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "run-shell",
+      commandText: "whoami",
+    }), now)).toMatchObject({ ok: false, reason: "unsupported_command" });
+  });
+
+  it("rejects unknown fields on known commands", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "capabilities",
+      executable: "cmd.exe",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
+  });
+
+  it("rejects invalid verification clock values", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "capabilities",
+    }), Number.NaN)).toMatchObject({ ok: false, reason: "invalid_auth_envelope" });
+  });
+});
