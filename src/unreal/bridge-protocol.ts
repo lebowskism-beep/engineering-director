@@ -58,7 +58,7 @@ function safeProjectPath(value: unknown): value is string {
       segment !== ".." &&
       !segment.includes(":") &&
       !/[. ]$/.test(segment) &&
-      !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(segment),
+      !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(segment),
     ) &&
     value.toLowerCase().endsWith(".uproject")
   );
