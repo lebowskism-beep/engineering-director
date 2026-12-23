@@ -16,7 +16,8 @@
 - [x] Implement the injected Sprites WebSocket process adapter with raw byte streams, durable session IDs, fenced leases, offset replay, reconnect, and remote cancellation.
 - [x] Add an authenticated Sprites 2 WebSocket connector for versioned exec/attach URLs, bearer headers, typed provider failures, and remote kill requests; the server-side WebSocket transport factory remains injected.
 - [x] Add connector tests for request construction, session attachment offsets, error classification, and missing-session cancellation.
-- [ ] Select and wire a server-side WebSocket transport that supports custom authorization headers; do not use browser WebSocket or put credentials in URL parameters.
+- [x] Select Undici's Node WebSocket implementation and provide authenticated handshake headers; do not use browser WebSocket or put credentials in URL parameters.
+- [ ] Wire the connector into the Sprites process adapter and Eve provider lifecycle.
 - [ ] Prove live cancellation, output replay, file transfer, and 30-second recovery-window behavior before Eve provider integration.
 - [ ] Apply no migration to Neon and provision no Fly resources until separately authorized.
 
