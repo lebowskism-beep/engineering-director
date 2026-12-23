@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 const MAX_UPROJECT_BYTES: u64 = 1024 * 1024;
 
@@ -12,7 +12,7 @@ pub struct LocalUnrealProjectMetadata {
 
 /// Inspect only the selected .uproject descriptor. The filesystem path is never returned.
 pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, String> {
-    reject_symlink_components(path)?;
+    reject_symlink_project_entries(path)?;
     if !path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -91,7 +91,7 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
     Ok(LocalUnrealProjectMetadata { display_name })
 }
 
-fn reject_symlink_components(path: &Path) -> Result<(), String> {
+fn reject_symlink_project_entries(path: &Path) -> Result<(), String> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -99,25 +99,19 @@ fn reject_symlink_components(path: &Path) -> Result<(), String> {
             .map_err(|_| "The current directory is unavailable.".to_owned())?
             .join(path)
     };
+    let descriptor_metadata = fs::symlink_metadata(&absolute)
+        .map_err(|_| "The selected Unreal project descriptor is unavailable.".to_owned())?;
+    if !descriptor_metadata.is_file() || descriptor_metadata.file_type().is_symlink() {
+        return Err("The selected Unreal project descriptor must be a regular file.".to_owned());
+    }
 
-    let mut current = PathBuf::new();
-    for component in absolute.components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir | Component::CurDir => {
-                current.push(component.as_os_str());
-            }
-            Component::ParentDir => {
-                current.push(component.as_os_str());
-            }
-            Component::Normal(_) => current.push(component.as_os_str()),
-        }
-        let metadata = fs::symlink_metadata(&current)
-            .map_err(|_| "A selected Unreal project path component is unavailable.".to_owned())?;
-        if metadata.file_type().is_symlink() {
-            return Err(
-                "The selected Unreal project path must not contain symbolic links.".to_owned(),
-            );
-        }
+    let root = absolute
+        .parent()
+        .ok_or_else(|| "The selected Unreal project has no root directory.".to_owned())?;
+    let root_metadata = fs::symlink_metadata(root)
+        .map_err(|_| "The selected Unreal project root is unavailable.".to_owned())?;
+    if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
+        return Err("The selected Unreal project root must be a real directory.".to_owned());
     }
     Ok(())
 }
@@ -169,6 +163,22 @@ mod tests {
         assert!(inspect_uproject(&oversized).is_err());
 
         fs::remove_dir_all(invalid.parent().expect("parent")).expect("cleanup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_project_root_but_allows_symlinked_ancestor_paths() {
+        use std::os::unix::fs::symlink;
+
+        let real = temp_project_path("uproject");
+        fs::create_dir_all(real.parent().expect("parent")).expect("directory");
+        fs::write(&real, br#"{"FileVersion":3}"#).expect("descriptor");
+        let alias_root = real.parent().expect("parent").with_file_name("ProjectAlias");
+        symlink(real.parent().expect("parent"), &alias_root).expect("root symlink");
+        assert!(inspect_uproject(&alias_root.join("SampleGame.uproject")).is_err());
+
+        fs::remove_file(&alias_root).expect("remove symlink");
+        fs::remove_dir_all(real.parent().expect("parent")).expect("cleanup");
     }
 
     #[cfg(unix)]
