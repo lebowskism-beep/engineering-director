@@ -357,36 +357,36 @@ export function AgentWorkspace(props: Props) {
           <Text style={styles.cancelText}>Stop</Text>
         </Pressable>
       </View>
-      {busy ? <ActivityIndicator style={styles.spinner} color="#8FB9FF" /> : null}
+      {busy ? <ActivityIndicator style={styles.spinner} color="#6F879B" /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: "#192433", borderColor: "#2A3A50", borderWidth: 1, borderRadius: 18, padding: 16, marginBottom: 14 },
+  panel: { backgroundColor: "#FFFFFF", borderColor: "#CBD3DA", borderWidth: 1, borderRadius: 18, padding: 16, marginBottom: 14 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   headingCopy: { flex: 1 },
-  title: { color: "#F4F7FC", fontSize: 18, fontWeight: "800" },
-  caption: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
-  smallButton: { backgroundColor: "#253448", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
-  smallButtonText: { color: "#D8E5F8", fontSize: 11, fontWeight: "700" },
-  transcript: { maxHeight: 420, minHeight: 130, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#2A3A50" },
+  title: { color: "#26333E", fontSize: 18, fontWeight: "800" },
+  caption: { color: "#788590", fontSize: 11, marginTop: 4 },
+  smallButton: { backgroundColor: "#E7ECF0", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
+  smallButtonText: { color: "#40515F", fontSize: 11, fontWeight: "700" },
+  transcript: { maxHeight: 420, minHeight: 130, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#CBD3DA" },
   transcriptContent: { paddingVertical: 12, gap: 10 },
-  empty: { color: "#94A3B8", fontSize: 13, lineHeight: 20, paddingVertical: 10 },
-  message: { backgroundColor: "#202F41", borderRadius: 12, padding: 12 },
-  userMessage: { backgroundColor: "#263B56" },
+  empty: { color: "#788590", fontSize: 13, lineHeight: 20, paddingVertical: 10 },
+  message: { backgroundColor: "#F0F3F6", borderRadius: 12, padding: 12 },
+  userMessage: { backgroundColor: "#E4EBF1" },
   activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
-  messageRole: { color: "#8FB9FF", fontSize: 9, fontWeight: "900", letterSpacing: 1, marginBottom: 5 },
-  messageText: { color: "#E5EDF8", fontSize: 13, lineHeight: 20 },
-  activityText: { color: "#A0AEC0", fontSize: 11 },
-  status: { color: "#94A3B8", fontSize: 11, marginTop: 10 },
-  error: { color: "#F4A3A3", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  input: { color: "#F4F7FC", backgroundColor: "#101722", borderColor: "#35465C", borderWidth: 1, borderRadius: 12, minHeight: 86, maxHeight: 160, padding: 12, marginTop: 12, textAlignVertical: "top", fontSize: 14 },
+  messageRole: { color: "#6F879B", fontSize: 9, fontWeight: "900", letterSpacing: 1, marginBottom: 5 },
+  messageText: { color: "#33414D", fontSize: 13, lineHeight: 20 },
+  activityText: { color: "#89949D", fontSize: 11 },
+  status: { color: "#788590", fontSize: 11, marginTop: 10 },
+  error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#C6D0D8", borderWidth: 1, borderRadius: 12, minHeight: 86, maxHeight: 160, padding: 12, marginTop: 12, textAlignVertical: "top", fontSize: 14 },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
-  sendButton: { flex: 1, backgroundColor: "#8FB9FF", minHeight: 44, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  sendText: { color: "#101722", fontSize: 12, fontWeight: "900" },
+  sendButton: { flex: 1, backgroundColor: "#6F879B", minHeight: 44, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  sendText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   cancelButton: { backgroundColor: "#57343A", minWidth: 66, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  cancelText: { color: "#FFD7D7", fontSize: 12, fontWeight: "800" },
+  cancelText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   disabled: { opacity: 0.45 },
   spinner: { marginTop: 12 },
 });
