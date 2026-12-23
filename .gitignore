@@ -10,3 +10,4 @@ coverage/
 apps/oauth-pages/.next/
 apps/oauth-pages/out/
 **/.ed-exec-*.sh
+**/.ed-write.*
