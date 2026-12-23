@@ -367,9 +367,8 @@ fn platform_file_identity(
         .open(path)
         .context("Could not open the registered project root without following reparse points.")?;
     let mut information: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-    let succeeded = unsafe {
-        GetFileInformationByHandle(file.as_raw_handle() as _, &mut information)
-    };
+    let succeeded =
+        unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut information) };
     if succeeded == 0 {
         return Err(std::io::Error::last_os_error())
             .context("Could not read the registered project root file identity.");
