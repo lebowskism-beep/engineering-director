@@ -1,0 +1,181 @@
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { discoverUnrealEngineInstallations } from "./engine-installation-discovery.js";
+
+const temporaryDirectories: string[] = [];
+
+async function fixture(appName = "UE_5.5", version = { MajorVersion: 5, MinorVersion: 5, PatchVersion: 2, Changelist: 12345678 }) {
+  const base = await mkdtemp(path.join(os.tmpdir(), "unreal-engine-discovery-"));
+  temporaryDirectories.push(base);
+  const manifests = path.join(base, "Manifests");
+  const install = path.join(base, "UE_5.5");
+  const editor = path.join(install, "Engine", "Binaries", "Linux", "UnrealEditor");
+  await mkdir(manifests, { recursive: true });
+  await mkdir(path.dirname(editor), { recursive: true });
+  await mkdir(path.join(install, "Engine", "Build"), { recursive: true });
+  await writeFile(path.join(install, "Engine", "Build", "Build.version"), JSON.stringify(version));
+  await writeFile(editor, "not executed by discovery");
+  await writeFile(path.join(manifests, "UE_5.5.item"), JSON.stringify({
+    AppName: appName,
+    InstallLocation: install,
+  }));
+  return { base, manifests, install, editor };
+}
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+    rm(directory, { recursive: true, force: true }),
+  ));
+});
+
+describe("discoverUnrealEngineInstallations", () => {
+  it("discovers a valid launcher installation without executing it", async () => {
+    const f = await fixture();
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations).toHaveLength(1);
+    expect(result.installations[0]).toMatchObject({
+      root: f.install,
+      editorExecutable: f.editor,
+      version: "5.5.2",
+      majorVersion: 5,
+      minorVersion: 5,
+      patchVersion: 2,
+      changelist: 12345678,
+      appName: "UE_5.5",
+    });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("rejects unsupported host platforms and invalid manifest limits", async () => {
+    await expect(discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      platform: "freebsd" as never,
+    })).rejects.toThrow("Unsupported");
+    await expect(discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      maxManifestFiles: 0,
+    })).rejects.toThrow("maxManifestFiles");
+  });
+
+  it("reports missing manifest directories without failing the whole scan", async () => {
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [path.join(os.tmpdir(), "missing-unreal-manifests")],
+      platform: "linux",
+    });
+    expect(result.installations).toEqual([]);
+    expect(result.warnings[0]?.code).toBe("manifest_directory_unavailable");
+  });
+
+  it("rejects malformed launcher manifests and non-absolute install locations", async () => {
+    const f = await fixture();
+    await writeFile(path.join(f.manifests, "bad.item"), "{");
+    await writeFile(path.join(f.manifests, "relative.item"), JSON.stringify({
+      AppName: "UE_5.5",
+      InstallLocation: "relative/path",
+    }));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations).toHaveLength(1);
+    expect(result.warnings.map((warning) => warning.code)).toContain("manifest_invalid");
+    expect(result.warnings.map((warning) => warning.code)).toContain("install_location_invalid");
+  });
+
+  it("rejects invalid build version metadata and missing editor binaries", async () => {
+    const f = await fixture("UE_5.5", { MajorVersion: 0, MinorVersion: 5, PatchVersion: 2 });
+    const invalidVersion = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(invalidVersion.installations).toEqual([]);
+    expect(invalidVersion.warnings[0]?.code).toBe("build_version_invalid");
+
+    await writeFile(path.join(f.install, "Engine", "Build", "Build.version"), JSON.stringify({
+      MajorVersion: 5, MinorVersion: 5, PatchVersion: 2,
+    }));
+    await rm(f.editor);
+    const missingEditor = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(missingEditor.installations).toEqual([]);
+    expect(missingEditor.warnings[0]?.code).toBe("editor_executable_missing");
+  });
+
+  it("skips symlinked manifest files and rejects symlinked install roots", async () => {
+    const f = await fixture();
+    const linkedManifest = path.join(f.manifests, "linked.item");
+    await symlink(path.join(f.manifests, "UE_5.5.item"), linkedManifest);
+    const linkedRoot = path.join(f.base, "LinkedUE");
+    await symlink(f.install, linkedRoot);
+    await writeFile(path.join(f.manifests, "linked-root.item"), JSON.stringify({
+      AppName: "UE_5.5",
+      InstallLocation: linkedRoot,
+    }));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations).toHaveLength(1);
+    expect(result.warnings.map((warning) => warning.code)).toContain("engine_root_unavailable");
+  });
+
+  it("rejects editor symlinks that point outside the installation root", async () => {
+    const f = await fixture();
+    const outside = path.join(f.base, "outside-editor");
+    await writeFile(outside, "not an Unreal Editor");
+    await rm(f.editor);
+    await symlink(outside, f.editor);
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations).toEqual([]);
+    expect(result.warnings[0]?.code).toBe("editor_executable_missing");
+  });
+
+  it("deduplicates installs and sorts versions numerically", async () => {
+    const f = await fixture();
+    await writeFile(path.join(f.manifests, "duplicate.item"), JSON.stringify({
+      AppName: "UE_5.5",
+      InstallLocation: f.install,
+    }));
+    const secondInstall = path.join(f.base, "UE_5.10");
+    const secondEditor = path.join(secondInstall, "Engine", "Binaries", "Linux", "UnrealEditor");
+    await mkdir(path.dirname(secondEditor), { recursive: true });
+    await mkdir(path.join(secondInstall, "Engine", "Build"), { recursive: true });
+    await writeFile(path.join(secondInstall, "Engine", "Build", "Build.version"), JSON.stringify({
+      MajorVersion: 5, MinorVersion: 10, PatchVersion: 0,
+    }));
+    await writeFile(secondEditor, "not executed");
+    await writeFile(path.join(f.manifests, "UE_5.10.item"), JSON.stringify({
+      AppName: "UE_5.10",
+      InstallLocation: secondInstall,
+    }));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations.map((item) => item.version)).toEqual(["5.5.2", "5.10.0"]);
+  });
+
+  it("enforces the manifest count limit", async () => {
+    const f = await fixture();
+    await writeFile(path.join(f.manifests, "second.item"), JSON.stringify({
+      AppName: "UE_5.5",
+      InstallLocation: f.install,
+    }));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+      maxManifestFiles: 1,
+    });
+    expect(result.warnings.map((warning) => warning.code)).toContain("manifest_limit_reached");
+  });
+});
