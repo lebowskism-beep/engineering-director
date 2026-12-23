@@ -8,7 +8,11 @@ const PROTOCOL_VERSION: u8 = 2;
 const REQUEST_TTL_MS: u64 = 60_000;
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "command", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "command",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub enum BridgeRequest {
     Capabilities {
         protocol_version: u8,
@@ -123,20 +127,59 @@ pub fn discover_project_request(
 fn canonical_payload(request: &BridgeRequest) -> Result<Vec<u8>, String> {
     match request {
         BridgeRequest::Capabilities {
-            protocol_version, request_id, device_id, issued_at, expires_at, nonce,
+            protocol_version,
+            request_id,
+            device_id,
+            issued_at,
+            expires_at,
+            nonce,
         } => serde_json::to_vec(&(
-            protocol_version, request_id, device_id, issued_at, expires_at, nonce, "capabilities",
+            protocol_version,
+            request_id,
+            device_id,
+            issued_at,
+            expires_at,
+            nonce,
+            "capabilities",
         )),
         BridgeRequest::RegisterProject {
-            protocol_version, request_id, device_id, tenant_id, issued_at, expires_at, nonce, display_name,
+            protocol_version,
+            request_id,
+            device_id,
+            tenant_id,
+            issued_at,
+            expires_at,
+            nonce,
+            display_name,
         } => serde_json::to_vec(&(
-            protocol_version, request_id, device_id, tenant_id, issued_at, expires_at, nonce,
-            "register-project", display_name,
+            protocol_version,
+            request_id,
+            device_id,
+            tenant_id,
+            issued_at,
+            expires_at,
+            nonce,
+            "register-project",
+            display_name,
         )),
         BridgeRequest::DiscoverRegisteredProject {
-            protocol_version, request_id, device_id, project_id, grant_id, issued_at, expires_at, nonce,
+            protocol_version,
+            request_id,
+            device_id,
+            project_id,
+            grant_id,
+            issued_at,
+            expires_at,
+            nonce,
         } => serde_json::to_vec(&(
-            protocol_version, request_id, device_id, project_id, grant_id, issued_at, expires_at, nonce,
+            protocol_version,
+            request_id,
+            device_id,
+            project_id,
+            grant_id,
+            issued_at,
+            expires_at,
+            nonce,
             "discover-registered-project",
         )),
     }
@@ -170,10 +213,15 @@ mod tests {
         let key = SigningKey::from_bytes(&[7u8; 32]);
         let request = capabilities_request(DEVICE_ID, NOW).expect("request");
         let signed = sign_request(request, &key).expect("signature");
-        let bytes = URL_SAFE_NO_PAD.decode(&signed.signature).expect("base64url");
+        let bytes = URL_SAFE_NO_PAD
+            .decode(&signed.signature)
+            .expect("base64url");
         let signature = Signature::from_slice(&bytes).expect("signature bytes");
         key.verifying_key()
-            .verify(&canonical_payload(&signed.request).expect("payload"), &signature)
+            .verify(
+                &canonical_payload(&signed.request).expect("payload"),
+                &signature,
+            )
             .expect("valid signature");
         let json = serde_json::to_value(&signed).expect("json");
         assert_eq!(json["request"]["protocolVersion"], PROTOCOL_VERSION);
