@@ -371,7 +371,7 @@ describe("discoverUnrealEngineInstallations", () => {
         artifactId: "UE_5.5",
         writtenAt: "2026-12-23T00:00:01Z",
       }),
-    ].join("\\n"));
+    ].join("\n"));
 
     const result = await discoverDefaultUnrealEngineInstallations({
       platform: "linux",
