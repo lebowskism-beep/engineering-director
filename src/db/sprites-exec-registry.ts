@@ -819,7 +819,7 @@ export async function finishActiveSpritesExecsForSession(
       input.errorCode,
     ],
   );
-  const finishedCount = Number(result.rows[0]?.finishedCount);
+  const finishedCount = Number((result.rows[0] as Record<string, unknown> | undefined)?.finishedCount);
   if (!Number.isSafeInteger(finishedCount) || finishedCount < 0) {
     throw new SpritesExecRegistryError("storage_invariant", "Sprites session cleanup count is invalid.");
   }
