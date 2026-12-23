@@ -229,17 +229,30 @@ function validateProcessInput(input: SpritesExecProcessInput): void {
     input.command.length > 256 * 1024 ||
     input.command.includes("\u0000") ||
     typeof input.workingDirectory !== "string" ||
+    input.workingDirectory.length > 4096 ||
     !input.workingDirectory.startsWith("/") ||
     input.workingDirectory.includes("\u0000")
   ) {
     throw new SpritesExecAdapterError("provider_failed", "Sprites command input is invalid.");
   }
-  if (input.env && Object.entries(input.env).some(([key, value]) =>
-    !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-    typeof value !== "string" ||
-    value.includes("\u0000")
-  )) {
-    throw new SpritesExecAdapterError("provider_failed", "Sprites process environment is invalid.");
+  if (input.env) {
+    const entries = Object.entries(input.env);
+    const totalBytes = entries.reduce((total, [key, value]) =>
+      total + Buffer.byteLength(key, "utf8") + (typeof value === "string" ? Buffer.byteLength(value, "utf8") : 0),
+    0);
+    if (
+      entries.length > 64 ||
+      totalBytes > 64 * 1024 ||
+      entries.some(([key, value]) =>
+        key.length > 128 ||
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+        typeof value !== "string" ||
+        Buffer.byteLength(value, "utf8") > 32 * 1024 ||
+        value.includes("\u0000")
+      )
+    ) {
+      throw new SpritesExecAdapterError("provider_failed", "Sprites process environment is invalid or exceeds provider limits.");
+    }
   }
 }
 
@@ -660,6 +673,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       void kill().catch(settleError);
     };
     signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
 
     void pump().finally(() => {
       signal?.removeEventListener("abort", onAbort);
