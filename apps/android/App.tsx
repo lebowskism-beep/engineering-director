@@ -1,0 +1,414 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { fetch as expoFetch } from "expo/fetch";
+import * as Crypto from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
+import * as WebBrowser from "expo-web-browser";
+import {
+  createNeonMobileAuthClient,
+  type MobileAuthorizationResult,
+} from "../../src/mobile/neon-oauth";
+import {
+  createMobileApiClient,
+  type MobileTenant,
+  type MobileWorkspace,
+} from "../../src/mobile/api-client";
+import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
+
+WebBrowser.maybeCompleteAuthSession();
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let output = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index] ?? 0;
+    const second = bytes[index + 1] ?? 0;
+    const third = bytes[index + 2] ?? 0;
+    output += alphabet[first >> 2];
+    output += alphabet[((first & 3) << 4) | (second >> 4)];
+    if (index + 1 < bytes.length) output += alphabet[((second & 15) << 2) | (third >> 6)];
+    if (index + 2 < bytes.length) output += alphabet[third & 63];
+  }
+  return output;
+}
+
+const authUrl = process.env.EXPO_PUBLIC_NEON_AUTH_URL ?? "";
+const oauthClientId = process.env.EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID ?? "";
+const oauthResource = process.env.EXPO_PUBLIC_NEON_OAUTH_RESOURCE ?? "";
+const oauthRedirectUri = process.env.EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI ?? "";
+const oauthPageOrigin = process.env.EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN ?? "";
+const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
+const appCallbackUri = "engineeringdirector://oauth/callback";
+
+let authClient: ReturnType<typeof createNeonMobileAuthClient> | null = null;
+let authConfigurationError: string | null = null;
+
+if (authUrl && oauthClientId && oauthResource && oauthRedirectUri && oauthPageOrigin) {
+  try {
+    authClient = createNeonMobileAuthClient({
+      authBaseUrl: authUrl,
+      clientId: oauthClientId,
+      resource: oauthResource,
+      redirectUri: oauthRedirectUri,
+      pageOrigin: oauthPageOrigin,
+      appCallbackUri,
+      secureStore: {
+        getItemAsync: SecureStore.getItemAsync,
+        setItemAsync: SecureStore.setItemAsync,
+        deleteItemAsync: SecureStore.deleteItemAsync,
+      },
+      crypto: {
+        randomBase64Url: async () => encodeBase64Url(await Crypto.getRandomBytesAsync(32)),
+        sha256Base64Url: async (value) => {
+          const digest = await Crypto.digestStringAsync(
+            Crypto.CryptoDigestAlgorithm.SHA256,
+            value,
+            { encoding: Crypto.CryptoEncoding.BASE64 },
+          );
+          return digest.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+        },
+      },
+      fetch: expoFetch,
+      openAuthorizationSession: async (
+        authorizationUrl: string,
+        returnUrl: string,
+      ): Promise<MobileAuthorizationResult> => {
+        const result = await WebBrowser.openAuthSessionAsync(authorizationUrl, returnUrl);
+        if (result.type === "success") return { type: "success", url: result.url };
+        if (result.type === "cancel" || result.type === "dismiss") return { type: result.type };
+        return { type: "error" };
+      },
+    });
+  } catch {
+    authConfigurationError = "The Preview sign-in configuration is invalid.";
+  }
+} else {
+  authConfigurationError = "Preview sign-in settings have not been configured for this build.";
+}
+
+const apiClient = apiBaseUrl && authClient
+  ? createMobileApiClient({
+      baseUrl: apiBaseUrl,
+      getAccessToken: () => authClient!.getAccessToken(),
+      fetch: expoFetch,
+    })
+  : null;
+
+type ScreenState = "checking" | "signed-out" | "signed-in";
+
+function messageFor(error: unknown): string {
+  return error instanceof Error ? error.message : "The request could not be completed.";
+}
+
+function ActionButton(props: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  secondary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={({ pressed }) => [
+        styles.button,
+        props.secondary && styles.secondaryButton,
+        props.disabled && styles.disabledButton,
+        pressed && !props.disabled && styles.pressedButton,
+      ]}
+    >
+      <Text style={[styles.buttonText, props.secondary && styles.secondaryButtonText]}>
+        {props.title}
+      </Text>
+    </Pressable>
+  );
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<ScreenState>("checking");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tenants, setTenants] = useState<MobileTenant[]>([]);
+  const [workspaces, setWorkspaces] = useState<MobileWorkspace[]>([]);
+  const [selectedTenant, setSelectedTenant] = useState<MobileTenant | null>(null);
+  const [selectedWorkspace, setSelectedWorkspace] = useState<MobileWorkspace | null>(null);
+  const [agentStatus, setAgentStatus] = useState<string | null>(null);
+
+  const loadTenants = useCallback(async () => {
+    if (!apiClient) {
+      setNotice("Sign-in is configured, but the application API URL is not. Add EXPO_PUBLIC_API_BASE_URL to this build.");
+      return;
+    }
+    const result = await apiClient.listTenants();
+    setTenants(result);
+    setSelectedTenant(result.length === 1 ? result[0]! : null);
+    setWorkspaces([]);
+    setSelectedWorkspace(null);
+    if (result.length === 0) setNotice("Your account is signed in, but no organization is available yet.");
+    else if (result.length > 1) setNotice("Choose an organization to continue.");
+    else setNotice("Choose the organization to load its workspaces.");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      if (!authClient) {
+        if (active) setScreen("signed-out");
+        return;
+      }
+      try {
+        const token = await authClient.getAccessToken();
+        if (!active) return;
+        if (!token) {
+          setScreen("signed-out");
+          return;
+        }
+        setScreen("signed-in");
+        if (apiClient) await loadTenants();
+      } catch (caught) {
+        if (active) {
+          setError(messageFor(caught));
+          setScreen("signed-out");
+        }
+      }
+    }
+    void restoreSession().finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [loadTenants]);
+
+  const signIn = useCallback(async () => {
+    if (!authClient) {
+      setError(authConfigurationError ?? "Sign-in is not configured.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await authClient.signIn();
+      setScreen("signed-in");
+      await loadTenants();
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [loadTenants]);
+
+  const signOut = useCallback(async () => {
+    if (!authClient) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await authClient.signOut();
+      setScreen("signed-out");
+      setTenants([]);
+      setSelectedTenant(null);
+      setWorkspaces([]);
+      setSelectedWorkspace(null);
+      setAgentStatus(null);
+      setNotice("Your local sign-in session has been cleared.");
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const selectTenant = useCallback(async (tenant: MobileTenant) => {
+    if (!apiClient) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setSelectedTenant(tenant);
+    setSelectedWorkspace(null);
+    setAgentStatus(null);
+    try {
+      const result = await apiClient.listWorkspaces(tenant.tenantId);
+      setWorkspaces(result);
+      setNotice(result.length === 0
+        ? "This organization has no active workspaces yet."
+        : "Choose a workspace to check the agent connection.");
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const selectWorkspace = useCallback(async (workspace: MobileWorkspace) => {
+    if (!authClient || !selectedTenant || !apiBaseUrl) return;
+    setBusy(true);
+    setError(null);
+    setSelectedWorkspace(workspace);
+    setAgentStatus("Checking the agent service…");
+    try {
+      const agent = createEngineeringDirectorMobileClient({
+        baseUrl: apiBaseUrl,
+        getAccessToken: () => authClient!.getAccessToken(),
+        getScope: async () => ({
+          tenantId: selectedTenant.tenantId,
+          workspaceId: workspace.workspaceId,
+        }),
+        fetch: expoFetch,
+      });
+      await agent.health();
+      setAgentStatus("Connected. The server accepted the authenticated workspace scope.");
+    } catch (caught) {
+      setAgentStatus(null);
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedTenant]);
+
+  const subtitle = useMemo(() => {
+    if (screen === "checking") return "Restoring secure session";
+    if (screen === "signed-out") return "Your native workspace for building software";
+    return "Signed in to Engineering Director";
+  }, [screen]);
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="light-content" backgroundColor="#101722" />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={styles.mark}><Text style={styles.markText}>ED</Text></View>
+          <View style={styles.headerCopy}>
+            <Text style={styles.brand}>ENGINEERING DIRECTOR</Text>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+          </View>
+        </View>
+
+        <View style={styles.hero}>
+          <Text style={styles.eyebrow}>NATIVE ANDROID PREVIEW</Text>
+          <Text style={styles.title}>Build with an agent that does the engineering work.</Text>
+          <Text style={styles.body}>
+            Connect your account, choose an organization and workspace, then verify the secure agent connection.
+          </Text>
+        </View>
+
+        {screen === "checking" ? (
+          <View style={styles.panel}>
+            <ActivityIndicator color="#8FB9FF" />
+            <Text style={styles.panelText}>Checking your saved sign-in…</Text>
+          </View>
+        ) : screen === "signed-out" ? (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Sign in securely</Text>
+            <Text style={styles.panelText}>
+              Sign-in opens the hosted Neon authorization page. The app uses PKCE and stores its rotating token pair in Android-backed secure storage.
+            </Text>
+            {authConfigurationError ? <Text style={styles.warning}>{authConfigurationError}</Text> : null}
+            <ActionButton title={busy ? "Opening secure sign-in…" : "Sign in"} onPress={() => void signIn()} disabled={busy || !authClient} />
+          </View>
+        ) : (
+          <>
+            <View style={styles.panel}>
+              <View style={styles.panelHeader}>
+                <Text style={styles.panelTitle}>Your organizations</Text>
+                <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
+              </View>
+              {!apiClient ? (
+                <Text style={styles.warning}>The API host is not configured. Sign-in can be tested, but organization and workspace loading needs EXPO_PUBLIC_API_BASE_URL.</Text>
+              ) : tenants.length === 0 ? (
+                <Text style={styles.panelText}>No organizations loaded yet.</Text>
+              ) : tenants.map((tenant) => (
+                <Pressable
+                  key={tenant.tenantId}
+                  onPress={() => void selectTenant(tenant)}
+                  style={[styles.listItem, selectedTenant?.tenantId === tenant.tenantId && styles.selectedItem]}
+                >
+                  <View style={styles.listCopy}>
+                    <Text style={styles.listTitle}>{tenant.name}</Text>
+                    <Text style={styles.listMeta}>{tenant.role}</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {selectedTenant ? (
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>Workspaces</Text>
+                {workspaces.length === 0 ? (
+                  <Text style={styles.panelText}>Select the organization to load its active workspaces.</Text>
+                ) : workspaces.map((workspace) => (
+                  <Pressable
+                    key={workspace.workspaceId}
+                    onPress={() => void selectWorkspace(workspace)}
+                    style={[styles.listItem, selectedWorkspace?.workspaceId === workspace.workspaceId && styles.selectedItem]}
+                  >
+                    <View style={styles.listCopy}>
+                      <Text style={styles.listTitle}>{workspace.repositoryUrl || "Workspace"}</Text>
+                      <Text style={styles.listMeta}>{workspace.role} · active</Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                  </Pressable>
+                ))}
+                {agentStatus ? <Text style={styles.success}>{agentStatus}</Text> : null}
+              </View>
+            ) : null}
+          </>
+        )}
+
+        {busy ? <ActivityIndicator style={styles.activity} color="#8FB9FF" /> : null}
+        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+        <Text style={styles.footer}>
+          Preview client only. No production OAuth client, API resource, or signing key is embedded in this build.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: "#101722" },
+  content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
+  header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
+  mark: { width: 48, height: 48, borderRadius: 14, backgroundColor: "#8FB9FF", alignItems: "center", justifyContent: "center" },
+  markText: { color: "#101722", fontSize: 17, fontWeight: "900", letterSpacing: -1 },
+  headerCopy: { marginLeft: 13, flex: 1 },
+  brand: { color: "#EAF1FB", fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
+  subtitle: { color: "#94A3B8", fontSize: 12, marginTop: 4 },
+  hero: { marginBottom: 24 },
+  eyebrow: { color: "#8FB9FF", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
+  title: { color: "#F4F7FC", fontSize: 31, lineHeight: 37, fontWeight: "800", letterSpacing: -0.8, maxWidth: 420 },
+  body: { color: "#AAB6C7", fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 520 },
+  panel: { backgroundColor: "#192433", borderColor: "#2A3A50", borderWidth: 1, borderRadius: 18, padding: 18, marginBottom: 14 },
+  panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  panelTitle: { color: "#F4F7FC", fontSize: 17, fontWeight: "700", marginBottom: 10 },
+  panelText: { color: "#AAB6C7", fontSize: 13, lineHeight: 20, marginBottom: 16 },
+  button: { backgroundColor: "#8FB9FF", minHeight: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, marginTop: 10 },
+  secondaryButton: { backgroundColor: "#253448", minHeight: 38, marginTop: 0 },
+  disabledButton: { opacity: 0.55 },
+  pressedButton: { opacity: 0.8 },
+  buttonText: { color: "#101722", fontSize: 14, fontWeight: "800" },
+  secondaryButtonText: { color: "#D8E5F8" },
+  warning: { color: "#F5C879", fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  listItem: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#304157", marginTop: 8 },
+  selectedItem: { borderColor: "#8FB9FF", backgroundColor: "#21334A" },
+  listCopy: { flex: 1 },
+  listTitle: { color: "#EAF1FB", fontSize: 14, fontWeight: "700" },
+  listMeta: { color: "#91A0B4", fontSize: 11, marginTop: 4 },
+  chevron: { color: "#8FB9FF", fontSize: 25, marginLeft: 10 },
+  success: { color: "#8FE0B5", fontSize: 12, lineHeight: 18, marginTop: 12 },
+  activity: { marginTop: 14 },
+  notice: { color: "#9FB3CB", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  error: { color: "#FF9A9A", backgroundColor: "#3B242B", borderRadius: 10, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
+  footer: { color: "#66768C", fontSize: 10, lineHeight: 16, marginTop: "auto", paddingTop: 28 },
+});

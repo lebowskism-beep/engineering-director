@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Engineering Director",
+    "slug": "engineering-director",
+    "version": "0.1.0",
+    "scheme": "engineeringdirector",
+    "platforms": ["android"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.engineeringdirector.app",
+      "versionCode": 1,
+      "allowBackup": false
+    },
+    "plugins": [
+      ["expo-secure-store", { "configureAndroidBackup": false }]
+    ]
+  }
+}
