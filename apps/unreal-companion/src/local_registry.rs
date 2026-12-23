@@ -168,7 +168,9 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
             bail!("This local project registration predates native root identity checks. Unlink and re-register it locally.");
         };
         if saved_identity != &current_identity {
-            bail!("The registered project root identity changed. Unlink and re-register it locally.");
+            bail!(
+                "The registered project root identity changed. Unlink and re-register it locally."
+            );
         }
     }
     let descriptor = record.canonical_root.join(&record.descriptor_relative_path);
@@ -469,8 +471,7 @@ mod tests {
         let registry_dir = root.with_extension("registry-data");
         let registry = registry_dir.join("local-projects.json");
         let (server_id, device_id, tenant_id) = ids();
-        register_project(&registry, server_id, device_id, tenant_id, &project)
-            .expect("register");
+        register_project(&registry, server_id, device_id, tenant_id, &project).expect("register");
         let mut document: serde_json::Value =
             serde_json::from_slice(&fs::read(&registry).expect("read registry"))
                 .expect("parse registry");
