@@ -496,3 +496,111 @@ body:has(.auth-shell) {
   .stack-form input { padding: 9px 11px; }
   .primary-button.full-width { padding: 10px; }
 }
+
+
+/* Polished ceramic spacecraft finish: glossy, quiet, and deliberately restrained. */
+:root {
+  color-scheme: light;
+  --bg: #eef1f4;
+  --panel: #ffffff;
+  --panel-2: #f7f9fb;
+  --line: #d1d8df;
+  --text: #26333f;
+  --muted: #77848f;
+  --accent: #718ba2;
+  --accent-strong: #829bb0;
+  --danger: #b45c62;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(255,255,255,.98), transparent 56%),
+    radial-gradient(ellipse at 100% 42%, rgba(205,215,224,.22), transparent 48%),
+    linear-gradient(145deg, #f8fafb 0%, #edf1f4 52%, #e8edf1 100%);
+  color: var(--text);
+}
+.brand-mark {
+  background: linear-gradient(145deg, #ffffff 0%, #e7edf2 48%, #cbd5de 100%);
+  border: 1px solid #bdc9d2;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.98), inset 0 -1px 2px rgba(93,111,127,.12), 0 3px 9px rgba(48,63,77,.10);
+  color: #536b80;
+}
+.auth-card, .oauth-card {
+  background: linear-gradient(150deg, rgba(255,255,255,.99) 0%, rgba(250,252,253,.98) 48%, rgba(239,243,246,.98) 100%);
+  border-color: #cbd4dc;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(193,204,213,.34), 0 26px 80px rgba(50,65,79,.14), 0 3px 10px rgba(50,65,79,.05);
+}
+.workspace-list, .capability-panel, .workspace-selected, .workspace-create,
+.chat-panel, .approval-card, .oauth-details {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.98), inset 0 -1px 0 rgba(191,202,211,.22), 0 8px 28px rgba(45,60,74,.065);
+}
+.workspace-list, .capability-panel, .workspace-selected, .workspace-create {
+  background: linear-gradient(155deg, #ffffff 0%, #fbfcfd 56%, #f0f4f6 100%);
+}
+.chat-panel {
+  background: linear-gradient(155deg, #ffffff 0%, #f8fafb 100%);
+  border-color: #c8d1d9;
+}
+.chat-heading {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8fa 72%, #edf1f4 100%);
+  box-shadow: inset 0 1px 0 #fff;
+}
+.chat-history {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.96), transparent 66%),
+    linear-gradient(180deg, #f9fbfc, #f1f4f6);
+}
+.workspace-item, .starter-prompts button, .quiet-button, .auth-tabs,
+.model-select select, input, select, textarea {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.92), 0 1px 2px rgba(48,63,77,.035);
+}
+.workspace-item {
+  background: linear-gradient(135deg, #ffffff 0%, #f7f9fa 65%, #edf1f4 100%);
+  border-color: #d0d8df;
+}
+.workspace-item:hover {
+  background: linear-gradient(135deg, #ffffff, #edf3f7);
+  border-color: #9eafbd;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 14px rgba(55,76,94,.09);
+  transform: translateY(-1px);
+}
+.primary-button {
+  background: linear-gradient(180deg, #8199ad 0%, #647f96 100%);
+  border-color: #5e778d;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(37,57,73,.18), 0 3px 8px rgba(53,74,92,.18);
+}
+.primary-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #8da5b8 0%, #6d879d 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.44), 0 5px 12px rgba(53,74,92,.20);
+}
+.quiet-button, .starter-prompts button {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f6f8 100%);
+  border-color: #cbd4dc;
+  color: #4c5d6b;
+}
+input, select, textarea, .composer textarea {
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcfd 100%);
+  border-color: #cbd4dc;
+}
+.user-message {
+  background: linear-gradient(145deg, #edf3f7 0%, #e2eaf0 100%);
+  border-color: #c8d4de;
+}
+.assistant-message {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafb 100%);
+  border-color: #d5dde3;
+}
+.composer {
+  background: linear-gradient(180deg, #f8fafb 0%, #edf1f4 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95);
+}
+.status-pill, .status-pill.working {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-list, .capability-panel, .workspace-selected, .workspace-create, .chat-panel, .auth-card {
+    transition: box-shadow .2s ease, border-color .2s ease;
+  }
+  .workspace-list:hover, .capability-panel:hover, .workspace-selected:hover, .workspace-create:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.99), 0 11px 32px rgba(45,60,74,.08);
+  }
+}
