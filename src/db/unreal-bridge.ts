@@ -75,21 +75,29 @@ export async function findActiveUnrealBridgeDeviceIdentity(
     throw new Error("Unreal bridge device lookup requires valid tenant and device IDs.");
   }
   const result = await client.query(
-    `SELECT device.public_key_pem AS "publicKeyPem",
-            device.user_subject AS "userSubject"
-     FROM app.unreal_bridge_devices AS device
-     INNER JOIN app.tenants AS tenant
-       ON tenant.id = device.tenant_id
-     INNER JOIN app.tenant_memberships AS membership
-       ON membership.tenant_id = device.tenant_id
-      AND membership.user_subject = device.user_subject
+    `WITH active_identity AS MATERIALIZED (
+       SELECT device.id, device.public_key_pem, device.user_subject
+       FROM app.unreal_bridge_devices AS device
+       INNER JOIN app.tenants AS tenant
+         ON tenant.id = device.tenant_id
+       INNER JOIN app.tenant_memberships AS membership
+         ON membership.tenant_id = device.tenant_id
+        AND membership.user_subject = device.user_subject
+       WHERE device.tenant_id = $1::uuid
+         AND device.id = $2::uuid
+         AND device.status = 'active'
+         AND tenant.status = 'active'
+         AND membership.status = 'active'
+       LIMIT 1
+       FOR SHARE OF device, tenant, membership
+     )
+     UPDATE app.unreal_bridge_devices AS device
+     SET last_seen_at = now()
+     FROM active_identity
      WHERE device.tenant_id = $1::uuid
-       AND device.id = $2::uuid
-       AND device.status = 'active'
-       AND tenant.status = 'active'
-       AND membership.status = 'active'
-     LIMIT 1
-     FOR SHARE OF device, tenant, membership`,
+       AND device.id = active_identity.id
+     RETURNING active_identity.public_key_pem AS "publicKeyPem",
+               active_identity.user_subject AS "userSubject"`,
     [tenantId, deviceId],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
