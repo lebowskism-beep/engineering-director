@@ -291,7 +291,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <View style={styles.mark}><Text style={styles.markText}>ED</Text></View>
@@ -311,7 +311,7 @@ export default function App() {
 
         {screen === "checking" ? (
           <View style={styles.panel}>
-            <ActivityIndicator color="#8FB9FF" />
+            <ActivityIndicator color="#6F879B" />
             <Text style={styles.panelText}>Checking your saved sign-in…</Text>
           </View>
         ) : screen === "signed-out" ? (
@@ -383,7 +383,7 @@ export default function App() {
           </>
         )}
 
-        {busy ? <ActivityIndicator style={styles.activity} color="#8FB9FF" /> : null}
+        {busy ? <ActivityIndicator style={styles.activity} color="#6F879B" /> : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
         <Text style={styles.footer}>
@@ -395,38 +395,38 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "#101722" },
+  safeArea: { flex: 1, backgroundColor: "#EEF1F4" },
   content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
-  mark: { width: 48, height: 48, borderRadius: 14, backgroundColor: "#8FB9FF", alignItems: "center", justifyContent: "center" },
-  markText: { color: "#101722", fontSize: 17, fontWeight: "900", letterSpacing: -1 },
+  mark: { width: 48, height: 48, borderRadius: 14, backgroundColor: "#6F879B", alignItems: "center", justifyContent: "center" },
+  markText: { color: "#EEF1F4", fontSize: 17, fontWeight: "900", letterSpacing: -1 },
   headerCopy: { marginLeft: 13, flex: 1 },
-  brand: { color: "#EAF1FB", fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
-  subtitle: { color: "#94A3B8", fontSize: 12, marginTop: 4 },
+  brand: { color: "#273541", fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
+  subtitle: { color: "#77848F", fontSize: 12, marginTop: 4 },
   hero: { marginBottom: 24 },
-  eyebrow: { color: "#8FB9FF", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
-  title: { color: "#F4F7FC", fontSize: 31, lineHeight: 37, fontWeight: "800", letterSpacing: -0.8, maxWidth: 420 },
-  body: { color: "#AAB6C7", fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 520 },
-  panel: { backgroundColor: "#192433", borderColor: "#2A3A50", borderWidth: 1, borderRadius: 18, padding: 18, marginBottom: 14 },
+  eyebrow: { color: "#6F879B", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
+  title: { color: "#202B35", fontSize: 31, lineHeight: 37, fontWeight: "800", letterSpacing: -0.8, maxWidth: 420 },
+  body: { color: "#687681", fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 520 },
+  panel: { backgroundColor: "#FFFFFF", borderColor: "#C9D1D8", borderWidth: 1, borderRadius: 18, padding: 18, marginBottom: 14 },
   panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
-  panelTitle: { color: "#F4F7FC", fontSize: 17, fontWeight: "700", marginBottom: 10 },
-  panelText: { color: "#AAB6C7", fontSize: 13, lineHeight: 20, marginBottom: 16 },
-  button: { backgroundColor: "#8FB9FF", minHeight: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, marginTop: 10 },
-  secondaryButton: { backgroundColor: "#253448", minHeight: 38, marginTop: 0 },
+  panelTitle: { color: "#202B35", fontSize: 17, fontWeight: "700", marginBottom: 10 },
+  panelText: { color: "#687681", fontSize: 13, lineHeight: 20, marginBottom: 16 },
+  button: { backgroundColor: "#6F879B", minHeight: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, marginTop: 10 },
+  secondaryButton: { backgroundColor: "#E7ECF0", minHeight: 38, marginTop: 0 },
   disabledButton: { opacity: 0.55 },
   pressedButton: { opacity: 0.8 },
-  buttonText: { color: "#101722", fontSize: 14, fontWeight: "800" },
-  secondaryButtonText: { color: "#D8E5F8" },
-  warning: { color: "#F5C879", fontSize: 12, lineHeight: 18, marginBottom: 12 },
-  listItem: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#304157", marginTop: 8 },
-  selectedItem: { borderColor: "#8FB9FF", backgroundColor: "#21334A" },
+  buttonText: { color: "#EEF1F4", fontSize: 14, fontWeight: "800" },
+  secondaryButtonText: { color: "#40515F" },
+  warning: { color: "#8A7755", fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  listItem: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#D3DAE0", marginTop: 8 },
+  selectedItem: { borderColor: "#6F879B", backgroundColor: "#E9EFF3" },
   listCopy: { flex: 1 },
-  listTitle: { color: "#EAF1FB", fontSize: 14, fontWeight: "700" },
-  listMeta: { color: "#91A0B4", fontSize: 11, marginTop: 4 },
-  chevron: { color: "#8FB9FF", fontSize: 25, marginLeft: 10 },
-  success: { color: "#8FE0B5", fontSize: 12, lineHeight: 18, marginTop: 12 },
+  listTitle: { color: "#273541", fontSize: 14, fontWeight: "700" },
+  listMeta: { color: "#7B8791", fontSize: 11, marginTop: 4 },
+  chevron: { color: "#6F879B", fontSize: 25, marginLeft: 10 },
+  success: { color: "#4F7A60", fontSize: 12, lineHeight: 18, marginTop: 12 },
   activity: { marginTop: 14 },
-  notice: { color: "#9FB3CB", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  error: { color: "#FF9A9A", backgroundColor: "#3B242B", borderRadius: 10, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
-  footer: { color: "#66768C", fontSize: 10, lineHeight: 16, marginTop: "auto", paddingTop: 28 },
+  notice: { color: "#71808C", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  error: { color: "#B64C52", backgroundColor: "#FCEEEF", borderRadius: 10, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
+  footer: { color: "#8A959E", fontSize: 10, lineHeight: 16, marginTop: "auto", paddingTop: 28 },
 });
