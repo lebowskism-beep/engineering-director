@@ -323,6 +323,36 @@ export async function finishUnrealBridgeCommand(
 }
 
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseStoredDiscoveryResult(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value)) return null;
+  const keys = [
+    "displayName", "fileVersion", "engineAssociation", "moduleNames", "pluginNames",
+    "localProjectLinked", "descriptorValidated", "metadataOnly",
+  ];
+  if (Object.keys(value).length !== keys.length || Object.keys(value).some((key) => !keys.includes(key))) return null;
+  if (typeof value.displayName !== "string" || value.displayName.trim() !== value.displayName ||
+      value.displayName.length < 1 || value.displayName.length > 160 ||
+      /[\\u0000-\\u001f\\u007f]/.test(value.displayName) ||
+      !(value.fileVersion === null ||
+        (typeof value.fileVersion === "number" && Number.isSafeInteger(value.fileVersion) && value.fileVersion > 0)) ||
+      !(value.engineAssociation === null ||
+        (typeof value.engineAssociation === "string" && value.engineAssociation.trim() === value.engineAssociation &&
+         value.engineAssociation.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(value.engineAssociation))) ||
+      !Array.isArray(value.moduleNames) || !Array.isArray(value.pluginNames) ||
+      value.moduleNames.length > 64 || value.pluginNames.length > 64 ||
+      [...value.moduleNames, ...value.pluginNames].some((name) =>
+        typeof name !== "string" || name.length < 1 || name.length > 80 || !/^[A-Za-z0-9_.-]+$/.test(name)
+      ) ||
+      value.localProjectLinked !== true || value.descriptorValidated !== true || value.metadataOnly !== true) {
+    return null;
+  }
+  return value;
+}
+
 export interface UnrealBridgeCommandSummary {
   readonly commandId: string;
   readonly deviceId: string;
@@ -406,10 +436,21 @@ export async function listUnrealBridgeCommands(
     const expiresAt = Number(row.expires_at_ms);
     const finishedAt = row.finished_at_ms === null ? null : Number(row.finished_at_ms);
     const attempt = Number(row.attempt);
+    const failureCode = typeof row.failure_code === "string" ? row.failure_code : null;
+    const cancelledBySubject = typeof row.cancelled_by_subject === "string" ? row.cancelled_by_subject : null;
+    const resultValue = row.result ?? null;
+    const discoveryResult = resultValue === null ? null : parseStoredDiscoveryResult(resultValue);
     if (!Number.isSafeInteger(createdAt) || !Number.isSafeInteger(expiresAt) ||
         (finishedAt !== null && !Number.isSafeInteger(finishedAt)) ||
-        !Number.isSafeInteger(attempt) || attempt < 0 || attempt > 5) {
-      throw new Error("Unreal bridge command history returned invalid timestamps or attempts.");
+        !Number.isSafeInteger(attempt) || attempt < 0 || attempt > 5 ||
+        row.requested_by_subject.length < 1 || row.requested_by_subject.length > 255 ||
+        /[\\u0000-\\u001f\\u007f]/.test(row.requested_by_subject) ||
+        (resultValue !== null && discoveryResult === null) ||
+        (state === "completed" && (discoveryResult === null || failureCode !== null)) ||
+        (state === "failed" && (discoveryResult !== null || !failureCode || !/^[a-z][a-z0-9_]{0,63}$/.test(failureCode))) ||
+        (state !== "completed" && state !== "failed" && (discoveryResult !== null || failureCode !== null)) ||
+        (state === "cancelled" ? cancelledBySubject === null : cancelledBySubject !== null)) {
+      throw new Error("Unreal bridge command history returned invalid timestamps, actors, or result metadata.");
     }
     return {
       commandId: row.id,
@@ -422,10 +463,10 @@ export async function listUnrealBridgeCommands(
       expiresAt,
       finishedAt,
       attempt,
-      result: row.result ?? null,
-      failureCode: typeof row.failure_code === "string" ? row.failure_code : null,
+      result: discoveryResult,
+      failureCode,
       requestedBySubject: row.requested_by_subject,
-      cancelledBySubject: typeof row.cancelled_by_subject === "string" ? row.cancelled_by_subject : null,
+      cancelledBySubject,
     };
   });
 }
