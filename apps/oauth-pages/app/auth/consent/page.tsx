@@ -10,13 +10,19 @@ type PublicClient = {
 };
 
 function redirectHost(uri: string): string {
-  try { return new URL(uri).host; } catch { return "Unrecognized redirect URI"; }
+  try {
+    const parsed = new URL(uri);
+    return parsed.host || parsed.protocol.replace(/:$/, "");
+  } catch {
+    return "Unrecognized redirect URI";
+  }
 }
 
 export default function OAuthConsentPage() {
   const [client, setClient] = useState<PublicClient | null>(null);
   const [scope, setScope] = useState("");
   const [resource, setResource] = useState("");
+  const [redirectUri, setRedirectUri] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,6 +37,7 @@ export default function OAuthConsentPage() {
       }
       setScope(params.get("scope") ?? "");
       setResource(params.get("resource") ?? "");
+      setRedirectUri(params.get("redirect_uri") ?? "");
       try {
         const result = await authClient.oauth2.publicClient({ query: { client_id: clientId } });
         if (!active) return;
@@ -72,7 +79,7 @@ export default function OAuthConsentPage() {
             <div className="oauth-details">
               <div><span>Requested permissions</span><strong>{scope || "Not specified"}</strong></div>
               <div><span>Protected resource</span><strong>{resource || "Not specified"}</strong></div>
-              <div><span>Redirect destinations</span><strong>{client.redirect_uris?.length ? client.redirect_uris.map(redirectHost).join(", ") : "Managed by the authorization server"}</strong></div>
+              <div><span>Requested redirect destination</span><strong>{redirectUri ? redirectHost(redirectUri) : "Not supplied"}</strong></div>
             </div>
             <p className="muted">Only approve this request if you recognize the application and intended to connect it.</p>
           </>
