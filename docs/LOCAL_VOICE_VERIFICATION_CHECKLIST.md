@@ -4,14 +4,12 @@ This checklist separates CI evidence from live device/runtime evidence. A green 
 
 ## Current implementation boundary
 
-The Android client has a turn-based local speech path:
+The Android client has a turn-based local speech path with two entry points:
 
-1. Android on-device speech recognition produces a transcript.
-2. The user submits that transcript from the workspace.
-3. The authenticated Engineering Director session processes it using the operator-selected local Ollama model.
-4. Android local text-to-speech reads the response.
+1. **One-tap conversation:** the user starts the microphone, Android on-device speech recognition produces a transcript, the app submits it through the authenticated Engineering Director workspace to the operator-selected local Ollama model, and Android local text-to-speech reads the response.
+2. **Manual dictation:** the user records a transcript and chooses when to submit it.
 
-It is not currently continuous hands-free conversation, barge-in, or full-duplex speech. Hosted real-time voice is a separate, explicitly enabled mode.
+The one-tap flow is enabled only when on-device recognition, local reasoning readiness, and an offline TTS voice are all confirmed. It is still turn-based. It is not continuous hands-free conversation, wake-word activation, barge-in, or full-duplex speech. Hosted real-time voice is a separate, explicitly enabled mode.
 
 ## Before testing
 
@@ -58,7 +56,8 @@ Use an Android 12/API 31+ device with the relevant offline speech language packs
 - Confirm local TTS availability and the selected voice does not require network access.
 - Deny microphone permission and verify dictation fails clearly without attempting recognition.
 - Grant microphone permission and verify dictation works in airplane mode.
-- Submit a short transcript and confirm the local agent replies.
+- Use the one-tap Talk to local agent action and confirm the recognized transcript reaches the local model and the reply is spoken offline.
+- Use manual dictation separately and verify transcript review/submission still works.
 - Verify the full reply remains visible even when spoken output is shortened.
 - Verify approval/input requests remain visible in the workspace and are not treated as completed merely because a spoken notice was played.
 - Stop recognition and speech mid-operation; confirm resources are released and a new session can start.
