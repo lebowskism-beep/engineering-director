@@ -478,3 +478,53 @@ export async function finishSpritesExec(
   }
   return { status: "conflict" };
 }
+
+/** Resolve a spawn that failed or was cancelled before session_info arrived. */
+export async function finishStartingSpritesExec(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    expectedVersion: number;
+    outcome: "cancelled" | "lost" | "failed";
+    errorCode?: string | null;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  const errorCode = input.errorCode ?? null;
+  if (
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0 ||
+    !["cancelled", "lost", "failed"].includes(input.outcome) ||
+    (errorCode !== null && !ERROR_CODE_PATTERN.test(errorCode))
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Starting-process terminal transition is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET lifecycle_state = $4,
+         error_code = $5,
+         completed_at = now(),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'starting'
+       AND version = $6::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [
+      input.tenantId,
+      input.eveSessionId,
+      input.providerProcessId,
+      input.outcome,
+      errorCode,
+      input.expectedVersion,
+    ],
+  );
+  if (result.rowCount === 1) return mapUpdated(result);
+  const current = await findSpritesExec(client, input);
+  if (!current) return { status: "not_found" };
+  if (current.state === input.outcome && current.errorCode === errorCode) {
+    return { status: "updated", record: current };
+  }
+  return { status: "conflict" };
+}
