@@ -143,3 +143,11 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - On every resume, verify the resource's provider identity and deny-all policy before exposing a connection. Cleanup and policy verification must remain idempotent after caller interruption.
 - Current SDK file reads/list/move/copy/delete return 409 on Sprites 2; use bounded command execution for file operations. Prefer WebSocket `exec`/ `execFile` over HTTP streaming because the SDK documents ambiguous HTTP frame boundaries.
 - No Fly SDK dependency, account, token, Sprite, or customer workload has been added or provisioned. A live proof remains gated on explicit user authorization and must use no customer source or secrets.
+
+## Vercel AI Gateway exit gate (2026-12-23)
+
+- The current root agent's dynamic model selector returns model ID strings, which Eve routes through Vercel AI Gateway.
+- Eve 1.24.0 supports direct provider model instances and includes `openai()` / `anthropic()` helpers. A provider-specific dynamic model mapping can remove the Gateway from ordinary model turns without upgrading Eve or adding provider SDK packages.
+- Direct provider credentials are a separate requirement: Eve reads server-side `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. A Vercel AI Gateway key is not a substitute. No new provider credentials have been provisioned.
+- Direct models need explicit verified context-window metadata. Audit compaction, subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists because some default decision-model paths can still use AI Gateway.
+- Do not mark the Gateway migration complete until every model path is direct or intentionally documented and live provider calls, tool calling, streaming, usage, cancellation, and compaction have passed.
