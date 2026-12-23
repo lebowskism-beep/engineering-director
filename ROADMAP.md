@@ -20,12 +20,14 @@ This section supersedes older aspirational and historical checklist entries belo
 - [ ] Run the end-to-end acceptance suite against an authorized test environment without deploying or provisioning paid resources. Where live external credentials, physical hardware, or account authorization are unavailable, record the gate as blocked rather than inferred complete.
 
 ## Current verified checkpoint
-- Platform CI passed for commit `aa0a18f0d9f47f367f7943e7c4d15dc37fde8630` in PR run [51432457657](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457657).
-- Android CI run [51432457628](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457628) passed dependency installation, SDK compatibility, TypeScript, JavaScript export, and native project generation. The Gradle APK build was still running at the last observation; no artifact is claimed.
-- Sprites teardown now atomically fences active processes and persists termination intents. A bounded operator-triggered reconciliation route is implemented and disabled by default. No scheduler is configured or running, and no deployment was performed. Treat Sprites customer execution as blocked until an operator-approved durable scheduler, live multi-worker/provider fault tests, and security/compliance validation exist.
+
+- Platform CI on predecessor code head `b943331a1263473a9d86fb1e233d9f7f1b897988` passed TypeScript, unit tests, Eve/Nitro and Next.js builds, self-hosted OAuth build/smoke test, self-hosted Next/Eve smoke test, and durable Postgres Workflow evaluation. The run was cancelled during the final process-restart recovery step, so that gate is not verified complete.
+- Android CI on the same predecessor head passed dependency installation, Expo compatibility, Android TypeScript, JavaScript export, and native project generation. Gradle `assembleDebug` was cancelled before artifact upload; no APK is claimed.
+- The tenant/workspace/model-preference cache-policy regression tests passed in that predecessor platform unit-test run. The operator termination route and its tests were added after that run and are not yet CI-verified on the current branch head.
+- Current branch head: `15680d248e41ffc96b84e994b0446cf155088f7f`. No CI run is currently associated with this head. A rerun of the predecessor jobs was attempted, but the attempts were cancelled before substantive steps started.
+- Sprites teardown atomically fences active processes and persists termination intents. A bounded operator-triggered reconciliation route is implemented and disabled by default. No scheduler is configured or running, and no deployment was performed. Treat Sprites customer execution as blocked until an operator-approved durable scheduler, live multi-worker/provider fault tests, and security/compliance validation exist.
 - No physical Android test, live Neon concurrency test, live Eve browser workflow, live provider compliance test, or independent security review is claimed complete by this checkpoint.
 - PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred.
-
 ---
 
 # Roadmap
