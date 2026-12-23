@@ -369,4 +369,34 @@ describe("native Neon OAuth PKCE client", () => {
     expect(store.read()).toBeNull();
   });
 
+
+  it("keeps sign-out deletion ordered before a later sign-in save", async () => {
+    let resolveDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => { resolveDelete = resolve; });
+    const store = createStore();
+    const secureStore: MobileSecureTokenStore = {
+      getItemAsync: store.store.getItemAsync,
+      setItemAsync: store.store.setItemAsync,
+      deleteItemAsync: vi.fn(async (key) => {
+        await deleteGate;
+        await store.store.deleteItemAsync(key);
+      }),
+    };
+    const context = createOptions({ secureStore });
+    const auth = createNeonMobileAuthClient(context.options);
+    await auth.signIn();
+
+    const pendingSignOut = auth.signOut();
+    const pendingSignIn = auth.signIn();
+    await vi.waitFor(() => expect(secureStore.deleteItemAsync).toHaveBeenCalledOnce());
+    resolveDelete();
+    await Promise.all([pendingSignOut, pendingSignIn]);
+
+    expect(JSON.parse(store.read() ?? "{}")).toMatchObject({
+      accessToken: "preview-access-token",
+      refreshToken: "preview-refresh-token",
+    });
+    await expect(auth.getAccessToken()).resolves.toBe("preview-access-token");
+  });
+
 });
