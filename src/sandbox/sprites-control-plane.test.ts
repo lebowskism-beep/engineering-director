@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createSecureSpriteControlPlane } from "../../agent/sprites/control-plane.js";
 
@@ -141,4 +142,51 @@ describe("Sprites stopped-create and deny-all gate", () => {
     await expect(control.ensureReady(identity)).rejects.toThrow("policy changed during startup");
     expect(api.mock.calls.some(call => String(call[0]).endsWith("/stop"))).toBe(true);
   });
+  it("scopes stop and delete to the exact namespace and session identity", async () => {
+    const digest = createHash("sha256")
+      .update(identity.namespace)
+      .update("\\0")
+      .update(identity.sessionId)
+      .digest("hex");
+    const name = `ed-${digest.slice(0, 40)}`;
+    const externalGroupId = `engineering-director:${digest}`;
+    const api = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const method = init?.method ?? "GET";
+      if (method === "GET" && path === `/v1/sprites/${name}`) {
+        return response(200, {
+          ...sprite(name, "running"),
+          external_group_id: externalGroupId,
+        });
+      }
+      if (method === "POST" && path.endsWith("/stop")) return response(200);
+      if (method === "DELETE" && path === `/v1/sprites/${name}`) return response(204);
+      return response(500);
+    });
+    const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
+
+    await control.stop(identity);
+    await control.delete(identity);
+
+    expect(api.mock.calls.some(call => String(call[0]).endsWith("/stop"))).toBe(true);
+    expect(api.mock.calls.some(call => call[1]?.method === "DELETE")).toBe(true);
+  });
+
+  it("refuses cleanup when a Sprite's external identity does not match the session", async () => {
+    let name = "";
+    const api = vi.fn<typeof fetch>(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.startsWith("/v1/sprites/")) {
+        name = path.split("/").at(-1) ?? "";
+        return response(200, { ...sprite(name, "running"), external_group_id: "engineering-director:other" });
+      }
+      return response(500);
+    });
+    const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
+
+    await expect(control.stop(identity)).rejects.toThrow("exact session identity");
+    await expect(control.delete(identity)).rejects.toThrow("exact session identity");
+    expect(api.mock.calls.some(call => call[1]?.method === "DELETE")).toBe(false);
+  });
+
 });
