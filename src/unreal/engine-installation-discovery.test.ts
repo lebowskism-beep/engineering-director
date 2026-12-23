@@ -91,6 +91,17 @@ describe("discoverUnrealEngineInstallations", () => {
     expect(result.warnings.map((warning) => warning.code)).toContain("install_location_invalid");
   });
 
+
+  it("rejects launcher app names that disagree with Build.version", async () => {
+    const f = await fixture("UE_5.4");
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+    });
+    expect(result.installations).toEqual([]);
+    expect(result.warnings[0]?.code).toBe("build_version_invalid");
+  });
+
   it("rejects invalid build version metadata and missing editor binaries", async () => {
     const f = await fixture("UE_5.5", { MajorVersion: 0, MinorVersion: 5, PatchVersion: 2 });
     const invalidVersion = await discoverUnrealEngineInstallations({
