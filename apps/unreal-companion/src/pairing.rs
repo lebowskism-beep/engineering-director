@@ -28,6 +28,12 @@ pub struct PairingPayload {
     pub expires_in_seconds: Option<u32>,
 }
 
+impl Drop for PairingPayload {
+    fn drop(&mut self) {
+        self.pairing_secret.zeroize();
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PairingResponse {
