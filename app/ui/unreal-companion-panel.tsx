@@ -21,6 +21,34 @@ type CompanionProject = {
   discoveryGrantId: string | null;
 };
 
+type CompanionCommandResult = {
+  displayName: string;
+  fileVersion: number | null;
+  engineAssociation: string | null;
+  moduleNames: string[];
+  pluginNames: string[];
+  localProjectLinked: boolean;
+  descriptorValidated: boolean;
+  metadataOnly: boolean;
+};
+
+type CompanionCommand = {
+  commandId: string;
+  deviceId: string;
+  projectId: string;
+  grantId: string;
+  operation: "project:discover";
+  state: "pending" | "claimed" | "completed" | "failed" | "cancelled" | "expired";
+  createdAt: number;
+  expiresAt: number;
+  finishedAt: number | null;
+  attempt: number;
+  result: CompanionCommandResult | null;
+  failureCode: string | null;
+  requestedBySubject: string;
+  cancelledBySubject: string | null;
+};
+
 type PairingMaterial = {
   sessionId: string;
   tenantId: string;
@@ -65,6 +93,7 @@ export function UnrealCompanionPanel({
 }) {
   const [devices, setDevices] = useState<CompanionDevice[]>([]);
   const [projects, setProjects] = useState<CompanionProject[]>([]);
+  const [commands, setCommands] = useState<CompanionCommand[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingDeviceId, setPendingDeviceId] = useState("");
@@ -87,13 +116,15 @@ export function UnrealCompanionPanel({
     else setLoading(true);
     setError("");
     try {
-      const [deviceResult, projectResult] = await Promise.all([
+      const [deviceResult, projectResult, commandResult] = await Promise.all([
         requestDeviceApi<{ devices: CompanionDevice[] }>("/api/unreal/bridge/devices", tenantId),
         requestDeviceApi<{ projects: CompanionProject[] }>("/api/unreal/bridge/projects", tenantId),
+        requestDeviceApi<{ commands: CompanionCommand[] }>("/api/unreal/bridge/commands?limit=50", tenantId),
       ]);
       if (tenantRef.current === tenantId) {
         setDevices(deviceResult.devices);
         setProjects(projectResult.projects);
+        setCommands(commandResult.commands);
       }
     } catch (reason) {
       if (tenantRef.current === tenantId) {
@@ -110,6 +141,7 @@ export function UnrealCompanionPanel({
     if (!canManage || !tenantId) {
       setDevices([]);
       setProjects([]);
+      setCommands([]);
       setPairingMaterial(null);
       setPairingTenantId("");
       setLoading(false);
@@ -117,6 +149,7 @@ export function UnrealCompanionPanel({
     }
     setDevices([]);
     setProjects([]);
+    setCommands([]);
     setPairingMaterial(null);
     setPairingTenantId("");
     setNotice("");
@@ -124,13 +157,15 @@ export function UnrealCompanionPanel({
       setLoading(true);
       setError("");
       try {
-        const [deviceResult, projectResult] = await Promise.all([
+        const [deviceResult, projectResult, commandResult] = await Promise.all([
           requestDeviceApi<{ devices: CompanionDevice[] }>("/api/unreal/bridge/devices", tenantId),
           requestDeviceApi<{ projects: CompanionProject[] }>("/api/unreal/bridge/projects", tenantId),
+          requestDeviceApi<{ commands: CompanionCommand[] }>("/api/unreal/bridge/commands?limit=50", tenantId),
         ]);
         if (active) {
           setDevices(deviceResult.devices);
           setProjects(projectResult.projects);
+          setCommands(commandResult.commands);
         }
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "Device inventory could not be loaded.");
@@ -205,6 +240,7 @@ export function UnrealCompanionPanel({
       if (tenantRef.current === tenantId) {
         setDevices((current) => current.filter((item) => item.deviceId !== device.deviceId));
         setProjects((current) => current.filter((item) => item.deviceId !== device.deviceId));
+        setCommands((current) => current.filter((item) => item.deviceId !== device.deviceId));
         setNotice(`"${device.displayName}" has been revoked.`);
       }
     } catch (reason) {
@@ -296,6 +332,7 @@ export function UnrealCompanionPanel({
         setNotice(
           `Queued read-only discovery command ${result.commandId}. On ${project.deviceName}, run: ed-unreal-companion poll --server-url <origin> --device-id ${project.deviceId}`,
         );
+        await loadDevices(true);
       }
     } catch (reason) {
       if (tenantRef.current === tenantId) {
@@ -414,6 +451,23 @@ export function UnrealCompanionPanel({
                   <span>Registered {formatDate(project.registeredAt)}</span>
                   <span>{project.activeGrantCount === 0 ? "No capabilities granted" : `${project.activeGrantCount} active capability grant${project.activeGrantCount === 1 ? "" : "s"}`}</span>
                   {project.discoveryGrantId ? <span>Read-only discovery grant ID: {project.discoveryGrantId}</span> : null}
+                  {(() => {
+                    const latestCommand = commands.find((command) => command.projectId === project.projectId);
+                    if (!latestCommand) return null;
+                    return (
+                      <>
+                        <span>Latest discovery command: {latestCommand.state} · {formatDate(latestCommand.createdAt)}</span>
+                        {latestCommand.failureCode ? <span>Result: {latestCommand.failureCode}</span> : null}
+                        {latestCommand.result ? (
+                          <>
+                            <span>Engine association: {latestCommand.result.engineAssociation ?? "not specified"} · File version: {latestCommand.result.fileVersion ?? "not specified"}</span>
+                            <span>Modules ({latestCommand.result.moduleNames.length}): {latestCommand.result.moduleNames.join(", ") || "none declared"}</span>
+                            <span>Plugins ({latestCommand.result.pluginNames.length}): {latestCommand.result.pluginNames.join(", ") || "none configured"}</span>
+                          </>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   <span>{project.discoveryGrantId ? "Read-only discovery: enabled" : "Read-only discovery: disabled"}</span>
                 </div>
                 <div className="companion-project-actions">
