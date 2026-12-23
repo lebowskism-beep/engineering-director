@@ -412,37 +412,10 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
 
     let readySettled = false;
     async function handleSocketEvent(event: SpritesExecSocketEventOrClose): Promise<void> {
-      if (event.type === "close") {
-        if (event.code === 1000) {
-          throw new SpritesExecAdapterError(
-            "session_lost",
-            "Sprites closed the exec socket without an exit-status frame.",
-          );
-        }
-        if (event.code === 1008) {
-          throw new SpritesExecAdapterError(
-            "token_expired",
-            "The Sprites API token expired while the command was running.",
-          );
-        }
-        if (event.code === 1011) {
-          throw new SpritesExecAdapterError(
-            "provider_failed",
-            `Sprites reported an exec failure: ${event.reason || "unknown"}.`,
-          );
-        }
-        if (event.code !== 1012 && event.code !== 1013 && event.code !== 1006) {
-          throw new SpritesExecAdapterError(
-            "provider_failed",
-            `Sprites closed the exec socket unexpectedly (code ${event.code}).`,
-          );
-        }
-        throw new SocketReconnectSignal();
-      }
-      if (typeof event.data === "string") {
+      if (event.type !== "message" || typeof event.data === "string") {
         throw new SpritesExecAdapterError(
           "provider_failed",
-          "Unexpected text message after Sprites session_info.",
+          "Unexpected non-binary message after Sprites session_info.",
         );
       }
       const frame = decodeSpritesExecFrame(event.data);
@@ -488,6 +461,24 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       currentRecord = advanced.record;
     }
 
+    async function nextWithHeartbeat(
+      iterator: AsyncIterator<SpritesExecSocketEventOrClose>,
+    ): Promise<IteratorResult<SpritesExecSocketEventOrClose>> {
+      const pending = iterator.next();
+      while (true) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const result = await Promise.race([
+          pending.then((value) => ({ kind: "event" as const, value })),
+          new Promise<{ kind: "heartbeat" }>((resolve) => {
+            timer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
+          }),
+        ]);
+        if (timer) clearTimeout(timer);
+        if (result.kind === "event") return result.value;
+        currentRecord = await renew(scope, currentRecord.version);
+      }
+    }
+
     async function pump(): Promise<void> {
       try {
         let reconnectStartedAt: number | null = null;
@@ -495,48 +486,12 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           const iterator = activeSocket!.events[Symbol.asyncIterator]();
           let reconnect = false;
           while (!settled) {
-            const pendingNext = iterator.next();
-            let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
-            const result = await Promise.race([
-              pendingNext.then((value) => ({ kind: "event" as const, value })),
-              new Promise<{ kind: "heartbeat" }>((resolve) => {
-                heartbeatTimer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
-              }),
-            ]);
-            if (heartbeatTimer) clearTimeout(heartbeatTimer);
-            if (result.kind === "heartbeat") {
-              // Keep the same pending iterator read. Concurrent next() calls
-              // would violate the async-iterator contract and could drop frames.
-              currentRecord = await renew(scope, currentRecord.version);
-              while (true) {
-                let nextTimer: ReturnType<typeof setTimeout> | undefined;
-                const nextResult = await Promise.race([
-                  pendingNext.then((value) => ({ kind: "event" as const, value })),
-                  new Promise<{ kind: "heartbeat" }>((resolve) => {
-                    nextTimer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
-                  }),
-                ]);
-                if (nextTimer) clearTimeout(nextTimer);
-                if (nextResult.kind === "heartbeat") {
-                  currentRecord = await renew(scope, currentRecord.version);
-                  continue;
-                }
-                if (nextResult.value.done) {
-                  reconnect = true;
-                  break;
-                }
-                const event = nextResult.value.value;
-                await handleSocketEvent(event);
-                break;
-              }
-              if (reconnect) break;
-              continue;
-            }
-            if (result.value.done) {
+            const item = await nextWithHeartbeat(iterator);
+            if (item.done) {
               reconnect = true;
               break;
             }
-            const event = result.value.value;
+            const event = item.value;
             if (event.type === "close") {
               if (event.code === 1000) {
                 throw new SpritesExecAdapterError(
@@ -565,16 +520,10 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
               reconnect = true;
               break;
             }
-
-            if (typeof event.data === "string") {
-              throw new SpritesExecAdapterError(
-                "provider_failed",
-                "Unexpected text message after Sprites session_info.",
-              );
-            }
             await handleSocketEvent(event);
           }
 
+          if (settled) return;
           if (!reconnect) break;
           closeQuietly(activeSocket);
           activeSocket = undefined;
@@ -601,12 +550,11 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
               "Reattached Sprites exec session did not match the durable registry.",
             );
           }
-          // Preserve the iterator's first event by wrapping the remaining stream.
           const original = activeSocket;
           activeSocket = {
-            ...original,
+            send: (data) => original.send(data),
+            close: () => original.close(),
             events: (async function* () {
-              yield first.value;
               while (true) {
                 const item = await attachedIterator.next();
                 if (item.done) return;
@@ -617,12 +565,21 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           reconnectStartedAt = null;
         }
       } catch (error) {
-        const outcome = error instanceof SpritesExecAdapterError &&
-          error.code === "session_lost" ? "lost" : "failed";
+        const outcome = killed
+          ? "cancelled"
+          : error instanceof SpritesExecAdapterError && error.code === "session_lost"
+            ? "lost"
+            : "failed";
         try {
           if (currentRecord.state === "running") {
-            await finish(scope, currentRecord.version, outcome, undefined,
-              error instanceof SpritesExecAdapterError ? error.code : "transport_error");
+            await finish(
+              scope,
+              currentRecord.version,
+              outcome,
+              undefined,
+              outcome === "cancelled" ? undefined :
+                error instanceof SpritesExecAdapterError ? error.code : "transport_error",
+            );
           }
         } catch {
           // Preserve the transport failure; a later reconciler can inspect the lease.
