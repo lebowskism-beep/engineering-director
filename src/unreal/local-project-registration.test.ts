@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -153,7 +153,9 @@ describe("trusted local Unreal project registration", () => {
     expect(registered.ok).toBe(true);
     if (!registered.ok) throw new Error("fixture registration failed");
 
-    await rm(project.projectRoot, { recursive: true, force: true });
+    const movedRoot = `${project.projectRoot}-original`;
+    await rename(project.projectRoot, movedRoot);
+    roots.push(movedRoot);
     await mkdir(project.projectRoot, { recursive: true });
     await writeFile(path.join(project.projectRoot, "Game.uproject"), JSON.stringify({
       FileVersion: 3,
