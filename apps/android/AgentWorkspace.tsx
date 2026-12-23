@@ -28,7 +28,7 @@ import { LiveVoiceControls } from "./LiveVoiceControls";
 import { OfflineSpeechControls } from "./OfflineSpeechControls";
 import { handleLiveVoiceTask } from "./voice-task-handler";
 import type { LiveVoiceController } from "./LiveVoiceSession";
-import { mobileSessionStorageKey, mobileVoiceTranscriptStorageKey } from "../../src/mobile/session-storage.js";
+import { mobileSessionStorageKey, mobileVoiceTranscriptStorageKey } from "../../src/mobile/session-storage";
 import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   appendLiveVoiceTaskContext,
