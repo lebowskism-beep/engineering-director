@@ -63,7 +63,7 @@ async function post(url, body, signal) {
     headers: headers(),
     body: JSON.stringify(body),
     redirect: "error",
-    signal,
+    signal: signal ?? AbortSignal.timeout(60_000),
   });
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500);
@@ -162,29 +162,32 @@ async function testStreaming(endpoints) {
   let text = "";
   let doneMarker = false;
 
+  const consumeLine = (line) => {
+    if (!line.startsWith("data:")) return;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]") {
+      doneMarker = true;
+      return;
+    }
+    try {
+      const event = JSON.parse(data);
+      const delta = event?.choices?.[0]?.delta?.content;
+      if (typeof delta === "string") text += delta;
+    } catch {
+      throw new Error("The local runtime emitted malformed streaming JSON.");
+    }
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
+    const lines = buffer.split(/\\r?\\n/);
     buffer = lines.pop() ?? "";
-
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const data = line.slice(5).trim();
-      if (data === "[DONE]") {
-        doneMarker = true;
-        continue;
-      }
-      try {
-        const event = JSON.parse(data);
-        const delta = event?.choices?.[0]?.delta?.content;
-        if (typeof delta === "string") text += delta;
-      } catch {
-        throw new Error("The local runtime emitted malformed streaming JSON.");
-      }
-    }
+    for (const line of lines) consumeLine(line);
   }
+  buffer += decoder.decode();
+  if (buffer.trim()) consumeLine(buffer.trim());
 
   if (typeof text !== "string" || text.trim().length === 0) {
     throw new Error("The local runtime produced no streamed assistant text.");
