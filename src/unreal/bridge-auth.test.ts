@@ -35,6 +35,7 @@ function registrationRequest(): Extract<UnrealBridgeV2Request, { command: "regis
     expiresAt: now + 30_000,
     nonce: "zyxwvutsrqponmlkjihgfedcba9876543210_-",
     command: "register-project",
+    tenantId: "10000000-0000-4000-8000-000000000001",
     displayName: "My Unreal Game",
   };
 }
