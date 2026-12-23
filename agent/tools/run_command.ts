@@ -109,7 +109,7 @@ export default defineTool({
       "- Deny-all network policy. No user-supplied environment variables or credentials are forwarded; provider-managed runtime environment remains provider-controlled.",
       "- Workspace-confined working directory.",
       "- Durable invocation ID and payload hash prevent a retry from silently launching a different command.",
-      "- Combined persisted stdout/stderr is capped at 16 MiB per process. Returned stdout and stderr are each limited to 256 KiB; additional output is drained but omitted.",
+      "- Combined persisted stdout/stderr is capped at 16 MiB per process and 256 MiB per tenant. Output chunks expire after 7 days and are pruned as new output arrives. Returned stdout and stderr are each limited to 256 KiB; additional output is drained but omitted.",
       "- This command can modify or delete workspace files. Review it before approving.",
     ].join("\n"),
   },

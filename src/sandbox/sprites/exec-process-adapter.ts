@@ -112,7 +112,8 @@ export class SpritesExecAdapterError extends Error {
       | "token_expired"
       | "provider_failed"
       | "stale_worker"
-      | "output_limit_exceeded",
+      | "output_limit_exceeded"
+      | "tenant_quota_exceeded",
     message: string,
   ) {
     super(message);
@@ -805,8 +806,9 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       } catch (error) {
         const adapterError = error instanceof SpritesExecAdapterError
           ? error
-          : error instanceof SpritesExecRegistryError && error.code === "output_limit_exceeded"
-            ? new SpritesExecAdapterError("output_limit_exceeded", error.message)
+          : error instanceof SpritesExecRegistryError &&
+              (error.code === "output_limit_exceeded" || error.code === "tenant_quota_exceeded")
+            ? new SpritesExecAdapterError(error.code, error.message)
             : undefined;
         const outcome = killed
           ? "cancelled"

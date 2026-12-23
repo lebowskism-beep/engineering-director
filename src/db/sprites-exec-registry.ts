@@ -43,10 +43,11 @@ export type SpritesExecMutation =
   | { status: "not_found" };
 
 export const MAX_SPRITES_EXEC_OUTPUT_BYTES = 16 * 1024 * 1024;
+export const MAX_SPRITES_EXEC_OUTPUT_BYTES_PER_TENANT = 256 * 1024 * 1024;
 
 export class SpritesExecRegistryError extends Error {
   constructor(
-    readonly code: "invalid_input" | "identity_conflict" | "storage_invariant" | "output_limit_exceeded",
+    readonly code: "invalid_input" | "identity_conflict" | "storage_invariant" | "output_limit_exceeded" | "tenant_quota_exceeded",
     message: string,
   ) {
     super(message);
@@ -707,7 +708,8 @@ export async function appendSpritesExecOutputChunk(
   );
   if (advanced.rowCount !== 1 || !advanced.rows[0]) return { status: "conflict" };
 
-  await client.query(
+  try {
+    await client.query(
     `INSERT INTO app.sprites_exec_output_chunks (
        tenant_id, eve_session_id, provider_process_id,
        chunk_sequence, start_offset, end_offset, channel, chunk_bytes
@@ -716,7 +718,17 @@ export async function appendSpritesExecOutputChunk(
       input.tenantId, input.eveSessionId, input.providerProcessId,
       input.expectedOffset, input.expectedOffset, nextOffset, input.channel, input.bytes,
     ],
-  );
+    );
+  } catch (error) {
+    const databaseError = error as { code?: unknown; constraint?: unknown };
+    if (databaseError.code === "23514" && databaseError.constraint === "sprites_exec_output_tenant_quota") {
+      throw new SpritesExecRegistryError(
+        "tenant_quota_exceeded",
+        `Tenant Sprites output exceeded the ${MAX_SPRITES_EXEC_OUTPUT_BYTES_PER_TENANT}-byte quota.`,
+      );
+    }
+    throw error;
+  }
   return mapUpdated(advanced);
 }
 
@@ -745,6 +757,7 @@ export async function listSpritesExecOutputChunks(
        AND eve_session_id = $2
        AND provider_process_id = $3::uuid
        AND start_offset >= $4::bigint
+       AND expires_at > now()
      ORDER BY start_offset ASC
      LIMIT $5::integer`,
     [input.tenantId, input.eveSessionId, input.providerProcessId, fromOffset, limit],

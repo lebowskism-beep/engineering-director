@@ -9,6 +9,7 @@ import {
   finishStartingSpritesExec,
   listSpritesExecOutputChunks,
   MAX_SPRITES_EXEC_OUTPUT_BYTES,
+  MAX_SPRITES_EXEC_OUTPUT_BYTES_PER_TENANT,
   recordSpritesExecSession,
   renewSpritesExecAttachment,
   releaseSpritesExecAttachment,
@@ -352,6 +353,35 @@ describe("Sprites exec durable registry", () => {
       bytes: Uint8Array.of(1),
     })).rejects.toMatchObject({ code: "output_limit_exceeded" });
     expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it("maps the tenant-wide quota constraint to a typed registry error", async () => {
+    const client = createClient([]);
+    const updated = row({ outputOffset: "1", version: "3" });
+    const quotaError = Object.assign(new Error("tenant quota"), {
+      code: "23514",
+      constraint: "sprites_exec_output_tenant_quota",
+    });
+    client.query
+      .mockResolvedValueOnce({ rows: [updated], rowCount: 1 })
+      .mockRejectedValueOnce(quotaError);
+
+    await expect(appendSpritesExecOutputChunk(client.asClient, {
+      ...scope,
+      owner: "worker-a",
+      expectedVersion: 2,
+      expectedOffset: 0,
+      channel: "stdout",
+      bytes: Uint8Array.of(1),
+    })).rejects.toMatchObject({ code: "tenant_quota_exceeded" });
+    expect(client.query).toHaveBeenCalledTimes(2);
+    expect(MAX_SPRITES_EXEC_OUTPUT_BYTES_PER_TENANT).toBe(256 * 1024 * 1024);
+  });
+
+  it("excludes expired output chunks from replay", async () => {
+    const client = createClient([{ rows: [], rowCount: 0 }]);
+    await expect(listSpritesExecOutputChunks(client.asClient, scope)).resolves.toEqual([]);
+    expect(client.query.mock.calls[0]?.[0]).toContain("expires_at > now()");
   });
 
 });
