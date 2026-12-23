@@ -25,6 +25,8 @@ export interface LocalModelProbeOptions {
   /** Server-only operator configuration. Never accept this value from a client request. */
   readonly baseUrl: string;
   readonly model: string;
+  /** Optional server-side bearer credential for an authenticated HTTPS gateway. */
+  readonly apiKey?: string;
   readonly fetch?: typeof globalThis.fetch;
 }
 
@@ -72,7 +74,10 @@ export async function probeOllamaModel(
   try {
     response = await fetchImpl(new URL(`${endpoint.toString().replace(/\/$/, "")}/api/show`), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+      },
       body: JSON.stringify({ model, verbose: false }),
       cache: "no-store",
       redirect: "error",
