@@ -225,3 +225,71 @@ export async function revokeUnrealBridgeDevice(
   );
   return result.rowCount === 1 && result.rows.length === 1;
 }
+
+
+export interface UnrealBridgeDeviceSummary {
+  readonly deviceId: string;
+  readonly displayName: string;
+  readonly createdAt: number;
+  readonly lastSeenAt: number | null;
+  readonly activeProjectCount: number;
+}
+
+/** List a bounded inventory of active companion devices in one tenant. */
+export async function listActiveUnrealBridgeDevices(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+): Promise<readonly UnrealBridgeDeviceSummary[]> {
+  if (!isValidTenantId(tenantId)) {
+    throw new Error("Unreal bridge device inventory requires a valid tenant ID.");
+  }
+
+  const result = await client.query(
+    `SELECT device.id AS "deviceId",
+            device.display_name AS "displayName",
+            (extract(epoch FROM device.created_at) * 1000)::bigint AS "createdAt",
+            CASE WHEN device.last_seen_at IS NULL THEN NULL
+                 ELSE (extract(epoch FROM device.last_seen_at) * 1000)::bigint
+            END AS "lastSeenAt",
+            (SELECT count(*)::integer
+             FROM app.unreal_bridge_projects AS project
+             WHERE project.tenant_id = device.tenant_id
+               AND project.device_id = device.id
+               AND project.status = 'active') AS "activeProjectCount"
+     FROM app.unreal_bridge_devices AS device
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = device.tenant_id
+     WHERE device.tenant_id = $1::uuid
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+     ORDER BY device.created_at DESC, device.id
+     LIMIT 100`,
+    [tenantId],
+  );
+
+  return result.rows.map((raw) => {
+    const row = raw as Record<string, unknown>;
+    const createdAt = Number(row.createdAt);
+    const lastSeenAt = row.lastSeenAt === null ? null : Number(row.lastSeenAt);
+    if (
+      typeof row.deviceId !== "string" ||
+      !validUuid(row.deviceId) ||
+      typeof row.displayName !== "string" ||
+      row.displayName.length < 1 ||
+      row.displayName.length > 80 ||
+      !Number.isSafeInteger(createdAt) ||
+      (lastSeenAt !== null && !Number.isSafeInteger(lastSeenAt)) ||
+      !Number.isInteger(row.activeProjectCount) ||
+      (row.activeProjectCount as number) < 0
+    ) {
+      throw new Error("Stored Unreal bridge device inventory is malformed.");
+    }
+    return {
+      deviceId: row.deviceId,
+      displayName: row.displayName,
+      createdAt,
+      lastSeenAt,
+      activeProjectCount: row.activeProjectCount as number,
+    };
+  });
+}
