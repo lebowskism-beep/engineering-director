@@ -168,9 +168,7 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
             bail!("This local project registration predates native root identity checks. Unlink and re-link it locally.");
         };
         if saved_identity != &current_identity {
-            bail!(
-                "The registered project root identity changed. Unlink and re-link it locally."
-            );
+            bail!("The registered project root identity changed. Unlink and re-link it locally.");
         }
     }
     let descriptor = record.canonical_root.join(&record.descriptor_relative_path);
