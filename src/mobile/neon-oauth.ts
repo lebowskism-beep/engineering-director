@@ -120,7 +120,11 @@ function isStoredTokenSet(value: unknown): value is StoredTokenSet {
     Number.isFinite(record.expiresAt);
 }
 
-function readTokenResponse(value: unknown, previousRefreshToken?: string): StoredTokenSet {
+function readTokenResponse(
+  value: unknown,
+  previousRefreshToken?: string,
+  now: () => number = Date.now,
+): StoredTokenSet {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("Neon Auth returned an invalid token response.");
   }
@@ -146,7 +150,7 @@ function readTokenResponse(value: unknown, previousRefreshToken?: string): Store
     version: 1,
     accessToken: response.access_token,
     refreshToken,
-    expiresAt: Date.now() + response.expires_in * 1000,
+    expiresAt: now() + response.expires_in * 1000,
   };
 }
 
@@ -225,11 +229,7 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
         errorCode,
       );
     }
-    const tokenSet = readTokenResponse(payload, previousRefreshToken);
-    return {
-      ...tokenSet,
-      expiresAt: now() + (tokenSet.expiresAt - Date.now()),
-    };
+    return readTokenResponse(payload, previousRefreshToken, now);
   }
 
   async function refreshAccessToken(): Promise<string | null> {
