@@ -87,6 +87,16 @@ export interface SpritesExecProcess {
   kill(): Promise<void>;
 }
 
+export class SpritesExecConnectError extends Error {
+  constructor(
+    readonly kind: "not_found" | "unauthorized" | "transient" | "rejected",
+    message: string,
+  ) {
+    super(message);
+    this.name = "SpritesExecConnectError";
+  }
+}
+
 export class SpritesExecAdapterError extends Error {
   constructor(
     readonly code:
@@ -523,34 +533,83 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
               "The Sprites exec reattach window expired before the process could be recovered.",
             );
           }
-          currentRecord = await renew(scope, currentRecord.version);
-          await delay(250, signal);
-          activeSocket = await options.connector.connect({
-            spriteName: currentRecord.spriteName,
-            sessionId: currentRecord.execSessionId!,
-            outputOffset: currentRecord.outputOffset,
-            signal,
-          });
-          const attachedIterator = activeSocket.events[Symbol.asyncIterator]();
-          const first = await attachedIterator.next();
-          if (first.done || assertSessionInfo(first.value) !== currentRecord.execSessionId) {
-            throw new SpritesExecAdapterError(
-              "session_info_invalid",
-              "Reattached Sprites exec session did not match the durable registry.",
-            );
-          }
-          const original = activeSocket;
-          activeSocket = {
-            send: (data) => original.send(data),
-            close: () => original.close(),
-            events: (async function* () {
-              while (true) {
-                const item = await attachedIterator.next();
-                if (item.done) return;
-                yield item.value;
+          while (!activeSocket) {
+            const elapsed = Date.now() - reconnectStartedAt;
+            const remaining = reconnectWindowMs - elapsed;
+            if (remaining <= 0) {
+              throw new SpritesExecAdapterError(
+                "session_lost",
+                "The Sprites exec reattach window expired before the process could be recovered.",
+              );
+            }
+            currentRecord = await renew(scope, currentRecord.version);
+            await delay(Math.min(250, remaining), signal);
+            const timeoutSignal = AbortSignal.timeout(Math.min(8_000, remaining));
+            const connectSignal = signal
+              ? AbortSignal.any([signal, timeoutSignal])
+              : timeoutSignal;
+            try {
+              activeSocket = await options.connector.connect({
+                spriteName: currentRecord.spriteName,
+                sessionId: currentRecord.execSessionId!,
+                outputOffset: currentRecord.outputOffset,
+                signal: connectSignal,
+              });
+            } catch (error) {
+              if (signal?.aborted) throw error;
+              if (error instanceof SpritesExecConnectError) {
+                if (error.kind === "not_found") {
+                  throw new SpritesExecAdapterError(
+                    "session_lost",
+                    "The remote Sprites exec session no longer exists.",
+                  );
+                }
+                if (error.kind === "unauthorized") {
+                  throw new SpritesExecAdapterError(
+                    "token_expired",
+                    "The Sprites token is no longer authorized to attach to this session.",
+                  );
+                }
+                if (error.kind === "rejected") {
+                  throw new SpritesExecAdapterError("provider_failed", error.message);
+                }
+              } else if (timeoutSignal.aborted && !signal?.aborted) {
+                // A timed-out upgrade is transient while the provider's
+                // documented reattach window remains open.
+              } else {
+                throw error;
               }
-            })(),
-          };
+              if (Date.now() - reconnectStartedAt >= reconnectWindowMs) {
+                throw new SpritesExecAdapterError(
+                  "session_lost",
+                  "The Sprites exec reattach window expired before the process could be recovered.",
+                );
+              }
+              continue;
+            }
+            const attachedIterator = activeSocket.events[Symbol.asyncIterator]();
+            const first = await attachedIterator.next();
+            if (first.done || assertSessionInfo(first.value) !== currentRecord.execSessionId) {
+              closeQuietly(activeSocket);
+              activeSocket = undefined;
+              throw new SpritesExecAdapterError(
+                "session_info_invalid",
+                "Reattached Sprites exec session did not match the durable registry.",
+              );
+            }
+            const original = activeSocket;
+            activeSocket = {
+              send: (data) => original.send(data),
+              close: () => original.close(),
+              events: (async function* () {
+                while (true) {
+                  const item = await attachedIterator.next();
+                  if (item.done) return;
+                  yield item.value;
+                }
+              })(),
+            };
+          }
           reconnectStartedAt = null;
         }
       } catch (error) {
