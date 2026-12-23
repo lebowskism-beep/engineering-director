@@ -118,6 +118,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
     let name = "";
     let externalGroupId = "";
     let policyReads = 0;
+    let stopped = false;
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
@@ -128,7 +129,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         return response(201, { ...sprite(name), external_group_id: externalGroupId });
       }
       if (method === "GET" && path === `/v1/sprites/${name}`) {
-        return response(200, { ...sprite(name, "running"), external_group_id: externalGroupId });
+        return response(200, { ...sprite(name, stopped ? "cold" : "running"), external_group_id: externalGroupId });
       }
       if (method === "POST" && path.endsWith("/policy/network")) return response(200);
       if (method === "GET" && path.endsWith("/policy/network")) {
@@ -138,7 +139,10 @@ describe("Sprites stopped-create and deny-all gate", () => {
           : { rules: [] });
       }
       if (method === "POST" && path.endsWith("/start")) return response(200);
-      if (method === "POST" && path.endsWith("/stop")) return response(200);
+      if (method === "POST" && path.endsWith("/stop")) {
+        stopped = true;
+        return response(200);
+      }
       return response(500);
     });
     const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
