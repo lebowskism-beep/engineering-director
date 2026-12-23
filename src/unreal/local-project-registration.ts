@@ -38,6 +38,13 @@ export type RegisterLocalUnrealProjectResult =
       readonly message: string;
     };
 
+function sameFileIdentity(
+  first: { dev: number | bigint; ino: number | bigint },
+  second: { dev: number | bigint; ino: number | bigint },
+): boolean {
+  return first.dev === second.dev && first.ino === second.ino;
+}
+
 function isInsideRoot(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative === "" || (
@@ -88,8 +95,12 @@ export async function registerSelectedLocalUnrealProject(
     }
     const canonicalRoot = await realpath(selection.projectRoot);
     const rootStat = await lstat(canonicalRoot);
-    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
-      return { ok: false, reason: "invalid_selection", message: "The selected project root is unavailable." };
+    if (
+      !rootStat.isDirectory() ||
+      rootStat.isSymbolicLink() ||
+      !sameFileIdentity(selectedRootStat, rootStat)
+    ) {
+      return { ok: false, reason: "invalid_selection", message: "The selected project root changed during registration." };
     }
 
     const descriptorAbsolute = path.resolve(selection.descriptorPath);
@@ -111,6 +122,10 @@ export async function registerSelectedLocalUnrealProject(
         reason: "project_invalid",
         message: "The selected project could not be validated safely. Check its descriptor and filesystem permissions.",
       };
+    }
+    const rootAfterRead = await lstat(canonicalRoot);
+    if (!rootAfterRead.isDirectory() || rootAfterRead.isSymbolicLink() || !sameFileIdentity(rootStat, rootAfterRead)) {
+      return { ok: false, reason: "invalid_selection", message: "The selected project root changed while it was being validated." };
     }
 
     const registration: LocalUnrealProjectRegistration = {
@@ -177,6 +192,16 @@ export async function verifyRegisteredLocalUnrealProject(
     });
     if (!project.ok) {
       return { ok: false, reason: "project_unavailable", message: "The registered Unreal project could not be safely inspected." };
+    }
+    const rootAfterRead = await lstat(registration.canonicalRoot);
+    const canonicalAfterRead = await realpath(registration.canonicalRoot);
+    if (
+      !rootAfterRead.isDirectory() ||
+      rootAfterRead.isSymbolicLink() ||
+      canonicalAfterRead !== registration.canonicalRoot ||
+      !sameFileIdentity(rootStat, rootAfterRead)
+    ) {
+      return { ok: false, reason: "project_root_changed", message: "The registered project root changed during validation." };
     }
     return { ok: true, project };
   } catch {

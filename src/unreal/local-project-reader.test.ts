@@ -108,4 +108,14 @@ describe("local Unreal project reader", () => {
     });
     expect(result).toMatchObject({ ok: false, reason: "invalid_root" });
   });
+
+  it("rejects a descriptor larger than the byte limit before decoding it", async () => {
+    const root = await makeProject();
+    await writeFile(path.join(root, "Game.uproject"), "x".repeat(1024 * 1024 + 1));
+    expect(await readLocalUnrealProject({
+      approvedProjectRoot: root,
+      projectPath: "Game.uproject",
+    })).toMatchObject({ ok: false, reason: "input_too_large" });
+  });
+
 });

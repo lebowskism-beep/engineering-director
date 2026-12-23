@@ -137,11 +137,31 @@ async function readDescriptorSafely(
       openedStat.size > MAX_DESCRIPTOR_BYTES
     ) throw new Error("FILE_CHANGED_DURING_OPEN");
 
-    const text = await handle.readFile({ encoding: "utf8" });
-    if (Buffer.byteLength(text, "utf8") > MAX_DESCRIPTOR_BYTES) {
-      throw new Error("INPUT_TOO_LARGE");
+    if (openedStat.size !== resolved.stat.size) {
+      throw new Error("FILE_CHANGED_DURING_OPEN");
     }
-    return text;
+
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let position = 0;
+    while (totalBytes <= MAX_DESCRIPTOR_BYTES) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, MAX_DESCRIPTOR_BYTES + 1 - totalBytes));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength, position);
+      if (bytesRead === 0) break;
+      totalBytes += bytesRead;
+      if (totalBytes > MAX_DESCRIPTOR_BYTES) throw new Error("INPUT_TOO_LARGE");
+      chunks.push(chunk.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+
+    const afterReadStat = await handle.stat();
+    if (
+      !sameFileIdentity(openedStat, afterReadStat) ||
+      afterReadStat.size !== openedStat.size ||
+      totalBytes !== openedStat.size
+    ) throw new Error("FILE_CHANGED_DURING_READ");
+
+    return Buffer.concat(chunks, totalBytes).toString("utf8");
   } finally {
     await handle.close();
   }
