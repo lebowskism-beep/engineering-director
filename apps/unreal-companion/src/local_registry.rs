@@ -180,6 +180,7 @@ fn lock_registry(registry_path: &Path) -> Result<File> {
         .create(true)
         .read(true)
         .write(true)
+        .truncate(false)
         .open(&lock_path)
         .context("Could not open the local registry lock file.")?;
     set_private_file_permissions(&lock_path)?;
