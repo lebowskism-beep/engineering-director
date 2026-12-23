@@ -683,7 +683,7 @@ export async function findActiveUnrealBridgeProjectForDevice(
     typeof row.displayName !== "string" ||
     row.displayName.length < 1 ||
     row.displayName.length > 160 ||
-    /[\\u0000-\\u001f\\u007f]/.test(row.displayName) ||
+    /[\u0000-\u001f\u007f]/.test(row.displayName) ||
     !Number.isSafeInteger(registeredAt) ||
     registeredAt < 1
   ) {
