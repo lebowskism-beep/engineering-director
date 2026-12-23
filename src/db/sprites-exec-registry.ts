@@ -215,7 +215,6 @@ export async function createStartingSpritesExec(
   }
   const record = mapRecord(row);
   if (
-    record.id !== identity.id ||
     record.spriteId !== identity.spriteId ||
     record.spriteName !== identity.spriteName ||
     record.externalGroupId !== identity.externalGroupId
@@ -527,4 +526,62 @@ export async function finishStartingSpritesExec(
     return { status: "updated", record: current };
   }
   return { status: "conflict" };
+}
+
+
+/**
+ * Fence all nonterminal processes after their owning Sprite is stopped or deleted.
+ * This intentionally invalidates every attachment lease for the exact tenant,
+ * Eve session, and immutable Sprite identity.
+ */
+export async function finishActiveSpritesExecsForSession(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    eveSessionId: string;
+    spriteId: string;
+    spriteName: string;
+    externalGroupId: string;
+    outcome: "cancelled" | "lost";
+    errorCode: string;
+  },
+): Promise<number> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !validText(input.eveSessionId, 255) ||
+    !validText(input.spriteId, 255) ||
+    !SPRITE_NAME_PATTERN.test(input.spriteName) ||
+    !validText(input.externalGroupId, 128) ||
+    !["cancelled", "lost"].includes(input.outcome) ||
+    !ERROR_CODE_PATTERN.test(input.errorCode)
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites session cleanup scope is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET lifecycle_state = $6,
+         error_code = $7,
+         completed_at = now(),
+         attach_owner = NULL,
+         attach_lease_expires_at = NULL,
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND sprite_id = $3
+       AND sprite_name = $4
+       AND external_group_id = $5
+       AND lifecycle_state IN ('starting', 'running')
+     RETURNING id`,
+    [
+      input.tenantId,
+      input.eveSessionId,
+      input.spriteId,
+      input.spriteName,
+      input.externalGroupId,
+      input.outcome,
+      input.errorCode,
+    ],
+  );
+  return result.rowCount ?? result.rows.length;
 }
