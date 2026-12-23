@@ -92,8 +92,10 @@ BEGIN
       current_usage, remaining_chunks;
   END IF;
 
+  -- Existing tenants may exceed the new cap at migration time. Preserve their
+  -- existing output, but reject any new bytes until retention brings usage down.
   UPDATE app.sprites_exec_output_usage
-  SET bytes_used = 268435456
+  SET bytes_used = 268435457
   WHERE tenant_id = '91000000-0000-4000-8000-000000000008';
 
   BEGIN

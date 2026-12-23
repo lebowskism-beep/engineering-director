@@ -14,7 +14,7 @@ CREATE INDEX sprites_exec_output_chunks_expiry_idx
 CREATE TABLE app.sprites_exec_output_usage (
   tenant_id uuid PRIMARY KEY REFERENCES app.tenants(id) ON DELETE CASCADE,
   bytes_used bigint NOT NULL DEFAULT 0
-    CHECK (bytes_used BETWEEN 0 AND 268435456),
+    CHECK (bytes_used >= 0),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
