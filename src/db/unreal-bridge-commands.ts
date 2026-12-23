@@ -336,12 +336,12 @@ function parseStoredDiscoveryResult(value: unknown): Record<string, unknown> | n
   if (Object.keys(value).length !== keys.length || Object.keys(value).some((key) => !keys.includes(key))) return null;
   if (typeof value.displayName !== "string" || value.displayName.trim() !== value.displayName ||
       value.displayName.length < 1 || value.displayName.length > 160 ||
-      /[\\u0000-\\u001f\\u007f]/.test(value.displayName) ||
+      /[\u0000-\u001f\u007f]/.test(value.displayName) ||
       !(value.fileVersion === null ||
         (typeof value.fileVersion === "number" && Number.isSafeInteger(value.fileVersion) && value.fileVersion > 0)) ||
       !(value.engineAssociation === null ||
         (typeof value.engineAssociation === "string" && value.engineAssociation.trim() === value.engineAssociation &&
-         value.engineAssociation.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(value.engineAssociation))) ||
+         value.engineAssociation.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value.engineAssociation))) ||
       !Array.isArray(value.moduleNames) || !Array.isArray(value.pluginNames) ||
       value.moduleNames.length > 64 || value.pluginNames.length > 64 ||
       [...value.moduleNames, ...value.pluginNames].some((name) =>
@@ -444,7 +444,7 @@ export async function listUnrealBridgeCommands(
         (finishedAt !== null && !Number.isSafeInteger(finishedAt)) ||
         !Number.isSafeInteger(attempt) || attempt < 0 || attempt > 5 ||
         row.requested_by_subject.length < 1 || row.requested_by_subject.length > 255 ||
-        /[\\u0000-\\u001f\\u007f]/.test(row.requested_by_subject) ||
+        /[\u0000-\u001f\u007f]/.test(row.requested_by_subject) ||
         (resultValue !== null && discoveryResult === null) ||
         (state === "completed" && (discoveryResult === null || failureCode !== null)) ||
         (state === "failed" && (discoveryResult !== null || !failureCode || !/^[a-z][a-z0-9_]{0,63}$/.test(failureCode))) ||
