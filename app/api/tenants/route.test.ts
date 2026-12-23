@@ -102,6 +102,8 @@ describe("tenant API", () => {
     const response = await POST(request("POST", {
       body: JSON.stringify({ name: "Engineering Team" }),
       headers: {
+        origin: "https://attacker.example",
+        authorization: "Bearer attacker-supplied-token",
         "content-type": "application/json",
         "idempotency-key": "request-123",
       },
@@ -110,6 +112,23 @@ describe("tenant API", () => {
     expect(response.status).toBe(403);
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("allows a native first-tenant bootstrap with a bearer token and no browser Origin", async () => {
+    const response = await POST(request("POST", {
+      headers: { authorization: "Bearer native-access-token" },
+      includeOrigin: false,
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
+    });
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.createTenantForUser).toHaveBeenCalledWith(mocks.client, {
+      userSubject,
+      requestKey: "first-personal-tenant-v1",
+      name: "Personal workspace",
+    });
   });
 
   it("creates an organization with the authenticated owner and stable idempotency key", async () => {

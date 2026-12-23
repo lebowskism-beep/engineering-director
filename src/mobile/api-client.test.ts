@@ -56,7 +56,7 @@ describe("Engineering Director mobile API client", () => {
     expect(url).toBe("https://api.example.test/api/tenants");
     expect(init?.method).toBe("POST");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fresh-jwt");
-    expect(new Headers(init?.headers).get("origin")).toBe("https://api.example.test");
+    expect(new Headers(init?.headers).get("origin")).toBeNull();
     expect(init?.body).toBeUndefined();
   });
 

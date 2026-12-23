@@ -51,9 +51,14 @@ async function readTenantOptions(
   });
 }
 
-function sameOrigin(request: Request): boolean {
+function sameOriginOrNativeBearer(request: Request): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  if (!origin) {
+    // Native clients do not have a browser origin. This API accepts bearer
+    // tokens only (never cookie identity), and authenticateNeonUser verifies
+    // the token before any database operation.
+    return /^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+  }
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
@@ -100,7 +105,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!sameOrigin(request)) {
+  if (!sameOriginOrNativeBearer(request)) {
     return privateJson({ error: "This request was not accepted." }, { status: 403 });
   }
   const auth = await identityOrResponse(request);

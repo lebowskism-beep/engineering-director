@@ -12,7 +12,7 @@ on:
       - "src/mobile/**"
       - ".github/workflows/android-ci.yml"
   push:
-    branches: ["main", "feat/**"]
+    branches: ["main"]
     paths:
       - "apps/android/**"
       - "src/mobile/**"

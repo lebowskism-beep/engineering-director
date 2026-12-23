@@ -149,15 +149,11 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
       throw new MobileApiError("Sign in is required.", 401, "unauthenticated");
     }
 
-    // Native clients do not receive a browser Origin header automatically.
-    // Supply the API's own origin so the server's same-origin write guard can
-    // distinguish this authenticated native request from a cross-site POST.
     const response = await options.fetch(`${baseUrl}/api/tenants`, {
       method: "POST",
       headers: {
         accept: "application/json",
         authorization: `Bearer ${token}`,
-        origin: new URL(baseUrl).origin,
       },
       redirect: "error",
     });
