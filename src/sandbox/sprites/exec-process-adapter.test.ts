@@ -221,4 +221,47 @@ describe("Sprites exec process adapter", () => {
     })).rejects.toMatchObject({ code: "already_exists" });
     expect(connector.connect).not.toHaveBeenCalled();
   });
+
+  it("signals the remote process when the consumer cancels an output stream", async () => {
+    const db = registryFixture();
+    let releaseClose!: (event: SpritesExecSocketEventOrClose) => void;
+    const closeEvent = new Promise<SpritesExecSocketEventOrClose>((resolve) => {
+      releaseClose = resolve;
+    });
+    const firstSocket: SpritesExecSocket = {
+      events: (async function* () {
+        yield sessionInfo();
+        yield await closeEvent;
+      })(),
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    const connector = {
+      connect: vi.fn()
+        .mockResolvedValueOnce(firstSocket)
+        .mockRejectedValueOnce(new Error("reconnect stopped by test")),
+      kill: vi.fn(async () => {
+        releaseClose({ type: "close", code: 1013, reason: "killed" });
+      }),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+    });
+
+    const process = await adapter.spawn({
+      identity,
+      command: "sleep 60",
+      workingDirectory: "/workspace",
+    });
+    await process.stdout.cancel();
+    await expect(process.wait()).rejects.toThrow("reconnect stopped by test");
+    expect(connector.kill).toHaveBeenCalledWith(expect.objectContaining({
+      spriteName: identity.spriteName,
+      sessionId: "remote-exec-1",
+    }));
+    expect(db.state.state).toBe("cancelled");
+  });
+
 });
