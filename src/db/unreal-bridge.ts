@@ -75,29 +75,21 @@ export async function findActiveUnrealBridgeDeviceIdentity(
     throw new Error("Unreal bridge device lookup requires valid tenant and device IDs.");
   }
   const result = await client.query(
-    `WITH active_identity AS MATERIALIZED (
-       SELECT device.id, device.public_key_pem, device.user_subject
-       FROM app.unreal_bridge_devices AS device
-       INNER JOIN app.tenants AS tenant
-         ON tenant.id = device.tenant_id
-       INNER JOIN app.tenant_memberships AS membership
-         ON membership.tenant_id = device.tenant_id
-        AND membership.user_subject = device.user_subject
-       WHERE device.tenant_id = $1::uuid
-         AND device.id = $2::uuid
-         AND device.status = 'active'
-         AND tenant.status = 'active'
-         AND membership.status = 'active'
-       LIMIT 1
-       FOR SHARE OF device, tenant, membership
-     )
-     UPDATE app.unreal_bridge_devices AS device
-     SET last_seen_at = now()
-     FROM active_identity
+    `SELECT device.public_key_pem AS "publicKeyPem",
+            device.user_subject AS "userSubject"
+     FROM app.unreal_bridge_devices AS device
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = device.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
      WHERE device.tenant_id = $1::uuid
-       AND device.id = active_identity.id
-     RETURNING active_identity.public_key_pem AS "publicKeyPem",
-               active_identity.user_subject AS "userSubject"`,
+       AND device.id = $2::uuid
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     LIMIT 1
+     FOR SHARE OF device, tenant, membership`,
     [tenantId, deviceId],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
@@ -113,6 +105,30 @@ export async function findActiveUnrealBridgeDeviceIdentity(
     throw new Error("Stored Unreal bridge device identity is malformed.");
   }
   return { publicKeyPem: row.publicKeyPem, userSubject: row.userSubject };
+}
+
+
+/** Record authenticated companion activity after signature and tenant checks succeed. */
+export async function recordUnrealBridgeDeviceSeen(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<void> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
+    throw new Error("Unreal bridge device heartbeat requires valid tenant and device IDs.");
+  }
+  const result = await client.query(
+    `UPDATE app.unreal_bridge_devices
+     SET last_seen_at = now()
+     WHERE tenant_id = $1::uuid
+       AND id = $2::uuid
+       AND status = 'active'
+     RETURNING id`,
+    [tenantId, deviceId],
+  );
+  if (result.rowCount !== 1) {
+    throw new Error("The authenticated Unreal bridge device is no longer active.");
+  }
 }
 
 /** Register opaque project metadata for an active paired device. No local path is accepted. */
