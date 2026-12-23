@@ -172,7 +172,7 @@
 - Added a separate Next.js OAuth pages application with sign-in/sign-up, explicit consent, and a native authorization-code callback bridge. It uses the same supported Neon Next adapter and same-origin auth route as the main app.
 - Added production server integration checks for the three routes, no-store behavior, and anti-framing/no-referrer/noindex security headers. The earlier static-file test correctly failed because the app contains a server-side auth route; it was replaced with a production Next.js server test. The latest CI run is pending.
 - Created a free Render Preview web service in Ohio using a Render Blueprint. Render generates the private cookie-signing secret. The app is live at https://engineering-director-oauth-preview-xgbj.onrender.com.
-- Added that exact HTTPS origin to the isolated Neon Preview branch's trusted origins and configured its OAuth login and consent page URLs. The OAuth provider remains disabled; no resource audience or native public client has been registered because the API's OAuth access-token claim profile still needs validation.
+- Added that exact HTTPS origin to the isolated Neon Preview branch's trusted origins and configured its OAuth login and consent page URLs. The provider was subsequently enabled on Preview only, a public PKCE client was registered against a temporary test resource, and the live token profile was verified in CI run `51208537700`. See the later Preview OAuth contract-test entries for the observed claims and strict backend verifier.
 - Suspended the first, incorrectly configured static-server attempt after the corrected Next.js service went live. No paid hosting, custom domain, production deployment, or Production Neon Auth setting was changed.
 
 
