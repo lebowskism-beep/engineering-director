@@ -1,7 +1,7 @@
-import { isValidTenantId } from "../../../../../src/db/tenant-memberships";
-import { claimUnrealBridgeCommand } from "../../../../../src/db/unreal-bridge-commands";
-import { withDatabaseTransaction } from "../../../../../src/db/transaction";
-import { authorizeUnrealBridgeCompanionRequest } from "../../../../../src/unreal/bridge-authorization";
+import { isValidTenantId } from "../../../../../../src/db/tenant-memberships";
+import { claimUnrealBridgeCommand } from "../../../../../../src/db/unreal-bridge-commands";
+import { withDatabaseTransaction } from "../../../../../../src/db/transaction";
+import { authorizeUnrealBridgeCompanionRequest } from "../../../../../../src/unreal/bridge-authorization";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_BODY_BYTES = 20 * 1024;
