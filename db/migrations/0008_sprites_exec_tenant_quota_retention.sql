@@ -35,7 +35,7 @@ AS $$
 DECLARE
   deleted_rows integer;
 BEGIN
-  IF p_tenant_id IS NULL OR p_limit < 1 OR p_limit > 10000 THEN
+  IF p_tenant_id IS NULL OR p_limit IS NULL OR p_limit < 1 OR p_limit > 10000 THEN
     RAISE EXCEPTION 'Invalid Sprites output prune request' USING ERRCODE = '22023';
   END IF;
 

@@ -107,6 +107,24 @@ BEGIN
     END IF;
   END;
 
+  BEGIN
+    PERFORM app.prune_expired_sprites_exec_output_chunks(
+      '91000000-0000-4000-8000-000000000008', NULL
+    );
+    RAISE EXCEPTION 'Expected NULL prune limit to be rejected';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM app.prune_expired_sprites_exec_output_chunks(
+      '91000000-0000-4000-8000-000000000008', 10001
+    );
+    RAISE EXCEPTION 'Expected oversized prune limit to be rejected';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+
   IF NOT EXISTS (
     SELECT 1 FROM app.schema_migrations
     WHERE migration_id = '0008_sprites_exec_tenant_quota_retention'
