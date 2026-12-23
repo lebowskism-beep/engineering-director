@@ -61,12 +61,18 @@ function registryFixture(existing = false) {
       state.version = String(Number(state.version) + 1);
       return { rows: [{ ...state }], rowCount: 1 };
     }
-    if (sql.includes("SET lifecycle_state")) {
-      state.state = values[5] ?? values[3];
+    if (sql.includes("SET lifecycle_state = $6")) {
+      state.state = values[5];
       state.exitCode = values[6] ?? null;
-      state.errorCode = values[7] ?? values[4] ?? null;
+      state.errorCode = values[7] ?? null;
       state.attachOwner = null;
       state.attachLeaseExpiresAt = null;
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET lifecycle_state = $4")) {
+      state.state = values[3];
+      state.errorCode = values[4] ?? null;
       state.version = String(Number(state.version) + 1);
       return { rows: [{ ...state }], rowCount: 1 };
     }
