@@ -523,8 +523,8 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       // never skips bytes that were acknowledged by the database.
       for (let offset = 0; offset < frame.data.byteLength; offset += 64 * 1024) {
         const bytes = frame.data.subarray(offset, Math.min(offset + 64 * 1024, frame.data.byteLength));
-        const persisted: SpritesExecMutation = await options.withTransaction((client) =>
-          appendSpritesExecOutputChunk(client, {
+        const persisted: SpritesExecMutation = await options.withTransaction(
+          (client): Promise<SpritesExecMutation> => appendSpritesExecOutputChunk(client, {
             ...scope,
             owner: options.workerId,
             expectedVersion: currentRecord.version,
