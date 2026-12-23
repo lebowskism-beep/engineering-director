@@ -195,7 +195,7 @@ async function inspectInstallation(
   const minor = buildValue.MinorVersion;
   const patch = buildValue.PatchVersion;
   const changelist = buildValue.Changelist;
-  const appVersion = /^UE_([0-9]+)\\.([0-9]+)(?:\\.[0-9]+)?$/.exec(manifest.AppName);
+  const appVersion = /^UE_([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$/.exec(manifest.AppName);
   if (
     !Number.isSafeInteger(major) || (major as number) < 1 ||
     !Number.isSafeInteger(minor) || (minor as number) < 0 ||
