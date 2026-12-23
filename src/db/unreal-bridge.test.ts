@@ -51,6 +51,7 @@ describe("Unreal bridge database authorization", () => {
     expect(sql).toContain("membership.status = 'active'");
     expect(sql).toContain("device.status = 'active'");
     expect(sql).toContain("FOR SHARE OF device, tenant, membership");
+    expect(sql).toContain("SET last_seen_at = now()");
     expect(values).toEqual([tenantId, deviceId]);
   });
 
