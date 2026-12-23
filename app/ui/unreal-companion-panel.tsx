@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authClient } from "../../lib/auth/client";
 
 type CompanionDevice = {
@@ -62,6 +62,8 @@ export function UnrealCompanionPanel({
   const [startingPairing, setStartingPairing] = useState(false);
   const [pairingMaterial, setPairingMaterial] = useState<PairingMaterial | null>(null);
   const [pairingTenantId, setPairingTenantId] = useState("");
+  const tenantRef = useRef(tenantId);
+  tenantRef.current = tenantId;
 
   const visiblePairingMaterial = pairingTenantId === tenantId ? pairingMaterial : null;
   const pairingPayloadText = visiblePairingMaterial ? JSON.stringify(visiblePairingMaterial) : "";
@@ -75,9 +77,11 @@ export function UnrealCompanionPanel({
         "/api/unreal/bridge/devices",
         tenantId,
       );
-      setDevices(result.devices);
+      if (tenantRef.current === tenantId) setDevices(result.devices);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Device inventory could not be loaded.");
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "Device inventory could not be loaded.");
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -135,6 +139,7 @@ export function UnrealCompanionPanel({
           body: JSON.stringify({ deviceName }),
         },
       );
+      if (tenantRef.current !== tenantId) return;
       setPairingMaterial(material);
       setPairingTenantId(tenantId);
       setNotice("One-time pairing payload created. It expires in five minutes.");
@@ -173,10 +178,14 @@ export function UnrealCompanionPanel({
           body: JSON.stringify({ deviceId: device.deviceId }),
         },
       );
-      setDevices((current) => current.filter((item) => item.deviceId !== device.deviceId));
-      setNotice(`"${device.displayName}" has been revoked.`);
+      if (tenantRef.current === tenantId) {
+        setDevices((current) => current.filter((item) => item.deviceId !== device.deviceId));
+        setNotice(`"${device.displayName}" has been revoked.`);
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The companion device could not be revoked.");
+      if (tenantRef.current === tenantId) {
+        setError(reason instanceof Error ? reason.message : "The companion device could not be revoked.");
+      }
     } finally {
       setPendingDeviceId("");
     }
