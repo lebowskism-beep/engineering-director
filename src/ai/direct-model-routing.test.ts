@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createDirectAgentModelSelection,
   isDirectModelRoutingEnabled,
+  resolveAgentModelRoutingMode,
 } from "../../agent/lib/direct-models.js";
 
 describe("direct agent model routing", () => {
@@ -72,5 +73,14 @@ describe("direct agent model routing", () => {
     expect(isDirectModelRoutingEnabled("gateway")).toBe(false);
     expect(isDirectModelRoutingEnabled("")).toBe(false);
     expect(isDirectModelRoutingEnabled("true")).toBe(false);
+  });
+
+  it("requires an explicit local, direct, or gateway routing mode", () => {
+    expect(resolveAgentModelRoutingMode("local")).toBe("local");
+    expect(resolveAgentModelRoutingMode("direct")).toBe("direct");
+    expect(resolveAgentModelRoutingMode("gateway")).toBe("gateway");
+    expect(() => resolveAgentModelRoutingMode(undefined)).toThrow(/not configured/);
+    expect(() => resolveAgentModelRoutingMode("")).toThrow(/not configured/);
+    expect(() => resolveAgentModelRoutingMode("automatic")).toThrow(/not configured/);
   });
 });

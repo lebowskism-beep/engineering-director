@@ -54,3 +54,22 @@ export function isDirectModelRoutingEnabled(
 ): boolean {
   return value === "direct";
 }
+
+
+export type AgentModelRoutingMode = "local" | "direct" | "gateway";
+
+/**
+ * Fail closed when no model route is explicitly configured. This prevents a
+ * self-hosted/free installation from silently sending prompts to a metered
+ * hosted provider.
+ */
+export function resolveAgentModelRoutingMode(
+  value: string | undefined = process.env.ENGINEERING_DIRECT_MODEL_ROUTING,
+): AgentModelRoutingMode {
+  if (value === "local" || value === "direct" || value === "gateway") {
+    return value;
+  }
+  throw new Error(
+    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (free Ollama), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
+  );
+}

@@ -6,12 +6,9 @@ import {
 } from "../src/ai/model-catalog.js";
 import {
   createDirectAgentModelSelection,
-  isDirectModelRoutingEnabled,
+  resolveAgentModelRoutingMode,
 } from "./lib/direct-models.js";
-import {
-  createVerifiedLocalAgentModelSelection,
-  isLocalModelRoutingEnabled,
-} from "../src/ai/local-model-provider.js";
+import { createVerifiedLocalAgentModelSelection } from "../src/ai/local-model-provider.js";
 
 export default defineAgent({
   model: defineDynamic(async (ctx) => {
@@ -25,12 +22,15 @@ export default defineAgent({
     const modelId = isSupportedAgentModel(selectedModel)
       ? selectedModel
       : DEFAULT_AGENT_MODEL;
-    if (isLocalModelRoutingEnabled()) {
+    const routingMode = resolveAgentModelRoutingMode();
+    if (routingMode === "local") {
       return createVerifiedLocalAgentModelSelection();
     }
-    return isDirectModelRoutingEnabled()
-      ? createDirectAgentModelSelection(modelId)
-      : modelId;
+    if (routingMode === "direct") {
+      return createDirectAgentModelSelection(modelId);
+    }
+    // The Gateway route is a metered hosted service and must be explicitly selected.
+    return modelId;
   }),
   experimental: {
     workflow: {

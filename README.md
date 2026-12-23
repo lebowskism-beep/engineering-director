@@ -4,13 +4,14 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing app with Neon Managed Better Auth sign-in, organization creation and selection, tenant/workspace APIs, repository selection, an Eve chat interface, and per-user model selection across GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5. Both application schema migrations are applied and checksum-verified on the isolated Neon Preview branch. CI run #51160877655 passed 373 tests across 49 files, PostgreSQL migration checks, TypeScript typecheck, and the production Next.js/Eve build. Live browser and hosted Eve verification remain pending.
+Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing app with Neon Managed Better Auth sign-in, organization creation and selection, tenant/workspace APIs, repository selection, an Eve chat interface, and per-user model selection across GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5. Both application schema migrations are applied and checksum-verified on the isolated Neon Preview branch. Current release verification is tracked in ROADMAP.md. Platform CI now covers 670 tests across 81 files, PostgreSQL schema/quota checks, TypeScript, application builds, and durable Postgres Workflow restart recovery. The native Android debug APK also builds in CI; physical-device, live browser, and hosted Eve verification remain pending.
 
 Implemented capabilities and internal components:
 - Create a structured engineering plan.
 - Provide a responsive Next.js sign-in/sign-up experience using Neon Managed Better Auth through a same-origin server proxy.
 - List a user's active organizations, bootstrap a Personal workspace, and create/list tenant-scoped GitHub repository workspaces through authenticated APIs.
 - Start and resume Eve agent conversations from the browser, preserve session state locally, and render approval/input prompts.
+- Use the native Expo/React Native Android client for Neon OAuth PKCE sign-in, secure token persistence, organization/workspace listing, and authenticated Eve transport.
 - Select a reviewed GPT or Claude model for new sessions; the preference is stored per user and enforced by a server-side allowlist.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
@@ -53,6 +54,10 @@ The first authenticated request now idempotently creates a server-side Personal 
 
 See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and `docs/CONCURRENCY_AND_IDEMPOTENCY.md` for the architecture and release gates.
 
+## Model routing and cost
+
+Model routing is fail-closed. Set `ENGINEERING_DIRECT_MODEL_ROUTING=local` to use an operator-managed Ollama model without hosted inference charges. Set `direct` only to opt into metered OpenAI/Anthropic provider SDK calls, or `gateway` only to opt into the metered Vercel AI Gateway. If the mode is unset or invalid, agent model calls stop with a configuration error instead of silently sending prompts to a hosted provider. Provider credentials remain server-only. Hosted voice is separately disabled by default.
+
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
 - Next.js and React for the customer-facing web application.
@@ -69,6 +74,6 @@ See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and 
 3. Destructive operations, production changes, external spending, credential changes, and sensitive data export require explicit approval.
 4. Irreversible actions are blocked until recovery is verified.
 5. Every claim of success must be backed by observed tool output.
-6. No production deployment is configured or permitted by default. Automatic Vercel Git deployments are disabled in `vercel.json`; Preview deployments are created deliberately after verification.
+6. Staging and production deployments are prohibited by the current project authorization. Vercel Git deployments are disabled in `vercel.json`, and the Render OAuth blueprint has `autoDeploy: false`.
 
 See `ROADMAP.md` for the implementation sequence.
