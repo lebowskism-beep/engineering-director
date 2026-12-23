@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23: fixed sign-in viewport
+- Locked the sign-in and account-creation surface to the visible viewport with safe-area-aware spacing and disabled document scrolling/overscroll.
+- Added compact-height spacing adjustments so the card remains composed on shorter screens without introducing an inner scroll area.
+- Authentication behavior is unchanged.
+- Verification pending CI and refreshed Preview.
+
+
 ## 2026-12-23: White-and-silver spacecraft visual system
 - Replaced the dark/green web palette with a predominantly white ceramic-surface and cool-gray trim system, subtle brushed-metal borders, graphite typography, and restrained slate-blue controls.
 - Applied the same light spacecraft palette to the native Android sign-in, organization/workspace selection, agent chat, and approval/question surfaces.
