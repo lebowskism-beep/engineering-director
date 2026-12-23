@@ -42,11 +42,14 @@ export function createUnrealBridgePairingMaterial(now = Date.now()): UnrealBridg
   }
   const secretBytes = randomBytes(PAIRING_SECRET_BYTES);
   const challengeBytes = randomBytes(PAIRING_CHALLENGE_BYTES);
+  const pairingSecret = secretBytes.toString("base64url");
+  const secretHash = createHash("sha256").update(secretBytes).digest();
+  secretBytes.fill(0);
   return {
     sessionId: randomUUID(),
-    pairingSecret: secretBytes.toString("base64url"),
+    pairingSecret,
     challenge: challengeBytes.toString("base64url"),
-    secretHash: createHash("sha256").update(secretBytes).digest(),
+    secretHash,
     challengeBytes,
     expiresAt: now + PAIRING_TTL_MS,
   };
