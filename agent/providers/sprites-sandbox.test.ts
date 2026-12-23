@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SandboxPrepareContext, SandboxSessionContext } from "eve/sandbox/provider";
 import type { WorkspaceCaller } from "../../src/auth/tenant-caller.js";
-import type { SpritesExecProcess, SpritesExecProcessInput } from "../../src/sandbox/sprites/exec-process-adapter.js";
+import {
+  SpritesExecAdapterError,
+  type SpritesExecProcess,
+  type SpritesExecProcessInput,
+} from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { ManagedSpriteGoneError, type ManagedSprite, type SecureSpriteControlPlane } from "../../src/sandbox/sprites/control-plane.js";
-import { createSpritesSandboxImplementation, SPRITES_WORKSPACE_ROOT } from "./sprites-sandbox.js";
+import {
+  createSpritesSandboxImplementation,
+  SPRITES_WORKSPACE_ROOT,
+  type SpritesExecAdapter,
+} from "./sprites-sandbox.js";
 
 function stream(bytes = new Uint8Array()): ReadableStream<Uint8Array> {
   return new ReadableStream({ start(controller) { if (bytes.byteLength) controller.enqueue(bytes); controller.close(); } });
@@ -39,6 +47,7 @@ const artifact = { protocolVersion: 1 as const, templateKey: "template-key" };
 
 function setup(overrides: {
   controlPlane?: Partial<SecureSpriteControlPlane>;
+  execAdapter?: SpritesExecAdapter;
 } = {}) {
   const controlPlane = {
     ensureReady: vi.fn(async () => sprite),
@@ -54,15 +63,16 @@ function setup(overrides: {
   });
   const registerSession = vi.fn(async () => undefined);
   const finishSessionProcesses = vi.fn(async () => 0);
+  const execAdapter = overrides.execAdapter ?? { spawn };
   const implementation = createSpritesSandboxImplementation({
     token: "test-token",
     controlPlane,
-    execAdapter: { spawn },
+    execAdapter,
     resolveCaller: () => caller,
     registerSession,
     finishSessionProcesses,
   });
-  return { implementation, controlPlane, spawn, inputs, registerSession, finishSessionProcesses };
+  return { implementation, controlPlane, spawn, inputs, execAdapter, registerSession, finishSessionProcesses };
 }
 
 describe("Sprites Eve session sandbox provider", () => {
@@ -200,4 +210,70 @@ describe("Sprites Eve session sandbox provider", () => {
 
     await expect(implementation.prepare(prepareContext)).rejects.toThrow("empty prepared template");
   });
+
+  it("derives stable process and payload identity from the Eve call ID", async () => {
+    const { implementation, inputs } = setup();
+    const started = await implementation.start(ctx, undefined, artifact);
+    const runDurable = started.connection.extensions.runDurable;
+    const input = {
+      callId: "call_stable_123",
+      command: "printf 'hello'",
+      workingDirectory: SPRITES_WORKSPACE_ROOT,
+    };
+
+    await runDurable(input);
+    await runDurable(input);
+
+    const first = inputs[1]?.identity;
+    const retry = inputs[2]?.identity;
+    expect(first?.eveCallId).toBe("call_stable_123");
+    expect(first?.payloadHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(retry?.providerProcessId).toBe(first?.providerProcessId);
+    expect(retry?.id).toBe(first?.id);
+    expect(retry?.payloadHash).toBe(first?.payloadHash);
+  });
+
+  it("reattaches to an existing process when the same Eve call is retried", async () => {
+    const inputs: SpritesExecProcessInput[] = [];
+    const spawn = vi.fn(async (input: SpritesExecProcessInput) => {
+      inputs.push(input);
+      if (inputs.length === 3) {
+        throw new SpritesExecAdapterError("already_exists", "duplicate durable invocation");
+      }
+      return processResult();
+    });
+    const resume = vi.fn(async () => processResult());
+    const { implementation } = setup({ execAdapter: { spawn, resume } });
+    const started = await implementation.start(ctx, undefined, artifact);
+    const runDurable = started.connection.extensions.runDurable;
+    const input = {
+      callId: "call_retry_attach",
+      command: "node --version",
+      workingDirectory: SPRITES_WORKSPACE_ROOT,
+    };
+
+    await runDurable(input);
+    await runDurable(input);
+
+    expect(inputs[1]?.identity.providerProcessId).toBe(inputs[2]?.identity.providerProcessId);
+    expect(resume).toHaveBeenCalledWith({
+      scope: {
+        tenantId: caller.tenantId,
+        eveSessionId: ctx.session.id,
+        providerProcessId: inputs[1]!.identity.providerProcessId,
+      },
+    });
+  });
+
+  it("rejects invalid call IDs before spawning a durable command", async () => {
+    const { implementation, spawn } = setup();
+    const started = await implementation.start(ctx, undefined, artifact);
+    await expect(started.connection.extensions.runDurable({
+      callId: " ",
+      command: "pwd",
+      workingDirectory: SPRITES_WORKSPACE_ROOT,
+    })).rejects.toThrow("Eve call ID is invalid");
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
 });

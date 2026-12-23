@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import type { SessionContext } from "eve/context";
 import {
@@ -15,6 +15,7 @@ import type { SpritesExecIdentity } from "../../src/db/sprites-exec-registry.js"
 import { withDatabaseTransaction } from "../../src/db/transaction.js";
 import {
   createSpritesExecProcessAdapter,
+  SpritesExecAdapterError,
   type SpritesExecProcess,
   type SpritesExecTransactionRunner,
 } from "../../src/sandbox/sprites/exec-process-adapter.js";
@@ -49,13 +50,16 @@ interface SpritesProviderState extends Record<string, SandboxJson> {
   externalGroupId: string;
 }
 
+export type SpritesExecAdapter = Pick<ReturnType<typeof createSpritesExecProcessAdapter>, "spawn"> &
+  Partial<Pick<ReturnType<typeof createSpritesExecProcessAdapter>, "resume">>;
+
 export interface SpritesSandboxDependencies {
   token: string;
   fetch?: typeof globalThis.fetch;
   workerId?: string;
   withTransaction?: SpritesExecTransactionRunner;
   controlPlane?: SecureSpriteControlPlane;
-  execAdapter?: Pick<ReturnType<typeof createSpritesExecProcessAdapter>, "spawn">;
+  execAdapter?: SpritesExecAdapter;
   resolveCaller?: (ctx: SandboxSessionContext) => WorkspaceCaller;
   registerSession?: (caller: WorkspaceCaller, eveSessionId: string) => Promise<void>;
   finishSessionProcesses?: (input: {
@@ -106,6 +110,29 @@ function validateWorkspaceDirectory(path: string): string {
     throw new Error("Sprites command working directory must stay inside the workspace.");
   }
   return normalized;
+}
+
+
+function validateCallId(callId: string): string {
+  if (
+    typeof callId !== "string" ||
+    callId.length < 1 ||
+    callId.length > 255 ||
+    callId !== callId.trim() ||
+    /[\u0000-\u001f\u007f]/.test(callId)
+  ) {
+    throw new Error("Eve call ID is invalid.");
+  }
+  return callId;
+}
+
+function stableUuid(seed: string): string {
+  const bytes = Buffer.from(createHash("sha256").update(seed, "utf8").digest().subarray(0, 16));
+  // UUIDv8: deterministic, application-defined SHA-256 identity.
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x80;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 function managedIdentity(ctx: SandboxSessionContext, caller: WorkspaceCaller): ManagedSpriteIdentity {
@@ -230,6 +257,66 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     });
 
     return {
+      extensions: {
+        async runDurable(input: {
+          callId: string;
+          command: string;
+          workingDirectory: string;
+          signal?: AbortSignal;
+        }): Promise<SpritesExecProcess> {
+          const callId = validateCallId(input.callId);
+          if (
+            typeof input.command !== "string" ||
+            input.command.length < 1 ||
+            input.command.length > 256 * 1024 ||
+            input.command.includes("\u0000")
+          ) {
+            throw new Error("Sprites command is invalid.");
+          }
+          const workingDirectory = validateWorkspaceDirectory(input.workingDirectory);
+          const payloadHash = createHash("sha256").update(JSON.stringify({
+            protocolVersion: 1,
+            command: input.command,
+            workingDirectory,
+          }), "utf8").digest("hex");
+          const seed = `${caller.tenantId}\u0000${ctx.session.id}\u0000${callId}`;
+          const identity: SpritesExecIdentity = {
+            id: stableUuid(`${seed}\u0000record`),
+            tenantId: caller.tenantId,
+            eveSessionId: ctx.session.id,
+            providerProcessId: stableUuid(`${seed}\u0000process`),
+            spriteId: sprite.id,
+            spriteName: sprite.name,
+            externalGroupId: sprite.externalGroupId,
+            eveCallId: callId,
+            payloadHash,
+          };
+          try {
+            return await adapter.spawn({
+              identity,
+              command: input.command,
+              workingDirectory,
+              ...(input.signal ? { signal: input.signal } : {}),
+            });
+          } catch (error) {
+            if (
+              error instanceof SpritesExecAdapterError &&
+              error.code === "already_exists" &&
+              adapter.resume
+            ) {
+              return adapter.resume({
+                scope: {
+                  tenantId: caller.tenantId,
+                  eveSessionId: ctx.session.id,
+                  providerProcessId: identity.providerProcessId,
+                },
+                ...(input.signal ? { signal: input.signal } : {}),
+              });
+            }
+            throw error;
+          }
+        },
+      },
       workspaceRoot: SPRITES_WORKSPACE_ROOT,
       async spawn(input: {
         command: string;
