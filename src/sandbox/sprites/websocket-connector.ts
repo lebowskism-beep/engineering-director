@@ -28,11 +28,6 @@ export interface SpritesWebSocketLike {
   readonly readyState: number;
   binaryType: string;
   addEventListener(
-    type: "open",
-    listener: () => void,
-    options?: { once?: boolean },
-  ): void;
-  addEventListener(
     type: "message",
     listener: (event: SpritesWebSocketMessageEvent) => void,
   ): void;
@@ -55,15 +50,22 @@ export interface SpritesWebSocketFactoryOptions {
   signal?: AbortSignal;
 }
 
+export interface SpritesWebSocketHandle {
+  socket: SpritesWebSocketLike;
+  /** Resolves only after the HTTP upgrade succeeds; rejects with an optional HTTP status. */
+  opened: Promise<void>;
+}
+
 /**
  * The factory must use a server-side WebSocket implementation that supports
- * handshake headers. Browser WebSocket is intentionally not accepted because
- * it cannot safely send the required Bearer authorization header.
+ * handshake headers. It returns the socket immediately plus an upgrade promise,
+ * allowing this connector to subscribe to messages before the server can send
+ * its first session_info frame. Browser WebSocket is intentionally unsupported.
  */
 export type SpritesWebSocketFactory = (
   url: string,
   options: SpritesWebSocketFactoryOptions,
-) => SpritesWebSocketLike | Promise<SpritesWebSocketLike>;
+) => SpritesWebSocketHandle | Promise<SpritesWebSocketHandle>;
 
 export interface SpritesWebSocketConnectorOptions {
   token: string;
@@ -244,9 +246,9 @@ export function createSpritesWebSocketConnector(
       url.searchParams.set("output_offset", String(request.outputOffset));
     }
 
-    let socket: SpritesWebSocketLike;
+    let handle: SpritesWebSocketHandle;
     try {
-      socket = await options.webSocketFactory(url.toString(), {
+      handle = await options.webSocketFactory(url.toString(), {
         headers: {
           authorization: `Bearer ${token}`,
           "sprites-api-version": API_VERSION,
@@ -257,17 +259,26 @@ export function createSpritesWebSocketConnector(
       throw mapFactoryFailure(error);
     }
 
+    const socket = handle.socket;
+    socket.binaryType = "arraybuffer";
+    // Subscribe before waiting for the upgrade. Sprites sends session_info as
+    // its first server frame, and that frame must never be lost in a race.
+    const events = createSocketEvents(socket);
+    try {
+      if (request.signal?.aborted) throw request.signal.reason ?? new Error("Operation aborted.");
+      await handle.opened;
+    } catch (error) {
+      socket.close();
+      throw mapFactoryFailure(error);
+    }
     if (socket.readyState !== 1) {
       socket.close();
-      throw new SpritesExecConnectError("transient", "Sprites WebSocket factory returned before the upgrade was ready.");
+      throw new SpritesExecConnectError("transient", "Sprites WebSocket closed during the upgrade.");
     }
-    socket.binaryType = "arraybuffer";
     if (request.signal?.aborted) {
       socket.close();
       throw request.signal.reason ?? new Error("Operation aborted.");
     }
-
-    const events = createSocketEvents(socket);
     return {
       events,
       send(data) {
