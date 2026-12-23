@@ -41,7 +41,7 @@ describe("Sprites 2 filesystem adapter", () => {
 
   it("reads arbitrary binary bytes without UTF-8 conversion", async () => {
     const bytes = Uint8Array.of(0, 255, 65, 195, 40);
-    const encoded = new Uint8Array(Buffer.from(bytes).toString("base64"));
+    const encoded = new TextEncoder().encode(Buffer.from(bytes).toString("base64"));
     const spawn = vi.fn(async () => processResult(encoded));
     const fs = createSpritesFilesystem({ token: "token", spriteName, spawn });
     const result = await fs.readFile("/workspace/image.bin");
