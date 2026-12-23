@@ -21,7 +21,7 @@ This section supersedes older aspirational and historical checklist entries belo
 
 ## Current verified checkpoint
 
-- Current continuation branch: `feat/android-native-client-final`; latest documentation checkpoint: `0bea3d768c2ba1bc5c0bff1b3b243cd40360900b`. The application/workflow code under CI was `a4501c0aa31f39c5c55cbd2889c514c4e209aaf3`. PR #31 remains open, draft, and unmerged.
+- Current continuation branch: `feat/android-native-client-final`; latest documentation checkpoint: `5a27a8fc188bc6d4472b928f37eb5746378be5d1`. The application/workflow code under CI was `a4501c0aa31f39c5c55cbd2889c514c4e209aaf3`. PR #31 remains open, draft, and unmerged.
 - Platform CI passed on this exact head in [run 51456352169](https://github.com/lebowskism-beep/engineering-director/actions/runs/51456352169): all 26 steps completed successfully, including the updated Node 24-compatible workflow and platform build/test pipeline.
 - Android CI [run 51456352241](https://github.com/lebowskism-beep/engineering-director/actions/runs/51456352241) has passed dependency installation, Expo compatibility, Android/shared TypeScript, JavaScript bundle export, and native project generation. Gradle `assembleDebug` remains in progress; the job has no reported failures and no artifact has been uploaded yet. Do not claim APK build success until the job and artifact upload complete.
 - Android is a Preview/debug client only. Its custom `engineeringdirector://oauth/callback` scheme is not suitable for public release. A verified Android App Link, release signing, and physical-device validation remain outstanding. The debug workflow is not a release package.
