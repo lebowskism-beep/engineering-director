@@ -163,6 +163,12 @@ describe("Sprites Eve session sandbox provider", () => {
       namespace: caller.tenantId,
       sessionId: ctx.session.id,
     }, undefined);
+    expect(finishSessionProcesses.mock.invocationCallOrder[0]).toBeLessThan(
+      controlPlane.stop.mock.invocationCallOrder[0]!,
+    );
+    expect(finishSessionProcesses.mock.invocationCallOrder[1]).toBeLessThan(
+      controlPlane.delete.mock.invocationCallOrder[0]!,
+    );
     expect(finishSessionProcesses).toHaveBeenNthCalledWith(1, expect.objectContaining({
       tenantId: caller.tenantId,
       eveSessionId: ctx.session.id,
