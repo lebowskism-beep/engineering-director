@@ -59,7 +59,7 @@ describe("Ollama local model capability preflight", () => {
     await expect(probeOllamaModel({
       baseUrl: "https://ollama.internal.example",
       model: "qwen3.5:9b",
-      apiKey: "bad\\ncredential",
+      apiKey: "bad\ncredential",
       fetch,
     })).resolves.toMatchObject({ ok: false, reason: "invalid_configuration" });
     expect(fetch).not.toHaveBeenCalled();
