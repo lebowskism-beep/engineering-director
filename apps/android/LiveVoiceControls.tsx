@@ -107,7 +107,7 @@ export function LiveVoiceControls(props: Props) {
     if (session) void session.stop();
   }, []);
 
-  const active = status === "connecting" || status === "listening" || status === "reconnecting";
+  const active = status === "connecting" || status === "listening" || status === "speaking" || status === "reconnecting";
   const disabled = status === "connecting" || status === "closing";
 
   return (
