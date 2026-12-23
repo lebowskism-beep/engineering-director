@@ -427,6 +427,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         return;
       }
 
+      if (frame.data.byteLength === 0) return;
       const expectedOffset = currentRecord.outputOffset;
       const nextOffset = expectedOffset + frame.data.byteLength;
       if (!Number.isSafeInteger(nextOffset)) {
@@ -553,20 +554,25 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           reconnectStartedAt = null;
         }
       } catch (error) {
+        const adapterError = error instanceof SpritesExecAdapterError ? error : undefined;
         const outcome = killed
           ? "cancelled"
-          : error instanceof SpritesExecAdapterError && error.code === "session_lost"
+          : adapterError?.code === "session_lost"
             ? "lost"
-            : "failed";
+            : adapterError?.code === "token_expired" || adapterError?.code === "stale_worker"
+              ? null
+              : "failed";
         try {
-          if (currentRecord.state === "running") {
+          // Token expiry is recoverable by another worker with a fresh token.
+          // Leave the running record intact and let this worker's lease expire.
+          if (currentRecord.state === "running" && outcome !== null) {
             await finish(
               scope,
               currentRecord.version,
               outcome,
               undefined,
               outcome === "cancelled" ? undefined :
-                error instanceof SpritesExecAdapterError ? error.code : "transport_error",
+                adapterError?.code ?? "transport_error",
             );
           }
         } catch {
