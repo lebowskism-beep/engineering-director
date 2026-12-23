@@ -108,6 +108,10 @@ function mapFactoryFailure(error: unknown): SpritesExecConnectError {
   );
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 function createCommandScript(command: string): Uint8Array {
   // Model-authored code belongs in the HTTPS body, not a query string.
   return new TextEncoder().encode(`#!/bin/bash\nrm -f -- "$0" 2>/dev/null || true\n${command}\n`);
@@ -424,7 +428,8 @@ export function createSpritesWebSocketConnector(
       url.searchParams.set("path", "/bin/bash");
       url.searchParams.append("cmd", "/bin/bash");
       url.searchParams.append("cmd", "-lc");
-      url.searchParams.append("cmd", `exec /bin/bash -- ${scriptName}`);
+      const scriptPath = `${request.workingDirectory!.replace(/\\/+$/, "")}/${scriptName}`;
+      url.searchParams.append("cmd", `exec /bin/bash -- ${shellQuote(scriptPath)}`);
       url.searchParams.set("dir", request.workingDirectory!);
     } else if (request.outputOffset !== undefined) {
       url.searchParams.set("output_offset", String(request.outputOffset));
