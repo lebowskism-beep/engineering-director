@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories } from "./engine-installation-discovery.js";
+import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories, resolveUnrealEngineAssociation, type UnrealEngineInstallation } from "./engine-installation-discovery.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -35,6 +35,43 @@ afterEach(async () => {
 });
 
 describe("discoverUnrealEngineInstallations", () => {
+
+
+  it("resolves major/minor and exact patch EngineAssociation values", () => {
+    const installations: UnrealEngineInstallation[] = [
+      {
+        root: "/engines/5.5.2", editorExecutable: "/engines/5.5.2/UnrealEditor",
+        version: "5.5.2", majorVersion: 5, minorVersion: 5, patchVersion: 2,
+        changelist: null, appName: "UE_5.5", manifestPath: "/manifests/a.item",
+      },
+      {
+        root: "/engines/5.5.3", editorExecutable: "/engines/5.5.3/UnrealEditor",
+        version: "5.5.3", majorVersion: 5, minorVersion: 5, patchVersion: 3,
+        changelist: null, appName: "UE_5.5", manifestPath: "/manifests/b.item",
+      },
+      {
+        root: "/engines/5.6.0", editorExecutable: "/engines/5.6.0/UnrealEditor",
+        version: "5.6.0", majorVersion: 5, minorVersion: 6, patchVersion: 0,
+        changelist: null, appName: "UE_5.6", manifestPath: "/manifests/c.item",
+      },
+    ];
+
+    expect(resolveUnrealEngineAssociation("5.5", installations)).toMatchObject({
+      status: "ambiguous", association: "5.5", matches: [{ version: "5.5.2" }, { version: "5.5.3" }],
+    });
+    expect(resolveUnrealEngineAssociation("UE_5.5.3", installations)).toMatchObject({
+      status: "matched", matches: [{ version: "5.5.3" }],
+    });
+    expect(resolveUnrealEngineAssociation("5.6.1", installations)).toMatchObject({
+      status: "unmatched", association: "5.6.1",
+    });
+    expect(resolveUnrealEngineAssociation("{source-build-guid}", installations)).toMatchObject({
+      status: "unmatched",
+    });
+    expect(resolveUnrealEngineAssociation(null, installations)).toMatchObject({
+      status: "missing", matches: [],
+    });
+  });
 
   it("returns conventional Epic Launcher manifest locations for Windows and macOS", () => {
     expect(getDefaultUnrealEngineManifestDirectories(

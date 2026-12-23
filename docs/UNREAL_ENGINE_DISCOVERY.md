@@ -61,3 +61,9 @@ The scanner caps manifest count and file sizes, skips symlinked manifest entries
 ## Next verification gate
 
 Before an installation can be marked runnable or verified, the local companion must invoke only the discovered, allowlisted editor executable with a typed, fixed argument schema, bounded execution time and logs, explicit user-granted capability, and no shell interpolation. A subsequent validation step must test the actual engine process and a controlled project build. Those gates remain future work.
+
+## Project EngineAssociation lookup
+
+`resolveUnrealEngineAssociation(association, installations)` maps a project's version-style `EngineAssociation` to detected installations. Major/minor associations such as `5.5` may be ambiguous when multiple patch builds are installed; exact patch associations narrow the result. GUID-based source-build associations remain unmatched until a source-build registry is implemented.
+
+A match is only a candidate engine selection. It does not establish project compatibility or successful compilation.

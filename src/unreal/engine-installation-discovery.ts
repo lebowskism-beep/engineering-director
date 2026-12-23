@@ -263,6 +263,50 @@ async function inspectInstallation(
   };
 }
 
+
+export type UnrealEngineAssociationResolution =
+  | { readonly status: "missing"; readonly association: null; readonly matches: readonly [] }
+  | { readonly status: "unmatched"; readonly association: string; readonly matches: readonly [] }
+  | { readonly status: "matched"; readonly association: string; readonly matches: readonly [UnrealEngineInstallation] }
+  | { readonly status: "ambiguous"; readonly association: string; readonly matches: readonly UnrealEngineInstallation[] };
+
+/**
+ * Resolve a project's EngineAssociation against detected launcher installs.
+ * A major/minor association may match multiple side-by-side installs; a patch
+ * association is exact. This is a lookup aid, not a project compatibility test.
+ */
+export function resolveUnrealEngineAssociation(
+  association: string | null,
+  installations: readonly UnrealEngineInstallation[],
+): UnrealEngineAssociationResolution {
+  if (association === null || association.trim().length === 0) {
+    return { status: "missing", association: null, matches: [] };
+  }
+
+  const normalized = association.trim();
+  const versionMatch = /^(?:UE_)?([0-9]+)\\.([0-9]+)(?:\\.([0-9]+))?$/.exec(normalized);
+  if (!versionMatch) {
+    return { status: "unmatched", association: normalized, matches: [] };
+  }
+
+  const major = Number(versionMatch[1]);
+  const minor = Number(versionMatch[2]);
+  const patch = versionMatch[3] === undefined ? null : Number(versionMatch[3]);
+  const matches = installations.filter((installation) =>
+    installation.majorVersion === major &&
+    installation.minorVersion === minor &&
+    (patch === null || installation.patchVersion === patch),
+  );
+
+  if (matches.length === 0) {
+    return { status: "unmatched", association: normalized, matches: [] };
+  }
+  if (matches.length === 1) {
+    return { status: "matched", association: normalized, matches: [matches[0]] };
+  }
+  return { status: "ambiguous", association: normalized, matches };
+}
+
 /**
  * Read-only discovery of Epic Launcher .item manifests beneath caller-supplied
  * manifest directories. It never launches an executable or mutates an install.
