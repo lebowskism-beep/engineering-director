@@ -59,13 +59,19 @@ References:
 
 Neon documents JWT verification against JWKS and identifies the user with the `sub` claim. A valid token can remain usable until it expires, even after sign-out or session revocation. Therefore the application membership check is performed on every route authentication. Protected database tools must repeat the membership check inside the same transaction as the protected operation so a membership change cannot race with the write.
 
-Neon Managed Better Auth's JWT plugin documents both `iss` and `aud` as the **origin** of the configured Auth URL, not the full URL path (for example, `https://<host>`, not `https://<host>/neondb/auth`). The verifier therefore derives the origin from `NEON_AUTH_BASE_URL` and requires exact issuer and audience matches, along with EdDSA signature, `sub`, and `exp`. The separate OAuth Provider access-token profile is not assumed to share this audience; validate it independently before enabling native OAuth.
+Neon Managed Better Auth session JWTs use the Auth URL's **origin** for both `iss` and `aud`, not the full URL path (for example, `https://<host>`, not `https://<host>/neondb/auth`). The session verifier derives that origin from `NEON_AUTH_BASE_URL` and requires EdDSA, exact issuer/audience, `sub`, and `exp`.
+
+The separate Neon OAuth Provider access-token profile was verified against the isolated Preview branch and its JWKS. The observed access token has protected-header `typ: at+jwt`, EdDSA signature, issuer equal to the full configured Auth base URL (including `/neondb/auth`), an audience array containing the requested resource identifier and the OAuth userinfo endpoint, a `client_id`, `sub`, `scope`, and `exp`. Its issuer and audience are intentionally different from a Managed Auth session JWT.
+
+The server routes `typ: at+jwt` tokens to a separate verifier. It requires the exact OAuth issuer, membership of `NEON_AUTH_OAUTH_RESOURCE` in the audience array, a configured `NEON_AUTH_OAUTH_CLIENT_IDS` allowlist match, EdDSA, `sub`, and `exp`. Session tokens are rejected by the OAuth verifier, and OAuth access tokens are rejected by the session verifier. Scopes are parsed for context but are not yet used as application authorization; active tenant membership remains mandatory for every request.
+
+The current Preview resource `https://api.engineering-director.test` and its public client ID are test-only. Production must use its actual API resource identifier and an explicitly approved client-ID allowlist.
 
 ## Current limitations
 
 - The AuthFn and its JWT/tenant behavior have unit tests using a local test key.
 - The frontend sign-in UI and supported Neon client SDK integration are not implemented.
-- Real Managed Better Auth tokens, remote JWKS rotation, and browser bearer-token transport have not been tested against the connected Neon project.
+- Real Managed Auth session JWT and OAuth access-token signatures/claims have been verified against the connected Preview JWKS. Real Android secure-storage, refresh-token rotation, logout/revocation, and browser/native callback behavior remain to be tested.
 - The initial application schema migration has not been applied to Neon. Until a verified Preview branch has the schema, customer bearer requests fail closed with an authorization-service error.
 - Tenant roles are carried into Eve context, but role-specific tool permissions are not yet enforced.
 - Every protected tool/custom route must call `requireTenantCaller(ctx)` and resolve current membership inside its own database transaction. Route authentication alone is not a substitute for per-operation authorization.
