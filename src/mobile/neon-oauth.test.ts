@@ -100,7 +100,7 @@ describe("native Neon OAuth PKCE client", () => {
     expect(request.searchParams.get("code_challenge")).toBe("c".repeat(43));
 
     expect(context.fetch).toHaveBeenCalledOnce();
-    const [url, init] = context.fetch.mock.calls[0]!;
+    const [url, init] = (context.fetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     expect(url).toBe(authBaseUrl + "/oauth2/token");
     expect(new Headers(init?.headers).get("origin")).toBe(pageOrigin);
     const body = new URLSearchParams(String(init?.body));
@@ -182,7 +182,7 @@ describe("native Neon OAuth PKCE client", () => {
     const auth = createNeonMobileAuthClient(context.options);
 
     await expect(auth.getAccessToken()).resolves.toBe("refreshed-access-token");
-    const [url, init] = context.fetch.mock.calls[0]!;
+    const [url, init] = (context.fetch as ReturnType<typeof vi.fn>).mock.calls[0]!;
     expect(url).toBe(authBaseUrl + "/oauth2/token");
     const body = new URLSearchParams(String(init?.body));
     expect(body.get("grant_type")).toBe("refresh_token");
