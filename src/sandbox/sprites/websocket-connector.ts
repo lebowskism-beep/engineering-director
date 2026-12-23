@@ -1,3 +1,4 @@
+import { WebSocket as UndiciWebSocket } from "undici";
 import {
   SpritesExecConnectError,
   type SpritesExecConnector,
@@ -212,17 +213,14 @@ interface HeaderCapableNodeWebSocketConstructor {
 }
 
 /**
- * Node 24's server-side WebSocket constructor supports handshake headers.
- * Browser WebSocket cannot send the required Bearer token and is not supported.
+ * Uses Undici's Node-only WebSocketInit.headers extension. The global browser-
+ * compatible WebSocket deliberately does not support custom handshake headers.
  */
 export function createNodeSpritesWebSocketFactory(
   WebSocketConstructor?: HeaderCapableNodeWebSocketConstructor,
 ): SpritesWebSocketFactory {
   const Constructor = WebSocketConstructor ??
-    (globalThis.WebSocket as unknown as HeaderCapableNodeWebSocketConstructor | undefined);
-  if (!Constructor) {
-    throw new Error("Node.js 24 WebSocket support is required for Sprites execution.");
-  }
+    (UndiciWebSocket as unknown as HeaderCapableNodeWebSocketConstructor);
 
   return (url, options) => {
     let socket: SpritesWebSocketLike;
@@ -269,6 +267,7 @@ export function createNodeSpritesWebSocketFactory(
     }, { once: true });
     options.signal?.addEventListener("abort", onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
+
     return { socket, opened };
   };
 }
