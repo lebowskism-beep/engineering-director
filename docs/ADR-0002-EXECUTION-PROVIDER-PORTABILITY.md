@@ -161,3 +161,10 @@ Fly Sprites 2 is now the strongest candidate for a controlled no-cost technical 
 **Evaluation order:** Prefer a one-Sprite, non-customer-data proof of concept if the user authorizes creating a Fly account/token. Test host-enforced deny-all with both ordinary HTTP and raw TCP/UDP attempts, VM isolation identity, create/exec/write/read/delete, sleep/wake, checkpoint/restore, API retries, and cleanup after caller interruption. No customer repository or secrets may be used in this first test.
 
 **Selection remains conditional:** Sprites 2 is not yet a production-approved provider. Its compliance gap, US-only region, file-API limitations, quotas, and real cancellation/cleanup semantics must be resolved. Do not create an account, add credentials, or provision a Sprite without explicit user authorization.
+
+Official references:
+- https://docs.fly.io/sprites
+- https://docs.fly.io/sprites/sprites-2/overview
+- https://docs.fly.io/sprites/sprites-2/egress-policies
+- https://docs.fly.io/sprites/sprites-2/sdks
+- https://fly.io/pricing?view=full
