@@ -26,6 +26,30 @@ function projectRequest(overrides: Partial<Extract<UnrealBridgeV2Request, { comm
   };
 }
 
+function commandResultRequest(): Extract<UnrealBridgeV2Request, { command: "report-command-result" }> {
+  return {
+    protocolVersion: 2,
+    requestId: "c31e6c90-4d21-4b76-8c2a-9f10d3e5b7ca",
+    deviceId,
+    commandId: "e31f6a70-0d84-4e36-9a62-7b8c0d1e2f31",
+    projectId,
+    grantId,
+    issuedAt: now,
+    expiresAt: now + 30_000,
+    nonce: "0123456789abcdefghijklmnopqrstuvwxyz_-",
+    command: "report-command-result",
+    outcome: {
+      status: "completed",
+      report: {
+        displayName: "My Unreal Game",
+        localProjectLinked: true,
+        descriptorValidated: true,
+        metadataOnly: true,
+      },
+    },
+  };
+}
+
 function registrationRequest(): Extract<UnrealBridgeV2Request, { command: "register-project" }> {
   return {
     protocolVersion: 2,
@@ -115,6 +139,29 @@ describe("authenticated Unreal bridge v2 requests", () => {
     const value = signUnrealBridgeRequest(request, keys.privateKeyPem);
     await expect(verifyUnrealBridgeSignedRequest(value, keys.publicKeyPem, async () => true, now))
       .resolves.toEqual({ ok: true, request });
+  });
+
+  it("signs the exact command, project, grant, and metadata-only result", async () => {
+    const request = commandResultRequest();
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(request, keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(
+      signed, keys.publicKeyPem, async () => true, now,
+    )).resolves.toEqual({ ok: true, request });
+
+    const tampered = {
+      ...signed,
+      request: {
+        ...signed.request,
+        outcome: {
+          status: "completed",
+          report: { ...request.outcome.report, displayName: "Different Game" },
+        },
+      },
+    };
+    await expect(verifyUnrealBridgeSignedRequest(
+      tampered, keys.publicKeyPem, async () => true, now,
+    )).resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
   });
 
   it("rejects a modified request and does not consume its nonce", async () => {
