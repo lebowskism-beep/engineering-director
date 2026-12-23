@@ -4,7 +4,7 @@ use engineering_director_unreal_companion::{
     bridge_protocol::{register_project_request, sign_request},
     credentials::{
         discard_pending_key, load_device_signing_key, load_device_tenant_id, promote_pending_key,
-        store_pending_key,
+        store_pending_key, validate_tenant_binding,
     },
     local_registry::{
         default_registry_path, inspect_registered_project, list_projects,
@@ -113,9 +113,7 @@ async fn main() -> Result<()> {
             project_file,
         } => {
             let paired_tenant_id = load_device_tenant_id(&device_id)?;
-            if Uuid::parse_str(&tenant_id)? != Uuid::parse_str(&paired_tenant_id)? {
-                bail!("The requested tenant does not match this paired device's tenant binding.");
-            }
+            validate_tenant_binding(&tenant_id, &paired_tenant_id)?;
             let path = default_registry_path()?;
             let record =
                 link_local_project(&path, &project_id, &device_id, &tenant_id, &project_file)?;
