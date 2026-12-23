@@ -504,4 +504,45 @@ describe("Sprites exec process adapter", () => {
       .toEqual([["0", "2"], ["2", "4"], ["4", "5"]]);
   });
 
+
+  it("replays a completed process result without reconnecting or respawning", async () => {
+    const db = registryFixture();
+    db.state.state = "exited";
+    db.state.execSessionId = "remote-exec-complete";
+    db.state.exitCode = 7;
+    db.state.outputOffset = "5";
+    db.chunks.push(
+      { sequence: "0", startOffset: "0", endOffset: "2", channel: "stdout", bytes: Uint8Array.of(0, 255) },
+      { sequence: "2", startOffset: "2", endOffset: "5", channel: "stderr", bytes: Uint8Array.of(65, 66, 67) },
+    );
+    const connector = {
+      connect: vi.fn(async () => socket([])),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-retry",
+    });
+
+    const process = await adapter.resume({
+      scope: {
+        tenantId: identity.tenantId,
+        eveSessionId: identity.eveSessionId,
+        providerProcessId: identity.providerProcessId,
+      },
+    });
+    const [stdout, stderr, result] = await Promise.all([
+      readBytes(process.stdout),
+      readBytes(process.stderr),
+      process.wait(),
+    ]);
+
+    expect(stdout).toEqual(Uint8Array.of(0, 255));
+    expect(stderr).toEqual(Uint8Array.of(65, 66, 67));
+    expect(result).toEqual({ exitCode: 7 });
+    expect(connector.connect).not.toHaveBeenCalled();
+    expect(db.queries.some((query) => query.includes("SET attach_owner"))).toBe(false);
+  });
+
 });

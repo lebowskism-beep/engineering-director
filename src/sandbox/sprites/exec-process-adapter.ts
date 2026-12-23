@@ -406,6 +406,73 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     return result.status === "updated" ? result.record : null;
   }
 
+  function createCompletedProcess(record: SpritesExecRecord): SpritesExecProcess {
+    if (record.exitCode === null) {
+      throw new SpritesExecAdapterError("provider_failed", "Completed Sprites process has no persisted exit code.");
+    }
+    const stdout = createByteChannel(1024 * 1024);
+    const stderr = createByteChannel(1024 * 1024);
+    let resolveWait!: (result: { exitCode: number }) => void;
+    let rejectWait!: (error: unknown) => void;
+    const wait = new Promise<{ exitCode: number }>((resolve, reject) => {
+      resolveWait = resolve;
+      rejectWait = reject;
+    });
+    const scope: SpritesExecScope = {
+      tenantId: record.tenantId,
+      eveSessionId: record.eveSessionId,
+      providerProcessId: record.providerProcessId,
+    };
+
+    async function replay(): Promise<void> {
+      let replayOffset = 0;
+      while (replayOffset < record.outputOffset) {
+        const page = await options.withTransaction((client) =>
+          listSpritesExecOutputChunks(client, {
+            ...scope,
+            fromOffset: replayOffset,
+            limit: 128,
+          }),
+        );
+        if (page.length === 0) {
+          throw new SpritesExecAdapterError(
+            "session_lost",
+            "The completed Sprites output ledger has a gap; refusing to return an incomplete result.",
+          );
+        }
+        for (const chunk of page) {
+          if (chunk.startOffset !== replayOffset || chunk.endOffset > record.outputOffset) {
+            throw new SpritesExecAdapterError(
+              "session_lost",
+              "The completed Sprites output ledger is not contiguous; refusing to return an ambiguous result.",
+            );
+          }
+          if (chunk.channel === "stdout") await stdout.push(chunk.bytes);
+          else await stderr.push(chunk.bytes);
+          replayOffset = chunk.endOffset;
+        }
+      }
+      stdout.close();
+      stderr.close();
+      resolveWait({ exitCode: record.exitCode! });
+    }
+
+    void replay().catch((error) => {
+      try { stdout.error(error); } catch { /* stream may already be cancelled */ }
+      try { stderr.error(error); } catch { /* stream may already be cancelled */ }
+      rejectWait(error);
+    });
+
+    return {
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      wait: () => wait,
+      // The remote process is already terminal; cancellation only affects the
+      // consumer's replay stream, never the completed command.
+      kill: async () => undefined,
+    };
+  }
+
   function createProcess(
     record: SpritesExecRecord,
     socket: SpritesExecSocket,
@@ -884,6 +951,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       if (input.signal?.aborted) throw input.signal.reason ?? new Error("Operation aborted.");
       let record = await readRecord(input.scope);
       if (!record) throw new SpritesExecAdapterError("not_found", "No durable Sprites exec process exists for this session.");
+      if (record.state === "exited") return createCompletedProcess(record);
       if (record.state !== "running" || !record.execSessionId) {
         throw new SpritesExecAdapterError("session_lost", "The durable Sprites exec process is not recoverable.");
       }
