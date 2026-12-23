@@ -148,3 +148,26 @@ The pinned Eve 1.24.0 source exposes the public `eve/sandbox/provider` entry poi
 - Add contract and fault-injection tests for duplicate starts, cross-process resume, expired/missing VMs, cancellation, stop/resume, deletion, stale state, tenant isolation, and cleanup retries.
 
 This custom provider seam is confirmed from the pinned Eve source, but no adapter or provider resource has been created. Daytona is not yet approved because its current documented strict per-sandbox `networkBlockAll` control requires Tier 3/4; see the review above.
+
+
+## Fly Sprites 2 candidate review (2026-12-23)
+
+Fly Sprites 2 is now the strongest candidate for a controlled no-cost technical evaluation, ahead of generic Fly Machines and alongside Daytona:
+
+- Sprites 2 is documented as a persistent hardware-isolated Linux VM backed by a dedicated microVM, with a durable root disk, sleep/wake, checkpoints, forks, and per-second usage billing.
+- Its egress policy is enforced on the host outside the Sprite. A single `{"domain":"*","action":"deny"}` rule blocks outbound internet access, and the documentation explicitly states that guest code cannot bypass the host-enforced policy. This is a much closer match to the required deny-all boundary than relying on guest firewall rules.
+- Sprites 2 currently runs only in Virginia (`iad`). The documentation states it is not yet covered by Fly's SOC 2 report or EU data-processing terms. This is a production compliance and data-residency gate that must be revisited before customer source code is placed there.
+- Free plan limits are three Spr sprites total and one organization user. The account page advertises a $1 welcome credit without a card; the recurring $5 monthly Free-plan usage requires a card. Developer is listed at $0/month plus usage and allows 100 running Sprites. Usage is metered: CPU $0.0385/CPU-hour, memory $0.021875/GB-hour, hot storage $0.50/GiB-month while awake, cold storage $0.02/GiB-month. No budget, account, card, or API token has been created or authorized.
+- Sprites 2's JavaScript SDK supports create/manage, command execution, file writes, and network policies. Several file API methods (read/list/move/copy/delete/metadata) currently return 409; the docs recommend using command execution for these operations. This creates adapter work and must be tested for safe path handling, bounded streaming, and cancellation before selection.
+- The Sprites 2 API requires the `Sprites-Api-Version: 2026-12-01` header. Its SDK supports API version 2 with JavaScript SDK 0.3.0 or newer. The free tier's three-Sprite cap is sufficient for a tiny isolated proof, not multi-user staging or production capacity.
+
+**Evaluation order:** Prefer a one-Sprite, non-customer-data proof of concept if the user authorizes creating a Fly account/token. Test host-enforced deny-all with both ordinary HTTP and raw TCP/UDP attempts, VM isolation identity, create/exec/write/read/delete, sleep/wake, checkpoint/restore, API retries, and cleanup after caller interruption. No customer repository or secrets may be used in this first test.
+
+**Selection remains conditional:** Sprites 2 is not yet a production-approved provider. Its compliance gap, US-only region, file-API limitations, quotas, and real cancellation/cleanup semantics must be resolved. Do not create an account, add credentials, or provision a Sprite without explicit user authorization.
+
+Official references:
+- https://docs.fly.io/sprites
+- https://docs.fly.io/sprites/sprites-2/overview
+- https://docs.fly.io/sprites/sprites-2/egress-policies
+- https://docs.fly.io/sprites/sprites-2/sdks
+- https://fly.io/pricing?view=full
