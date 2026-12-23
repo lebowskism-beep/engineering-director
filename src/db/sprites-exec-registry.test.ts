@@ -3,6 +3,7 @@ import {
   advanceSpritesExecOutputOffset,
   claimSpritesExecAttachment,
   createStartingSpritesExec,
+  finishActiveSpritesExecsForSession,
   finishSpritesExec,
   finishStartingSpritesExec,
   recordSpritesExecSession,
