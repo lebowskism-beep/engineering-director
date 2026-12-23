@@ -48,7 +48,7 @@ export interface UnrealProjectDiscoverySuccess {
 
 export interface UnrealProjectDiscoveryFailure {
   readonly ok: false;
-  readonly reason: "invalid_project_path" | "invalid_descriptor" | "invalid_file_inventory";
+  readonly reason: "invalid_project_path" | "invalid_descriptor" | "invalid_file_inventory" | "input_too_large";
   readonly message: string;
 }
 
@@ -109,14 +109,20 @@ export function discoverUnrealProject(
 ): UnrealProjectDiscoveryResult {
   if (
     typeof input.descriptorText !== "string" ||
-    Buffer.byteLength(input.descriptorText, "utf8") > MAX_PROJECT_DESCRIPTOR_BYTES ||
-    !Array.isArray(input.files) ||
-    input.files.length > MAX_PROJECT_INVENTORY_FILES
+    Buffer.byteLength(input.descriptorText, "utf8") > MAX_PROJECT_DESCRIPTOR_BYTES
   ) {
     return {
       ok: false,
-      reason: "invalid_file_inventory",
-      message: "The Unreal project descriptor or file inventory exceeds the supported size limit.",
+      reason: "input_too_large",
+      message: "The Unreal project descriptor exceeds the 1 MiB size limit.",
+    };
+  }
+
+  if (!Array.isArray(input.files) || input.files.length > MAX_PROJECT_INVENTORY_FILES) {
+    return {
+      ok: false,
+      reason: "input_too_large",
+      message: "The Unreal project file inventory exceeds the 100,000-entry limit.",
     };
   }
 
