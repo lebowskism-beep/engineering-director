@@ -20,9 +20,13 @@ export interface SpritesExecIdentity extends SpritesExecScope {
   spriteId: string;
   spriteName: string;
   externalGroupId: string;
+  eveCallId?: string | null;
+  payloadHash?: string | null;
 }
 
 export interface SpritesExecRecord extends SpritesExecIdentity {
+  eveCallId: string | null;
+  payloadHash: string | null;
   execSessionId: string | null;
   state: SpritesExecState;
   outputOffset: number;
@@ -79,7 +83,10 @@ function validateIdentity(identity: SpritesExecIdentity): void {
     !UUID_PATTERN.test(identity.id) ||
     !validText(identity.spriteId, 255) ||
     !SPRITE_NAME_PATTERN.test(identity.spriteName) ||
-    !validText(identity.externalGroupId, 128)
+    !validText(identity.externalGroupId, 128) ||
+    ((identity.eveCallId ?? null) === null) !== ((identity.payloadHash ?? null) === null) ||
+    (identity.eveCallId != null && !validText(identity.eveCallId, 255)) ||
+    (identity.payloadHash != null && !/^[0-9a-f]{64}$/.test(identity.payloadHash))
   ) {
     throw new SpritesExecRegistryError("invalid_input", "Sprites exec identity is invalid.");
   }
@@ -103,6 +110,11 @@ function mapRecord(row: Record<string, unknown>): SpritesExecRecord {
     typeof row.spriteId !== "string" ||
     typeof row.spriteName !== "string" ||
     typeof row.externalGroupId !== "string" ||
+    !(row.eveCallId === null || typeof row.eveCallId === "string") ||
+    !(row.payloadHash === null || typeof row.payloadHash === "string") ||
+    ((row.eveCallId === null) !== (row.payloadHash === null)) ||
+    (row.eveCallId !== null && !validText(row.eveCallId, 255)) ||
+    (row.payloadHash !== null && !/^[0-9a-f]{64}$/.test(row.payloadHash)) ||
     !(row.execSessionId === null || typeof row.execSessionId === "string") ||
     ![...ACTIVE_STATES, ...TERMINAL_STATES].includes(state as SpritesExecState) ||
     !(row.attachOwner === null || typeof row.attachOwner === "string") ||
@@ -140,6 +152,8 @@ function mapRecord(row: Record<string, unknown>): SpritesExecRecord {
     spriteId: row.spriteId,
     spriteName: row.spriteName,
     externalGroupId: row.externalGroupId,
+    eveCallId: row.eveCallId,
+    payloadHash: row.payloadHash,
     execSessionId: row.execSessionId,
     state: state as SpritesExecState,
     outputOffset,
@@ -159,6 +173,8 @@ const RETURNING_COLUMNS = `
   sprite_id AS "spriteId",
   sprite_name AS "spriteName",
   external_group_id AS "externalGroupId",
+  eve_call_id AS "eveCallId",
+  payload_hash AS "payloadHash",
   exec_session_id AS "execSessionId",
   lifecycle_state AS state,
   output_offset::text AS "outputOffset",
@@ -186,14 +202,16 @@ export async function createStartingSpritesExec(
   const inserted = await client.query(
     `INSERT INTO app.sprites_exec_processes (
        id, tenant_id, eve_session_id, provider_process_id,
-       sprite_id, sprite_name, external_group_id, lifecycle_state
-     ) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, 'starting')
+       sprite_id, sprite_name, external_group_id, eve_call_id, payload_hash, lifecycle_state
+     ) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, 'starting')
      ON CONFLICT (tenant_id, eve_session_id, provider_process_id) DO NOTHING
      RETURNING ${RETURNING_COLUMNS}`,
     [
       identity.id, identity.tenantId, identity.eveSessionId,
       identity.providerProcessId, identity.spriteId, identity.spriteName,
       identity.externalGroupId,
+      identity.eveCallId ?? null,
+      identity.payloadHash ?? null,
     ],
   );
   if (inserted.rowCount === 1 && inserted.rows[0]) {
@@ -217,9 +235,11 @@ export async function createStartingSpritesExec(
   if (
     record.spriteId !== identity.spriteId ||
     record.spriteName !== identity.spriteName ||
-    record.externalGroupId !== identity.externalGroupId
+    record.externalGroupId !== identity.externalGroupId ||
+    record.eveCallId !== (identity.eveCallId ?? null) ||
+    record.payloadHash !== (identity.payloadHash ?? null)
   ) {
-    throw new SpritesExecRegistryError("identity_conflict", "The provider process ID is already bound to a different immutable Sprite identity.");
+    throw new SpritesExecRegistryError("identity_conflict", "The provider process ID is already bound to a different immutable Sprite or invocation identity.");
   }
   return { record, created: false };
 }

@@ -35,6 +35,8 @@ function row(overrides: Record<string, unknown> = {}) {
     spriteId,
     spriteName,
     externalGroupId,
+    eveCallId: null,
+    payloadHash: null,
     execSessionId: "remote-exec-1",
     state: "running",
     outputOffset: "0",
@@ -74,7 +76,7 @@ describe("Sprites exec durable registry", () => {
     expect(result.record.state).toBe("starting");
     expect(client.query).toHaveBeenCalledWith(
       expect.stringContaining("ON CONFLICT (tenant_id, eve_session_id, provider_process_id) DO NOTHING"),
-      [id, tenantId, eveSessionId, providerProcessId, spriteId, spriteName, externalGroupId],
+      [id, tenantId, eveSessionId, providerProcessId, spriteId, spriteName, externalGroupId, null, null],
     );
   });
 
@@ -286,4 +288,55 @@ describe("Sprites exec durable registry", () => {
     })).rejects.toMatchObject({ code: "invalid_input" });
     expect(client.query).not.toHaveBeenCalled();
   });
+
+  it("persists and compares Eve call identity and payload hash on idempotent creation", async () => {
+    const invocationIdentity = {
+      ...identity,
+      eveCallId: "call_stable_123",
+      payloadHash: "a".repeat(64),
+    };
+    const client = createClient([
+      { rows: [row({
+        state: "starting",
+        execSessionId: null,
+        attachOwner: null,
+        attachLeaseExpiresAt: null,
+        version: "0",
+        eveCallId: "call_stable_123",
+        payloadHash: "a".repeat(64),
+      })], rowCount: 1 },
+    ]);
+    const result = await createStartingSpritesExec(client.asClient, invocationIdentity);
+    expect(result.created).toBe(true);
+    expect(result.record.eveCallId).toBe("call_stable_123");
+    expect(result.record.payloadHash).toBe("a".repeat(64));
+    expect(client.query.mock.calls[0]?.[0]).toContain("eve_call_id, payload_hash");
+    expect(client.query.mock.calls[0]?.[1]?.slice(-2)).toEqual(["call_stable_123", "a".repeat(64)]);
+  });
+
+  it("rejects a retry that reuses an Eve call ID with a different payload hash", async () => {
+    const invocationIdentity = {
+      ...identity,
+      eveCallId: "call_stable_123",
+      payloadHash: "b".repeat(64),
+    };
+    const client = createClient([
+      { rows: [], rowCount: 0 },
+      { rows: [row({ eveCallId: "call_stable_123", payloadHash: "a".repeat(64) })], rowCount: 1 },
+    ]);
+    await expect(createStartingSpritesExec(client.asClient, invocationIdentity))
+      .rejects.toMatchObject({ code: "identity_conflict" });
+  });
+
+  it("rejects incomplete or malformed invocation identity before database access", async () => {
+    const client = createClient([]);
+    await expect(createStartingSpritesExec(client.asClient, {
+      ...identity, eveCallId: "call_stable_123",
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(createStartingSpritesExec(client.asClient, {
+      ...identity, eveCallId: "call_stable_123", payloadHash: "not-a-sha256",
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
 });
