@@ -96,7 +96,7 @@ function validateWorkspaceDirectory(path: string): string {
     typeof path !== "string" ||
     !path.startsWith("/") ||
     path.length > 4096 ||
-    /[\\u0000-\\u001f\\u007f]/.test(path) ||
+    /[\u0000-\u001f\u007f]/.test(path) ||
     path.split("/").some((segment) => segment === "." || segment === "..")
   ) {
     throw new Error("Sprites command working directory is invalid.");
