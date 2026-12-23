@@ -5,11 +5,11 @@ import {
 } from "./websocket-connector.js";
 
 function fakeSocket() {
-  const listeners = new Map<string, (event?: never) => void>();
+  const listeners = new Map<string, (event?: unknown) => void>();
   const socket = {
     readyState: 1,
     binaryType: "blob",
-    addEventListener: vi.fn((type: string, listener: (event?: never) => void) => {
+    addEventListener: vi.fn((type: string, listener: (event?: unknown) => void) => {
       listeners.set(type, listener);
     }),
     send: vi.fn(),
@@ -131,4 +131,37 @@ describe("Sprites authenticated WebSocket connector", () => {
       expect.objectContaining({ method: "POST" }),
     );
   });
+  it("buffers session_info frames received before the upgrade promise resolves", async () => {
+    const fake = fakeSocket();
+    fake.socket.readyState = 0;
+    let resolveUpgrade!: () => void;
+    const opened = new Promise<void>((resolve) => { resolveUpgrade = resolve; });
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => ({ socket: fake.socket, opened })),
+    });
+
+    const connecting = connector.connect({
+      spriteName: `ed-${"e".repeat(40)}`,
+      command: "true",
+      workingDirectory: "/workspace",
+    });
+    await Promise.resolve();
+    fake.listeners.get("message")?.({
+      data: JSON.stringify({ type: "session_info", session_id: "early-frame", tty: false }),
+    });
+    fake.socket.readyState = 1;
+    resolveUpgrade();
+
+    const connected = await connecting;
+    const iterator = connected.events[Symbol.asyncIterator]();
+    await expect(iterator.next()).resolves.toMatchObject({
+      done: false,
+      value: {
+        type: "message",
+        data: JSON.stringify({ type: "session_info", session_id: "early-frame", tty: false }),
+      },
+    });
+  });
+
 });
