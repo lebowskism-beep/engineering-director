@@ -26,8 +26,6 @@ jobs:
             binary_name: ed-unreal-companion
           - os: windows-latest
             binary_name: ed-unreal-companion.exe
-          - os: macos-latest
-            binary_name: ed-unreal-companion
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
