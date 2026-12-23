@@ -5,7 +5,8 @@ import { DEFAULT_AGENT_MODEL } from "../ai/model-catalog.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
-const issuer = "https://auth.example.test/neondb/auth";
+const issuer = "https://auth.example.test";
+const authBaseUrl = `${issuer}/neondb/auth`;
 
 describe("Neon Managed Better Auth verification", () => {
   let jwks: ReturnType<typeof createLocalJWKSet>;
