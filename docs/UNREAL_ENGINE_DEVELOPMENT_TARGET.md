@@ -1,6 +1,6 @@
 # Unreal Engine Development Target
 
-**Status:** Accepted product requirement; implementation not yet present or verified.
+**Status:** Accepted product requirement; partial Phase 0 foundations are implemented. Full Unreal project creation, Editor automation, and build/test delivery are not yet implemented or verified.
 
 Engineering Director must ultimately take a natural-language game brief and deliver a complete, buildable, testable Unreal Engine project. Unreal Engine is a first-class development target, not a code-snippet mode.
 
@@ -205,14 +205,28 @@ Record raw evidence alongside scores. Do not hide failures behind a single aggre
 
 ## Current implementation status
 
-As of this document's creation:
+The following foundations are implemented in this repository:
 
-- Generic repository/workspace tools and command execution foundations exist in Engineering Director.
-- Read-only project descriptor and inventory parsing exists in `src/unreal/project-discovery.ts`.
-- A local read-only project reader now exists in `src/unreal/local-project-reader.ts`. It requires an explicitly supplied approved root, canonicalizes the root, validates relative paths, bounds descriptor/inventory size and depth, skips symlink/junction entries, and opens the descriptor with no-follow and file-identity checks where supported. Its tests cover normal C++ discovery, symlink skipping/rejection, traversal rejection, and missing roots. This is a local filesystem utility, not yet an authenticated bridge host or OS sandbox.
-- The authenticated local Unreal bridge, durable approved-root registration, race-free OS-level filesystem isolation, engine installation detection, editor plugin/automation protocol, Blueprint graph authoring, Unreal build/test integration, and game benchmark have not been implemented or verified in this repository.
-- Therefore, full Unreal Engine game creation is an accepted target requirement, not a currently delivered capability.
+- Generic repository/workspace tools and controlled execution foundations exist in Engineering Director.
+- Read-only `.uproject` descriptor parsing and bounded inventory classification exist in `src/unreal/project-discovery.ts`.
+- A local read-only project reader exists in `src/unreal/local-project-reader.ts`. It requires an explicitly supplied project root, canonicalizes it, validates project-relative paths, bounds traversal and file sizes, skips symlink/junction entries, and uses no-follow/file-identity checks where supported. It is a filesystem utility, not an authenticated bridge host or OS sandbox.
+- A small, versioned request parser exists in `src/unreal/bridge-protocol.ts` for read-only capability and project-discovery requests. Parsing is not authentication, authorization, transport security, or filesystem isolation.
+- Read-only Epic Games Launcher installation discovery exists in `src/unreal/engine-installation-discovery.ts`. It reads bounded `.item` manifests, validates `Build.version`, checks platform-specific editor binary paths, rejects symlinked install roots and binaries, and deduplicates/sorts installations. Default manifest locations are provided for Windows and macOS. Linux source-build discovery is not implemented, and no default Linux launcher path is guessed.
+- Version-style project `EngineAssociation` values can be resolved against detected installations. Multiple side-by-side patch installations are reported as ambiguous; GUID-based source-build associations remain unresolved. This lookup is not a project compatibility test.
+- Unit tests cover project parsing, local filesystem safety, bridge request parsing, engine manifest validation, symlink rejection, version matching, association resolution, ordering, deduplication, and input limits.
+- `docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md` defines the intended companion security boundary. `docs/UNREAL_ENGINE_DISCOVERY.md` documents the current discovery contract and limitations.
+
+The following capabilities are **not** implemented or verified:
+
+- Authenticated local companion process, device pairing, secure outbound transport, durable replay protection, OS-backed credential storage, or durable approved-project registration.
+- Race-free OS-level filesystem isolation.
+- Unreal Editor plugin/automation integration.
+- Blueprint graph or `.uasset` creation/modification and post-save/reload verification.
+- UnrealBuildTool/AutomationTool build and test integration, game launch/play-test automation, profiling, or packaging.
+- End-to-end creation of a playable Unreal game from a natural-language brief.
+
+Therefore, Unreal support is currently a Phase 0 discovery foundation. It is not yet a delivered Unreal game-development capability. The engine-discovery tests use controlled fixtures; they do not establish that discovery has been validated against a real installation on the user's machine.
 
 ## First engineering milestone
 
-Start with Phase 0. Before implementing broad editor automation, establish the project adapter contract and read-only capability discovery. This reduces the risk of building against incorrect assumptions about engine versions, project structure, host capabilities, or binary asset formats.
+Continue Phase 0 by integrating project parsing, local inventory, engine installation discovery, and project association resolution into a single read-only capability report. Then validate it against representative real C++ and Blueprint projects on supported host platforms before implementing the authenticated local companion. This reduces the risk of building against incorrect assumptions about engine versions, project structure, host capabilities, or binary asset formats.
