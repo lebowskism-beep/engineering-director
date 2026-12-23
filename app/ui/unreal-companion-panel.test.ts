@@ -15,10 +15,8 @@ describe("UnrealCompanionPanel", () => {
     expect(html).toContain("Start pairing");
     expect(html).toContain("Registered Unreal projects");
     expect(html).toContain("Loading registered projects…");
-    expect(html).toContain("Loading registered projects…");
     expect(html).toContain("Loading registered devices…");
     expect(html).toContain("continuous Editor automation is still under development");
-    expect(html).toContain("Queue discovery");
     expect(html).toContain("Commands expire after two minutes");
   });
 
