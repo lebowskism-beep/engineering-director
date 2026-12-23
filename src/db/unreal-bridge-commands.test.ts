@@ -69,14 +69,15 @@ describe("Unreal bridge durable command queue", () => {
       commandId, projectId, grantId, operation: "project:discover",
       expiresAt: 1_800_000_000_000, attempt: 2,
     });
-    expect(db.query).toHaveBeenCalledTimes(2);
-    expect(db.query.mock.calls[1]?.[0]).toContain("FOR UPDATE OF command SKIP LOCKED");
-    expect(db.query.mock.calls[1]?.[0]).toContain("grant_record.status = 'active'");
-    expect(db.query.mock.calls[1]?.[0]).toContain("command.attempts < 5");
+    expect(db.query).toHaveBeenCalledTimes(3);
+    expect(db.query.mock.calls[1]?.[0]).toContain("attempts >= 5");
+    expect(db.query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF command SKIP LOCKED");
+    expect(db.query.mock.calls[2]?.[0]).toContain("grant_record.status = 'active'");
+    expect(db.query.mock.calls[2]?.[0]).toContain("command.attempts < 5");
   });
 
   it("returns null when no command is available", async () => {
-    const db = clientWith([{ rows: [], rowCount: 0 }, { rows: [], rowCount: 0 }]);
+    const db = clientWith([{ rows: [], rowCount: 0 }, { rows: [], rowCount: 0 }, { rows: [], rowCount: 0 }]);
     await expect(claimUnrealBridgeCommand(db.value, tenantId, deviceId)).resolves.toBeNull();
   });
 
