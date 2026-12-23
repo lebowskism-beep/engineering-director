@@ -75,13 +75,15 @@ describe("POST /api/unreal/bridge/projects/discover", () => {
   it("returns only metadata after signed device and read-only grant authorization", async () => {
     const res = await POST(request());
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({
+    const body = await res.json();
+    expect(body).toEqual({
       discovered: true,
       projectId,
       deviceId,
       displayName: "My Unreal Game",
       registeredAt: 1_800_000_000_000,
     });
+    expect(body).not.toHaveProperty("projectPath");
     expect(mocks.authorizeUnrealBridgeCompanionRequest).toHaveBeenCalledWith(
       expect.anything(), tenantId, requestEnvelope,
     );
@@ -89,8 +91,6 @@ describe("POST /api/unreal/bridge/projects/discover", () => {
       expect.anything(), tenantId, deviceId, projectId,
     );
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    const result = await res.json().catch(() => null);
-    expect(result).not.toHaveProperty("projectPath");
   });
 
   it("rejects invalid tenant and cross-origin requests before database access", async () => {
@@ -102,7 +102,7 @@ describe("POST /api/unreal/bridge/projects/discover", () => {
   });
 
   it("rejects oversized and malformed bodies", async () => {
-    expect((await POST(request(" ".repeat(20 * 1024 + 1))).status).toBe(413);
+    expect((await POST(request(" ".repeat(20 * 1024 + 1)))).status).toBe(413);
     expect((await POST(request("{"))).status).toBe(400);
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
   });
