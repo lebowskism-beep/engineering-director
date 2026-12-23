@@ -163,8 +163,13 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
         bail!("The registered project root changed. Re-register it locally.");
     }
     let root_metadata = fs::metadata(&canonical_root)?;
-    if record.root_identity != platform_file_identity(&canonical_root, &root_metadata)? {
-        bail!("The registered project root identity changed. Re-register it locally.");
+    if let Some(current_identity) = platform_file_identity(&canonical_root, &root_metadata)? {
+        let Some(saved_identity) = record.root_identity.as_ref() else {
+            bail!("This local project registration predates native root identity checks. Unlink and re-register it locally.");
+        };
+        if saved_identity != &current_identity {
+            bail!("The registered project root identity changed. Unlink and re-register it locally.");
+        }
     }
     let descriptor = record.canonical_root.join(&record.descriptor_relative_path);
     let metadata = crate::project::inspect_uproject(&descriptor).map_err(anyhow::Error::msg)?;
