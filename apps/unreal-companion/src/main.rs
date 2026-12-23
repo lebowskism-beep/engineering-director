@@ -497,7 +497,9 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
     let outcome =
         match inspect_registered_project(&default_registry_path()?, &project_id, &device_id) {
             Ok(project) if project.tenant_id == tenant_id => {
-                let descriptor = project.canonical_root.join(&project.descriptor_relative_path);
+                let descriptor = project
+                    .canonical_root
+                    .join(&project.descriptor_relative_path);
                 match inspect_uproject(&descriptor) {
                     Ok(metadata) if metadata.display_name == project.display_name => {
                         CommandResultOutcome::Completed {
