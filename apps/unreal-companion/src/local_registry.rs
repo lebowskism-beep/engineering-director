@@ -23,6 +23,7 @@ pub struct RegisteredLocalProject {
     pub tenant_id: String,
     pub display_name: String,
     pub canonical_root: PathBuf,
+    pub root_identity: Option<String>,
     pub descriptor_relative_path: PathBuf,
     pub registered_at_unix_ms: u64,
 }
@@ -58,6 +59,8 @@ pub fn register_project(
         .parent()
         .context("The selected project descriptor has no parent directory.")?
         .to_path_buf();
+    let root_metadata = fs::metadata(&root).context("Could not inspect the selected project root.")?;
+    let root_identity = platform_file_identity(&root_metadata);
     let descriptor_relative_path = descriptor
         .file_name()
         .context("The selected project descriptor has no filename.")?
@@ -69,6 +72,7 @@ pub fn register_project(
         tenant_id: tenant_id.to_owned(),
         display_name: metadata.display_name,
         canonical_root: root,
+        root_identity,
         descriptor_relative_path: PathBuf::from(descriptor_relative_path),
         registered_at_unix_ms: now_unix_ms()?,
     };
@@ -152,6 +156,10 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
         .context("The registered project root is unavailable.")?;
     if canonical_root != record.canonical_root {
         bail!("The registered project root changed. Re-register it locally.");
+    }
+    let root_metadata = fs::metadata(&canonical_root)?;
+    if record.root_identity != platform_file_identity(&root_metadata) {
+        bail!("The registered project root identity changed. Re-register it locally.");
     }
     let descriptor = record.canonical_root.join(&record.descriptor_relative_path);
     let metadata = crate::project::inspect_uproject(&descriptor).map_err(anyhow::Error::msg)?;
@@ -307,6 +315,18 @@ fn set_private_file_permissions(_path: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn platform_file_identity(metadata: &fs::Metadata) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    Some(format!("{}:{}", metadata.dev(), metadata.ino()))
+}
+
+#[cfg(not(unix))]
+fn platform_file_identity(_metadata: &fs::Metadata) -> Option<String> {
+    // Windows file-index identity is not yet implemented; canonical-path revalidation remains active.
+    None
+}
+
 fn now_unix_ms() -> Result<u64> {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -352,6 +372,16 @@ mod tests {
                 .canonical_root,
             fs::canonicalize(&root).expect("canonical root")
         );
+        #[cfg(unix)]
+        {
+            let moved = root.with_extension("moved");
+            fs::rename(&root, &moved).expect("move original root");
+            fs::create_dir_all(&root).expect("replacement root");
+            fs::write(root.join("SampleGame.uproject"), br#"{"FileVersion":3,"Modules":[]}"#).expect("replacement descriptor");
+            assert!(inspect_registered_project(&registry, server_id, device_id).is_err());
+            fs::remove_dir_all(&root).expect("remove replacement");
+            fs::rename(&moved, &root).expect("restore original root");
+        }
         assert!(unlink_project(&registry, server_id, device_id).expect("unlink"));
         assert!(list_projects(&registry).expect("empty list").is_empty());
         fs::remove_dir_all(root).expect("cleanup");
