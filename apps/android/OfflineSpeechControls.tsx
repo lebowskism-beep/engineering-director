@@ -56,6 +56,9 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
         mode?: string;
         available?: boolean;
       };
+      if (!response.ok && status.mode !== "local") {
+        throw new Error("The server could not verify local model configuration.");
+      }
       const ready = response.ok && status.mode === "local" && status.available === true;
       setLocalAgentReady(ready);
       setLocalAgentStatus(ready
