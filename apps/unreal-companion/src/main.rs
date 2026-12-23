@@ -82,7 +82,7 @@ async fn pair(server_url: &str) -> Result<()> {
 
     // Save the private key before the network request. If the response is lost,
     // the recover command can promote this pending key after the device ID is known.
-    if let Err(error) = store_pending_key(&session_id, &private_key) {
+    if let Err(error) = store_pending_key(&session_id, &payload.tenant_id, &private_key) {
         private_key.zeroize();
         return Err(error).context(
             "Could not store the device key in the OS credential store. Pairing was not sent.",
@@ -144,7 +144,11 @@ async fn pair(server_url: &str) -> Result<()> {
         .json()
         .await
         .context("The server response was invalid. The pending private key was retained.")?;
-    if !paired.paired || Uuid::parse_str(&paired.device_id).is_err() {
+    if !paired.paired ||
+        Uuid::parse_str(&paired.device_id).is_err() ||
+        Uuid::parse_str(&paired.tenant_id).is_err() ||
+        paired.tenant_id != payload.tenant_id
+    {
         bail!(
             "The server returned an invalid pairing result. The pending private key remains under session {session_id}."
         );
@@ -160,7 +164,7 @@ async fn pair(server_url: &str) -> Result<()> {
         );
     }
 
-    println!("Paired local companion device {}.", paired.device_id);
+    println!("Paired local companion device {} in tenant {}.", paired.device_id, paired.tenant_id);
     println!("The private key is stored in the operating system credential store.");
     println!("The live companion connection and Unreal Editor integration are not yet available.");
     Ok(())
