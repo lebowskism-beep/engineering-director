@@ -119,6 +119,10 @@ describe("discoverUnrealEngineInstallations", () => {
       manifestDirectories: [],
       maxManifestFiles: 0,
     })).rejects.toThrow("maxManifestFiles");
+    await expect(discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      maxJournalLines: 0,
+    })).rejects.toThrow("maxJournalLines");
   });
 
   it("reports missing manifest directories without failing the whole scan", async () => {
@@ -247,5 +251,106 @@ describe("discoverUnrealEngineInstallations", () => {
       maxManifestFiles: 1,
     });
     expect(result.warnings.map((warning) => warning.code)).toContain("manifest_limit_reached");
+  });
+
+  it("returns conventional Epic Launcher v2 journal paths", () => {
+    expect(getDefaultUnrealEngineInstallationJournalFiles(
+      "win32", { LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local" },
+    )).toEqual(["C:\\Users\\tester\\AppData\\Local\\com.epicgames.eglv2\\installations.jsonl"]);
+    expect(getDefaultUnrealEngineInstallationJournalFiles(
+      "darwin", {}, "/Users/tester",
+    )).toEqual(["/Users/tester/Library/Application Support/com.epicgames.eglv2/installations.jsonl"]);
+    expect(getDefaultUnrealEngineInstallationJournalFiles(
+      "linux", {}, "/home/tester",
+    )).toEqual(["/home/tester/.local/share/com.epicgames.eglv2/installations.jsonl"]);
+  });
+
+  it("discovers complete Epic Launcher v2 journal records", async () => {
+    const f = await fixture();
+    const journalPath = path.join(f.base, "installations.jsonl");
+    await writeFile(journalPath, [
+      JSON.stringify({ version: 1, writtenAt: "2026-12-23T00:00:00Z", entries: 1 }),
+      JSON.stringify({
+        installationId: "A".repeat(32),
+        complete: true,
+        dir: f.install,
+        platform: "Linux",
+        artifactId: "UE_5.5",
+        writtenAt: "2026-12-23T00:00:01Z",
+      }),
+    ].join("\\n"));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      installationJournalFiles: [journalPath],
+      platform: "linux",
+    });
+    expect(result.installations).toHaveLength(1);
+    expect(result.installations[0]).toMatchObject({
+      root: f.install,
+      version: "5.5.2",
+      appName: "UE_5.5",
+      manifestPath: journalPath,
+    });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("keeps a prior complete record during an update and honors deletion events", async () => {
+    const f = await fixture();
+    const journalPath = path.join(f.base, "installations.jsonl");
+    const stableId = "A".repeat(32);
+    const deletedId = "B".repeat(32);
+    const record = (installationId: string, complete: boolean, dir: string) => ({
+      installationId, complete, dir, platform: "Linux", artifactId: "UE_5.5",
+      writtenAt: "2026-12-23T00:00:01Z",
+    });
+    await writeFile(journalPath, [
+      JSON.stringify({ version: 1, writtenAt: "2026-12-23T00:00:00Z", entries: 2 }),
+      JSON.stringify(record(stableId, true, f.install)),
+      JSON.stringify(record(stableId, false, path.join(f.base, "unfinished-update"))),
+      JSON.stringify(record(deletedId, true, f.install)),
+      JSON.stringify({ installationId: deletedId, deleted: true, writtenAt: "2026-12-23T00:00:02Z" }),
+      JSON.stringify(record(deletedId, false, path.join(f.base, "unfinished-reinstall"))),
+    ].join("\\n"));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      installationJournalFiles: [journalPath],
+      platform: "linux",
+    });
+    expect(result.installations).toHaveLength(1);
+    expect(result.installations[0]?.root).toBe(f.install);
+  });
+
+  it("rejects malformed, oversized, and symlinked installation journals", async () => {
+    const f = await fixture();
+    const journalPath = path.join(f.base, "installations.jsonl");
+    await writeFile(journalPath, [
+      JSON.stringify({ version: 1 }),
+      "{",
+    ].join("\\n"));
+    const malformed = await discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      installationJournalFiles: [journalPath],
+      platform: "linux",
+    });
+    expect(malformed.installations).toEqual([]);
+    expect(malformed.warnings.map((warning) => warning.code)).toContain("installation_journal_invalid");
+
+    const oversized = await discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      installationJournalFiles: [journalPath],
+      platform: "linux",
+      maxJournalLines: 1,
+    });
+    expect(oversized.warnings.map((warning) => warning.code)).toContain("installation_journal_limit_reached");
+
+    const symlinkPath = path.join(f.base, "linked-installations.jsonl");
+    await symlink(journalPath, symlinkPath);
+    const linked = await discoverUnrealEngineInstallations({
+      manifestDirectories: [],
+      installationJournalFiles: [symlinkPath],
+      platform: "linux",
+    });
+    expect(linked.installations).toEqual([]);
+    expect(linked.warnings[0]?.code).toBe("installation_journal_unavailable");
   });
 });
