@@ -253,7 +253,8 @@ async fn discover_project(
     )
     .map_err(anyhow::Error::msg)?;
     let signed = sign_request(request, &signing_key).map_err(anyhow::Error::msg)?;
-    let body = serde_json::to_vec(&signed).context("Could not encode the signed discovery request.")?;
+    let body =
+        serde_json::to_vec(&signed).context("Could not encode the signed discovery request.")?;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(15))
@@ -323,9 +324,13 @@ async fn discover_project(
             verified.canonical_root.display()
         );
     } else {
-        println!("No local project path is linked on this machine. Use link-project to associate a selected .uproject file.");
+        println!(
+            "No local project path is linked on this machine. Use link-project to associate a selected .uproject file."
+        );
     }
-    println!("This operation returned metadata only. No project files were read or transferred.");
+    println!(
+        "This operation returned metadata only. No project files were read or transferred."
+    );
     Ok(())
 }
 
