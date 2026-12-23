@@ -12,7 +12,10 @@ fn pending_entry(session_id: &str) -> Result<Entry> {
 
 fn pending_tenant_entry(session_id: &str) -> Result<Entry> {
     Uuid::parse_str(session_id)?;
-    Ok(Entry::new(SERVICE_NAME, &format!("pending-tenant:{session_id}"))?)
+    Ok(Entry::new(
+        SERVICE_NAME,
+        &format!("pending-tenant:{session_id}"),
+    )?)
 }
 
 fn device_entry(device_id: &str) -> Result<Entry> {
@@ -22,7 +25,10 @@ fn device_entry(device_id: &str) -> Result<Entry> {
 
 fn device_tenant_entry(device_id: &str) -> Result<Entry> {
     Uuid::parse_str(device_id)?;
-    Ok(Entry::new(SERVICE_NAME, &format!("device-tenant:{device_id}"))?)
+    Ok(Entry::new(
+        SERVICE_NAME,
+        &format!("device-tenant:{device_id}"),
+    )?)
 }
 
 fn same_device_key(existing: &[u8], pending: &[u8]) -> bool {
