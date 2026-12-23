@@ -58,6 +58,9 @@ export async function beginWorkspaceOperation(
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
+  if (caller.tenantRole === "viewer") {
+    throw new Error("An active workspace member with write access is required to modify workspace files or checkpoints.");
+  }
   if (!ctx.callId || ctx.callId.length > 255) {
     throw new Error("The current Eve tool call has no valid idempotency identity.");
   }
