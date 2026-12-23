@@ -1,3 +1,11 @@
+## Sprites authenticated WebSocket connector (2026-12-23)
+
+- Added a versioned Sprites 2 WebSocket connector for new exec sessions and reattachment by durable session ID/output offset.
+- Added bearer-authenticated handshake headers through an injected server-side WebSocket factory, raw message event adaptation, provider error classification, and remote process termination.
+- Added tests for request construction, reattachment offsets, authorization/not-found mapping, and idempotent cancellation of missing sessions.
+- Environment values are rejected from WebSocket URL query parameters by default because query strings may be logged; explicit opt-in is required.
+- The low-level WebSocket transport and Eve provider wiring remain outstanding. No Sprites resources or credentials were provisioned.
+
 ## Sprites durable exec registry repository (2026-12-23)
 
 - Added `src/db/sprites-exec-registry.ts`, a tenant/session/process-scoped SQL repository for idempotent process creation, remote session persistence, attachment leases, version fencing, monotonic output offsets, and terminal transitions.
