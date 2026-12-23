@@ -57,7 +57,7 @@ describe("Unreal bridge database authorization", () => {
 
   it("updates last-seen only through an explicit authenticated-device heartbeat", async () => {
     const client = createClient([], 1);
-    await expect(recordUnrealBridgeDeviceSeen(client.asClient, tenantId, deviceId)).resolves.toBeUndefined();
+    await expect(recordUnrealBridgeDeviceSeen(client.asClient, tenantId, deviceId)).resolves.toBe(true);
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
     expect(sql).toContain("SET last_seen_at = now()");
     expect(sql).toContain("device.status = 'active'");
@@ -68,8 +68,7 @@ describe("Unreal bridge database authorization", () => {
 
   it("fails closed when an authenticated device is no longer active", async () => {
     const client = createClient([], 0);
-    await expect(recordUnrealBridgeDeviceSeen(client.asClient, tenantId, deviceId))
-      .rejects.toThrow("no longer active");
+    await expect(recordUnrealBridgeDeviceSeen(client.asClient, tenantId, deviceId)).resolves.toBe(false);
   });
 
   it("rejects missing or malformed device-only identity rows", async () => {
