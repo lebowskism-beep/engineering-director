@@ -38,8 +38,11 @@ describe("Sprites authenticated WebSocket connector", () => {
     expect(url.protocol).toBe("wss:");
     expect(url.pathname).toBe(`/v1/sprites/ed-${"a".repeat(40)}/exec`);
     expect(url.searchParams.getAll("cmd")).toEqual(["/bin/bash", "-lc", "npm test"]);
+    expect(url.searchParams.get("path")).toBe("/bin/bash");
     expect(url.searchParams.get("dir")).toBe("/workspace");
     expect(url.searchParams.get("tty")).toBe("false");
+    expect(url.searchParams.get("stdin")).toBe("true");
+    expect(url.searchParams.get("detachable")).toBe("true");
     expect(options.headers).toEqual({
       authorization: "Bearer server-secret",
       "sprites-api-version": "2026-12-01",
@@ -82,6 +85,8 @@ describe("Sprites authenticated WebSocket connector", () => {
     const url = new URL(rawUrl);
     expect(url.pathname).toBe("/v1/sprites/ed-" + "b".repeat(40) + "/exec/remote-exec-42");
     expect(url.searchParams.get("output_offset")).toBe("8192");
+    expect(url.searchParams.get("stdin")).toBe("true");
+    expect(url.searchParams.get("detachable")).toBe("true");
     expect(url.searchParams.has("cmd")).toBe(false);
   });
 
