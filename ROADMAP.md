@@ -1,3 +1,33 @@
+# Release scope and current acceptance gates (2026-12-23)
+
+This section supersedes older aspirational and historical checklist entries below when they conflict with the current release scope.
+
+## Scope decisions
+- Local voice is experimental and optional. It is not a release requirement, and its absence must not block core product completion. Keep it isolated and off by default; retain or remove it based on maintainability and demonstrated value.
+- Unreal Engine and Godot integrations are post-release work. Do not expand either integration in the current release.
+- Do not add new features while the current release is incomplete. Prioritize finishing, testing, hardening, and documenting existing core functionality.
+- Windows, Linux, and Android are supported targets. Do not add macOS build, CI, packaging, or support work.
+- The normal operating path must remain free. Paid hosting, providers, model usage, or resource tiers may be documented as optional upgrades only. No paid usage or provisioning without explicit approval for that specific cost.
+- No staging or production deployments are permitted. Do not change billing. Do not run production migrations or provision external execution resources.
+
+## Core release acceptance gates
+- [ ] Platform and Android CI pass on the final release candidate; archive and verify the Android debug/release build output appropriate to the current authorization.
+- [ ] Complete browser and Android authentication, token refresh/expiry, tenant/workspace selection, Eve session creation/resume, approval interactions, streaming, and sign-out verification. Clearly distinguish automated CI from physical-device and live-service verification.
+- [ ] Complete tenant ownership, membership revocation, authorization, and cross-tenant isolation tests across routes, sessions, workspaces, artifacts, and execution resources.
+- [ ] Complete durable execution/recovery behavior, including worker restart, cancellation, output replay, process termination, workspace recovery, quotas, and orphan cleanup. Do not enable a provider for customer workloads until its operational recovery and security boundaries are verified.
+- [ ] Complete the self-hosted/free-by-default operating path and document every required credential, optional paid integration, provider limitation, backup, restore, and operator procedure.
+- [ ] Complete independent security review, dependency/license review, release packaging, and a release-readiness report that identifies any remaining limitations.
+- [ ] Run the end-to-end acceptance suite against an authorized test environment without deploying or provisioning paid resources. Where live external credentials, physical hardware, or account authorization are unavailable, record the gate as blocked rather than inferred complete.
+
+## Current verified checkpoint
+- Platform CI passed for commit `aa0a18f0d9f47f367f7943e7c4d15dc37fde8630` in PR run [51432457657](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457657).
+- Android CI run [51432457628](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457628) passed dependency installation, SDK compatibility, TypeScript, JavaScript export, and native project generation. The Gradle APK build was still running at the last observation; no artifact is claimed.
+- Sprites teardown now atomically fences active processes and persists termination intents. The adapter has a bounded reconciliation function, but no idle-period scheduler was found in the reviewed provider/adapter path. Treat Sprites customer execution as blocked until a durable scheduler/reconciler and live fault/security validation exist.
+- No physical Android test, live Neon concurrency test, live Eve browser workflow, live provider compliance test, or independent security review is claimed complete by this checkpoint.
+- PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred.
+
+---
+
 # Roadmap
 
 ## 2026-12-23: visual system
