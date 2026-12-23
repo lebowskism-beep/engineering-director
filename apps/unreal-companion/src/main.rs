@@ -112,6 +112,10 @@ async fn main() -> Result<()> {
             tenant_id,
             project_file,
         } => {
+            let paired_tenant_id = load_device_tenant_id(&device_id)?;
+            if Uuid::parse_str(&tenant_id)? != Uuid::parse_str(&paired_tenant_id)? {
+                bail!("The requested tenant does not match this paired device's tenant binding.");
+            }
             let path = default_registry_path()?;
             let record =
                 link_local_project(&path, &project_id, &device_id, &tenant_id, &project_file)?;
