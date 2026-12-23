@@ -287,3 +287,16 @@ This section supersedes earlier environment-state statements in this ADR where t
 - No migration, storage write, deployment, or production change was performed as part of this inspection.
 
 The bucket's existence and the absence of application migrations are separate facts. Do not infer one from the other. Before a live acceptance test, independently verify the exact Preview branch, current free-tier entitlement/quota, runtime credential wiring, and rollback boundary.
+
+## Sprites adapter implementation status (2026-12-23)
+
+This section supersedes earlier statements in this ADR that describe the Sprites work as only a control-plane prototype or say that no Eve adapter exists.
+
+- An Eve 1.x session-sandbox provider adapter now exists at `agent/providers/sprites-sandbox.ts`. It implements the pinned Eve `defineSandboxProvider` contract and is selectable through the explicit `ENGINEERING_DIRECTOR_SANDBOX_PROVIDER=sprites` setting.
+- The adapter uses the raw Sprites 2 control plane in `src/sandbox/sprites/control-plane.ts`, the WebSocket exec connector, durable exec registry/reattachment adapter, and bounded workspace filesystem adapter. Unit and fault-oriented tests exist for the control plane, exec protocol, WebSocket connector, filesystem, and process adapter.
+- This is a **session workspace provider**, not a replacement for the separate disposable execution provider in `src/sandbox/execution-provider.ts`. Isolated project test execution, npm bundle creation, and snapshot-backed offline installation still use the Vercel disposable microVM adapter. Vercel execution independence is therefore not complete.
+- The Sprites adapter's `prepare` path currently rejects non-empty prepared templates and explicitly does not transfer seed files. It cannot yet satisfy the full workspace lifecycle contract for arbitrary pre-populated workspaces.
+- No Fly account/token/resource has been provisioned or live-tested. Host-enforced egress, create/stop/delete behavior, remote cancellation, reconnect/replay, quotas, billing, data retention, and compliance remain unverified against the real provider. Sprites must remain opt-in and blocked from customer workloads until these gates pass.
+- The adapter is not evidence of a free deployment path: Sprites usage is metered, and no paid usage or account setup is authorized by this implementation.
+
+Accordingly, the accurate status is: **session-provider adapter implemented and unit-tested; live-provider acceptance outstanding; disposable execution-provider portability not implemented.**
