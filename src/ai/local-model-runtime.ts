@@ -41,6 +41,7 @@ export async function probeOllamaModel(
   options: LocalModelProbeOptions,
 ): Promise<LocalModelProbeResult> {
   const model = options.model.trim();
+  const apiKey = options.apiKey?.trim();
   let endpoint: URL;
 
   try {
@@ -58,6 +59,9 @@ export async function probeOllamaModel(
       throw new Error("Invalid local model endpoint.");
     }
     endpoint.pathname = endpoint.pathname.replace(/\/$/, "");
+    if (apiKey && (apiKey.length > 4_096 || /[\r\n]/.test(apiKey))) {
+      throw new Error("Invalid local model gateway credential.");
+    }
   } catch {
     return {
       ok: false,
