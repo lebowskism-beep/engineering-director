@@ -57,26 +57,28 @@ async fn pair(server_url: &str) -> Result<()> {
     let mut raw_payload = prompt_password(
         "Paste the one-time pairing JSON from Engineering Director (input hidden): ",
     ).context("Could not read the pairing payload.")?;
-    let payload: PairingPayload = serde_json::from_str(&raw_payload)
+    let mut payload: PairingPayload = serde_json::from_str(&raw_payload)
         .context("The pairing payload is not valid JSON or contains unexpected fields.")?;
     raw_payload.zeroize();
     payload.validate(now_unix_ms().map_err(anyhow::Error::msg)?)
         .map_err(anyhow::Error::msg)?;
 
-    let signing_key = create_device_key();
+    let mut signing_key = create_device_key();
     let session_id = payload.session_id.clone();
     let public_key = public_key_pem(&signing_key);
     let proof = proof_signature(&payload, &signing_key).map_err(anyhow::Error::msg)?;
-    let private_key = signing_key_bytes(&signing_key);
+    let mut private_key = signing_key_bytes(&signing_key);
+    signing_key.zeroize();
 
     // Save the private key before the network request. If the response is lost,
     // the recover command can promote this pending key after the device ID is known.
     store_pending_key(&session_id, &private_key)
         .context("Could not store the device key in the OS credential store. Pairing was not sent.")?;
+    private_key.zeroize();
 
     let mut request_body = json!({
         "sessionId": payload.session_id,
-        "pairingSecret": payload.pairing_secret,
+        "pairingSecret": payload.pairing_secret.as_str(),
         "publicKeyPem": public_key,
         "proofSignature": proof,
     });
@@ -85,12 +87,12 @@ async fn pair(server_url: &str) -> Result<()> {
     if let Some(secret) = request_body.get_mut("pairingSecret") {
         *secret = serde_json::Value::Null;
     }
-    let mut pairing_secret = payload.pairing_secret;
-    pairing_secret.zeroize();
+    payload.pairing_secret.zeroize();
 
     let client = Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(Policy::none())
+        .no_proxy()
         .build()
         .context("Could not initialize the HTTPS client.")?;
 
