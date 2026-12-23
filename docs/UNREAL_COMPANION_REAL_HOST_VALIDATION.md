@@ -75,6 +75,20 @@ cargo run --release --manifest-path apps/unreal-companion/Cargo.toml -- inspect-
   --device-id <device-uuid>
 ```
 
+For an existing Windows registration created before native root file identity was captured, the companion fails closed until the local link is refreshed. Use the local-only unlink and link commands below; this does not delete the server project record or revoke its grant:
+
+```sh
+cargo run --release --manifest-path apps/unreal-companion/Cargo.toml -- unlink-project \
+  --project-id <project-uuid> \
+  --device-id <device-uuid>
+
+cargo run --release --manifest-path apps/unreal-companion/Cargo.toml -- link-project \
+  --project-id <project-uuid> \
+  --device-id <device-uuid> \
+  --tenant-id <tenant-uuid> \
+  --project-file "<absolute-local-path>/SampleGame.uproject"
+```
+
 The canonical local root and descriptor contents must remain on the device.
 
 ## Grant and execute discovery
