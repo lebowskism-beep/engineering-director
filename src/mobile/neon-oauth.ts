@@ -50,6 +50,17 @@ interface OAuthTokenResponse {
   expires_in?: unknown;
 }
 
+class OAuthTokenRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "OAuthTokenRequestError";
+  }
+}
+
 const TOKEN_STORE_KEY = "engineering-director.oauth-session.v1";
 const REFRESH_SKEW_MS = 60_000;
 
@@ -203,7 +214,16 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
       throw new Error("Neon Auth returned an unreadable token response.");
     }
     if (!response.ok) {
-      throw new Error("Neon Auth rejected the token request. Sign in again.");
+      const errorCode =
+        typeof payload === "object" && payload !== null && "error" in payload &&
+        typeof (payload as { error?: unknown }).error === "string"
+          ? (payload as { error: string }).error
+          : undefined;
+      throw new OAuthTokenRequestError(
+        "Neon Auth rejected the token request.",
+        response.status,
+        errorCode,
+      );
     }
     const tokenSet = readTokenResponse(payload, previousRefreshToken);
     return {
@@ -227,9 +247,12 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
         const refreshed = await requestTokens(body, session.refreshToken);
         await saveSession(refreshed);
         return refreshed.accessToken;
-      } catch {
-        await clearSession();
-        return null;
+      } catch (error) {
+        if (error instanceof OAuthTokenRequestError && error.code === "invalid_grant") {
+          await clearSession();
+          return null;
+        }
+        throw new Error("Unable to refresh the sign-in session. Check the connection and try again.");
       } finally {
         refreshInFlight = null;
       }
