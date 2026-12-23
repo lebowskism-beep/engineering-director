@@ -548,12 +548,18 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
     Ok(())
 }
 
-async fn poll_commands(server_url: &str, device_id: &str, interval_seconds: u64) -> Result<()> {
+async fn poll_commands(
+    server_url: &str,
+    device_id: &str,
+    interval_seconds: u64,
+) -> Result<()> {
     if !(1..=60).contains(&interval_seconds) {
         bail!("The polling interval must be between 1 and 60 seconds.");
     }
     Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
-    println!("Polling for approved Unreal discovery commands every {interval_seconds}s. Press Ctrl+C to stop.");
+    println!(
+        "Polling for approved Unreal discovery commands every {interval_seconds}s. Press Ctrl+C to stop."
+    );
 
     let shutdown = tokio::signal::ctrl_c();
     tokio::pin!(shutdown);
@@ -570,7 +576,7 @@ async fn poll_commands(server_url: &str, device_id: &str, interval_seconds: u64)
                     Ok(()) => delay_seconds = interval_seconds,
                     Err(error) => {
                         eprintln!("Unreal companion poll failed: {error:#}");
-                        delay_seconds = delay_seconds.saturating_mul(2).min(15);
+                        delay_seconds = delay_seconds.saturating_mul(2).min(60).max(interval_seconds);
                     }
                 }
             }
