@@ -121,6 +121,7 @@ describe("tenant API", () => {
       },
     }));
     expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
       createdTenantId: tenantId,
