@@ -245,6 +245,7 @@ export function AgentWorkspace(props: Props) {
       setVoiceTranscriptScope(transcriptScope);
 
       if (!savedId) {
+        setStatus("Ready for your next instruction.");
         setVoiceTranscriptReady(true);
         return;
       }
@@ -263,6 +264,7 @@ export function AgentWorkspace(props: Props) {
         setStatus("Restored your saved agent session.");
       } catch {
         if (active) {
+          setStatus("Ready to start a new conversation.");
           setError("The saved conversation could not be restored. Your server-side session has not been deleted.");
         }
       } finally {
