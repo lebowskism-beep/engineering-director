@@ -777,21 +777,38 @@ export async function finishActiveSpritesExecsForSession(
     throw new SpritesExecRegistryError("invalid_input", "Sprites session cleanup scope is invalid.");
   }
   const result = await client.query(
-    `UPDATE app.sprites_exec_processes
-     SET lifecycle_state = $6,
-         error_code = $7,
-         completed_at = now(),
-         attach_owner = NULL,
-         attach_lease_expires_at = NULL,
-         version = version + 1,
-         updated_at = now()
-     WHERE tenant_id = $1::uuid
-       AND eve_session_id = $2
-       AND sprite_id = $3
-       AND sprite_name = $4
-       AND external_group_id = $5
-       AND lifecycle_state IN ('starting', 'running')
-     RETURNING id`,
+    `WITH fenced AS (
+       UPDATE app.sprites_exec_processes
+       SET lifecycle_state = $6,
+           error_code = $7,
+           completed_at = now(),
+           attach_owner = NULL,
+           attach_lease_expires_at = NULL,
+           version = version + 1,
+           updated_at = now()
+       WHERE tenant_id = $1::uuid
+         AND eve_session_id = $2
+         AND sprite_id = $3
+         AND sprite_name = $4
+         AND external_group_id = $5
+         AND lifecycle_state IN ('starting', 'running')
+       RETURNING tenant_id, id AS process_id, eve_session_id,
+         provider_process_id, sprite_name, exec_session_id
+     ), queued AS (
+       INSERT INTO app.sprites_exec_termination_outbox (
+         tenant_id, process_id, eve_session_id, provider_process_id,
+         sprite_name, exec_session_id
+       )
+       SELECT tenant_id, process_id, eve_session_id, provider_process_id,
+         sprite_name, exec_session_id
+       FROM fenced
+       WHERE exec_session_id IS NOT NULL
+       ON CONFLICT (tenant_id, process_id) DO NOTHING
+       RETURNING id
+     )
+     SELECT count(*)::text AS "finishedCount"
+     FROM fenced
+     CROSS JOIN (SELECT count(*) FROM queued) AS queued_count`,
     [
       input.tenantId,
       input.eveSessionId,
@@ -802,7 +819,11 @@ export async function finishActiveSpritesExecsForSession(
       input.errorCode,
     ],
   );
-  return result.rowCount ?? result.rows.length;
+  const finishedCount = Number(result.rows[0]?.finishedCount);
+  if (!Number.isSafeInteger(finishedCount) || finishedCount < 0) {
+    throw new SpritesExecRegistryError("storage_invariant", "Sprites session cleanup count is invalid.");
+  }
+  return finishedCount;
 }
 
 
