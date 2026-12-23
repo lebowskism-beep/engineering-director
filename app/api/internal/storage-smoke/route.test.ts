@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const TOKEN = "test-storage-smoke-token-0123456789abcdef";
+
 const mocks = vi.hoisted(() => {
   let stored: { objectKey: string; body: Buffer } | null = null;
   const storage = {
@@ -41,19 +43,27 @@ vi.mock("../../../../src/storage/neon-object-storage.js", () => ({
   createNeonObjectStorage: mocks.createStorage,
 }));
 
-import { GET } from "./route.js";
+import { POST } from "./route.js";
+
+function authorizedRequest(): Request {
+  return new Request("https://example.test/api/internal/storage-smoke", {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}` },
+  });
+}
 
 describe("preview object storage smoke endpoint", () => {
   beforeEach(() => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feat/product-app");
+    vi.stubEnv("ED_PREVIEW_STORAGE_SMOKE_TOKEN", TOKEN);
     mocks.reset();
     vi.clearAllMocks();
     mocks.getConfig.mockReturnValue({ branchId: "br-morning-bar-bm4iwmge" } as never);
   });
 
-  it("uploads, reads, verifies, and deletes a small private object", async () => {
-    const response = await GET();
+  it("uploads, reads, verifies, and deletes a small private object with operator authorization", async () => {
+    const response = await POST(authorizedRequest());
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -69,23 +79,47 @@ describe("preview object storage smoke endpoint", () => {
     expect(mocks.storage.deleteArchive).toHaveBeenCalledOnce();
   });
 
+  it("does not perform storage operations without a bearer token", async () => {
+    const response = await POST(new Request("https://example.test/api/internal/storage-smoke", { method: "POST" }));
+    expect(response.status).toBe(404);
+    expect(mocks.getConfig).not.toHaveBeenCalled();
+    expect(mocks.createStorage).not.toHaveBeenCalled();
+  });
+
+  it("rejects an incorrect operator token before reading storage configuration", async () => {
+    const response = await POST(new Request("https://example.test/api/internal/storage-smoke", {
+      method: "POST",
+      headers: { authorization: "Bearer incorrect-token" },
+    }));
+    expect(response.status).toBe(404);
+    expect(mocks.getConfig).not.toHaveBeenCalled();
+    expect(mocks.createStorage).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the operator token is not configured", async () => {
+    vi.stubEnv("ED_PREVIEW_STORAGE_SMOKE_TOKEN", "");
+    const response = await POST(authorizedRequest());
+    expect(response.status).toBe(404);
+    expect(mocks.getConfig).not.toHaveBeenCalled();
+  });
+
   it("is unavailable outside Vercel Preview", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
-    const response = await GET();
+    const response = await POST(authorizedRequest());
     expect(response.status).toBe(404);
     expect(mocks.getConfig).not.toHaveBeenCalled();
   });
 
   it("is unavailable when the configured storage branch is not the isolated Preview branch", async () => {
     mocks.getConfig.mockReturnValue({ branchId: "br-production" } as never);
-    const response = await GET();
+    const response = await POST(authorizedRequest());
     expect(response.status).toBe(404);
     expect(mocks.createStorage).not.toHaveBeenCalled();
   });
 
   it("reports a failed verification but still attempts object cleanup", async () => {
     mocks.storage.getArchive.mockResolvedValue(null);
-    const response = await GET();
+    const response = await POST(authorizedRequest());
     const body = await response.json();
 
     expect(response.status).toBe(503);
@@ -99,7 +133,7 @@ describe("preview object storage smoke endpoint", () => {
 
   it("reports cleanup failure without exposing provider details", async () => {
     mocks.storage.deleteArchive.mockRejectedValue(new Error("secret provider error"));
-    const response = await GET();
+    const response = await POST(authorizedRequest());
     const body = await response.json();
 
     expect(response.status).toBe(503);
@@ -119,7 +153,7 @@ describe("preview object storage smoke endpoint", () => {
     });
     mocks.storage.putArchive.mockRejectedValue(error);
 
-    const response = await GET();
+    const response = await POST(authorizedRequest());
     const body = await response.json();
     const serialized = JSON.stringify(body);
 
