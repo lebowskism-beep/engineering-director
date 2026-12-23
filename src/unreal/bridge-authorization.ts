@@ -147,8 +147,12 @@ export async function authorizeUnrealBridgeCompanionRequest(
       return { ok: false, reason: "invalid_tenant" };
     }
 
-    // Do not let unauthenticated traffic refresh the device's last-seen timestamp.
-    await recordUnrealBridgeDeviceSeen(client, tenantId, verified.request.deviceId);
+    // Refresh only on tenant-bound heartbeat/registration operations. Grant-scoped
+    // result requests hold shared grant/device locks and must not upgrade them.
+    if (verified.request.command === "capabilities" || verified.request.command === "register-project" ||
+        verified.request.command === "poll-commands") {
+      await recordUnrealBridgeDeviceSeen(client, tenantId, verified.request.deviceId);
+    }
 
     if (verified.request.command === "capabilities" || verified.request.command === "register-project" ||
         verified.request.command === "poll-commands") {
