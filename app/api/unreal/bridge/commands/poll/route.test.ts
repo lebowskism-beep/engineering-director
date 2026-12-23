@@ -49,7 +49,7 @@ describe("Unreal companion command polling", () => {
     );
     mocks.authorizeUnrealBridgeCompanionRequest.mockResolvedValue({
       ok: true,
-      request: { command: "capabilities", deviceId },
+      request: { command: "poll-commands", deviceId },
     });
     mocks.claimUnrealBridgeCommand.mockResolvedValue({
       commandId, projectId, grantId, operation: "project:discover", expiresAt: 1_900_000_000_000, attempt: 1,
@@ -57,14 +57,14 @@ describe("Unreal companion command polling", () => {
   });
 
   it("authenticates a signed device poll and returns only a typed scoped command", async () => {
-    const res = await POST(request({ request: { command: "capabilities" }, signature: "signed" }));
+    const res = await POST(request({ request: { command: "poll-commands" }, signature: "signed" }));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({
       polled: true,
       commands: [{ commandId, projectId, grantId, operation: "project:discover", expiresAt: 1_900_000_000_000, attempt: 1 }],
     });
     expect(mocks.authorizeUnrealBridgeCompanionRequest).toHaveBeenCalledWith(
-      expect.anything(), tenantId, { request: { command: "capabilities" }, signature: "signed" },
+      expect.anything(), tenantId, { request: { command: "poll-commands" }, signature: "signed" },
     );
     expect(mocks.claimUnrealBridgeCommand).toHaveBeenCalledWith(expect.anything(), tenantId, deviceId);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -72,7 +72,7 @@ describe("Unreal companion command polling", () => {
 
   it("returns an empty command list when no work is available", async () => {
     mocks.claimUnrealBridgeCommand.mockResolvedValue(null);
-    const res = await POST(request({ request: { command: "capabilities" }, signature: "signed" }));
+    const res = await POST(request({ request: { command: "poll-commands" }, signature: "signed" }));
     await expect(res.json()).resolves.toEqual({ polled: true, commands: [] });
   });
 
