@@ -199,11 +199,8 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
         .context("The selected project descriptor has no parent directory.")?;
     for existing in list_projects(&registry_path)? {
         if existing.device_id == device_id && existing.canonical_root == canonical_root {
-            let verified = inspect_registered_project(
-                &registry_path,
-                &existing.server_project_id,
-                device_id,
-            )?;
+            let verified =
+                inspect_registered_project(&registry_path, &existing.server_project_id, device_id)?;
             println!(
                 "This local project is already registered as {} ({}).",
                 verified.display_name, verified.server_project_id
