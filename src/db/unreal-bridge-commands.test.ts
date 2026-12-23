@@ -103,7 +103,7 @@ describe("Unreal bridge durable command queue", () => {
 
   it("finishes only a live leased command while the exact grant remains active", async () => {
     const db = clientWith([{ rows: [{ id: commandId }], rowCount: 1 }]);
-    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, {
+    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, projectId, grantId, {
       ok: true, result: { projectName: "My Game", fileCount: 12 },
     })).resolves.toBe(true);
     expect(db.query.mock.calls[0]?.[0]).toContain("command.lease_expires_at > now()");
@@ -111,14 +111,16 @@ describe("Unreal bridge durable command queue", () => {
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.id = command.grant_id");
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.status = 'active'");
     expect(db.query.mock.calls[0]?.[0]).toContain("command.state = 'claimed'");
+    expect(db.query.mock.calls[0]?.[0]).toContain("command.project_id = $4::uuid");
+    expect(db.query.mock.calls[0]?.[0]).toContain("command.grant_id = $5::uuid");
   });
 
   it("rejects oversized results and malformed failure codes before querying", async () => {
     const db = clientWith([]);
-    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, {
+    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, projectId, grantId, {
       ok: true, result: { payload: "x".repeat(65 * 1024) },
     })).rejects.toThrow("size limit");
-    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, {
+    await expect(finishUnrealBridgeCommand(db.value, tenantId, deviceId, commandId, projectId, grantId, {
       ok: false, failureCode: "Bad failure!",
     })).rejects.toThrow("failure code is invalid");
     expect(db.query).not.toHaveBeenCalled();
@@ -126,7 +128,7 @@ describe("Unreal bridge durable command queue", () => {
 
   it("fails closed for malformed completion scope", async () => {
     const db = clientWith([]);
-    await expect(finishUnrealBridgeCommand(db.value, "bad", deviceId, commandId, {
+    await expect(finishUnrealBridgeCommand(db.value, "bad", deviceId, commandId, projectId, grantId, {
       ok: false, failureCode: "read_failed",
     })).rejects.toThrow("completion scope is invalid");
     expect(db.query).not.toHaveBeenCalled();
