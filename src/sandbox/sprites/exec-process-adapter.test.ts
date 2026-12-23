@@ -148,6 +148,7 @@ describe("Sprites exec process adapter", () => {
       command: "printf test",
       workingDirectory: "/workspace",
     }));
+    expect(connection.send).toHaveBeenCalledWith(Uint8Array.of(4));
   });
 
   it("reattaches after a transient close from the committed combined output offset", async () => {
