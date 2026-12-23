@@ -99,3 +99,11 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - The custom `engineeringdirector://oauth/callback` scheme is for controlled Preview testing only. Public release requires a verified Android App Link and the actual release certificate fingerprint.
 - The OAuth resource and public client are Preview-only test configuration. They must not be reused in a production build. No release signing key, production OAuth client/resource, production API host, or production deployment is configured.
 - Vercel exit remains incomplete until the Vercel Sandbox execution provider and AI Gateway routing are replaced and the remaining Vercel runtime dependencies are removed. The self-hosted Next.js/Eve CI proof does not itself complete the migration.
+
+## Native Android agent workspace: implementation and verification status
+
+- A first native conversation workspace is now implemented on the feature branch. It uses Eve's typed Client SDK to create and attach durable sessions, send messages, stream reply events, surface tool/task activity, and request cooperative cancellation.
+- The local device stores only the active session ID in Android SecureStore. The authoritative transcript is fetched from the durable Eve session snapshot after restoration.
+- CI runs #51252317558 (main CI) and #51252317736 (Android native client CI) are pending/queued for the initial implementation. Do not treat this feature as build-verified until both pass.
+- Native approval/question controls are not implemented. When an approval or question interaction is encountered, the UI explains that a human decision is pending and directs the user to the web client. It does not auto-approve or silently continue.
+- No physical-device test or live Preview conversation test has been completed for this increment.
