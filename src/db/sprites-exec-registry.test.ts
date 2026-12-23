@@ -83,7 +83,7 @@ describe("Sprites exec durable registry", () => {
     const result = await createStartingSpritesExec(client.asClient, identity);
     expect(result.created).toBe(false);
     expect(result.record.id).toBe(id);
-    expect(client.query.mock.calls[1]?.[0]).toContain("AND tenant_id = $1::uuid");
+    expect(client.query.mock.calls[1]?.[0]).toContain("WHERE tenant_id = $1::uuid");
     expect(client.query.mock.calls[1]?.[0]).toContain("AND eve_session_id = $2");
     expect(client.query.mock.calls[1]?.[0]).toContain("AND provider_process_id = $3::uuid");
   });
