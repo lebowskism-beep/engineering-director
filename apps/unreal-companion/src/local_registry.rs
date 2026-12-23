@@ -165,11 +165,11 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
     let root_metadata = fs::metadata(&canonical_root)?;
     if let Some(current_identity) = platform_file_identity(&canonical_root, &root_metadata)? {
         let Some(saved_identity) = record.root_identity.as_ref() else {
-            bail!("This local project registration predates native root identity checks. Unlink and re-register it locally.");
+            bail!("This local project registration predates native root identity checks. Unlink and re-link it locally.");
         };
         if saved_identity != &current_identity {
             bail!(
-                "The registered project root identity changed. Unlink and re-register it locally."
+                "The registered project root identity changed. Unlink and re-link it locally."
             );
         }
     }
