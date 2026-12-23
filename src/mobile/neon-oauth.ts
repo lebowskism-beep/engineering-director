@@ -347,7 +347,11 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
       if (
         callback.protocol !== expected.protocol ||
         callback.hostname !== expected.hostname ||
-        callback.pathname !== expected.pathname
+        callback.port !== expected.port ||
+        callback.username ||
+        callback.password ||
+        callback.pathname !== expected.pathname ||
+        callback.hash
       ) {
         throw new Error("The sign-in callback did not match the registered app URI.");
       }
