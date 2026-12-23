@@ -1,0 +1,41 @@
+import type { EveLanguageModel } from "eve";
+import { anthropic } from "eve/models/anthropic";
+import { openai } from "eve/models/openai";
+import type { AgentModelId } from "../../src/ai/model-catalog.js";
+
+export interface DirectAgentModelSelection {
+  readonly model: EveLanguageModel;
+  readonly modelContextWindowTokens: number;
+}
+
+/**
+ * Creates only the direct provider models in the application's reviewed allowlist.
+ * Model identifiers are mapped explicitly; callers cannot select arbitrary providers.
+ */
+export function createDirectAgentModelSelection(
+  modelId: AgentModelId,
+): DirectAgentModelSelection {
+  switch (modelId) {
+    case "openai/gpt-5.4-mini":
+      return {
+        model: openai(modelId),
+        modelContextWindowTokens: 400_000,
+      };
+    case "openai/gpt-5.5":
+      return {
+        model: openai(modelId),
+        modelContextWindowTokens: 1_050_000,
+      };
+    case "anthropic/claude-sonnet-5.5":
+      return {
+        model: anthropic(modelId),
+        modelContextWindowTokens: 1_000_000,
+      };
+  }
+}
+
+export function isDirectModelRoutingEnabled(
+  value: string | undefined = process.env.ENGINEERING_DIRECT_MODEL_ROUTING,
+): boolean {
+  return value === "direct";
+}
