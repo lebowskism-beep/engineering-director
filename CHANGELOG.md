@@ -165,3 +165,12 @@
 
 - Web and native application clients use Neon Bearer JWTs, and the self-hosted `withEve` proxy forwards those headers to the local Eve service. The Vercel output-service route has a platform-level OIDC caller, so `vercelOidc()` is retained only when `VERCEL=1`; the self-hosted runtime does not enable it.
 - Remove the legacy OIDC path after Vercel output routing is retired. Do not add host-neutral service authentication unless a real server-to-server caller exists in the target self-hosted topology. The remaining Vercel runtime dependencies are the sandbox provider and AI Gateway; this does not complete the Vercel exit.
+
+
+## Preview OAuth hosting checkpoint (2026-12-22)
+
+- Added a separate Next.js OAuth pages application with sign-in/sign-up, explicit consent, and a native authorization-code callback bridge. It uses the same supported Neon Next adapter and same-origin auth route as the main app.
+- Added production server integration checks for the three routes, no-store behavior, and anti-framing/no-referrer/noindex security headers. The earlier static-file test correctly failed because the app contains a server-side auth route; it was replaced with a production Next.js server test. The latest CI run is pending.
+- Created a free Render Preview web service in Ohio using a Render Blueprint. Render generates the private cookie-signing secret. The app is live at https://engineering-director-oauth-preview-xgbj.onrender.com.
+- Added that exact HTTPS origin to the isolated Neon Preview branch's trusted origins and configured its OAuth login and consent page URLs. The OAuth provider remains disabled; no resource audience or native public client has been registered because the API's OAuth access-token claim profile still needs validation.
+- Suspended the first, incorrectly configured static-server attempt after the corrected Next.js service went live. No paid hosting, custom domain, production deployment, or Production Neon Auth setting was changed.
