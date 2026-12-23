@@ -49,6 +49,10 @@ type CompanionCommand = {
   cancelledBySubject: string | null;
 };
 
+export function isCompanionCommandCancellable(command: Pick<CompanionCommand, "state">): boolean {
+  return command.state === "pending" || command.state === "claimed";
+}
+
 type PairingMaterial = {
   sessionId: string;
   tenantId: string;
@@ -345,7 +349,7 @@ export function UnrealCompanionPanel({
   }
 
   async function cancelCommand(command: CompanionCommand) {
-    if (command.state !== "pending" && command.state !== "claimed") return;
+    if (!isCompanionCommandCancellable(command)) return;
     if (pendingCancelCommandId) return;
     if (!window.confirm("Cancel this discovery command? A companion that has already claimed it will be unable to submit a valid result after cancellation.")) return;
     setPendingCancelCommandId(command.commandId);
@@ -504,7 +508,7 @@ export function UnrealCompanionPanel({
                 <div className="companion-project-actions">
                   {(() => {
                     const latestCommand = commands.find((command) => command.projectId === project.projectId);
-                    if (!latestCommand || (latestCommand.state !== "pending" && latestCommand.state !== "claimed")) return null;
+                    if (!latestCommand || !isCompanionCommandCancellable(latestCommand)) return null;
                     return (
                       <button
                         className="quiet-button danger-button"
