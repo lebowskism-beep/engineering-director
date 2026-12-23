@@ -5,6 +5,7 @@ import {
   findActiveUnrealBridgeDevicePublicKey,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
   listActiveUnrealBridgeDevices,
+  listActiveUnrealBridgeProjects,
   pruneExpiredUnrealBridgeNonces,
   registerUnrealBridgeProject,
   revokeUnrealBridgeDevice,
@@ -262,6 +263,56 @@ describe("Unreal bridge device inventory", () => {
   it("rejects invalid tenant scope before querying", async () => {
     const client = createClient([]);
     await expect(listActiveUnrealBridgeDevices(client.asClient, "bad")).rejects.toThrow("valid tenant");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+describe("Unreal bridge project inventory", () => {
+  it("returns bounded active project metadata and grant counts without paths or keys", async () => {
+    const client = createClient([{
+      projectId,
+      deviceId,
+      deviceName: "Build workstation",
+      displayName: "My Unreal Game",
+      registeredAt: "1800000000000",
+      activeGrantCount: 0,
+    }]);
+    await expect(listActiveUnrealBridgeProjects(client.asClient, tenantId)).resolves.toEqual([{
+      projectId,
+      deviceId,
+      deviceName: "Build workstation",
+      displayName: "My Unreal Game",
+      registeredAt: 1_800_000_000_000,
+      activeGrantCount: 0,
+    }]);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("project.status = 'active'");
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("tenant.status = 'active'");
+    expect(sql).toContain("LIMIT 200");
+    expect(sql).toContain("activeGrantCount");
+    expect(sql).not.toContain("public_key_pem");
+    expect(sql).not.toContain("project_path");
+    expect(values).toEqual([tenantId]);
+  });
+
+  it("rejects malformed stored project inventory rows", async () => {
+    const client = createClient([{
+      projectId: "bad",
+      deviceId,
+      deviceName: "Build workstation",
+      displayName: "My Unreal Game",
+      registeredAt: "1800000000000",
+      activeGrantCount: 0,
+    }]);
+    await expect(listActiveUnrealBridgeProjects(client.asClient, tenantId))
+      .rejects.toThrow("project inventory is malformed");
+  });
+
+  it("rejects invalid tenant scope before querying", async () => {
+    const client = createClient([]);
+    await expect(listActiveUnrealBridgeProjects(client.asClient, "bad"))
+      .rejects.toThrow("valid tenant");
     expect(client.query).not.toHaveBeenCalled();
   });
 });
