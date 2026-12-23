@@ -3,6 +3,7 @@ import {
   consumeUnrealBridgeNonce,
   findActiveUnrealBridgeDeviceIdentity,
   findActiveUnrealBridgeDevicePublicKey,
+  findActiveUnrealBridgeProjectForDevice,
   grantUnrealBridgeProjectDiscovery,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
   listActiveUnrealBridgeDevices,
@@ -383,5 +384,68 @@ describe("Unreal bridge owner-managed discovery grants", () => {
       client.asClient, tenantId, projectId, "bad", "owner",
     )).rejects.toThrow("revocation input is invalid");
     expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+describe("Unreal bridge device-scoped project discovery", () => {
+  it("returns only bounded metadata for an active project registered by the paired device", async () => {
+    const client = createClient([{
+      projectId,
+      deviceId,
+      displayName: "My Unreal Game",
+      registeredAt: "1800000000000",
+    }]);
+    await expect(findActiveUnrealBridgeProjectForDevice(
+      client.asClient,
+      tenantId,
+      deviceId,
+      projectId,
+    )).resolves.toEqual({
+      projectId,
+      deviceId,
+      displayName: "My Unreal Game",
+      registeredAt: 1_800_000_000_000,
+    });
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
+    expect(sql).toContain("project.status = 'active'");
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("tenant.status = 'active'");
+    expect(sql).not.toContain("project_path");
+    expect(sql).not.toContain("public_key_pem");
+    expect(values).toEqual([tenantId, projectId, deviceId]);
+  });
+
+  it("returns null when the project is not registered to that device", async () => {
+    const client = createClient([], 0);
+    await expect(findActiveUnrealBridgeProjectForDevice(
+      client.asClient,
+      tenantId,
+      deviceId,
+      projectId,
+    )).resolves.toBeNull();
+  });
+
+  it("rejects invalid scope and malformed stored metadata", async () => {
+    const invalid = createClient([]);
+    await expect(findActiveUnrealBridgeProjectForDevice(
+      invalid.asClient,
+      "bad",
+      deviceId,
+      projectId,
+    )).rejects.toThrow("valid scoped IDs");
+    expect(invalid.query).not.toHaveBeenCalled();
+
+    const malformed = createClient([{
+      projectId,
+      deviceId,
+      displayName: "bad\\nname",
+      registeredAt: "1800000000000",
+    }]);
+    await expect(findActiveUnrealBridgeProjectForDevice(
+      malformed.asClient,
+      tenantId,
+      deviceId,
+      projectId,
+    )).rejects.toThrow("metadata is malformed");
   });
 });
