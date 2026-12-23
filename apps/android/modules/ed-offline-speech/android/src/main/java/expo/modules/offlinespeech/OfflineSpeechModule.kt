@@ -38,7 +38,7 @@ class OfflineSpeechModule : Module() {
     Name("OfflineSpeechModule")
     Events("onPartialResult", "onSpeechState")
 
-    AsyncFunction("getCapabilitiesAsync") Coroutine {
+    AsyncFunction("getCapabilitiesAsync") Coroutine { ->
       val microphonePermissionGranted =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
           PackageManager.PERMISSION_GRANTED
