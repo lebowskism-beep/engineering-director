@@ -10,7 +10,9 @@
 ## 2026-12-23: Sprites durable exec recovery groundwork
 - [x] Add tenant-scoped metadata migration for remote exec process identity, lifecycle state, output offset, version, and attach lease.
 - [x] Define the fenced atomic repository transaction contract and explicit process recovery boundary.
-- [ ] Implement the SQL-backed repository with concurrent claim, lease renewal, offset CAS, and terminal-state tests.
+- [x] Implement the tenant/session/process-scoped SQL repository with idempotent process creation, session-info CAS, attachment leases, fencing versions, monotonic output-offset CAS, and terminal transitions.
+- [x] Add mocked repository contract tests for idempotency, lease winner/loser behavior, stale-owner fencing, offset monotonicity, pre-start failure, and duplicate terminal events.
+- [ ] Run concurrency and transaction tests against an isolated PostgreSQL/Neon Preview database; current tests mock the database client and do not prove live SQL concurrency.
 - [ ] Implement the injected Sprites WebSocket process adapter and byte-accurate reconnect tests.
 - [ ] Prove cancellation, output replay, file transfer, and 30-second recovery-window behavior before Eve provider integration.
 - [ ] Apply no migration to Neon and provision no Fly resources until separately authorized.
