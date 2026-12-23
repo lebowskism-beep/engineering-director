@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const MAX_UPROJECT_BYTES: u64 = 1024 * 1024;
 
@@ -173,11 +173,28 @@ mod tests {
         let real = temp_project_path("uproject");
         fs::create_dir_all(real.parent().expect("parent")).expect("directory");
         fs::write(&real, br#"{"FileVersion":3}"#).expect("descriptor");
-        let alias_root = real.parent().expect("parent").with_file_name("ProjectAlias");
+        let alias_root = real
+            .parent()
+            .expect("parent")
+            .with_file_name(format!("ed-unreal-project-alias-{}", Uuid::new_v4()));
         symlink(real.parent().expect("parent"), &alias_root).expect("root symlink");
         assert!(inspect_uproject(&alias_root.join("SampleGame.uproject")).is_err());
+        fs::remove_file(&alias_root).expect("remove root symlink");
 
-        fs::remove_file(&alias_root).expect("remove symlink");
+        let ancestor_alias = real
+            .parent()
+            .expect("parent")
+            .parent()
+            .expect("ancestor")
+            .join(format!("ed-unreal-ancestor-alias-{}", Uuid::new_v4()));
+        symlink(real.parent().expect("parent").parent().expect("ancestor"), &ancestor_alias)
+            .expect("ancestor symlink");
+        let ancestor_path = ancestor_alias
+            .join(real.parent().expect("parent").file_name().expect("root name"))
+            .join("SampleGame.uproject");
+        assert!(inspect_uproject(&ancestor_path).is_ok());
+
+        fs::remove_file(&ancestor_alias).expect("remove ancestor symlink");
         fs::remove_dir_all(real.parent().expect("parent")).expect("cleanup");
     }
 
