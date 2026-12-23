@@ -237,7 +237,11 @@ export function createNodeSpritesWebSocketFactory(
       resolveOpened = resolve;
       rejectOpened = reject;
     });
-    const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (timeout) clearTimeout(timeout);
+      options.signal?.removeEventListener("abort", onAbort);
+    };
     const onAbort = () => {
       if (settled) return;
       settled = true;
@@ -267,6 +271,15 @@ export function createNodeSpritesWebSocketFactory(
     }, { once: true });
     options.signal?.addEventListener("abort", onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
+    if (!settled) {
+      timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        socket.close();
+        rejectOpened(new SpritesExecConnectError("transient", "Sprites WebSocket handshake timed out."));
+      }, 10_000);
+    }
 
     return { socket, opened };
   };
@@ -293,11 +306,17 @@ export function createSpritesWebSocketConnector(
           authorization: `Bearer ${token}`,
           "sprites-api-version": API_VERSION,
         },
-        ...(request.signal ? { signal: request.signal } : {}),
+        signal,
         redirect: "error",
       });
     } catch (error) {
-      if (request.signal?.aborted) throw request.signal.reason ?? error;
+      if (request.signal?.aborted) {
+        const reason = request.signal.reason ?? error;
+        if (typeof reason === "object" && reason !== null && "name" in reason && reason.name === "TimeoutError") {
+          throw new SpritesExecConnectError("transient", "Sprites access verification timed out.");
+        }
+        throw reason;
+      }
       throw new SpritesExecConnectError("transient", "Unable to verify Sprites WebSocket access.");
     }
     if (!response.ok) {
@@ -312,6 +331,11 @@ export function createSpritesWebSocketConnector(
     if (request.signal?.aborted) {
       throw request.signal.reason ?? new Error("Operation aborted.");
     }
+    const defaultTimeout = AbortSignal.timeout(10_000);
+    const signal = request.signal
+      ? AbortSignal.any([request.signal, defaultTimeout])
+      : defaultTimeout;
+    const connectedRequest = { ...request, signal };
     if (request.sessionId === undefined) {
       const env = Object.entries(request.env ?? {});
       if (env.length > 0 && !options.allowEnvironmentInQuery) {
@@ -328,7 +352,7 @@ export function createSpritesWebSocketConnector(
         throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
       }
     }
-    await verifyUpgradeAccess(request);
+    await verifyUpgradeAccess(connectedRequest);
 
     const path = request.sessionId === undefined
       ? `sprites/${encodeURIComponent(request.spriteName)}/exec`
