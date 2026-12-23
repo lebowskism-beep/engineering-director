@@ -19,6 +19,10 @@ import {
   type SessionView,
 } from "eve/events";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
+import {
+  applyInteractionLifecycleEvent,
+  createInteractionLifecycle,
+} from "../../src/mobile/interaction-lifecycle";
 import { NativeInteractionQueue } from "./NativeInteractionQueue";
 
 const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
@@ -40,11 +44,6 @@ type Props = {
     setItemAsync(key: string, value: string): Promise<void>;
     deleteItemAsync(key: string): Promise<void>;
   };
-};
-
-type InteractionLifecycle = {
-  responseToInteraction: Map<string, string>;
-  awaitingSettlement: Set<string>;
 };
 
 function eventRecord(event: SessionStreamEvent): Record<string, unknown> {
@@ -70,34 +69,6 @@ function eventPosition(event: SessionStreamEvent): string {
     }
   }
   return event.type;
-}
-
-function updateInteractionLifecycle(
-  event: ReceivedEvent,
-  lifecycle: InteractionLifecycle,
-): void {
-  const data = typeof event.data === "object" && event.data !== null
-    ? event.data as Record<string, unknown>
-    : {};
-  if (event.type === "response.submitted") {
-    if (typeof data.responseId === "string" && typeof data.interactionId === "string") {
-      lifecycle.responseToInteraction.set(data.responseId, data.interactionId);
-      lifecycle.awaitingSettlement.add(data.interactionId);
-    }
-    return;
-  }
-  if (event.type === "response.settled") {
-    if (typeof data.responseId !== "string") return;
-    const interactionId = lifecycle.responseToInteraction.get(data.responseId);
-    lifecycle.responseToInteraction.delete(data.responseId);
-    if (interactionId && data.outcome !== "applied") {
-      lifecycle.awaitingSettlement.delete(interactionId);
-    }
-    return;
-  }
-  if (event.type === "interaction.settled" && typeof data.interactionId === "string") {
-    lifecycle.awaitingSettlement.delete(data.interactionId);
-  }
 }
 
 function projectPendingInteractions(view: SessionView): Interaction[] {
@@ -174,10 +145,7 @@ export function AgentWorkspace(props: Props) {
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
   const [awaitingSettlementIds, setAwaitingSettlementIds] = useState<string[]>([]);
   const viewRef = useRef<SessionView>(emptySessionView());
-  const lifecycleRef = useRef<InteractionLifecycle>({
-    responseToInteraction: new Map(),
-    awaitingSettlement: new Set(),
-  });
+  const lifecycleRef = useRef(createInteractionLifecycle());
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
     baseUrl: props.baseUrl,
@@ -200,13 +168,7 @@ export function AgentWorkspace(props: Props) {
         if (!active) return;
         const received = snapshot.events as unknown as ReceivedEvent[];
         viewRef.current = foldEvents(emptySessionView(), received);
-        lifecycleRef.current = {
-          responseToInteraction: new Map(),
-          awaitingSettlement: new Set(),
-        };
-        for (const event of received) {
-          updateInteractionLifecycle(event, lifecycleRef.current);
-        }
+        lifecycleRef.current = createInteractionLifecycle(received);
         setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
         setInteractions(projectPendingInteractions(viewRef.current));
         setSessionId(savedId);
@@ -228,7 +190,7 @@ export function AgentWorkspace(props: Props) {
     for await (const event of response.stream()) {
       const received = event as unknown as ReceivedEvent;
       viewRef.current = foldEvents(viewRef.current, [received]);
-      updateInteractionLifecycle(received, lifecycleRef.current);
+      applyInteractionLifecycleEvent(received, lifecycleRef.current);
       setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
       setInteractions(projectPendingInteractions(viewRef.current));
       setLines((current) => applyEvent(current, event));
@@ -277,10 +239,7 @@ export function AgentWorkspace(props: Props) {
         session = created.session;
         response = created.delivery;
         viewRef.current = emptySessionView();
-        lifecycleRef.current = {
-          responseToInteraction: new Map(),
-          awaitingSettlement: new Set(),
-        };
+        lifecycleRef.current = createInteractionLifecycle();
         setInteractions([]);
         setAwaitingSettlementIds([]);
         setSessionId(session.id);
@@ -331,10 +290,7 @@ export function AgentWorkspace(props: Props) {
     try {
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
       viewRef.current = emptySessionView();
-      lifecycleRef.current = {
-        responseToInteraction: new Map(),
-        awaitingSettlement: new Set(),
-      };
+      lifecycleRef.current = createInteractionLifecycle();
       setAwaitingSettlementIds([]);
       setInteractions([]);
       setSessionId(null);
