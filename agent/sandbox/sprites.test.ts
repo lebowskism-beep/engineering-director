@@ -159,7 +159,7 @@ describe("Sprites Eve session sandbox provider", () => {
       spriteId: sprite.id,
       spriteName: sprite.name,
       externalGroupId: sprite.externalGroupId,
-      outcome: "lost",
+      outcome: "cancelled",
       errorCode: "sandbox_idle_stopped",
     }));
     expect(finishSessionProcesses).toHaveBeenNthCalledWith(2, expect.objectContaining({
@@ -168,7 +168,7 @@ describe("Sprites Eve session sandbox provider", () => {
       spriteId: sprite.id,
       spriteName: sprite.name,
       externalGroupId: sprite.externalGroupId,
-      outcome: "lost",
+      outcome: "cancelled",
       errorCode: "sandbox_session_ended",
     }));
   });
