@@ -201,3 +201,11 @@
 - Added an Android CI workflow to verify Expo compatibility, typecheck, bundle the app, prebuild Android, assemble a debug APK, and publish the APK as a short-lived workflow artifact.
 - Verified Expo package compatibility, TypeScript, and Metro Android bundle export in bootstrap CI run `51212191443`. The Gradle APK build and physical-device authentication test have not yet passed.
 - The Preview callback still uses the custom `engineeringdirector://oauth/callback` scheme. A verified HTTPS Android App Link and release signing fingerprint are mandatory before public release; no release signing key has been generated or stored.
+
+## Native Android debug APK and platform verification (2026-12-22)
+
+- Android native CI run #51213048749 passed on commit `4ae5b1453f33a5427ed814cb3c04e453c46eb238`, including Expo dependency validation, TypeScript, Metro bundle export, native Android prebuild, Gradle `assembleDebug`, and artifact upload.
+- Published the 48,884,530-byte `engineering-director-android-debug` workflow artifact. GitHub artifact SHA-256: `8277a477918b4066f86a6fdecdba9295cab9bc65db3b2112c98b2c0614ffda0f`. Retention expires 2027-01-06.
+- Main platform CI run #51213048863 passed on the same commit, including PostgreSQL schema/migrations, typecheck, unit tests, Eve/Nitro and Next.js builds, OAuth-pages production-server test, self-hosted health/internal-route checks, durable Workflow eval, and forced-process-restart recovery.
+- Updated draft PR #29 to record the verified artifact, test runs, and remaining release gates.
+- Physical-device installation, real native sign-in/refresh, and live agent streaming remain unverified. The artifact is a debug build, not a release APK.
