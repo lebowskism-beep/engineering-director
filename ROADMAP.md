@@ -248,3 +248,6 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Implement and test the complete Eve provider lifecycle before any runtime wiring.
 - [ ] Obtain explicit authorization before provisioning a no-customer-data Fly proof resource.
 - Contract detail: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
+
+- [x] Add a dependency-free Sprites exec WebSocket frame codec for raw stdout/stderr bytes, exit status, initial session metadata, stdin, and EOF.
+- [x] Add focused protocol tests for binary preservation, malformed frames, session-info validation, and stdin framing. CI runs #51263231272 and #51263231308 are queued/pending on this checkpoint; do not treat the tests as passed until those runs finish.
