@@ -351,7 +351,7 @@ export async function listUnrealBridgeCommands(
   if (!isValidTenantId(tenantId) ||
       requestedBySubject.length < 1 ||
       requestedBySubject.length > 255 ||
-      /[\\u0000-\\u001f\\u007f]/.test(requestedBySubject) ||
+      /[\u0000-\u001f\u007f]/.test(requestedBySubject) ||
       (projectId !== undefined && !validUuid(projectId)) ||
       !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
     throw new Error("Unreal bridge command history scope is invalid.");
