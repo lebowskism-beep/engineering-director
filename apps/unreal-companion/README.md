@@ -64,7 +64,23 @@ Remove only the local mapping:
 ed-unreal-companion unlink-project --project-id <server-project-id> --device-id <paired-device-id>
 ```
 
-Unlinking does not delete server metadata or revoke project grants. A tenant owner/admin can separately grant or revoke the initial read-only `project:discover` capability from the Engineering Director project inventory. That grant currently authorizes the server-side request check only; it does not transfer project files or discover the local project over a live connection.
+Unlinking does not delete server metadata or revoke project grants.
+
+## Read-only project discovery
+
+A tenant owner/admin can grant or revoke the `project:discover` capability from the Engineering Director project inventory. When granted, the dashboard displays the discovery grant ID. Use it with the paired device ID and server project ID:
+
+```sh
+ed-unreal-companion discover-project \
+  --server-url https://your-engineering-director-origin \
+  --device-id <paired-device-id> \
+  --project-id <server-project-id> \
+  --grant-id <read-only-discovery-grant-id>
+```
+
+The companion signs the request with the paired device key held in the OS credential store. The server checks the device signature, replay nonce, tenant/device/project association, and active read-only grant. It returns only the registered project ID, display name, device ID, and registration time. If a matching local registry record exists, the companion revalidates its project root and descriptor before displaying the local path.
+
+This is a signed HTTPS metadata-discovery operation, not a persistent live connection. It does not read or transfer project files, execute commands, create assets, control Unreal Editor, build the project, or package a game.
 
 ## Recovery
 
