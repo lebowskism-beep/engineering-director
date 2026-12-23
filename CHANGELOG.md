@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: Polished ceramic spacecraft finish
+- Refined the existing white-and-silver theme with pearl-white surface gradients, subtle specular highlights, soft inset bevels, and low-contrast graphite shadows.
+- Standardized the global light palette so secondary and less-common controls inherit the same cool-gray material system.
+- Kept the treatment restrained: no neon glow, heavy outlines, or changes to application behavior.
+- Verification pending CI and refreshed Preview.
+
 ## 2026-12-23: fixed sign-in viewport
 - Locked the sign-in and account-creation surface to the visible viewport with safe-area-aware spacing and disabled document scrolling/overscroll.
 - Added compact-height spacing adjustments so the card remains composed on shorter screens without introducing an inner scroll area.
