@@ -87,6 +87,17 @@ describe("Unreal companion command management", () => {
     );
   });
 
+  it("denies command history to an authenticated non-owner", async () => {
+    mocks.listUnrealBridgeCommands.mockResolvedValue(null);
+    const req = new Request("https://app.example.test/api/unreal/bridge/commands", {
+      headers: {
+        authorization: "Bearer user-access-token",
+        "x-engineering-director-tenant": tenantId,
+      },
+    });
+    expect((await GET(req)).status).toBe(403);
+  });
+
   it("rejects malformed command history filters before querying", async () => {
     const req = new Request("https://app.example.test/api/unreal/bridge/commands?projectId=bad&limit=100", {
       headers: {
