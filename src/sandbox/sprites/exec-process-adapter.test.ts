@@ -19,6 +19,8 @@ const identity = {
 function registryFixture(existing = false) {
   const state: Record<string, unknown> = {
     ...identity,
+    eveCallId: null,
+    payloadHash: null,
     execSessionId: null,
     state: "starting",
     outputOffset: "0",
