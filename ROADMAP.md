@@ -267,10 +267,10 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Add CI migration application and PostgreSQL constraint tests for tenant binding, uniqueness, lifecycle invariants, and offsets. Multi-worker concurrency still needs a live shared-database test.
 - [x] Implement the injected Sprites exec process coordinator: idempotent spawn intent, session-info persistence, attachment leases, raw stdout/stderr streaming, combined byte-offset persistence, transient reconnect, stdin EOF, and remote-kill contract.
 - [x] Add fake-socket tests for initial output, exit persistence, transient reconnect from the committed offset, and duplicate-spawn refusal. Latest adapter tests are awaiting CI verification.
-- [ ] Implement the concrete authenticated WebSocket connector and validate the exact Sprites 2 handshake/query contract.
+- [x] Implement the concrete authenticated Undici WebSocket connector and validate the Sprites 2 handshake/query contract.
 - [ ] Add fault-injection tests for cancellation, worker crash between stream delivery and offset commit, lease expiry, token refresh, and remote process-tree termination.
-- [ ] Implement safe binary file transfer and path validation.
-- [ ] Implement and test the complete Eve provider lifecycle before any runtime wiring.
+- [x] Implement workspace-scoped binary file transfer and path validation through exec stdin, atomic replacement, and symlink containment.
+- [x] Implement and test the initial Eve provider lifecycle behind an explicit opt-in. Live provider conformance and crash-safe in-flight command recovery remain outstanding.
 - [ ] Obtain explicit authorization before provisioning a no-customer-data Fly proof resource.
 - Contract detail: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
 
@@ -298,8 +298,21 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Reject environment forwarding until a separate secret-delivery contract exists. Do not pass credentials in query strings.
 - [x] Implement workspace-scoped read/write/remove operations with binary preservation, size limits, lexical path checks, remote realpath/symlink checks, and explicit recursive-delete semantics.
 - [x] Write workspace files through exec stdin as the sandbox user using a temporary file and atomic rename. Do not use the Sprites 2 HTTP file-write endpoint for ordinary workspace files because it creates root-owned files.
-- [ ] Add bounded WebSocket output buffering and stdin backpressure, plus fault-injection for cancellation and worker failure between stream delivery and offset commit.
+- [x] Add bounded WebSocket output buffering and stdin backpressure.
+- [ ] Add fault-injection for worker failure between stream delivery and offset commit.
 - [ ] Complete shared-database concurrency tests, token-refresh recovery tests, and process-tree termination tests.
-- [ ] Wire the tested transport/filesystem adapters into the full Eve provider lifecycle; no runtime integration is claimed yet.
+- [x] Wire the tested transport/filesystem adapters into the Eve session provider behind `ENGINEERING_DIRECTOR_SANDBOX_PROVIDER=sprites`.
+- [ ] Implement a first-party durable command tool keyed by Eve `ctx.callId`; `SandboxConnection.spawn()` handles remain in worker memory and cannot currently be restored after a worker crash.
 - [ ] Await CI for the latest connector/filesystem changes. No Neon migration or live Sprite resource has been created.
 - Contract: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
+
+
+## Current Sprites provider checkpoint (2026-12-23)
+
+- [x] Tenant-bound session registration and deterministic Sprite identity.
+- [x] Fail-closed resume: verify exact Sprite identity and deny-all policy before starting an existing stopped resource; never recreate a missing resource during resume.
+- [x] Idle stop and session-end delete with active process registry fencing.
+- [x] Reject command working directories outside the workspace and reject environment forwarding until a secret-safe transport exists.
+- [ ] Latest CI and Android APK verification must pass before considering this checkpoint validated.
+- [ ] No live Sprite, Fly account, token, or paid resource has been provisioned. Sprites 2 compliance/data-residency limitations must be resolved before production use.
+- [ ] Provider resume restores the sandbox session, not an in-flight Eve process handle. A durable command service and output-chunk ledger are still required for worker-crash-safe execution.
