@@ -1,0 +1,84 @@
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import {
+  consumeUnrealBridgeNonce,
+  findActiveUnrealBridgeDevicePublicKey,
+  hasActiveUnrealBridgeProjectDiscoveryGrant,
+} from "../db/unreal-bridge.js";
+import { isValidTenantId } from "../db/tenant-memberships.js";
+import {
+  verifyUnrealBridgeSignedRequest,
+  type UnrealBridgeSignedRequest,
+} from "./bridge-auth.js";
+import type { UnrealBridgeV2Request } from "./bridge-protocol-v2.js";
+
+export type UnrealBridgeAuthorizationResult =
+  | { readonly ok: true; readonly request: UnrealBridgeV2Request }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "invalid_tenant"
+        | "invalid_envelope"
+        | "device_not_authorized"
+        | "invalid_signature"
+        | "replayed_request"
+        | "grant_denied"
+        | "storage_unavailable";
+    };
+
+/**
+ * Authenticate and authorize a protocol-v2 request inside one database
+ * transaction. The transaction must remain open for this entire function so
+ * the device/membership/grant share locks and nonce insert form one consistent
+ * authorization decision. The caller must dispatch only the returned request.
+ */
+export async function authorizeUnrealBridgeRequest(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  value: unknown,
+  now = Date.now(),
+): Promise<UnrealBridgeAuthorizationResult> {
+  if (!isValidTenantId(tenantId)) return { ok: false, reason: "invalid_tenant" };
+  if (
+    typeof value !== "object" || value === null || Array.isArray(value) ||
+    !("request" in value) ||
+    typeof value.request !== "object" || value.request === null || Array.isArray(value.request) ||
+    !("deviceId" in value.request) || typeof value.request.deviceId !== "string"
+  ) return { ok: false, reason: "invalid_envelope" };
+
+  try {
+    const deviceId = value.request.deviceId;
+    const publicKeyPem = await findActiveUnrealBridgeDevicePublicKey(client, tenantId, deviceId);
+    if (!publicKeyPem) return { ok: false, reason: "device_not_authorized" };
+
+    const verified = await verifyUnrealBridgeSignedRequest(
+      value as UnrealBridgeSignedRequest,
+      publicKeyPem,
+      (claim) => consumeUnrealBridgeNonce(client, claim),
+      now,
+    );
+    if (!verified.ok) {
+      if (verified.reason === "invalid_envelope") return { ok: false, reason: "invalid_envelope" };
+      if (verified.reason === "invalid_signature" || verified.reason === "invalid_public_key") {
+        return { ok: false, reason: "invalid_signature" };
+      }
+      if (verified.reason === "replayed_request") return { ok: false, reason: "replayed_request" };
+      return { ok: false, reason: "storage_unavailable" };
+    }
+
+    if (verified.request.command === "capabilities") {
+      return { ok: true, request: verified.request };
+    }
+
+    const granted = await hasActiveUnrealBridgeProjectDiscoveryGrant(client, {
+      tenantId,
+      deviceId: verified.request.deviceId,
+      projectId: verified.request.projectId,
+      grantId: verified.request.grantId,
+    });
+    if (!granted) return { ok: false, reason: "grant_denied" };
+
+    return { ok: true, request: verified.request };
+  } catch {
+    return { ok: false, reason: "storage_unavailable" };
+  }
+}
