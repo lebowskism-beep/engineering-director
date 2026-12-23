@@ -69,6 +69,8 @@ export interface SpritesWebSocketConnectorOptions {
   token: string;
   webSocketFactory: SpritesWebSocketFactory;
   fetch?: typeof globalThis.fetch;
+  /** Explicitly opt in to placing environment values in the provider's URL query string. */
+  allowEnvironmentInQuery?: boolean;
 }
 
 function mapHttpFailure(status: number, message: string): SpritesExecConnectError {
@@ -214,6 +216,20 @@ export function createSpritesWebSocketConnector(
       : `/sprites/${encodeURIComponent(request.spriteName)}/exec/${encodeURIComponent(request.sessionId)}`;
     const url = new URL(path, API_BASE_URL);
     if (request.sessionId === undefined) {
+      const env = Object.entries(request.env ?? {});
+      if (env.length > 0 && !options.allowEnvironmentInQuery) {
+        throw new SpritesExecConnectError(
+          "rejected",
+          "Refusing to place process environment values in the Sprites WebSocket URL without explicit opt-in.",
+        );
+      }
+      if (env.length > 64 || env.some(([key, value]) =>
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+        typeof value !== "string" ||
+        value.includes("\\u0000")
+      )) {
+        throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
+      }
       // Eve supplies a Bash script. Pass it as one argument rather than
       // interpolating user-controlled values into the transport URL structure.
       url.searchParams.append("cmd", "/bin/bash");
@@ -221,7 +237,7 @@ export function createSpritesWebSocketConnector(
       url.searchParams.append("cmd", request.command!);
       url.searchParams.set("dir", request.workingDirectory!);
       url.searchParams.set("tty", "false");
-      for (const [key, value] of Object.entries(request.env ?? {})) {
+      for (const [key, value] of env) {
         url.searchParams.append("env", `${key}=${value}`);
       }
     } else if (request.outputOffset !== undefined) {
@@ -241,6 +257,10 @@ export function createSpritesWebSocketConnector(
       throw mapFactoryFailure(error);
     }
 
+    if (socket.readyState !== 1) {
+      socket.close();
+      throw new SpritesExecConnectError("transient", "Sprites WebSocket factory returned before the upgrade was ready.");
+    }
     socket.binaryType = "arraybuffer";
     if (request.signal?.aborted) {
       socket.close();
