@@ -185,7 +185,9 @@ describe("Unreal bridge durable command queue", () => {
     expect(db.query).not.toHaveBeenCalled();
   });
   it("lists bounded owner/admin command history with metadata-only results", async () => {
-    const db = clientWith([{
+    const db = clientWith([
+      { rows: [{ user_subject: "owner-subject" }], rowCount: 1 },
+      {
       rows: [{
         id: commandId,
         device_id: deviceId,
@@ -226,8 +228,16 @@ describe("Unreal bridge durable command queue", () => {
       requestedBySubject: "owner-subject",
       cancelledBySubject: null,
     })]);
-    expect(db.query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
-    expect(db.query.mock.calls[0]?.[1]).toEqual([tenantId, "owner-subject", projectId, 10]);
+    expect(db.query).toHaveBeenCalledTimes(2);
+    expect(db.query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
+    expect(db.query.mock.calls[1]?.[1]).toEqual([tenantId, "owner-subject", projectId, 10]);
+  });
+
+  it("does not reveal command history to a non-owner/admin member", async () => {
+    const db = clientWith([{ rows: [], rowCount: 0 }]);
+    await expect(listUnrealBridgeCommands(db.value, tenantId, "member-subject"))
+      .resolves.toBeNull();
+    expect(db.query).toHaveBeenCalledTimes(1);
   });
 
   it("rejects invalid command history filters", async () => {
