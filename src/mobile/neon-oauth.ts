@@ -97,6 +97,7 @@ function validateAppCallbackUri(value: string): string {
   if (
     url.protocol !== "engineeringdirector:" ||
     url.hostname !== "oauth" ||
+    url.port ||
     url.pathname !== "/callback" ||
     url.username ||
     url.password ||
