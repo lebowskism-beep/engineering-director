@@ -1,5 +1,5 @@
 import {
-  advanceSpritesExecOutputOffset,
+  appendSpritesExecOutputChunk,
   claimSpritesExecAttachment,
   createStartingSpritesExec,
   finishSpritesExec,
@@ -7,6 +7,7 @@ import {
   findSpritesExec,
   recordSpritesExecSession,
   renewSpritesExecAttachment,
+  listSpritesExecOutputChunks,
   type SpritesExecIdentity,
   type SpritesExecRecord,
   type SpritesExecScope,
@@ -409,6 +410,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     socket: SpritesExecSocket,
     signal?: AbortSignal,
     stdinEnabled = false,
+    replayPersistedOutput = false,
   ): SpritesExecProcess {
     const stdout = createByteChannel(1024 * 1024, () => { void kill().catch(() => undefined); });
     const stderr = createByteChannel(1024 * 1024, () => { void kill().catch(() => undefined); });
@@ -515,26 +517,26 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       }
 
       if (frame.data.byteLength === 0) return;
-      const expectedOffset = currentRecord.outputOffset;
-      const nextOffset = expectedOffset + frame.data.byteLength;
-      if (!Number.isSafeInteger(nextOffset)) {
-        throw new SpritesExecAdapterError("provider_failed", "Sprites output offset exceeded safe integer bounds.");
+      // Commit each bounded binary chunk before exposing it to the consumer.
+      // The offset and byte ledger row share one SQL transaction, so recovery
+      // never skips bytes that were acknowledged by the database.
+      for (let offset = 0; offset < frame.data.byteLength; offset += 64 * 1024) {
+        const bytes = frame.data.subarray(offset, Math.min(offset + 64 * 1024, frame.data.byteLength));
+        const persisted = await options.withTransaction((client) =>
+          appendSpritesExecOutputChunk(client, {
+            ...scope,
+            owner: options.workerId,
+            expectedVersion: currentRecord.version,
+            expectedOffset: currentRecord.outputOffset,
+            channel: frame.type,
+            bytes,
+          }),
+        );
+        assertUpdated(persisted, "stale_worker", "The Sprites output stream lost its database fencing lease.");
+        currentRecord = persisted.record;
+        if (frame.type === "stdout") await pushWithHeartbeat(stdout, bytes);
+        else await pushWithHeartbeat(stderr, bytes);
       }
-      // Enqueue before committing the offset. A crash in this narrow window
-      // can replay a chunk, but committing first could permanently lose it.
-      if (frame.type === "stdout") await pushWithHeartbeat(stdout, frame.data);
-      else await pushWithHeartbeat(stderr, frame.data);
-      const advanced = await options.withTransaction((client) =>
-        advanceSpritesExecOutputOffset(client, {
-          ...scope,
-          owner: options.workerId,
-          expectedVersion: currentRecord.version,
-          expectedOffset,
-          nextOffset,
-        }),
-      );
-      assertUpdated(advanced, "stale_worker", "The Sprites output stream lost its database fencing lease.");
-      currentRecord = advanced.record;
     }
 
     async function nextWithHeartbeat(
@@ -557,6 +559,38 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
 
     async function pump(): Promise<void> {
       try {
+        if (replayPersistedOutput) {
+          // Replay only the bytes committed before this worker claimed the
+          // attachment. The live socket is already attached at that offset.
+          const replayUntilOffset = currentRecord.outputOffset;
+          let replayOffset = 0;
+          while (replayOffset < replayUntilOffset) {
+            const page = await options.withTransaction((client) =>
+              listSpritesExecOutputChunks(client, {
+                ...scope,
+                fromOffset: replayOffset,
+                limit: 128,
+              }),
+            );
+            if (page.length === 0) {
+              throw new SpritesExecAdapterError(
+                "session_lost",
+                "The durable output ledger has a gap; refusing to present incomplete command output.",
+              );
+            }
+            for (const chunk of page) {
+              if (chunk.startOffset !== replayOffset || chunk.endOffset > replayUntilOffset) {
+                throw new SpritesExecAdapterError(
+                  "session_lost",
+                  "The durable output ledger is not contiguous; refusing to replay ambiguous output.",
+                );
+              }
+              if (chunk.channel === "stdout") await pushWithHeartbeat(stdout, chunk.bytes);
+              else await pushWithHeartbeat(stderr, chunk.bytes);
+              replayOffset = chunk.endOffset;
+            }
+          }
+        }
         let reconnectStartedAt: number | null = null;
         while (!settled) {
           const iterator = activeSocket!.events[Symbol.asyncIterator]();
@@ -972,7 +1006,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           }
         })(),
       };
-      return createProcess(currentRecord, wrappedSocket, input.signal);
+      return createProcess(currentRecord, wrappedSocket, input.signal, false, true);
     },
   };
 }

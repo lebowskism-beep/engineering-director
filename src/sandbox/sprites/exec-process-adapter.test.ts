@@ -29,6 +29,7 @@ function registryFixture(existing = false) {
     errorCode: null,
   };
   const queries: string[] = [];
+  const chunks: Array<{ sequence: string; startOffset: string; endOffset: string; channel: string; bytes: Uint8Array }> = [];
   const query = vi.fn(async (sql: string, values: unknown[] = []) => {
     queries.push(sql);
     if (sql.includes("INSERT INTO app.sprites_exec_processes")) {
@@ -67,6 +68,32 @@ function registryFixture(existing = false) {
       state.version = String(Number(state.version) + 1);
       return { rows: [{ ...state }], rowCount: 1 };
     }
+    if (sql.includes("INSERT INTO app.sprites_exec_output_chunks")) {
+      chunks.push({
+        sequence: String(values[3]),
+        startOffset: String(values[4]),
+        endOffset: String(values[5]),
+        channel: String(values[6]),
+        bytes: new Uint8Array(values[7] as Uint8Array),
+      });
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("FROM app.sprites_exec_output_chunks")) {
+      const fromOffset = Number(values[3]);
+      const limit = Number(values[4]);
+      const page = chunks
+        .filter((chunk) => Number(chunk.startOffset) >= fromOffset)
+        .sort((left, right) => Number(left.startOffset) - Number(right.startOffset))
+        .slice(0, limit)
+        .map((chunk) => ({
+          sequence: chunk.sequence,
+          startOffset: chunk.startOffset,
+          endOffset: chunk.endOffset,
+          channel: chunk.channel,
+          bytes: chunk.bytes,
+        }));
+      return { rows: page, rowCount: page.length };
+    }
     if (sql.includes("SET lifecycle_state = $6")) {
       state.state = values[5];
       state.exitCode = values[6] ?? null;
@@ -88,6 +115,7 @@ function registryFixture(existing = false) {
   return {
     state,
     queries,
+    chunks,
     withTransaction: <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => work(client),
   };
 }
@@ -158,6 +186,8 @@ describe("Sprites exec process adapter", () => {
     expect(stdout).toEqual(Uint8Array.of(0, 255, 65));
     expect(stderr).toEqual(Uint8Array.of(195, 40));
     expect(db.state.outputOffset).toBe("5");
+    expect(db.chunks.map((chunk) => [chunk.startOffset, chunk.endOffset, chunk.channel]))
+      .toEqual([["0", "3", "stdout"], ["3", "5", "stderr"]]);
     expect(db.state.state).toBe("exited");
     expect(db.state.exitCode).toBe(7);
     expect(connector.connect).toHaveBeenCalledWith(expect.objectContaining({
@@ -412,6 +442,53 @@ describe("Sprites exec process adapter", () => {
     expect(db.state.state).toBe("exited");
     expect(db.state.outputOffset).toBe("3");
     expect(connection.send).toHaveBeenCalledWith(Uint8Array.of(4));
+  });
+
+
+  it("replays committed binary output after a worker restart before streaming new bytes", async () => {
+    const db = registryFixture();
+    db.state.execSessionId = "remote-exec-1";
+    db.state.state = "running";
+    db.state.outputOffset = "4";
+    db.state.version = "3";
+    db.state.attachOwner = "worker-old";
+    db.state.attachLeaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+    db.chunks.push(
+      { sequence: "0", startOffset: "0", endOffset: "2", channel: "stdout", bytes: Uint8Array.of(0, 255) },
+      { sequence: "2", startOffset: "2", endOffset: "4", channel: "stderr", bytes: Uint8Array.of(195, 40) },
+    );
+    const connection = socket([
+      sessionInfo(),
+      binary([3, 65]),
+      binary([3, 0]),
+    ]);
+    const connector = {
+      connect: vi.fn(async () => connection),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-new",
+    });
+    const process = await adapter.resume({
+      scope: {
+        tenantId: identity.tenantId,
+        eveSessionId: identity.eveSessionId,
+        providerProcessId: identity.providerProcessId,
+      },
+    });
+    const [stdout, stderr, exit] = await Promise.all([
+      readBytes(process.stdout),
+      readBytes(process.stderr),
+      process.wait(),
+    ]);
+    expect(stdout).toEqual(Uint8Array.of(0, 255, 65));
+    expect(stderr).toEqual(Uint8Array.of(195, 40));
+    expect(exit).toEqual({ exitCode: 0 });
+    expect(connector.connect).toHaveBeenCalledWith(expect.objectContaining({ outputOffset: 4 }));
+    expect(db.chunks.map((chunk) => [chunk.startOffset, chunk.endOffset]))
+      .toEqual([["0", "2"], ["2", "4"], ["4", "5"]]);
   });
 
 });
