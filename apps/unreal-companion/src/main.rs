@@ -11,6 +11,7 @@ use engineering_director_unreal_companion::{
         validate_project_registration_url, validate_server_url, PairingPayload, PairingResponse,
     },
     project::inspect_uproject,
+    local_registry::{default_registry_path, inspect_registered_project, list_projects, register_project as link_local_project, unlink_project},
 };
 use reqwest::{redirect::Policy, Client, StatusCode};
 use rpassword::prompt_password;
@@ -48,6 +49,33 @@ enum Command {
         device_id: String,
     },
     /// Register an explicitly selected local .uproject descriptor with the paired device.
+    /// Link an already server-registered project to this local machine (recovery path).
+    LinkProject {
+        #[arg(long)]
+        project_id: String,
+        #[arg(long)]
+        device_id: String,
+        #[arg(long)]
+        tenant_id: String,
+        #[arg(long)]
+        project_file: PathBuf,
+    },
+    /// List locally registered Unreal projects.
+    ListProjects,
+    /// Inspect and revalidate a locally registered project.
+    InspectProject {
+        #[arg(long)]
+        project_id: String,
+        #[arg(long)]
+        device_id: String,
+    },
+    /// Remove a local project link. This does not delete server metadata or revoke grants.
+    UnlinkProject {
+        #[arg(long)]
+        project_id: String,
+        #[arg(long)]
+        device_id: String,
+    },
     RegisterProject {
         /// Engineering Director origin, for example https://app.example.com
         #[arg(long)]
@@ -73,6 +101,45 @@ async fn main() -> Result<()> {
             promote_pending_key(&session_id, &device_id)
                 .context("Could not promote the pending key in the OS credential store.")?;
             println!("Recovered the paired device key for {device_id}.");
+            Ok(())
+        }
+        Command::LinkProject { project_id, device_id, tenant_id, project_file } => {
+            let path = default_registry_path()?;
+            let record = link_local_project(&path, &project_id, &device_id, &tenant_id, &project_file)?;
+            println!("Linked '{}' locally as {}.", record.display_name, record.server_project_id);
+            Ok(())
+        }
+        Command::ListProjects => {
+            let path = default_registry_path()?;
+            let projects = list_projects(&path)?;
+            if projects.is_empty() {
+                println!("No local Unreal projects are registered.");
+            } else {
+                for project in projects {
+                    println!("{}  {}  [{}]  {}", project.server_project_id, project.display_name, project.device_id, project.canonical_root.display());
+                }
+            }
+            Ok(())
+        }
+        Command::InspectProject { project_id, device_id } => {
+            let path = default_registry_path()?;
+            let project = inspect_registered_project(&path, &project_id, &device_id)?;
+            println!("Project: {}", project.display_name);
+            println!("Server project ID: {}", project.server_project_id);
+            println!("Device ID: {}", project.device_id);
+            println!("Tenant ID: {}", project.tenant_id);
+            println!("Local root: {}", project.canonical_root.display());
+            println!("Descriptor: {}", project.descriptor_relative_path.display());
+            println!("Descriptor revalidation: passed");
+            Ok(())
+        }
+        Command::UnlinkProject { project_id, device_id } => {
+            let path = default_registry_path()?;
+            if unlink_project(&path, &project_id, &device_id)? {
+                println!("Removed the local project link. Server metadata and grants were not changed.");
+            } else {
+                println!("No matching local project link was found.");
+            }
             Ok(())
         }
         Command::RegisterProject {
@@ -151,12 +218,17 @@ async fn register_project(server_url: &str, device_id: &str, project_file: &Path
         bail!("The server returned an invalid project registration result.");
     }
 
+    let registry_path = default_registry_path()?;
+    let local_record = match link_local_project(&registry_path, &registered.project_id, device_id, &tenant_id, project_file) {
+        Ok(record) => record,
+        Err(error) => bail!("The server registered project {} but the local registry could not be updated: {error}. Recover by running link-project --project-id {} --device-id {} --tenant-id {} --project-file <path>.", registered.project_id, registered.project_id, device_id, tenant_id),
+    };
     println!(
         "Registered local Unreal project '{}' as {} in tenant {}.",
-        registered.display_name, registered.project_id, tenant_id
+        local_record.display_name, registered.project_id, tenant_id
     );
     println!("Only the project ID and display name were sent. The local filesystem path and descriptor contents were not transmitted.");
-    println!("Project discovery and Unreal Editor control are not yet available.");
+    println!("The local project path is stored only in the per-user companion registry. Project discovery and Unreal Editor control are not yet available.");
     Ok(())
 }
 
