@@ -22,7 +22,7 @@ The first portability increment introduces `ExecutionProvider` in `src/sandbox/e
 
 ## Candidate assessment
 
-### Daytona: preferred first alternate-adapter candidate
+### Daytona: conditional candidate
 
 Daytona documents isolated sandbox environments, including Firecracker-based VM sandboxes, filesystem and memory persistence, snapshot workflows, and per-sandbox outbound firewall controls. Its documented firewall option `networkBlockAll` can deny all outbound traffic on eligible organization tiers. The TypeScript SDK 2.x uses the `@daytona/sdk` package and the `daytona.v2` API namespace.
 
