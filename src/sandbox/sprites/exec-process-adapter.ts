@@ -831,6 +831,14 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         } catch {
           // Preserve the transport failure; a later reconciler can inspect the lease.
         }
+        if (outcome === "failed") {
+          // A terminal local failure must not leave the remote command running.
+          try {
+            await cancelRemote();
+          } catch {
+            // Preserve the original failure; reconciliation can inspect the remote process.
+          }
+        }
         settleError(error);
       }
     }
