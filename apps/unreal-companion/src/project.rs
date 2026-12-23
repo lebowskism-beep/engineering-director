@@ -32,7 +32,7 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
         return Err("The Unreal project descriptor exceeds the 1 MiB inspection limit.".to_owned());
     }
 
-    let mut file = File::open(&canonical_path)
+    let file = File::open(&canonical_path)
         .map_err(|_| "The selected Unreal project descriptor could not be opened.".to_owned())?;
     let opened_metadata = file
         .metadata()
