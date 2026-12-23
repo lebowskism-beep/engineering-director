@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createSpritesWebSocketConnector,
+  type SpritesWebSocketLike,
+} from "./websocket-connector.js";
+
+function fakeSocket() {
+  const listeners = new Map<string, (event?: never) => void>();
+  const socket = {
+    readyState: 1,
+    binaryType: "blob",
+    addEventListener: vi.fn((type: string, listener: (event?: never) => void) => {
+      listeners.set(type, listener);
+    }),
+    send: vi.fn(),
+    close: vi.fn(),
+  } as unknown as SpritesWebSocketLike;
+  return { socket, listeners };
+}
+
+describe("Sprites authenticated WebSocket connector", () => {
+  it("builds a versioned non-TTY exec request with bearer authentication", async () => {
+    const fake = fakeSocket();
+    const webSocketFactory = vi.fn(() => fake.socket);
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory,
+    });
+
+    await connector.connect({
+      spriteName: `ed-${"a".repeat(40)}`,
+      command: "npm test",
+      workingDirectory: "/workspace",
+    });
+
+    const [rawUrl, options] = webSocketFactory.mock.calls[0]!;
+    const url = new URL(rawUrl);
+    expect(url.protocol).toBe("wss:");
+    expect(url.pathname).toBe(`/v1/sprites/ed-${"a".repeat(40)}/exec`);
+    expect(url.searchParams.getAll("cmd")).toEqual(["/bin/bash", "-lc", "npm test"]);
+    expect(url.searchParams.get("dir")).toBe("/workspace");
+    expect(url.searchParams.get("tty")).toBe("false");
+    expect(options.headers).toEqual({
+      authorization: "Bearer server-secret",
+      "sprites-api-version": "2026-12-01",
+    });
+    expect(fake.socket.binaryType).toBe("arraybuffer");
+  });
+
+  it("refuses to put environment values in the URL unless explicitly enabled", async () => {
+    const fake = fakeSocket();
+    const webSocketFactory = vi.fn(() => fake.socket);
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory,
+    });
+
+    await expect(connector.connect({
+      spriteName: `ed-${"a".repeat(40)}`,
+      command: "npm test",
+      workingDirectory: "/workspace",
+      env: { API_TOKEN: "do-not-log-this" },
+    })).rejects.toMatchObject({ kind: "rejected" });
+    expect(webSocketFactory).not.toHaveBeenCalled();
+  });
+
+  it("attaches by durable session ID and exact committed output offset", async () => {
+    const fake = fakeSocket();
+    const webSocketFactory = vi.fn(() => fake.socket);
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory,
+    });
+
+    await connector.connect({
+      spriteName: `ed-${"b".repeat(40)}`,
+      sessionId: "remote-exec-42",
+      outputOffset: 8192,
+    });
+
+    const [rawUrl] = webSocketFactory.mock.calls[0]!;
+    const url = new URL(rawUrl);
+    expect(url.pathname).toBe("/v1/sprites/ed-" + "b".repeat(40) + "/exec/remote-exec-42");
+    expect(url.searchParams.get("output_offset")).toBe("8192");
+    expect(url.searchParams.has("cmd")).toBe(false);
+  });
+
+  it("maps missing sessions and expired credentials to typed connector failures", async () => {
+    const missing = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => {
+        throw Object.assign(new Error("not found"), { status: 404 });
+      }),
+    });
+    await expect(missing.connect({
+      spriteName: `ed-${"c".repeat(40)}`,
+      sessionId: "missing-session",
+    })).rejects.toMatchObject({ kind: "not_found" });
+
+    const unauthorized = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => {
+        throw Object.assign(new Error("unauthorized"), { status: 401 });
+      }),
+    });
+    await expect(unauthorized.connect({
+      spriteName: `ed-${"c".repeat(40)}`,
+      sessionId: "remote-exec",
+    })).rejects.toMatchObject({ kind: "unauthorized" });
+  });
+
+  it("treats an already-missing remote process as successfully cancelled", async () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 404 }));
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => fakeSocket().socket),
+      fetch: fetcher,
+    });
+
+    await expect(connector.kill({
+      spriteName: `ed-${"d".repeat(40)}`,
+      sessionId: "remote-exec-9",
+    })).resolves.toBeUndefined();
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://api.sprites.dev/v1/sprites/ed-" + "d".repeat(40) + "/exec/remote-exec-9/kill",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+});
