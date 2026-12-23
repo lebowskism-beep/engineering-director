@@ -378,7 +378,9 @@ async fn discover_project(
     if verified.display_name != discovered.display_name {
         bail!("The local project descriptor name does not match the registered server metadata.");
     }
-    let descriptor = verified.canonical_root.join(&verified.descriptor_relative_path);
+    let descriptor = verified
+        .canonical_root
+        .join(&verified.descriptor_relative_path);
     let metadata = inspect_uproject(&descriptor).map_err(anyhow::Error::msg)?;
     if metadata.display_name != discovered.display_name {
         bail!("The local project descriptor changed after registration.");
