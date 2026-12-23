@@ -22,7 +22,7 @@ This section supersedes older aspirational and historical checklist entries belo
 ## Current verified checkpoint
 - Platform CI passed for commit `aa0a18f0d9f47f367f7943e7c4d15dc37fde8630` in PR run [51432457657](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457657).
 - Android CI run [51432457628](https://github.com/lebowskism-beep/engineering-director/actions/runs/51432457628) passed dependency installation, SDK compatibility, TypeScript, JavaScript export, and native project generation. The Gradle APK build was still running at the last observation; no artifact is claimed.
-- Sprites teardown now atomically fences active processes and persists termination intents. The adapter has a bounded reconciliation function, but no idle-period scheduler was found in the reviewed provider/adapter path. Treat Sprites customer execution as blocked until a durable scheduler/reconciler and live fault/security validation exist.
+- Sprites teardown now atomically fences active processes and persists termination intents. A bounded operator-triggered reconciliation route is implemented and disabled by default. No scheduler is configured or running, and no deployment was performed. Treat Sprites customer execution as blocked until an operator-approved durable scheduler, live multi-worker/provider fault tests, and security/compliance validation exist.
 - No physical Android test, live Neon concurrency test, live Eve browser workflow, live provider compliance test, or independent security review is claimed complete by this checkpoint.
 - PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred.
 
@@ -44,6 +44,7 @@ This section supersedes older aspirational and historical checklist entries belo
 - [x] Add mocked repository contract tests for idempotency, lease winner/loser behavior, stale-owner fencing, offset monotonicity, pre-start failure, and duplicate terminal events.
 - [ ] Run concurrency and transaction tests against an isolated PostgreSQL/Neon Preview database; current tests mock the database client and do not prove live SQL concurrency.
 - [x] Implement the injected Sprites WebSocket process adapter with raw byte streams, durable session IDs, fenced leases, offset replay, reconnect, and remote cancellation.
+- [x] Add a bounded, bearer-authenticated operator entry point for draining up to ten due termination intents per invocation, disabled by default; document configuration and operations in `docs/SPRITES-TERMINATION-RECONCILER.md`.
 - [x] Add an authenticated Sprites 2 WebSocket connector for versioned exec/attach URLs, bearer headers, typed provider failures, and remote kill requests; the server-side WebSocket transport factory remains injected.
 - [x] Add connector tests for request construction, session attachment offsets, error classification, and missing-session cancellation.
 - [x] Select Undici's Node WebSocket implementation and provide authenticated handshake headers; do not use browser WebSocket or put credentials in URL parameters.
