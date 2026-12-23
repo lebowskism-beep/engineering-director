@@ -3,13 +3,13 @@ import {
   lstat,
   open,
   realpath,
-  readdir,
+  opendir,
 } from "node:fs/promises";
 import path from "node:path";
 import { discoverUnrealProject, type UnrealProjectDiscoveryResult } from "./project-discovery.js";
 
 const MAX_DESCRIPTOR_BYTES = 1024 * 1024;
-const MAX_INVENTORY_FILES = 100_000;
+const MAX_INVENTORY_ENTRIES = 100_000;
 const MAX_INVENTORY_BYTES = 16 * 1024 * 1024;
 const MAX_DIRECTORY_DEPTH = 64;
 const IGNORED_DIRECTORIES = new Set([
@@ -49,6 +49,7 @@ export type ReadLocalUnrealProjectResult =
 
 function safeRelativePath(value: string): string | null {
   if (
+    typeof value !== "string" ||
     !value ||
     value.length > 1_024 ||
     value.startsWith("/") ||
@@ -180,6 +181,7 @@ export async function readLocalUnrealProject(
 
   const skippedSymlinks: string[] = [];
   const files: string[] = [];
+  let visitedEntries = 0;
   let inventoryBytes = 0;
 
   const walk = async (directory: string, relativeDirectory: string, depth: number): Promise<void> => {
@@ -188,42 +190,49 @@ export async function readLocalUnrealProject(
     const canonicalDirectory = await realpath(directory);
     if (!isInsideRoot(root, canonicalDirectory)) throw new Error("PATH_OUTSIDE_ROOT");
 
-    const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((a, b) => a.name.localeCompare(b.name));
+    const handle = await opendir(directory);
+    try {
+      for await (const entry of handle) {
+        const relativePath = relativeDirectory
+          ? `${relativeDirectory}/${entry.name}`
+          : entry.name;
+        if (!safeRelativePath(relativePath)) throw new Error("INVALID_PROJECT_PATH");
 
-    for (const entry of entries) {
-      const relativePath = relativeDirectory
-        ? `${relativeDirectory}/${entry.name}`
-        : entry.name;
-      const absolutePath = path.join(directory, entry.name);
-      const info = await lstat(absolutePath);
+        visitedEntries += 1;
+        inventoryBytes += Buffer.byteLength(relativePath, "utf8");
+        if (
+          visitedEntries > MAX_INVENTORY_ENTRIES ||
+          inventoryBytes > MAX_INVENTORY_BYTES
+        ) throw new Error("INPUT_TOO_LARGE");
 
-      if (info.isSymbolicLink() || entry.isSymbolicLink()) {
-        skippedSymlinks.push(relativePath);
-        continue;
+        const absolutePath = path.join(directory, entry.name);
+        const info = await lstat(absolutePath);
+
+        if (info.isSymbolicLink() || entry.isSymbolicLink()) {
+          skippedSymlinks.push(relativePath);
+          continue;
+        }
+
+        if (info.isDirectory()) {
+          if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+          const canonicalChild = await realpath(absolutePath);
+          if (!isInsideRoot(root, canonicalChild)) throw new Error("PATH_OUTSIDE_ROOT");
+          await walk(absolutePath, relativePath, depth + 1);
+          continue;
+        }
+
+        if (info.isFile()) files.push(relativePath);
       }
-
-      if (info.isDirectory()) {
-        if (IGNORED_DIRECTORIES.has(entry.name)) continue;
-        const canonicalChild = await realpath(absolutePath);
-        if (!isInsideRoot(root, canonicalChild)) throw new Error("PATH_OUTSIDE_ROOT");
-        await walk(absolutePath, relativePath, depth + 1);
-        continue;
-      }
-
-      if (!info.isFile()) continue;
-      files.push(relativePath);
-      inventoryBytes += Buffer.byteLength(relativePath, "utf8");
-      if (
-        files.length > MAX_INVENTORY_FILES ||
-        inventoryBytes > MAX_INVENTORY_BYTES
-      ) throw new Error("INPUT_TOO_LARGE");
+    } finally {
+      await handle.close().catch(() => undefined);
     }
   };
 
   try {
     const descriptorText = await readDescriptorSafely(root, projectPath);
     await walk(root, "", 0);
+    files.sort((a, b) => a.localeCompare(b));
+    skippedSymlinks.sort((a, b) => a.localeCompare(b));
     const discovery = discoverUnrealProject({ projectPath, descriptorText, files });
     if (!discovery.ok) {
       return {
