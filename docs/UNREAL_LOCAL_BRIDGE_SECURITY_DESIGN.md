@@ -200,3 +200,13 @@ Two authenticated API endpoints now provide the server side of the one-time enro
 - Both endpoints enforce bounded request bodies, strict payload validation, same-origin checks when an Origin header is present, and non-cacheable responses. Tests cover auth, membership/role checks, body limits, secret non-persistence, failed attempts, proof validation routing, and storage failures.
 
 This is server-side API support only. A user-facing pairing approval screen, desktop companion client, OS credential storage, secure companion-to-service transport, device listing/revocation UI, and end-to-end live enrollment test remain outstanding. The API does not yet establish a connected companion transport or permit arbitrary process execution.
+
+
+## Device revocation API milestone
+
+- Added `POST /api/unreal/bridge/devices/revoke`, restricted to authenticated tenant owners/admins.
+- Revocation updates the paired device, all of its registered projects, and every project capability grant in one database transaction.
+- The operation is tenant-scoped, idempotent for missing/already-revoked devices, and uses bounded request parsing with private/no-store responses.
+- Added unit tests for database cascading revocation and route authorization/failure handling.
+
+A device revocation immediately removes its eligibility from the existing active-device authorization query. The local companion credential should also be deleted from the OS credential store by the companion UX; that local deletion workflow is not implemented yet. Revocation UI, device listing, and a real transport disconnect/reconnect test remain outstanding.
