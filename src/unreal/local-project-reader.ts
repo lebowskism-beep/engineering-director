@@ -82,8 +82,8 @@ function isInsideRoot(root: string, candidate: string): boolean {
 }
 
 function sameFileIdentity(
-  first: { dev: number; ino: number },
-  second: { dev: number; ino: number },
+  first: { dev: number | bigint; ino: number | bigint },
+  second: { dev: number | bigint; ino: number | bigint },
 ): boolean {
   return first.dev === second.dev && first.ino === second.ino;
 }
