@@ -21,20 +21,16 @@ The newer Epic Games Launcher v2 writes an append-only JSONL installation journa
 
 Linux source-built Unreal installations outside the Epic Launcher journal are not discovered automatically.
 
-Callers can pass both default source locations:
+Use `discoverDefaultUnrealEngineInstallations()` to scan the conventional locations for the current host in one call:
 
 ```ts
-import {
-  discoverUnrealEngineInstallations,
-  getDefaultUnrealEngineManifestDirectories,
-  getDefaultUnrealEngineInstallationJournalFiles,
-} from "./engine-installation-discovery.js";
+import { discoverDefaultUnrealEngineInstallations } from "./engine-installation-discovery.js";
 
-const result = await discoverUnrealEngineInstallations({
-  manifestDirectories: getDefaultUnrealEngineManifestDirectories(),
-  installationJournalFiles: getDefaultUnrealEngineInstallationJournalFiles(),
-});
+const result = await discoverDefaultUnrealEngineInstallations();
+// result.scannedLocationCount records the default locations attempted.
 ```
+
+The lower-level `discoverUnrealEngineInstallations()` remains available when a caller needs explicit, user-selected manifest directories or journal files.
 
 ## Validation
 
