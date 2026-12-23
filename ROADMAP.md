@@ -204,3 +204,13 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Obtain explicit authorization before creating a Fly account/token or any Sprite. The first proof must use no customer repository or secrets.
 - [ ] Prove deny-all against HTTP, DNS, raw TCP/UDP, IPv4/IPv6, metadata/private ranges, and policy state after stop/resume.
 - [ ] Complete separate migration of the disposable execution adapter, Vercel AI Gateway routing, and Vercel OIDC service-caller path.
+
+## Vercel AI Gateway removal (2026-12-23)
+
+- [x] Verify Eve 1.24.0 supports direct AI SDK model instances and includes first-party OpenAI/Anthropic helpers.
+- [x] Identify the current Gateway routing point: the root agent's dynamic selector returns string model IDs.
+- [ ] Replace each allowlisted Gateway model ID with a server-authored direct provider model instance.
+- [ ] Define and verify provider-native model context-window metadata.
+- [ ] Audit compaction, subagents, dynamic subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists for hidden Gateway paths.
+- [ ] Establish the authorized server-side provider credential strategy; never treat a Vercel Gateway key as a direct provider key.
+- [ ] Verify direct-provider tool calling, streaming, token usage, cancellation, compaction, and failure handling before removing Gateway credentials/dependencies.
