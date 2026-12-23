@@ -152,7 +152,7 @@ try {
   if (!loginQuery) throw new Error("OAuth authorization redirect did not include its signed request query.");
 
   let consentPageUrl = loginPageUrl;
-  const loginPagePath = loginPageUrl.pathname.replace(/\\/+$/, "");
+  const loginPagePath = loginPageUrl.pathname.replace(/\/+$/, "");
   if (loginPagePath === "/auth/sign-in") {
     const continueResponse = await fetch(`${authBaseUrl}/oauth2/continue`, {
       method: "POST",
