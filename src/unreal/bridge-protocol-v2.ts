@@ -32,6 +32,16 @@ export type UnrealBridgeV2Request =
       readonly issuedAt: number;
       readonly expiresAt: number;
       readonly nonce: string;
+      readonly command: "poll-commands";
+    }
+  | {
+      readonly protocolVersion: typeof UNREAL_BRIDGE_V2;
+      readonly requestId: string;
+      readonly deviceId: string;
+      readonly tenantId: string;
+      readonly issuedAt: number;
+      readonly expiresAt: number;
+      readonly nonce: string;
       readonly command: "register-project";
       readonly displayName: string;
     }
@@ -151,6 +161,30 @@ export function parseUnrealBridgeV2Request(
   }
   if (timeStatus === "expired") {
     return { ok: false, reason: "request_expired", message: "The request has expired." };
+  }
+
+  if (value.command === "poll-commands") {
+    if (!exactKeys(value, [
+      "protocolVersion", "requestId", "deviceId", "tenantId", "issuedAt", "expiresAt", "nonce", "command",
+    ])) {
+      return { ok: false, reason: "invalid_request", message: "The command poll request contains unsupported fields." };
+    }
+    if (!validUuid(value.tenantId)) {
+      return { ok: false, reason: "invalid_identity", message: "The command poll tenant ID must be a UUID." };
+    }
+    return {
+      ok: true,
+      request: {
+        protocolVersion: UNREAL_BRIDGE_V2,
+        requestId: value.requestId,
+        deviceId: value.deviceId,
+        tenantId: value.tenantId,
+        issuedAt: value.issuedAt as number,
+        expiresAt: value.expiresAt as number,
+        nonce: value.nonce,
+        command: "poll-commands",
+      },
+    };
   }
 
   if (value.command === "capabilities") {
