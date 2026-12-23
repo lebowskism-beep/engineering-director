@@ -3,6 +3,7 @@ import { isValidTenantId } from "./tenant-memberships.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RESULT_BYTES = 64 * 1024;
+const MAX_ACTIVE_COMMANDS_PER_DEVICE = 10;
 const MAX_COMMAND_TTL_MS = 10 * 60 * 1000;
 const MAX_LEASE_MS = 60 * 1000;
 
@@ -81,13 +82,29 @@ export async function enqueueUnrealBridgeDiscoveryCommand(
   );
   if (scope.rowCount !== 1) return null;
 
+  const active = await client.query(
+    `SELECT count(*)::integer AS count
+     FROM app.unreal_bridge_commands
+     WHERE tenant_id = $1::uuid
+       AND device_id = $2::uuid
+       AND state IN ('pending', 'claimed')
+       AND expires_at > now()`,
+    [input.tenantId, input.deviceId],
+  );
+  const activeCount = Number((active.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
+  if (active.rowCount !== 1 || !Number.isSafeInteger(activeCount) ||
+      activeCount >= MAX_ACTIVE_COMMANDS_PER_DEVICE) return null;
+
   const inserted = await client.query(
     `INSERT INTO app.unreal_bridge_commands (
-       id, tenant_id, device_id, project_id, grant_id, operation, expires_at
-     ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
-               'project:discover', to_timestamp($6::double precision / 1000.0))
+       id, tenant_id, device_id, project_id, grant_id, requested_by_subject, operation, expires_at
+     ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6,
+               'project:discover', to_timestamp($7::double precision / 1000.0))
      RETURNING id`,
-    [input.commandId, input.tenantId, input.deviceId, input.projectId, input.grantId, input.expiresAt],
+    [
+      input.commandId, input.tenantId, input.deviceId, input.projectId, input.grantId,
+      input.requestedBySubject, input.expiresAt,
+    ],
   );
   const row = inserted.rows[0] as Record<string, unknown> | undefined;
   return inserted.rowCount === 1 && typeof row?.id === "string" && validUuid(row.id)
@@ -209,7 +226,8 @@ export async function cancelUnrealBridgeCommand(
   }
   const result = await client.query(
     `UPDATE app.unreal_bridge_commands AS command
-     SET state = 'cancelled', lease_expires_at = NULL, finished_at = now()
+     SET state = 'cancelled', lease_expires_at = NULL, finished_at = now(),
+         cancelled_by_subject = $3
      FROM app.tenant_memberships AS membership
      INNER JOIN app.tenants AS tenant ON tenant.id = membership.tenant_id
      WHERE command.tenant_id = $1::uuid
