@@ -138,15 +138,16 @@ function writeCommand(): string {
 
 function removeCommand(workspaceRoot: string, path: string, input: { force?: boolean; recursive?: boolean }): string {
   const parent = posix.dirname(path);
-  const target = quote(path);
+  const basename = quote(posix.basename(path));
   const deletion = input.recursive
-    ? "rm " + (input.force ? "-rf" : "-r") + " -- " + target
-    : "if [ -d " + target + " ] && [ ! -L " + target + " ]; then rmdir -- " + target +
-      "; else rm " + (input.force ? "-f" : "") + " -- " + target + "; fi";
+    ? "rm " + (input.force ? "-rf" : "-r") + " -- \"$target\""
+    : "if [ -d \"$target\" ] && [ ! -L \"$target\" ]; then rmdir -- \"$target\"; else rm " +
+      (input.force ? "-f" : "") + " -- \"$target\"; fi";
   return [
     "root=$(realpath -e -- " + quote(workspaceRoot) + ") || exit 64",
     "parent=$(realpath -m -- " + quote(parent) + ") || exit 64",
     'case "$parent" in "$root"|"$root"/*) ;; *) exit 46;; esac',
+    'target="$parent"/' + basename,
     deletion,
   ].join("; ");
 }
