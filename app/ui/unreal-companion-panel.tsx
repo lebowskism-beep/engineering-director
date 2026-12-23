@@ -11,6 +11,15 @@ type CompanionDevice = {
   activeProjectCount: number;
 };
 
+type PairingMaterial = {
+  sessionId: string;
+  pairingSecret: string;
+  challenge: string;
+  deviceName: string;
+  expiresAt: number;
+  expiresInSeconds: number;
+};
+
 async function requestDeviceApi<T>(
   path: string,
   tenantId: string,
@@ -49,6 +58,13 @@ export function UnrealCompanionPanel({
   const [pendingDeviceId, setPendingDeviceId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [deviceName, setDeviceName] = useState("Unreal companion");
+  const [startingPairing, setStartingPairing] = useState(false);
+  const [pairingMaterial, setPairingMaterial] = useState<PairingMaterial | null>(null);
+  const [pairingTenantId, setPairingTenantId] = useState("");
+
+  const visiblePairingMaterial = pairingTenantId === tenantId ? pairingMaterial : null;
+  const pairingPayloadText = visiblePairingMaterial ? JSON.stringify(visiblePairingMaterial) : "";
 
   async function loadDevices(isRefresh = false) {
     if (isRefresh) setRefreshing(true);
@@ -72,10 +88,15 @@ export function UnrealCompanionPanel({
     let active = true;
     if (!canManage || !tenantId) {
       setDevices([]);
+      setPairingMaterial(null);
+      setPairingTenantId("");
       setLoading(false);
       return () => { active = false; };
     }
     setDevices([]);
+    setPairingMaterial(null);
+    setPairingTenantId("");
+    setNotice("");
     async function load() {
       setLoading(true);
       setError("");
@@ -94,6 +115,45 @@ export function UnrealCompanionPanel({
     void load();
     return () => { active = false; };
   }, [tenantId, canManage]);
+
+
+  async function startPairing() {
+    if (deviceName.trim() !== deviceName || deviceName.length < 1 || deviceName.length > 80) {
+      setError("Device name must be between 1 and 80 characters with no surrounding spaces.");
+      return;
+    }
+    setStartingPairing(true);
+    setError("");
+    setNotice("");
+    try {
+      const material = await requestDeviceApi<PairingMaterial>(
+        "/api/unreal/bridge/pairing/start",
+        tenantId,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ deviceName }),
+        },
+      );
+      setPairingMaterial(material);
+      setPairingTenantId(tenantId);
+      setNotice("One-time pairing payload created. It expires in five minutes.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "A pairing session could not be created.");
+    } finally {
+      setStartingPairing(false);
+    }
+  }
+
+  async function copyPairingPayload() {
+    if (!pairingPayloadText) return;
+    try {
+      await navigator.clipboard.writeText(pairingPayloadText);
+      setNotice("One-time pairing payload copied. Paste it into the companion's hidden terminal prompt.");
+    } catch {
+      setNotice("Clipboard access is unavailable. Select and copy the payload from the field below.");
+    }
+  }
 
   async function revoke(device: CompanionDevice) {
     const confirmed = window.confirm(
@@ -136,10 +196,46 @@ export function UnrealCompanionPanel({
         </button>
       </div>
       <p className="muted companion-description">
-        Review paired local companions and revoke their project access. Pairing APIs are ready; the desktop companion and secure live connection are still under development.
+        Start one-time enrollment and manage paired devices. The native pairing CLI is in preview; the authenticated live connection and Unreal Editor integration are still under development.
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
+      <div className="companion-pairing-controls">
+        <label htmlFor="unreal-companion-name">New companion name</label>
+        <div className="companion-pairing-row">
+          <input
+            id="unreal-companion-name"
+            value={deviceName}
+            maxLength={80}
+            onChange={(event) => setDeviceName(event.target.value)}
+            disabled={startingPairing}
+            placeholder="Desktop companion"
+          />
+          <button className="primary-button" type="button" onClick={() => void startPairing()} disabled={startingPairing || deviceName.trim().length === 0}>
+            {startingPairing ? "Creating…" : "Start pairing"}
+          </button>
+        </div>
+      </div>
+      {visiblePairingMaterial && (
+        <div className="companion-pairing-material">
+          <div>
+            <strong>One-time pairing payload</strong>
+            <span>Expires {formatDate(visiblePairingMaterial.expiresAt)}. Copy it now, then run the companion CLI.</span>
+          </div>
+          <textarea
+            aria-label="One-time companion pairing payload"
+            readOnly
+            rows={3}
+            value={pairingPayloadText}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <div className="companion-pairing-actions">
+            <button className="quiet-button" type="button" onClick={() => void copyPairingPayload()}>Copy payload</button>
+            <button className="quiet-button" type="button" onClick={() => { setPairingMaterial(null); setPairingTenantId(""); }}>Clear payload</button>
+          </div>
+          <code>ed-unreal-companion pair --server-url {typeof window === "undefined" ? "" : window.location.origin}</code>
+        </div>
+      )}
       {loading ? <p className="muted">Loading registered devices…</p> : devices.length === 0 ? (
         <div className="companion-empty">
           <strong>No paired companions</strong>
@@ -151,6 +247,7 @@ export function UnrealCompanionPanel({
             <li className="companion-device" key={device.deviceId}>
               <div className="companion-device-copy">
                 <strong>{device.displayName}</strong>
+                <span>Device ID: {device.deviceId}</span>
                 <span>Registered {formatDate(device.createdAt)}</span>
                 <span>{device.lastSeenAt === null ? "Not connected yet" : `Last seen ${formatDate(device.lastSeenAt)}`}</span>
                 <span>{device.activeProjectCount} active project{device.activeProjectCount === 1 ? "" : "s"}</span>
