@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-23: Polished ceramic spacecraft finish
+- Extended the polished material treatment to native Android cards, selection states, chat messages, and approval controls using subtle elevation, cool silver borders, and softer rounded surfaces.
 - Refined the existing white-and-silver theme with pearl-white surface gradients, subtle specular highlights, soft inset bevels, and low-contrast graphite shadows.
 - Standardized the global light palette so secondary and less-common controls inherit the same cool-gray material system.
 - Kept the treatment restrained: no neon glow, heavy outlines, or changes to application behavior.
