@@ -26,8 +26,8 @@ function createStore(initial: string | null = null) {
 function createCrypto(): MobileOAuthCrypto {
   let sequence = 0;
   return {
-    randomBase64Url: vi.fn(async () => "random-value-" + (++sequence)),
-    sha256Base64Url: vi.fn(async (value) => "challenge-for-" + value),
+    randomBase64Url: vi.fn(async () => (++sequence === 1 ? "state_" + "s".repeat(43) : "verifier_" + "v".repeat(43))),
+    sha256Base64Url: vi.fn(async () => "c".repeat(43)),
   };
 }
 
@@ -96,7 +96,7 @@ describe("native Neon OAuth PKCE client", () => {
     expect(request.searchParams.get("redirect_uri")).toBe(redirectUri);
     expect(request.searchParams.get("resource")).toBe(resource);
     expect(request.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(request.searchParams.get("code_challenge")).toBe("challenge-for-random-value-2");
+    expect(request.searchParams.get("code_challenge")).toBe("c".repeat(43));
 
     expect(context.fetch).toHaveBeenCalledOnce();
     const [url, init] = context.fetch.mock.calls[0]!;
@@ -106,7 +106,7 @@ describe("native Neon OAuth PKCE client", () => {
     expect(body.get("grant_type")).toBe("authorization_code");
     expect(body.get("client_id")).toBe(clientId);
     expect(body.get("code")).toBe("one-time-code");
-    expect(body.get("code_verifier")).toBe("random-value-2");
+    expect(body.get("code_verifier")).toBe("verifier_" + "v".repeat(43));
     expect(body.get("redirect_uri")).toBe(redirectUri);
     expect(body.get("resource")).toBe(resource);
 
@@ -138,7 +138,7 @@ describe("native Neon OAuth PKCE client", () => {
     const context = createOptions({
       openAuthorizationSession: vi.fn(async () => ({
         type: "success" as const,
-        url: "otherapp://oauth/callback?code=code&state=random-value-1",
+        url: "otherapp://oauth/callback?code=code&state=state_sssssssssssssssssssssssssssssssssssssssssss",
       })),
     });
     const auth = createNeonMobileAuthClient(context.options);
