@@ -73,3 +73,7 @@ Project tests do not run in the session sandbox. Each permitted invocation creat
 ## Deliberate omissions
 
 The agent does not expose arbitrary shell, general project build commands, user-defined npm scripts, lifecycle scripts, direct SQL, credential editing, billing changes, GitHub push/PR/merge, or deployment tools. Trusted application APIs do perform bounded tenant/workspace provisioning and durable operation/audit writes; the model cannot issue arbitrary database mutations. Dependency acquisition, installation, and test runners require fresh human approval and use isolated deny-network microVMs. The real registry archive, approval prompts, and hosted microVM flow still require live verification.
+
+## Model-provider routing
+
+The root agent retains its current Vercel AI Gateway model-ID path by default. A separately gated direct-provider path is implemented behind `ENGINEERING_DIRECT_MODEL_ROUTING=direct`. It maps only the application allowlist to Eve 1.24.0's direct OpenAI/Anthropic model helpers and supplies explicit provider-verified context-window sizes. Direct routing requires server-only `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY`; a Vercel Gateway key is not interchangeable. Do not enable the flag until Preview credentials are explicitly configured and live provider/tool/streaming/compaction tests pass. The Gateway remains in use by any unaudited decision-model or delegated-agent path.
