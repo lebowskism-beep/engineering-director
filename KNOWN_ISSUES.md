@@ -151,3 +151,10 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Direct provider credentials are a separate requirement: Eve reads server-side `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. A Vercel AI Gateway key is not a substitute. No new provider credentials have been provisioned.
 - Direct models need explicit verified context-window metadata. Audit compaction, subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists because some default decision-model paths can still use AI Gateway.
 - Do not mark the Gateway migration complete until every model path is direct or intentionally documented and live provider calls, tool calling, streaming, usage, cancellation, and compaction have passed.
+
+## Fly Sprites 2 control-plane prototype (not enabled)
+
+- A new `agent/sprites/control-plane.ts` module implements stopped creation, deterministic ownership, deny-all policy application/readback, post-start policy verification, and fail-closed stop/delete guards using injected HTTP.
+- This is not a complete Eve sandbox provider and is not selected by runtime configuration. No Fly token, account, Sprite, SDK dependency, or customer workload exists.
+- The module must pass CI typecheck/unit tests and added concurrency/interruption fault tests before further integration. Real provider validation remains explicitly gated.
+- The provider connection layer still needs exec WebSocket stream handling, process-tree cancellation, filesystem operations over supported mechanisms, persistent state across processes, and cleanup/reconciliation.
