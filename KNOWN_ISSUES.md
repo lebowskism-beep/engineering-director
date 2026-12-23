@@ -104,7 +104,7 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 
 - A first native conversation workspace is now implemented on the feature branch. It uses Eve's typed Client SDK to create and attach durable sessions, send messages, stream reply events, surface tool/task activity, and request cooperative cancellation.
 - The local device stores only the active session ID in Android SecureStore. The authoritative transcript is fetched from the durable Eve session snapshot after restoration.
-- Main platform CI run #51256688823 passed, including the interaction lifecycle unit tests and forced-process-restart recovery. Android run #51256688938 is still compiling the debug APK; do not claim the approval UI is APK-build-verified until artifact upload succeeds.
+- Main platform CI run #51256688823 passed, including the interaction lifecycle unit tests and forced-process-restart recovery. Android run #51256688938 passed the complete native build and artifact-upload pipeline.
 - Native approval/question controls are implemented. The UI submits approve/deny, structured options, and free-text answers using the original interaction ID; restores pending requests from durable history; keeps sign-in interactions separate; and waits for authoritative settlement.
 - No physical-device test or live Preview conversation test has been completed for this increment.
 
@@ -125,3 +125,11 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Daytona remains a candidate, but current docs restrict per-sandbox `networkBlockAll` customization to Tier 3/4; Tier 3 requires a $500 top-up. No Daytona account or resource has been created.
 - The architecture now records two separate sandbox migrations: Eve's long-lived per-session workspace provider and the disposable test/install execution provider. Passing one does not complete the Vercel exit.
 - No external sandbox account, token, paid tier, or workload has been created.
+
+
+## Native Android approval APK verification (2026-12-23)
+
+- The native approval/question revision is now APK-build-verified. Android CI run #51256688938 passed all steps, including Gradle `assembleDebug` and artifact upload.
+- Artifact: `engineering-director-android-debug`, 48,884,533 bytes, SHA-256 `9fff9360ebb32fc3e593d328ce9e95ce18086b51d3ad3882ace07016c2ac9f2b`, expires 2027-01-06.
+- Main platform CI run #51256688823 also passed, including unit tests for response settlement/retry/restoration and the Postgres workflow process-restart recovery test.
+- This is a CI build artifact, not a release-signed APK. It has not yet been installed or tested on a physical Android device; real Preview authentication, live agent streaming, approval/question decisions, and app-restart behavior remain unverified on-device.
