@@ -25,7 +25,7 @@ The feature branch now includes `apps/unreal-companion`, a Rust CLI with an init
 - Validates canonical session, secret, challenge, expiry, and server URL. HTTPS is required except for loopback development.
 - Generates an Ed25519 key pair locally and creates the same domain-separated proof payload as the server.
 - Uses a redirect-disabled HTTPS client and sends no browser access token.
-- Stores the private key in the platform credential store through the Rust `keyring` crate (Windows Credential Manager, macOS Keychain, and Linux Secret Service).
+- Stores the private key in the platform credential store through the Rust `keyring` crate (Windows Credential Manager and Linux Secret Service). macOS is not supported in this initial release.
 - Stores a pending key before the network request and provides a recovery command if the server response or credential promotion is interrupted. Existing pending keys are never overwritten.
 - Attempts to zeroize transient secret buffers and does not log pairing material.
 
