@@ -209,3 +209,13 @@
 - Main platform CI run #51213048863 passed on the same commit, including PostgreSQL schema/migrations, typecheck, unit tests, Eve/Nitro and Next.js builds, OAuth-pages production-server test, self-hosted health/internal-route checks, durable Workflow eval, and forced-process-restart recovery.
 - Updated draft PR #29 to record the verified artifact, test runs, and remaining release gates.
 - Physical-device installation, real native sign-in/refresh, and live agent streaming remain unverified. The artifact is a debug build, not a release APK.
+
+## Native Android agent workspace implementation started (2026-12-22)
+
+- Added `apps/android/AgentWorkspace.tsx`, a native conversation interface built on the pinned Eve Client SDK.
+- The workspace creates durable sessions, sends follow-up turns, renders streamed reply deltas and completed reply parts, and shows tool/task/interaction activity.
+- Active session identity is stored in Android SecureStore. On reopen, the app attaches to the durable session and hydrates the transcript from an Eve snapshot rather than treating local storage as the transcript source of truth.
+- Added a cooperative stop action for the active Eve session.
+- Connected the workspace to the selected tenant and workspace scope in the Android app shell.
+- CI verification is in progress: main CI run #51252317558 and Android native CI run #51252317736.
+- Approval/question decisions, session history, and physical-device live verification remain open.
