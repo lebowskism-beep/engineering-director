@@ -284,7 +284,7 @@ export function resolveUnrealEngineAssociation(
   }
 
   const normalized = association.trim();
-  const versionMatch = /^(?:UE_)?([0-9]+)\\.([0-9]+)(?:\\.([0-9]+))?$/.exec(normalized);
+  const versionMatch = /^(?:UE_)?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?$/.exec(normalized);
   if (!versionMatch) {
     return { status: "unmatched", association: normalized, matches: [] };
   }
