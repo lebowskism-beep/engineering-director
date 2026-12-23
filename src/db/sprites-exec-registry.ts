@@ -1,0 +1,471 @@
+import { isValidTenantId } from "./tenant-memberships.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+export type SpritesExecState =
+  | "starting"
+  | "running"
+  | "exited"
+  | "cancelled"
+  | "lost"
+  | "failed";
+
+export interface SpritesExecScope {
+  tenantId: string;
+  eveSessionId: string;
+  providerProcessId: string;
+}
+
+export interface SpritesExecIdentity extends SpritesExecScope {
+  id: string;
+  spriteId: string;
+  spriteName: string;
+  externalGroupId: string;
+}
+
+export interface SpritesExecRecord extends SpritesExecIdentity {
+  execSessionId: string | null;
+  state: SpritesExecState;
+  outputOffset: number;
+  version: number;
+  attachOwner: string | null;
+  attachLeaseExpiresAt: string | null;
+  exitCode: number | null;
+  errorCode: string | null;
+}
+
+export type SpritesExecMutation =
+  | { status: "updated"; record: SpritesExecRecord }
+  | { status: "conflict" }
+  | { status: "not_found" };
+
+export class SpritesExecRegistryError extends Error {
+  constructor(
+    readonly code: "invalid_input" | "identity_conflict" | "storage_invariant",
+    message: string,
+  ) {
+    super(message);
+    this.name = "SpritesExecRegistryError";
+  }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SPRITE_NAME_PATTERN = /^ed-[0-9a-f]{40}$/;
+const ERROR_CODE_PATTERN = /^[a-z0-9_.-]{1,100}$/;
+const ACTIVE_STATES: SpritesExecState[] = ["starting", "running"];
+const TERMINAL_STATES: SpritesExecState[] = ["exited", "cancelled", "lost", "failed"];
+
+function validText(value: string, max: number): boolean {
+  return typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= max &&
+    value === value.trim() &&
+    !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function validateScope(scope: SpritesExecScope): void {
+  if (
+    !isValidTenantId(scope.tenantId) ||
+    !validText(scope.eveSessionId, 255) ||
+    !UUID_PATTERN.test(scope.providerProcessId)
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites exec scope is invalid.");
+  }
+}
+
+function validateIdentity(identity: SpritesExecIdentity): void {
+  validateScope(identity);
+  if (
+    !UUID_PATTERN.test(identity.id) ||
+    !validText(identity.spriteId, 255) ||
+    !SPRITE_NAME_PATTERN.test(identity.spriteName) ||
+    !validText(identity.externalGroupId, 128)
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites exec identity is invalid.");
+  }
+}
+
+function parseCounter(value: unknown, name: string): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new SpritesExecRegistryError("storage_invariant", `Stored ${name} is invalid.`);
+  }
+  return parsed;
+}
+
+function mapRecord(row: Record<string, unknown>): SpritesExecRecord {
+  const state = row.state;
+  if (
+    typeof row.id !== "string" ||
+    typeof row.tenantId !== "string" ||
+    typeof row.eveSessionId !== "string" ||
+    typeof row.providerProcessId !== "string" ||
+    typeof row.spriteId !== "string" ||
+    typeof row.spriteName !== "string" ||
+    typeof row.externalGroupId !== "string" ||
+    !(row.execSessionId === null || typeof row.execSessionId === "string") ||
+    ![...ACTIVE_STATES, ...TERMINAL_STATES].includes(state as SpritesExecState) ||
+    !(row.attachOwner === null || typeof row.attachOwner === "string") ||
+    !(row.attachLeaseExpiresAt === null || typeof row.attachLeaseExpiresAt === "string") ||
+    !(row.exitCode === null || Number.isInteger(Number(row.exitCode))) ||
+    !(row.errorCode === null || typeof row.errorCode === "string") ||
+    !isValidTenantId(row.tenantId) ||
+    !UUID_PATTERN.test(row.id) ||
+    !UUID_PATTERN.test(row.providerProcessId) ||
+    !SPRITE_NAME_PATTERN.test(row.spriteName) ||
+    !validText(row.eveSessionId, 255) ||
+    !validText(row.spriteId, 255) ||
+    !validText(row.externalGroupId, 128)
+  ) {
+    throw new SpritesExecRegistryError("storage_invariant", "Sprites exec database record is invalid.");
+  }
+
+  const outputOffset = parseCounter(row.outputOffset, "output offset");
+  const version = parseCounter(row.version, "version");
+  const exitCode = row.exitCode === null ? null : Number(row.exitCode);
+  if (
+    (state === "running" && row.execSessionId === null) ||
+    (state === "exited" && (row.execSessionId === null || exitCode === null || exitCode < 0 || exitCode > 255)) ||
+    (state !== "exited" && exitCode !== null) ||
+    ((row.attachOwner === null) !== (row.attachLeaseExpiresAt === null))
+  ) {
+    throw new SpritesExecRegistryError("storage_invariant", "Sprites exec lifecycle data is inconsistent.");
+  }
+
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    eveSessionId: row.eveSessionId,
+    providerProcessId: row.providerProcessId,
+    spriteId: row.spriteId,
+    spriteName: row.spriteName,
+    externalGroupId: row.externalGroupId,
+    execSessionId: row.execSessionId,
+    state: state as SpritesExecState,
+    outputOffset,
+    version,
+    attachOwner: row.attachOwner,
+    attachLeaseExpiresAt: row.attachLeaseExpiresAt,
+    exitCode,
+    errorCode: row.errorCode,
+  };
+}
+
+const RETURNING_COLUMNS = `
+  id,
+  tenant_id AS "tenantId",
+  eve_session_id AS "eveSessionId",
+  provider_process_id AS "providerProcessId",
+  sprite_id AS "spriteId",
+  sprite_name AS "spriteName",
+  external_group_id AS "externalGroupId",
+  exec_session_id AS "execSessionId",
+  lifecycle_state AS state,
+  output_offset::text AS "outputOffset",
+  version::text AS version,
+  attach_owner AS "attachOwner",
+  attach_lease_expires_at::text AS "attachLeaseExpiresAt",
+  exit_code AS "exitCode",
+  error_code AS "errorCode"
+`;
+
+function mapUpdated(result: { rows: unknown[]; rowCount: number | null }): SpritesExecMutation {
+  if (result.rowCount !== 1 || !result.rows[0]) return { status: "conflict" };
+  return {
+    status: "updated",
+    record: mapRecord(result.rows[0] as Record<string, unknown>),
+  };
+}
+
+/** Create the idempotency record before asking the provider to spawn a command. */
+export async function createStartingSpritesExec(
+  client: DatabaseTransactionClient,
+  identity: SpritesExecIdentity,
+): Promise<{ record: SpritesExecRecord; created: boolean }> {
+  validateIdentity(identity);
+  const inserted = await client.query(
+    `INSERT INTO app.sprites_exec_processes (
+       id, tenant_id, eve_session_id, provider_process_id,
+       sprite_id, sprite_name, external_group_id, lifecycle_state
+     ) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, 'starting')
+     ON CONFLICT (tenant_id, eve_session_id, provider_process_id) DO NOTHING
+     RETURNING ${RETURNING_COLUMNS}`,
+    [
+      identity.id, identity.tenantId, identity.eveSessionId,
+      identity.providerProcessId, identity.spriteId, identity.spriteName,
+      identity.externalGroupId,
+    ],
+  );
+  if (inserted.rowCount === 1 && inserted.rows[0]) {
+    return { record: mapRecord(inserted.rows[0] as Record<string, unknown>), created: true };
+  }
+
+  const existing = await client.query(
+    `SELECT ${RETURNING_COLUMNS}
+     FROM app.sprites_exec_processes
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+     FOR UPDATE`,
+    [identity.tenantId, identity.eveSessionId, identity.providerProcessId],
+  );
+  const row = existing.rows[0] as Record<string, unknown> | undefined;
+  if (!row) {
+    throw new SpritesExecRegistryError("storage_invariant", "Idempotent Sprites exec record could not be read back.");
+  }
+  const record = mapRecord(row);
+  if (
+    record.id !== identity.id ||
+    record.spriteId !== identity.spriteId ||
+    record.spriteName !== identity.spriteName ||
+    record.externalGroupId !== identity.externalGroupId
+  ) {
+    throw new SpritesExecRegistryError("identity_conflict", "The provider process ID is already bound to a different immutable Sprite identity.");
+  }
+  return { record, created: false };
+}
+
+/** Read only through the complete tenant, Eve-session, and provider-process scope. */
+export async function findSpritesExec(
+  client: DatabaseTransactionClient,
+  scope: SpritesExecScope,
+): Promise<SpritesExecRecord | null> {
+  validateScope(scope);
+  const result = await client.query(
+    `SELECT ${RETURNING_COLUMNS}
+     FROM app.sprites_exec_processes
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+     LIMIT 1`,
+    [scope.tenantId, scope.eveSessionId, scope.providerProcessId],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  return row ? mapRecord(row) : null;
+}
+
+/** Persist the provider's session_info before exposing the process as running. */
+export async function recordSpritesExecSession(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    execSessionId: string;
+    expectedVersion: number;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  if (
+    !validText(input.execSessionId, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) throw new SpritesExecRegistryError("invalid_input", "Remote exec session update is invalid.");
+
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET exec_session_id = $4,
+         lifecycle_state = 'running',
+         last_attached_at = now(),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'starting'
+       AND exec_session_id IS NULL
+       AND version = $5::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.execSessionId, input.expectedVersion],
+  );
+  if (result.rowCount === 1) return mapUpdated(result);
+  const current = await findSpritesExec(client, input);
+  if (current?.state === "running" && current.execSessionId === input.execSessionId) {
+    return { status: "updated", record: current };
+  }
+  return { status: current ? "conflict" : "not_found" };
+}
+
+/** One worker wins the attachment lease. The version is the fencing token. */
+export async function claimSpritesExecAttachment(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    owner: string;
+    leaseDurationMs?: number;
+    expectedVersion: number;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  const leaseDurationMs = input.leaseDurationMs ?? 10_000;
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0 ||
+    !Number.isInteger(leaseDurationMs) ||
+    leaseDurationMs < 1_000 ||
+    leaseDurationMs > 30_000
+  ) throw new SpritesExecRegistryError("invalid_input", "Sprites attachment claim is invalid.");
+
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET attach_owner = $4,
+         attach_lease_expires_at = now() + ($5::integer * interval '1 millisecond'),
+         last_attached_at = now(),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND version = $6::bigint
+       AND (attach_lease_expires_at IS NULL OR attach_lease_expires_at <= now())
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, leaseDurationMs, input.expectedVersion],
+  );
+  return mapUpdated(result);
+}
+
+/** Renew only a still-live lease owned by this worker. */
+export async function renewSpritesExecAttachment(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & { owner: string; expectedVersion: number; leaseDurationMs?: number },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  const leaseDurationMs = input.leaseDurationMs ?? 10_000;
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) ||
+    input.expectedVersion < 0 ||
+    !Number.isInteger(leaseDurationMs) ||
+    leaseDurationMs < 1_000 ||
+    leaseDurationMs > 30_000
+  ) throw new SpritesExecRegistryError("invalid_input", "Sprites attachment renewal is invalid.");
+
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET attach_lease_expires_at = now() + ($5::integer * interval '1 millisecond'),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND attach_owner = $4
+       AND attach_lease_expires_at > now()
+       AND version = $6::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, leaseDurationMs, input.expectedVersion],
+  );
+  return mapUpdated(result);
+}
+
+/** Release is fenced and cannot clear another worker's lease. */
+export async function releaseSpritesExecAttachment(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & { owner: string; expectedVersion: number },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  if (!validText(input.owner, 255) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites attachment release is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET attach_owner = NULL,
+         attach_lease_expires_at = NULL,
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND attach_owner = $4
+       AND attach_lease_expires_at > now()
+       AND version = $5::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, input.expectedVersion],
+  );
+  return mapUpdated(result);
+}
+
+/** Advance only from the exact committed offset while the caller still owns the lease. */
+export async function advanceSpritesExecOutputOffset(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    owner: string;
+    expectedVersion: number;
+    expectedOffset: number;
+    nextOffset: number;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+    !Number.isSafeInteger(input.expectedOffset) || input.expectedOffset < 0 ||
+    !Number.isSafeInteger(input.nextOffset) || input.nextOffset <= input.expectedOffset
+  ) throw new SpritesExecRegistryError("invalid_input", "Sprites output offset update is invalid.");
+
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET output_offset = $6::bigint,
+         last_output_at = now(),
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND attach_owner = $4
+       AND attach_lease_expires_at > now()
+       AND version = $5::bigint
+       AND output_offset = $7::bigint
+       AND $6::bigint > output_offset
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, input.expectedVersion, input.nextOffset, input.expectedOffset],
+  );
+  return mapUpdated(result);
+}
+
+/** Terminal transitions require the current attachment lease and fencing version. */
+export async function finishSpritesExec(
+  client: DatabaseTransactionClient,
+  input: SpritesExecScope & {
+    owner: string;
+    expectedVersion: number;
+    outcome: "exited" | "cancelled" | "lost" | "failed";
+    exitCode?: number | null;
+    errorCode?: string | null;
+  },
+): Promise<SpritesExecMutation> {
+  validateScope(input);
+  const exitCode = input.exitCode ?? null;
+  const errorCode = input.errorCode ?? null;
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+    !TERMINAL_STATES.includes(input.outcome) ||
+    (input.outcome === "exited" && (!Number.isInteger(exitCode) || exitCode! < 0 || exitCode! > 255)) ||
+    (input.outcome !== "exited" && exitCode !== null) ||
+    (errorCode !== null && !ERROR_CODE_PATTERN.test(errorCode))
+  ) throw new SpritesExecRegistryError("invalid_input", "Sprites terminal transition is invalid.");
+
+  const result = await client.query(
+    `UPDATE app.sprites_exec_processes
+     SET lifecycle_state = $6,
+         exit_code = $7,
+         error_code = $8,
+         completed_at = now(),
+         attach_owner = NULL,
+         attach_lease_expires_at = NULL,
+         version = version + 1,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND lifecycle_state = 'running'
+       AND attach_owner = $4
+       AND attach_lease_expires_at > now()
+       AND version = $5::bigint
+     RETURNING ${RETURNING_COLUMNS}`,
+    [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, input.expectedVersion, input.outcome, exitCode, errorCode],
+  );
+  if (result.rowCount === 1) return mapUpdated(result);
+  return { status: "conflict" };
+}
