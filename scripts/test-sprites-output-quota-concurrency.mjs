@@ -1,145 +1,141 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { Pool } from "@neondatabase/serverless";
+import { spawn } from "node:child_process";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("TEST_DATABASE_URL is required.");
 
-const MAX_TENANT_OUTPUT_BYTES = 256 * 1024 * 1024;
-const pool = new Pool({
-  connectionString,
-  max: 2,
-  connectionTimeoutMillis: 5_000,
-  idleTimeoutMillis: 1_000,
-  allowExitOnIdle: true,
-});
+const tenantId = "91000000-0000-4000-8000-000000000009";
+const userSubject = "sprites-quota-race-user-0009";
+const workspaceId = "92000000-0000-4000-8000-000000000009";
+const sessionId = "93000000-0000-4000-8000-000000000009";
+const eveSessionId = "sprites-quota-race-session-0009";
+const providerProcessA = "95000000-0000-4000-8000-000000000009";
+const providerProcessB = "95000000-0000-4000-8000-000000000010";
+const maxTenantBytes = 256 * 1024 * 1024;
 
-const tenantId = randomUUID();
-const userSubject = `sprites-quota-race-${randomUUID()}`;
-const workspaceId = randomUUID();
-const sessionId = randomUUID();
-const eveSessionId = `sprites-quota-race-${randomUUID()}`;
-const processIds = [randomUUID(), randomUUID()];
-const providerProcessIds = [randomUUID(), randomUUID()];
-let tenantCreated = false;
-let clientA;
-let clientB;
-let transactionA = false;
-let transactionB = false;
+function runPsql(sql, tuplesOnly = false) {
+  return new Promise((resolve, reject) => {
+    const args = [connectionString, "-v", "ON_ERROR_STOP=1"];
+    if (tuplesOnly) args.push("-At");
+    args.push("-c", sql);
+    const child = spawn("psql", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.once("error", reject);
+    child.once("close", (code) => resolve({ code, stdout, stderr }));
+  });
+}
 
-const insertChunk = `
-  INSERT INTO app.sprites_exec_output_chunks (
-    tenant_id, eve_session_id, provider_process_id,
-    chunk_sequence, start_offset, end_offset, channel, chunk_bytes
-  ) VALUES ($1, $2, $3, 0, 0, 1, 'stdout', $4)
+const cleanupSql = `
+  DELETE FROM app.sprites_exec_output_chunks WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.sprites_exec_output_usage WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.sprites_exec_processes WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.agent_sessions WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.workspaces WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.tenant_memberships WHERE tenant_id = '${tenantId}';
+  DELETE FROM app.tenants WHERE id = '${tenantId}';
 `;
 
 try {
-  await pool.query(
-    "INSERT INTO app.tenants (id, name) VALUES ($1, $2)",
-    [tenantId, "Sprites output quota concurrency test"],
-  );
-  tenantCreated = true;
+  const initialCleanup = await runPsql(cleanupSql);
+  assert.equal(initialCleanup.code, 0, initialCleanup.stderr);
 
-  await pool.query(
-    "INSERT INTO app.tenant_memberships (tenant_id, user_subject, role) VALUES ($1, $2, 'owner')",
-    [tenantId, userSubject],
-  );
-  await pool.query(
-    "INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url) VALUES ($1, $2, $3, $4)",
-    [workspaceId, tenantId, userSubject, "https://github.com/example/sprites-quota-race"],
-  );
-  await pool.query(
-    `INSERT INTO app.agent_sessions (
-      id, tenant_id, workspace_id, eve_session_id, created_by_subject, tenant_principal_id
-    ) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [sessionId, tenantId, workspaceId, eveSessionId, userSubject, `${tenantId}:${userSubject}`],
-  );
+  const setup = await runPsql(`
+    INSERT INTO app.tenants (id, name)
+    VALUES ('${tenantId}', 'Sprites output quota concurrency test');
 
-  for (let index = 0; index < 2; index += 1) {
-    const unique = randomUUID().replaceAll("-", "");
-    await pool.query(
-      `INSERT INTO app.sprites_exec_processes (
-        id, tenant_id, eve_session_id, provider_process_id,
-        sprite_id, sprite_name, external_group_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        processIds[index],
-        tenantId,
-        eveSessionId,
-        providerProcessIds[index],
-        `sprite-${unique}`,
-        `ed-${unique}`,
-        `engineering-director:quota-race:${unique}`,
-      ],
+    INSERT INTO app.tenant_memberships (tenant_id, user_subject, role)
+    VALUES ('${tenantId}', '${userSubject}', 'owner');
+
+    INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
+    VALUES (
+      '${workspaceId}', '${tenantId}', '${userSubject}',
+      'https://github.com/example/sprites-quota-race'
     );
-  }
 
-  await pool.query(
-    "INSERT INTO app.sprites_exec_output_usage (tenant_id, bytes_used) VALUES ($1, $2)",
-    [tenantId, MAX_TENANT_OUTPUT_BYTES - 1],
+    INSERT INTO app.agent_sessions (
+      id, tenant_id, workspace_id, eve_session_id, created_by_subject, tenant_principal_id
+    ) VALUES (
+      '${sessionId}', '${tenantId}', '${workspaceId}', '${eveSessionId}',
+      '${userSubject}', '${tenantId}:${userSubject}'
+    );
+
+    INSERT INTO app.sprites_exec_processes (
+      id, tenant_id, eve_session_id, provider_process_id,
+      sprite_id, sprite_name, external_group_id
+    ) VALUES
+      (
+        '94000000-0000-4000-8000-000000000009',
+        '${tenantId}', '${eveSessionId}', '${providerProcessA}',
+        'sprite-quota-race-a', 'ed-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'engineering-director:quota-race:a'
+      ),
+      (
+        '94000000-0000-4000-8000-000000000010',
+        '${tenantId}', '${eveSessionId}', '${providerProcessB}',
+        'sprite-quota-race-b', 'ed-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        'engineering-director:quota-race:b'
+      );
+
+    INSERT INTO app.sprites_exec_output_usage (tenant_id, bytes_used)
+    VALUES ('${tenantId}', ${maxTenantBytes - 1});
+  `);
+  assert.equal(setup.code, 0, setup.stderr);
+
+  const sqlA = `
+    BEGIN;
+    INSERT INTO app.sprites_exec_output_chunks (
+      tenant_id, eve_session_id, provider_process_id,
+      chunk_sequence, start_offset, end_offset, channel, chunk_bytes
+    ) VALUES (
+      '${tenantId}', '${eveSessionId}', '${providerProcessA}',
+      0, 0, 1, 'stdout', decode('41', 'hex')
+    );
+    SELECT pg_sleep(0.25);
+    COMMIT;
+  `;
+  const sqlB = `
+    BEGIN;
+    INSERT INTO app.sprites_exec_output_chunks (
+      tenant_id, eve_session_id, provider_process_id,
+      chunk_sequence, start_offset, end_offset, channel, chunk_bytes
+    ) VALUES (
+      '${tenantId}', '${eveSessionId}', '${providerProcessB}',
+      0, 0, 1, 'stdout', decode('42', 'hex')
+    );
+    SELECT pg_sleep(0.25);
+    COMMIT;
+  `;
+
+  const [resultA, resultB] = await Promise.all([runPsql(sqlA), runPsql(sqlB)]);
+  const outcomes = [resultA, resultB];
+  const successful = outcomes.filter((result) => result.code === 0);
+  const rejected = outcomes.filter((result) => result.code !== 0);
+  assert.equal(successful.length, 1, "exactly one concurrent output reservation must succeed");
+  assert.equal(rejected.length, 1, "exactly one concurrent output reservation must be rejected");
+  assert.match(rejected[0].stderr, /Tenant Sprites output quota exceeded/);
+
+  const usage = await runPsql(
+    `SELECT bytes_used FROM app.sprites_exec_output_usage WHERE tenant_id = '${tenantId}'`,
+    true,
   );
+  assert.equal(usage.code, 0, usage.stderr);
+  assert.equal(usage.stdout.trim(), String(maxTenantBytes));
 
-  clientA = await pool.connect();
-  clientB = await pool.connect();
-  await clientA.query("BEGIN");
-  transactionA = true;
-  await clientB.query("BEGIN");
-  transactionB = true;
-
-  // Hold the tenant usage-row lock with one uncommitted byte reservation.
-  await clientA.query(insertChunk, [tenantId, eveSessionId, providerProcessIds[0], Buffer.from("A")]);
-
-  // A second connection attempts another byte while the first reservation is uncommitted.
-  const secondAttempt = clientB.query(
-    insertChunk,
-    [tenantId, eveSessionId, providerProcessIds[1], Buffer.from("B")],
-  ).then(
-    () => ({ ok: true, error: null }),
-    (error) => ({ ok: false, error }),
+  const chunkCount = await runPsql(
+    `SELECT count(*) FROM app.sprites_exec_output_chunks WHERE tenant_id = '${tenantId}'`,
+    true,
   );
-
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  await clientA.query("COMMIT");
-  transactionA = false;
-
-  const outcome = await secondAttempt;
-  assert.equal(outcome.ok, false, "concurrent tenant output reservation must not exceed the cap");
-  assert.equal(outcome.error?.code, "23514");
-  assert.equal(outcome.error?.constraint, "sprites_exec_output_tenant_quota");
-
-  await clientB.query("ROLLBACK");
-  transactionB = false;
-
-  const usage = await pool.query(
-    "SELECT bytes_used FROM app.sprites_exec_output_usage WHERE tenant_id = $1",
-    [tenantId],
-  );
-  assert.equal(Number(usage.rows[0]?.bytes_used), MAX_TENANT_OUTPUT_BYTES);
-
-  const chunks = await pool.query(
-    "SELECT count(*)::integer AS count FROM app.sprites_exec_output_chunks WHERE tenant_id = $1",
-    [tenantId],
-  );
-  assert.equal(chunks.rows[0]?.count, 1);
+  assert.equal(chunkCount.code, 0, chunkCount.stderr);
+  assert.equal(chunkCount.stdout.trim(), "1");
 
   process.stdout.write("Concurrent tenant output quota reservation passed.\n");
-} catch (error) {
-  if (transactionA && clientA) await clientA.query("ROLLBACK").catch(() => undefined);
-  if (transactionB && clientB) await clientB.query("ROLLBACK").catch(() => undefined);
-  throw error;
 } finally {
-  clientA?.release();
-  clientB?.release();
-
-  if (tenantCreated) {
-    await pool.query("DELETE FROM app.sprites_exec_output_chunks WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.sprites_exec_output_usage WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.sprites_exec_processes WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.agent_sessions WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.workspaces WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1", [tenantId]);
-    await pool.query("DELETE FROM app.tenants WHERE id = $1", [tenantId]);
+  const cleanup = await runPsql(cleanupSql);
+  if (cleanup.code !== 0) {
+    process.stderr.write(cleanup.stderr);
+    process.exitCode = 1;
   }
-  await pool.end();
 }
