@@ -147,7 +147,7 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 ## Vercel AI Gateway exit gate (2026-12-23)
 
 - The current root agent's dynamic model selector returns model ID strings, which Eve routes through Vercel AI Gateway.
-- Eve 1.24.0 supports direct provider model instances and includes `openai()` / `anthropic()` helpers. A provider-specific dynamic model mapping can remove the Gateway from ordinary model turns without upgrading Eve or adding provider SDK packages.
+- Eve 1.24.0 supports direct provider model instances and includes `openai()` / `anthropic()` helpers. The app now has an explicit allowlisted direct-model factory behind `ENGINEERING_DIRECT_MODEL_ROUTING=direct`, with unit tests and explicit context windows. The default remains Gateway until provider credentials and live checks are ready.
 - Direct provider credentials are a separate requirement: Eve reads server-side `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. A Vercel AI Gateway key is not a substitute. No new provider credentials have been provisioned.
 - Direct models need explicit verified context-window metadata. Audit compaction, subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists because some default decision-model paths can still use AI Gateway.
 - Do not mark the Gateway migration complete until every model path is direct or intentionally documented and live provider calls, tool calling, streaming, usage, cancellation, and compaction have passed.
