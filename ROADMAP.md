@@ -229,3 +229,8 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Implement the Eve `SandboxConnection` command/file contract, WebSocket exec streaming, cancellation, and durable cross-process resume state.
 - [ ] Validate against one explicitly authorized Fly Sprite with no customer source or credentials.
 - [ ] Prove WebSocket process reattachment within Sprites' 30-second disconnect window, exact output-offset replay, and process-lost behavior after the window expires.
+## Vercel OIDC retirement
+
+- [x] Verify self-hosted `withEve` forwards the caller Bearer token to the local Eve service and Neon Managed Auth remains the verifier.
+- [x] Confirm the only application `vercelOidc()` path is conditional on `VERCEL === "1"` for legacy Vercel output-service calls.
+- [ ] Remove the conditional OIDC import/path together with the final Vercel runtime/output-service retirement. Do not add replacement service auth for the self-hosted same-origin path.
