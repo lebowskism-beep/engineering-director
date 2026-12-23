@@ -23,7 +23,7 @@ function requiredEnv(name) {
   return value;
 }
 
-function updateCookies(response, host) {
+function updateCookies(response) {
   const setCookies = response.headers.getSetCookie?.() ?? [];
   for (const line of setCookies) {
     const [pair, ...attributes] = line.split(";");
@@ -37,7 +37,6 @@ function updateCookies(response, host) {
       cookies.set(name, value);
     }
   }
-  if (host !== authHost) return;
 }
 
 globalThis.fetch = async (input, init = {}) => {
@@ -54,7 +53,7 @@ globalThis.fetch = async (input, init = {}) => {
     headers,
     credentials: "include",
   });
-  if (requestUrl.host === authHost) updateCookies(response, requestUrl.host);
+  if (requestUrl.host === authHost) updateCookies(response);
   return response;
 };
 
@@ -153,7 +152,8 @@ try {
   if (!loginQuery) throw new Error("OAuth authorization redirect did not include its signed request query.");
 
   let consentPageUrl = loginPageUrl;
-  if (loginPageUrl.pathname.endsWith("/auth/sign-in")) {
+  const loginPagePath = loginPageUrl.pathname.replace(/\\/+$/, "");
+  if (loginPagePath === "/auth/sign-in") {
     const continueResponse = await fetch(`${authBaseUrl}/oauth2/continue`, {
       method: "POST",
       headers: {
@@ -167,7 +167,7 @@ try {
       throw new Error("OAuth continuation did not return a consent URL.");
     }
     consentPageUrl = new URL(continuation.url, authBaseUrl);
-  } else if (!loginPageUrl.pathname.endsWith("/auth/consent")) {
+  } else if (loginPagePath !== "/auth/consent") {
     throw new Error(`OAuth authorization redirected to an unexpected page: ${loginPageUrl.pathname}`);
   }
 
