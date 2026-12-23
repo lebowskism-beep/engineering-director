@@ -61,6 +61,10 @@ function respond(res, status, body, extraHeaders = {}) {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
+    "content-security-policy": csp,
+    "x-robots-tag": "noindex, nofollow",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
     ...extraHeaders,
   });
   res.end(body);
