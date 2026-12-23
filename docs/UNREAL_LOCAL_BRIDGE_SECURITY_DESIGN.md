@@ -210,3 +210,14 @@ This is server-side API support only. A user-facing pairing approval screen, des
 - Added unit tests for database cascading revocation and route authorization/failure handling.
 
 A device revocation immediately removes its eligibility from the existing active-device authorization query. The local companion credential should also be deleted from the OS credential store by the companion UX; that local deletion workflow is not implemented yet. Revocation UI, device listing, and a real transport disconnect/reconnect test remain outstanding.
+
+
+## Companion device inventory milestone
+
+- Added migration `0012_unreal_bridge_device_display_name` to preserve the user-selected companion name on the registered device record, with a bounded 1-80 character constraint and a safe default for existing rows.
+- Pairing completion now transfers the validated pairing-session device name into the paired device record as part of the same atomic consume-and-register statement.
+- Added `GET /api/unreal/bridge/devices`, restricted to authenticated tenant owners/admins. It returns a bounded inventory of up to 100 active devices with display name, registration time, last-seen time, and active project count. It never returns public keys or private credentials.
+- Device revocation remains available through `POST /api/unreal/bridge/devices/revoke`.
+- Added TypeScript unit/route tests and PostgreSQL regression coverage for device display-name constraints and preservation through pairing. CI applies migration 0012 and runs its database regression test.
+
+This is API and persistence support only. A visible device-management screen, local companion application, OS credential storage, authenticated outbound companion transport, and live device connection/revocation test remain outstanding.
