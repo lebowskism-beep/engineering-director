@@ -369,24 +369,35 @@ async fn discover_project(
     );
 
     let registry_path = default_registry_path()?;
-    let local = list_projects(&registry_path)?
+    let record = list_projects(&registry_path)?
         .into_iter()
-        .find(|record| record.server_project_id == project_id && record.device_id == device_id);
-    if let Some(record) = local {
-        validate_tenant_binding(&record.tenant_id, &tenant_id)?;
-        let verified = inspect_registered_project(&registry_path, &project_id, &device_id)?;
-        if verified.display_name != discovered.display_name {
-            bail!(
-                "The local project descriptor name does not match the registered server metadata."
-            );
-        }
-        println!("Verified local project descriptor and root identity.");
-    } else {
-        bail!("No local project is linked on this machine. Use link-project to associate a selected .uproject file.");
+        .find(|record| record.server_project_id == project_id && record.device_id == device_id)
+        .context("No local project is linked on this machine. Use link-project to associate a selected .uproject file.")?;
+    validate_tenant_binding(&record.tenant_id, &tenant_id)?;
+    let verified = inspect_registered_project(&registry_path, &project_id, &device_id)?;
+    if verified.display_name != discovered.display_name {
+        bail!("The local project descriptor name does not match the registered server metadata.");
     }
-    println!("This operation returned metadata only. No project files were transferred.");
+    let descriptor = verified.canonical_root.join(&verified.descriptor_relative_path);
+    let metadata = inspect_uproject(&descriptor).map_err(anyhow::Error::msg)?;
+    if metadata.display_name != discovered.display_name {
+        bail!("The local project descriptor changed after registration.");
+    }
+    println!("Verified local project descriptor and root identity.");
+    println!(
+        "Descriptor metadata: FileVersion {:?}, EngineAssociation {:?}, {} modules, {} configured plugins.",
+        metadata.file_version,
+        metadata.engine_association,
+        metadata.module_names.len(),
+        metadata.plugin_names.len()
+    );
+    println!("No project files were transferred.");
     Ok(ProjectDiscoveryReport {
-        display_name: discovered.display_name,
+        display_name: metadata.display_name,
+        file_version: metadata.file_version,
+        engine_association: metadata.engine_association,
+        module_names: metadata.module_names,
+        plugin_names: metadata.plugin_names,
         local_project_linked: true,
         descriptor_validated: true,
         metadata_only: true,
