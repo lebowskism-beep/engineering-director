@@ -21,13 +21,13 @@ This section supersedes older aspirational and historical checklist entries belo
 
 ## Current verified checkpoint
 
-- Platform CI on predecessor code head `b943331a1263473a9d86fb1e233d9f7f1b897988` passed TypeScript, unit tests, Eve/Nitro and Next.js builds, self-hosted OAuth build/smoke test, self-hosted Next/Eve smoke test, and durable Postgres Workflow evaluation. The run was cancelled during the final process-restart recovery step, so that gate is not verified complete.
-- Android CI on the same predecessor head passed dependency installation, Expo compatibility, Android TypeScript, JavaScript export, and native project generation. Gradle `assembleDebug` was cancelled before artifact upload; no APK is claimed.
-- The tenant/workspace/model-preference cache-policy regression tests passed in that predecessor platform unit-test run. The operator termination route and its tests were added after that run and are not yet CI-verified on the current branch head.
-- Current branch head: `15680d248e41ffc96b84e994b0446cf155088f7f`. No CI run is currently associated with this head. A rerun of the predecessor jobs was attempted, but the attempts were cancelled before substantive steps started.
+- Platform CI run `51436375166` passed on code head `7c5d68c7c14d0a57e8b095b6b851e8bee2d94972`. Verified: PostgreSQL Workflow schema bootstrap; application schema and migration checks; concurrent tenant output quota reservation tests; migration dry-run safety; Ollama harness syntax; TypeScript; all unit tests; Eve/Nitro, Next.js, and self-hosted OAuth builds; self-hosted Next.js/Eve smoke test; durable Postgres Workflow evaluation; and Postgres workflow recovery after process restart.
+- Android CI run `51436375117` targets the same code head. Dependency installation, Expo SDK compatibility, Android TypeScript, JavaScript bundle export, and native project generation passed. Gradle `assembleDebug` was still running at the latest status check; no APK artifact is claimed until build and upload complete.
+- Authenticated tenant, workspace, and model-preference API responses now carry `Cache-Control: private, no-store`; Neon Managed Auth and the self-hosted OAuth route set `no-store`/ `no-cache` across all five supported HTTP methods while preserving cookies and response bodies. Regression tests passed in the platform unit-test run.
+- The approval-gated durable command tool and its tests are present. Eve `ctx.callId` is propagated to the durable provider operation, but live end-to-end Eve workflow retry/recovery with output replay after a worker crash remains unverified.
 - Sprites teardown atomically fences active processes and persists termination intents. A bounded operator-triggered reconciliation route is implemented and disabled by default. No scheduler is configured or running, and no deployment was performed. Treat Sprites customer execution as blocked until an operator-approved durable scheduler, live multi-worker/provider fault tests, and security/compliance validation exist.
-- No physical Android test, live Neon concurrency test, live Eve browser workflow, live provider compliance test, or independent security review is claimed complete by this checkpoint.
-- PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred.
+- No physical Android device test, live Neon concurrency test, live Eve browser workflow, live external-provider compliance test, or independent security review is claimed complete.
+- PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred. No deployment, paid provisioning, billing change, or production migration was performed.
 ---
 
 # Roadmap
