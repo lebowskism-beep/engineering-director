@@ -660,7 +660,22 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
               continue;
             }
             const attachedIterator = activeSocket.events[Symbol.asyncIterator]();
-            const first = await attachedIterator.next();
+            let first: IteratorResult<SpritesExecSocketEventOrClose>;
+            try {
+              first = await waitFor(
+                attachedIterator.next(),
+                Math.min(8_000, remaining),
+                signal,
+                "Timed out waiting for Sprites session_info after reattachment.",
+              );
+            } catch (error) {
+              closeQuietly(activeSocket);
+              activeSocket = undefined;
+              if (error instanceof SpritesExecAdapterError && error.code === "session_info_timeout") {
+                continue;
+              }
+              throw error;
+            }
             if (first.done || assertSessionInfo(first.value) !== currentRecord.execSessionId) {
               closeQuietly(activeSocket);
               activeSocket = undefined;
@@ -833,58 +848,126 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
 
     async resume(input: SpritesExecResumeInput): Promise<SpritesExecProcess> {
       if (input.signal?.aborted) throw input.signal.reason ?? new Error("Operation aborted.");
-      const record = await readRecord(input.scope);
+      let record = await readRecord(input.scope);
       if (!record) throw new SpritesExecAdapterError("not_found", "No durable Sprites exec process exists for this session.");
       if (record.state !== "running" || !record.execSessionId) {
         throw new SpritesExecAdapterError("session_lost", "The durable Sprites exec process is not recoverable.");
       }
-      const claimed = await claim(input.scope, record.version);
-      let socket: SpritesExecSocket;
-      try {
-        socket = await options.connector.connect({
-          spriteName: claimed.spriteName,
-          sessionId: claimed.execSessionId!,
-          outputOffset: claimed.outputOffset,
-          signal: input.signal,
-        });
-      } catch (error) {
-        if (error instanceof SpritesExecConnectError && error.kind === "not_found") {
-          await finish(input.scope, claimed.version, "lost", undefined, "session_not_found");
-          throw new SpritesExecAdapterError("session_lost", "The remote Sprites exec session no longer exists.");
+
+      // A crashed worker cannot release its lease. Wait for that lease to expire,
+      // but never steal a lease that a live worker is still renewing.
+      const claimDeadline = Date.now() + leaseDurationMs + 2_000;
+      let claimed: SpritesExecRecord | undefined;
+      while (!claimed) {
+        try {
+          claimed = await claim(input.scope, record.version);
+        } catch (error) {
+          if (!(error instanceof SpritesExecAdapterError) || error.code !== "lease_conflict") throw error;
+          if (Date.now() >= claimDeadline) {
+            throw new SpritesExecAdapterError(
+              "lease_conflict",
+              "Another worker still owns the Sprites exec attachment lease.",
+            );
+          }
+          await delay(250, input.signal);
+          const latest = await readRecord(input.scope);
+          if (!latest || latest.state !== "running" || !latest.execSessionId) {
+            throw new SpritesExecAdapterError("session_lost", "The Sprites exec process is no longer running.");
+          }
+          record = latest;
         }
-        if (error instanceof SpritesExecConnectError && error.kind === "unauthorized") {
-          // Keep the record running. A fresh worker/token may still recover it
-          // after this worker's lease expires.
-          throw new SpritesExecAdapterError("token_expired", "The Sprites token cannot attach to this session.");
+      }
+
+      // The old socket may have disconnected when the worker died. The lease
+      // expiry already consumed part of Sprites' 30-second reattach window.
+      const resumeDeadline = Date.now() + Math.min(reconnectWindowMs, 18_000);
+      let currentRecord = claimed;
+      let socket: SpritesExecSocket | undefined;
+      let iterator: AsyncIterator<SpritesExecSocketEventOrClose> | undefined;
+
+      while (!socket) {
+        const remaining = resumeDeadline - Date.now();
+        if (remaining <= 0) {
+          await finish(input.scope, currentRecord.version, "lost", undefined, "reattach_window_expired");
+          throw new SpritesExecAdapterError("session_lost", "The Sprites exec reattach window expired.");
         }
-        throw error;
+        currentRecord = await renew(input.scope, currentRecord.version);
+        const timeoutSignal = AbortSignal.timeout(Math.min(8_000, remaining));
+        const connectSignal = input.signal
+          ? AbortSignal.any([input.signal, timeoutSignal])
+          : timeoutSignal;
+        try {
+          socket = await options.connector.connect({
+            spriteName: currentRecord.spriteName,
+            sessionId: currentRecord.execSessionId!,
+            outputOffset: currentRecord.outputOffset,
+            signal: connectSignal,
+          });
+        } catch (error) {
+          if (input.signal?.aborted) throw input.signal.reason ?? error;
+          if (error instanceof SpritesExecConnectError) {
+            if (error.kind === "not_found") {
+              await finish(input.scope, currentRecord.version, "lost", undefined, "session_not_found");
+              throw new SpritesExecAdapterError("session_lost", "The remote Sprites exec session no longer exists.");
+            }
+            if (error.kind === "unauthorized") {
+              throw new SpritesExecAdapterError("token_expired", "The Sprites token cannot attach to this session.");
+            }
+            if (error.kind === "rejected") {
+              throw new SpritesExecAdapterError("provider_failed", error.message);
+            }
+          } else if (!timeoutSignal.aborted) {
+            throw error;
+          }
+          await delay(250, input.signal);
+          continue;
+        }
+
+        iterator = socket.events[Symbol.asyncIterator]();
+        let first: IteratorResult<SpritesExecSocketEventOrClose>;
+        try {
+          first = await waitFor(
+            iterator.next(),
+            Math.min(8_000, resumeDeadline - Date.now()),
+            input.signal,
+            "Timed out waiting for Sprites session_info after attach.",
+          );
+        } catch (error) {
+          closeQuietly(socket);
+          socket = undefined;
+          iterator = undefined;
+          if (error instanceof SpritesExecAdapterError && error.code === "session_info_timeout") {
+            continue;
+          }
+          throw error;
+        }
+        if (first.done || assertSessionInfo(first.value) !== currentRecord.execSessionId) {
+          closeQuietly(socket);
+          throw new SpritesExecAdapterError(
+            "session_info_invalid",
+            "Attached Sprites exec session did not match the durable registry.",
+          );
+        }
       }
-      const iterator = socket.events[Symbol.asyncIterator]();
-      const first = await waitFor(
-        iterator.next(),
-        10_000,
-        input.signal,
-        "Timed out waiting for Sprites session_info after attach.",
-      );
-      if (first.done || assertSessionInfo(first.value) !== claimed.execSessionId) {
-        closeQuietly(socket);
-        throw new SpritesExecAdapterError("session_info_invalid", "Attached Sprites exec session did not match the durable registry.");
-      }
+
       // The original worker's stdin stream cannot survive a worker restart.
       // EOF prevents the recovered process from waiting forever on an orphaned pipe.
       socket.send(encodeSpritesExecStdinEof());
+      const attachedSocket = socket;
+      const attachedIterator = iterator!;
       const wrappedSocket: SpritesExecSocket = {
-        send: (data) => socket.send(data),
-        close: () => socket.close(),
+        send: (data) => attachedSocket.send(data),
+        close: () => attachedSocket.close(),
         events: (async function* () {
           while (true) {
-            const item = await iterator.next();
+            const item = await attachedIterator.next();
             if (item.done) return;
             yield item.value;
           }
         })(),
       };
-      return createProcess(claimed, wrappedSocket, input.signal);
+      return createProcess(currentRecord, wrappedSocket, input.signal);
+    }
     },
   };
 }
