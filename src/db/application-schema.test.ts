@@ -14,7 +14,8 @@ const spritesExecRegistryMigration = readFileSync(
   new URL("../../db/migrations/0004_sprites_exec_registry.sql", import.meta.url),
   "utf8",
 );
-\nconst workspaceSnapshotsMigration = readFileSync(
+
+const workspaceSnapshotsMigration = readFileSync(
   new URL("../../db/migrations/0003_workspace_snapshots.sql", import.meta.url),
   "utf8",
 );
