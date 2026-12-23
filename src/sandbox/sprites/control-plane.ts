@@ -27,8 +27,16 @@ export interface ManagedSprite {
 
 export interface SecureSpriteControlPlane {
   ensureReady(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<ManagedSprite>;
+  resume(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<ManagedSprite>;
   stop(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<void>;
   delete(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<void>;
+}
+
+export class ManagedSpriteGoneError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ManagedSpriteGoneError";
+  }
 }
 
 const DENY_ALL_POLICY = Object.freeze({
@@ -257,6 +265,56 @@ export function createSecureSpriteControlPlane(
       if (!hasDenyAllPolicy(verifiedPolicy)) {
         await stopAndConfirm(ready.name, signal);
         throw new Error("Sprite egress policy changed during startup; the Sprite was stopped and no connection was returned.");
+      }
+      return ready;
+    },
+
+    async resume(identity, signal) {
+      const expected = identityFor(identity);
+      const sprite = await getSprite(expected.name, signal);
+      if (!sprite) {
+        throw new ManagedSpriteGoneError("The managed Sprite no longer exists.");
+      }
+      if (
+        sprite.name !== expected.name ||
+        sprite.externalGroupId !== expected.externalGroupId
+      ) {
+        throw new Error("The existing Sprite does not belong to this exact session identity.");
+      }
+
+      // Resume never creates or repairs resources. A missing or changed policy
+      // is a hard stop because this is an already-existing execution boundary.
+      const policy = await getPolicy(sprite.name, signal);
+      if (!hasDenyAllPolicy(policy)) {
+        if (sprite.status === "running" || sprite.status === "warm") {
+          await stopAndConfirm(sprite.name, signal);
+        }
+        throw new Error("Existing Sprite deny-all policy is absent or changed; refusing to resume.");
+      }
+
+      if (sprite.status !== "running" && sprite.status !== "warm") {
+        await startInternal(sprite.name, signal);
+      }
+      const ready = await getSprite(expected.name, signal);
+      if (!ready) {
+        throw new ManagedSpriteGoneError("The managed Sprite disappeared while resuming.");
+      }
+      if (ready.id !== sprite.id || ready.externalGroupId !== expected.externalGroupId) {
+        throw new Error("Managed Sprite identity changed while resuming.");
+      }
+      if (ready.status !== "running" && ready.status !== "warm") {
+        throw new Error("Managed Sprite did not become ready while resuming.");
+      }
+      let verifiedPolicy: unknown;
+      try {
+        verifiedPolicy = await getPolicy(ready.name, signal);
+      } catch {
+        await stopAndConfirm(ready.name, signal);
+        throw new Error("Unable to re-verify Sprite egress policy after resume; the Sprite was stopped.");
+      }
+      if (!hasDenyAllPolicy(verifiedPolicy)) {
+        await stopAndConfirm(ready.name, signal);
+        throw new Error("Sprite egress policy changed during resume; the Sprite was stopped.");
       }
       return ready;
     },
