@@ -1,6 +1,6 @@
 # Zero-metered-cost voice architecture
 
-Status: Architecture decision and implementation contract. Server-side local reasoning-model selection and an Android native on-device speech module are implemented behind explicit configuration. Physical-device verification and complete local conversation orchestration remain outstanding.
+Status: Architecture decision and implementation contract. Server-side local reasoning-model selection, Android on-device ASR/TTS, and the initial authenticated turn-based voice-to-agent path are implemented behind explicit configuration. Physical-device verification, live Ollama compatibility evaluation, end-to-end network-call auditing, and hands-free/full-duplex conversation remain outstanding.
 
 ## Objective
 
