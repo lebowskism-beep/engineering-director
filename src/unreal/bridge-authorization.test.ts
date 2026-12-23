@@ -27,6 +27,19 @@ function request(command: "capabilities" | "discover-registered-project" = "disc
     : { ...common, command, projectId, grantId };
 }
 
+function pollRequest(tenant = tenantId): Extract<UnrealBridgeV2Request, { command: "poll-commands" }> {
+  return {
+    protocolVersion: 2,
+    requestId: "c31e6c90-4d21-4b76-8c2a-9f10d3e5b7ca",
+    deviceId,
+    tenantId: tenant,
+    issuedAt: now,
+    expiresAt: now + 30_000,
+    nonce: "0123456789abcdefghijklmnopqrstuvwxyz_-",
+    command: "poll-commands",
+  };
+}
+
 function registrationRequest(overrides: Partial<Extract<UnrealBridgeV2Request, { command: "register-project" }>> = {}): Extract<UnrealBridgeV2Request, { command: "register-project" }> {
   return {
     protocolVersion: 2,
@@ -104,6 +117,29 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
       registrationRequest({ tenantId: "50000000-0000-4000-8000-000000000005" }),
       keys.privateKeyPem,
     );
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: false, reason: "invalid_tenant" });
+  });
+
+  it("authenticates tenant-bound command polling without a project grant", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(pollRequest(), keys.privateKeyPem);
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: true, request: signed.request });
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a command poll signed for another tenant", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(pollRequest("50000000-0000-4000-8000-000000000005"), keys.privateKeyPem);
     const db = client([
       { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
       { rows: [{ device_id: deviceId }], rowCount: 1 },
