@@ -112,7 +112,7 @@ export async function recordUnrealBridgeDeviceSeen(
   client: DatabaseTransactionClient,
   tenantId: string,
   deviceId: string,
-): Promise<void> {
+): Promise<boolean> {
   if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
     throw new Error("Unreal bridge device heartbeat requires valid tenant and device IDs.");
   }
