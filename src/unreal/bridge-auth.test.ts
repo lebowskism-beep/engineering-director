@@ -26,6 +26,19 @@ function projectRequest(overrides: Partial<Extract<UnrealBridgeV2Request, { comm
   };
 }
 
+function registrationRequest(): Extract<UnrealBridgeV2Request, { command: "register-project" }> {
+  return {
+    protocolVersion: 2,
+    requestId: "b31e6c90-4d21-4b76-8c2a-9f10d3e5b7c9",
+    deviceId,
+    issuedAt: now,
+    expiresAt: now + 30_000,
+    nonce: "zyxwvutsrqponmlkjihgfedcba9876543210_-",
+    command: "register-project",
+    displayName: "My Unreal Game",
+  };
+}
+
 function capabilitiesRequest(): Extract<UnrealBridgeV2Request, { command: "capabilities" }> {
   return {
     protocolVersion: 2,
@@ -56,6 +69,23 @@ describe("authenticated Unreal bridge v2 requests", () => {
     expect(consumeNonce).toHaveBeenCalledWith({
       deviceId, nonce: request.nonce, expiresAt: request.expiresAt,
     });
+  });
+
+  it("signs and verifies the project display name as part of the device request", async () => {
+    const request = registrationRequest();
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(request, keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(
+      signed, keys.publicKeyPem, async () => true, now,
+    )).resolves.toEqual({ ok: true, request });
+
+    const tampered = {
+      ...signed,
+      request: { ...signed.request, displayName: "Different Project" },
+    };
+    await expect(verifyUnrealBridgeSignedRequest(
+      tampered, keys.publicKeyPem, async () => true, now,
+    )).resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
   });
 
   it("authenticates a capabilities request without a project grant", async () => {
