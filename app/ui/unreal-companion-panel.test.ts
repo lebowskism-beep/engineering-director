@@ -14,6 +14,7 @@ describe("UnrealCompanionPanel", () => {
     expect(html).toContain("New companion name");
     expect(html).toContain("Start pairing");
     expect(html).toContain("Registered Unreal projects");
+    expect(html).toContain("Grant read-only discovery");
     expect(html).toContain("Loading registered projects…");
     expect(html).toContain("Loading registered devices…");
     expect(html).toContain("live connection and Unreal Editor integration are still under development");
