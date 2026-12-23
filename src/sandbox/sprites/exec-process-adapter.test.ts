@@ -46,6 +46,12 @@ function registryFixture(existing = false) {
       return { rows: [{ ...state }], rowCount: 1 };
     }
     if (sql.includes("SET attach_owner")) {
+      if (
+        typeof state.attachLeaseExpiresAt === "string" &&
+        Date.parse(state.attachLeaseExpiresAt) > Date.now()
+      ) {
+        return { rows: [], rowCount: 0 };
+      }
       state.attachOwner = values[3];
       state.attachLeaseExpiresAt = new Date(Date.now() + Number(values[4])).toISOString();
       state.version = String(Number(state.version) + 1);
@@ -361,6 +367,51 @@ describe("Sprites exec process adapter", () => {
     expect(connector.connect).toHaveBeenCalledTimes(1);
     expect(db.state.state).toBe("lost");
     expect(db.state.errorCode).toBe("spawn_outcome_unknown");
+  });
+
+
+  it("waits for an old worker lease to expire before resuming at the stored offset", async () => {
+    const db = registryFixture();
+    db.state.execSessionId = "remote-exec-1";
+    db.state.state = "running";
+    db.state.outputOffset = "2";
+    db.state.version = "3";
+    db.state.attachOwner = "worker-old";
+    db.state.attachLeaseExpiresAt = new Date(Date.now() + 350).toISOString();
+    const connection = socket([
+      sessionInfo(),
+      binary([2, 67]),
+      binary([3, 0]),
+    ]);
+    const connector = {
+      connect: vi.fn(async () => connection),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-new",
+    });
+
+    const process = await adapter.resume({
+      scope: {
+        tenantId: identity.tenantId,
+        eveSessionId: identity.eveSessionId,
+        providerProcessId: identity.providerProcessId,
+      },
+    });
+    const exit = await process.wait();
+    const stderr = await readBytes(process.stderr);
+
+    expect(exit).toEqual({ exitCode: 0 });
+    expect(stderr).toEqual(Uint8Array.of(67));
+    expect(connector.connect).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "remote-exec-1",
+      outputOffset: 2,
+    }));
+    expect(db.state.state).toBe("exited");
+    expect(db.state.outputOffset).toBe("3");
+    expect(connection.send).toHaveBeenCalledWith(Uint8Array.of(4));
   });
 
 });
