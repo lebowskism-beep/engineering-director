@@ -208,10 +208,10 @@ pub fn report_command_result_request(
                 || report.engine_association.as_ref().is_some_and(|value| {
                     value.trim() != value || value.len() > 128 || value.chars().any(char::is_control)
                 })
-                || report.module_names.len() > 128
-                || report.plugin_names.len() > 128
+                || report.module_names.len() > 64
+                || report.plugin_names.len() > 64
                 || report.module_names.iter().chain(report.plugin_names.iter()).any(|name| {
-                    name.is_empty() || name.len() > 128
+                    name.is_empty() || name.len() > 80
                         || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
                 })
                 || !report.local_project_linked
