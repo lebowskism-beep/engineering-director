@@ -208,7 +208,9 @@ Record raw evidence alongside scores. Do not hide failures behind a single aggre
 As of this document's creation:
 
 - Generic repository/workspace tools and command execution foundations exist in Engineering Director.
-- A general Unreal project adapter, local Unreal bridge, editor plugin/automation protocol, Blueprint graph authoring, Unreal build/test integration, and game benchmark have not been implemented or verified in this repository.
+- Read-only project descriptor and inventory parsing exists in `src/unreal/project-discovery.ts`.
+- A local read-only project reader now exists in `src/unreal/local-project-reader.ts`. It requires an explicitly supplied approved root, canonicalizes the root, validates relative paths, bounds descriptor/inventory size and depth, skips symlink/junction entries, and opens the descriptor with no-follow and file-identity checks where supported. Its tests cover normal C++ discovery, symlink skipping/rejection, traversal rejection, and missing roots. This is a local filesystem utility, not yet an authenticated bridge host or OS sandbox.
+- The authenticated local Unreal bridge, durable approved-root registration, race-free OS-level filesystem isolation, engine installation detection, editor plugin/automation protocol, Blueprint graph authoring, Unreal build/test integration, and game benchmark have not been implemented or verified in this repository.
 - Therefore, full Unreal Engine game creation is an accepted target requirement, not a currently delivered capability.
 
 ## First engineering milestone
