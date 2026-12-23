@@ -27,9 +27,11 @@ export async function findActiveUnrealBridgeDevicePublicKey(
   client: DatabaseTransactionClient,
   tenantId: string,
   deviceId: string,
+  userSubject: string,
 ): Promise<string | null> {
-  if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
-    throw new Error("Unreal bridge device lookup requires valid tenant and device IDs.");
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId) ||
+      userSubject.length < 1 || userSubject.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(userSubject)) {
+    throw new Error("Unreal bridge device lookup requires valid tenant, device, and user IDs.");
   }
   const result = await client.query(
     `SELECT device.public_key_pem AS "publicKeyPem"
@@ -41,12 +43,13 @@ export async function findActiveUnrealBridgeDevicePublicKey(
       AND membership.user_subject = device.user_subject
      WHERE device.tenant_id = $1::uuid
        AND device.id = $2::uuid
+       AND device.user_subject = $3
        AND device.status = 'active'
        AND tenant.status = 'active'
        AND membership.status = 'active'
      LIMIT 1
      FOR SHARE OF device, tenant, membership`,
-    [tenantId, deviceId],
+    [tenantId, deviceId, userSubject],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
   if (!row) return null;

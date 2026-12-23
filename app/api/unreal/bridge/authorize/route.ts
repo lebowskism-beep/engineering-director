@@ -101,7 +101,7 @@ export async function POST(request: Request): Promise<Response> {
     const result = await withDatabaseTransaction(async (client) => {
       const membership = await findActiveTenantMembership(client, tenantId, identity.userSubject);
       if (!membership) return { ok: false as const, reason: "tenant_membership_denied" as const };
-      return authorizeUnrealBridgeRequest(client, tenantId, body.value);
+      return authorizeUnrealBridgeRequest(client, tenantId, identity.userSubject, body.value);
     });
 
     if (!result.ok) {

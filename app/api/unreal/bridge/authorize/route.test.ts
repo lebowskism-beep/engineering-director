@@ -80,7 +80,7 @@ describe("POST /api/unreal/bridge/authorize", () => {
       expect.anything(), tenantId, "user-subject-1",
     );
     expect(mocks.authorizeUnrealBridgeRequest).toHaveBeenCalledWith(
-      expect.anything(), tenantId, payload,
+      expect.anything(), tenantId, "user-subject-1", payload,
     );
   });
 

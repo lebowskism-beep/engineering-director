@@ -24,26 +24,26 @@ function createClient(rows: unknown[] = [], rowCount = rows.length) {
 describe("Unreal bridge database authorization", () => {
   it("loads only an active device public key under active tenant membership", async () => {
     const client = createClient([{ publicKeyPem }]);
-    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, tenantId, deviceId))
+    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, tenantId, deviceId, "bridge-owner"))
       .resolves.toBe(publicKeyPem);
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
     expect(sql).toContain("device.status = 'active'");
     expect(sql).toContain("tenant.status = 'active'");
     expect(sql).toContain("membership.status = 'active'");
     expect(sql).toContain("FOR SHARE OF device, tenant, membership");
-    expect(values).toEqual([tenantId, deviceId]);
+    expect(values).toEqual([tenantId, deviceId, "bridge-owner"]);
   });
 
   it("returns null for a revoked or missing device and rejects malformed stored keys", async () => {
     const missing = createClient([]);
-    await expect(findActiveUnrealBridgeDevicePublicKey(missing.asClient, tenantId, deviceId)).resolves.toBeNull();
+    await expect(findActiveUnrealBridgeDevicePublicKey(missing.asClient, tenantId, deviceId, "bridge-owner")).resolves.toBeNull();
     const malformed = createClient([{ publicKeyPem: "not a public key" }]);
-    await expect(findActiveUnrealBridgeDevicePublicKey(malformed.asClient, tenantId, deviceId)).rejects.toThrow("malformed");
+    await expect(findActiveUnrealBridgeDevicePublicKey(malformed.asClient, tenantId, deviceId, "bridge-owner")).rejects.toThrow("malformed");
   });
 
   it("rejects invalid device scope before querying", async () => {
     const client = createClient([]);
-    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, "bad", deviceId)).rejects.toThrow("valid tenant");
+    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, "bad", deviceId, "bridge-owner")).rejects.toThrow("valid tenant");
     expect(client.query).not.toHaveBeenCalled();
   });
 

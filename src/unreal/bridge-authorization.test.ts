@@ -43,7 +43,7 @@ describe("authorizeUnrealBridgeRequest", () => {
       { rows: [{ device_id: deviceId }], rowCount: 1 },
       { rows: [{ id: grantId }], rowCount: 1 },
     ]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: true, request: signed.request });
     expect(db.query).toHaveBeenCalledTimes(3);
   });
@@ -98,20 +98,20 @@ describe("authorizeUnrealBridgeRequest", () => {
       { rows: [{ publicKeyPem: keys.publicKeyPem }], rowCount: 1 },
       { rows: [], rowCount: 0 },
     ]);
-    await expect(authorizeUnrealBridgeRequest(replay.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(replay.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: false, reason: "replayed_request" });
 
     const unavailable = client([]);
     unavailable.query.mockRejectedValue(new Error("database unavailable"));
-    await expect(authorizeUnrealBridgeRequest(unavailable.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(unavailable.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: false, reason: "storage_unavailable" });
   });
 
   it("rejects malformed tenant and envelope inputs before database access", async () => {
     const db = client([]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, "bad", {}, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, "bad", "user-subject-1", {}, now))
       .resolves.toEqual({ ok: false, reason: "invalid_tenant" });
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, {}, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", {}, now))
       .resolves.toEqual({ ok: false, reason: "invalid_envelope" });
     expect(db.query).not.toHaveBeenCalled();
   });

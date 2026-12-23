@@ -17,6 +17,7 @@ export type UnrealBridgeAuthorizationResult =
       readonly ok: false;
       readonly reason:
         | "invalid_tenant"
+        | "invalid_actor"
         | "invalid_envelope"
         | "device_not_authorized"
         | "invalid_signature"
@@ -34,10 +35,14 @@ export type UnrealBridgeAuthorizationResult =
 export async function authorizeUnrealBridgeRequest(
   client: DatabaseTransactionClient,
   tenantId: string,
+  userSubject: string,
   value: unknown,
   now = Date.now(),
 ): Promise<UnrealBridgeAuthorizationResult> {
   if (!isValidTenantId(tenantId)) return { ok: false, reason: "invalid_tenant" };
+  if (userSubject.length < 1 || userSubject.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(userSubject)) {
+    return { ok: false, reason: "invalid_actor" };
+  }
   if (
     typeof value !== "object" || value === null || Array.isArray(value) ||
     !("request" in value) ||
@@ -47,7 +52,7 @@ export async function authorizeUnrealBridgeRequest(
 
   try {
     const deviceId = value.request.deviceId;
-    const publicKeyPem = await findActiveUnrealBridgeDevicePublicKey(client, tenantId, deviceId);
+    const publicKeyPem = await findActiveUnrealBridgeDevicePublicKey(client, tenantId, deviceId, userSubject);
     if (!publicKeyPem) return { ok: false, reason: "device_not_authorized" };
 
     const verified = await verifyUnrealBridgeSignedRequest(
