@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { resolveSessionSandboxProvider } from "./sandbox-selection.js";
 
 describe("session sandbox provider selection", () => {
-  it("defaults to the free local sandbox when unset", () => {
+  it("defaults to the free local sandbox outside Vercel", () => {
     expect(resolveSessionSandboxProvider(undefined, false)).toBe("local");
-    expect(resolveSessionSandboxProvider("", true)).toBe("local");
+    expect(resolveSessionSandboxProvider("", false)).toBe("local");
+  });
+
+  it("fails closed on Vercel unless a potentially metered session sandbox is explicitly selected", () => {
+    expect(() => resolveSessionSandboxProvider(undefined, true)).toThrow(/disabled by default/);
+    expect(() => resolveSessionSandboxProvider("", true)).toThrow(/disabled by default/);
   });
 
   it("requires explicit selection for Vercel and restricts it to the hosted runtime", () => {

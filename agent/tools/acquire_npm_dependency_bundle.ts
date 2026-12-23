@@ -51,6 +51,7 @@ function approvalPrompt(input: AcquisitionInput): string {
     ...packageLines,
     "",
     "This action downloads package archives through the trusted fixed-registry broker, verifies their integrity, preflights them in a deny-network microVM, and creates a temporary Vercel snapshot.",
+    "This uses the optional metered Vercel Sandbox provider; charges may apply. It is disabled unless the operator explicitly sets ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel.",
     "Maximum bundle budget: 200 MiB compressed and 500 MiB expanded.",
     "No package installation, lifecycle scripts, or project code will run during this action.",
     "Vercel snapshots are temporary storage, not permanent backups.",
@@ -58,7 +59,7 @@ function approvalPrompt(input: AcquisitionInput): string {
 }
 
 export default defineTool({
-  description: "Acquire and verify every npm package in a previously reviewed immutable npm dependency plan. This action always requires human approval. It downloads from the fixed public npm registry through trusted server-side code, verifies SRI against the bytes, preflights archives inside a deny-network Vercel microVM, and stores a temporary snapshot. It does not install packages or execute project code.",
+  description: "Acquire and verify every npm package in a previously reviewed immutable npm dependency plan. This action always requires human approval and an explicitly enabled, potentially metered Vercel Sandbox provider. It downloads from the fixed public npm registry through trusted server-side code, verifies SRI against the bytes, preflights archives inside a deny-network Vercel microVM, and stores a temporary snapshot. It does not install packages or execute project code.",
   inputSchema,
   approval: {
     request: ({ toolInput }) => {

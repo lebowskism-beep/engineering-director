@@ -8,7 +8,14 @@ export function resolveSessionSandboxProvider(
   value: string | undefined,
   deployed: boolean,
 ): SessionSandboxProvider {
-  if (value === undefined || value === "") return "local";
+  if (value === undefined || value === "") {
+    if (deployed) {
+      throw new Error(
+        "The hosted session sandbox is disabled by default. Explicitly select a metered provider with ENGINEERING_DIRECTOR_SANDBOX_PROVIDER only after authorizing its cost.",
+      );
+    }
+    return "local";
+  }
   if (value === "sprites") return "sprites";
   if (value === "vercel") {
     if (!deployed) {
