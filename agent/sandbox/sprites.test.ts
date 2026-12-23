@@ -39,7 +39,6 @@ const artifact = { protocolVersion: 1 as const, templateKey: "template-key" };
 
 function setup(overrides: {
   controlPlane?: Partial<SecureSpriteControlPlane>;
-  spawn?: ReturnType<typeof vi.fn>;
 } = {}) {
   const controlPlane = {
     ensureReady: vi.fn(async () => sprite),
@@ -49,7 +48,7 @@ function setup(overrides: {
     ...overrides.controlPlane,
   } as SecureSpriteControlPlane;
   const inputs: SpritesExecProcessInput[] = [];
-  const spawn = overrides.spawn ?? vi.fn(async (input: SpritesExecProcessInput) => {
+  const spawn = vi.fn(async (input: SpritesExecProcessInput) => {
     inputs.push(input);
     return processResult();
   });
