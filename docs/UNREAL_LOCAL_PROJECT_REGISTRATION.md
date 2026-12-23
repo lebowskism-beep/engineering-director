@@ -1,6 +1,6 @@
 # Unreal Local Project Registration
 
-Status: the TypeScript registration service boundary and tests are implemented. The native Rust companion now has an explicit CLI-based local project registry with durable per-user persistence. A graphical desktop picker, live companion transport, and request dispatch are not implemented.
+Status: the TypeScript registration service boundary and tests are implemented. The native Rust companion has an explicit CLI-based local project registry with durable per-user persistence and a signed HTTPS command poll/result path for `project:discover`. A graphical desktop picker, packaged installers, persistent push/IPC transport, and real-host end-to-end verification are not implemented.
 
 ## Registration contract
 
@@ -38,7 +38,7 @@ The TypeScript service still uses an injected store interface and does not itsel
 
 This module is not a desktop application, OS sandbox, pairing protocol, or transport. It does not protect against a fully compromised local OS account. The picker callback is a trust boundary: production wiring must originate from a native file-picker UI, not from a web page, model tool, or remotely supplied request.
 
-The registration service is not yet connected to the server-side capability-grant tables. The native companion can register metadata with the server and then link the server-issued project ID to the explicitly selected local descriptor. The local canonical path remains on the device and is never sent to the server. The recovery command verifies that the requested tenant matches the tenant bound to the paired device. This local link does not itself grant capabilities or authorize remote operations.
+The registration service is not yet connected to the server-side capability-grant tables. The native companion can register metadata with the server and then link the server-issued project ID to the explicitly selected local descriptor. The local canonical path remains on the device and is never sent to the server. The recovery command verifies that the requested tenant matches the tenant bound to the paired device. This local link does not itself grant capabilities. An owner/admin must separately grant `project:discover`; the companion then revalidates the local descriptor for an approved command and submits only a signed metadata-only report.
 
 ## Verification
 
@@ -67,3 +67,15 @@ The Rust companion provides these local commands:
 The local registry uses schema version 1, a 4 MiB document limit, a 1,000-project limit, a five-second inter-process lock wait, and atomic file replacement. It refuses to overwrite malformed or unsupported registry data. The current implementation does not eliminate filesystem time-of-check/time-of-use races and is not an OS sandbox. Windows ACL and file-ID hardening remain outstanding.
 
 The native Rust descriptor validator rejects a symlink at the selected project root and at the `.uproject` descriptor itself. It permits symlinked ancestor components in the user-supplied path, then canonicalizes the descriptor and stores its canonical parent as the project root. Do not describe this as rejecting every symlink path component. The canonicalization and subsequent file open are separate filesystem operations, so this is not race-free against concurrent local filesystem replacement.
+
+
+## Queue-driven local discovery
+
+The companion supports two queue execution modes:
+
+- `run-pending-once`: perform one signed poll, process at most one queued `project:discover` command, and submit a signed result.
+- `poll`: continuously poll at a configurable 1-to-60-second interval, use bounded retry backoff, and stop cleanly on Ctrl+C.
+
+The server returns only opaque command, project, and grant identifiers, the allowlisted operation, lease expiry, and attempt number. The companion resolves the project ID only through its local registry, revalidates the root and descriptor, and returns a bounded display-name report or sanitized failure code. The result endpoint rechecks the active grant and unexpired command lease before persisting completion. No absolute local path, descriptor contents, source files, shell command, or arbitrary process request is sent to the companion or accepted in a result.
+
+Linux and Windows companion formatting, tests, Clippy, and release builds have passed in CI. macOS CI and installation/operation on real hosts remain outstanding. This does not provide general filesystem access, build/test execution, or Unreal Editor automation.
