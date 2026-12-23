@@ -44,6 +44,9 @@ describe("Sprites 2 filesystem adapter", () => {
 
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(spawn.mock.calls[0]?.[0]).toContain("head -c");
+    expect(spawn.mock.calls[0]?.[0]).toContain("wc -c");
+    expect(spawn.mock.calls[0]?.[0]).toContain("mktemp");
+    expect(spawn.mock.calls[0]?.[0]).toContain("chmod 0600");
     expect(spawn.mock.calls[0]?.[0]).not.toContain("/workspace/data.bin");
     expect(spawn.mock.calls[0]?.[1]).toEqual({ stdin: true, signal: undefined });
     const expectedHeader = new TextEncoder().encode("/workspace\n/workspace/data.bin\n4\n");
