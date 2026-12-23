@@ -117,3 +117,14 @@ This is not yet Meta Muse-style full-duplex speech-to-speech. Streaming partial 
 ## Definition of done
 
 Local mode is not complete until an Android user can complete an authenticated, multi-step agent task using on-device speech recognition, a local reasoning model, and local speech synthesis, while tests prove there are no hosted inference calls and all existing security/approval controls remain effective.
+
+
+## Live Ollama compatibility smoke test
+
+Run `node scripts/eval-local-ollama.mjs` on a machine that can reach the configured Ollama instance, with `ED_LOCAL_MODEL_ID` set to an installed model. The script defaults to `http://127.0.0.1:11434`; set `ED_LOCAL_MODEL_BASE_URL` for a different trusted endpoint. It:
+
+1. Calls `/api/show` and requires the model to advertise `tools`.
+2. Requires a real model-generated function call for a deterministic synthetic weather tool, validates the arguments, supplies a fixed tool result, and checks that the model incorporates it in the final answer.
+3. Opens a streaming chat-completions response, consumes server-sent events incrementally, and verifies assistant text plus the terminal `[DONE]` marker.
+
+The script executes no shell commands or external tools and never calls a hosted inference provider. It is an operator-run smoke test, not a CI test, because CI cannot reach the user's private Ollama runtime. A passing result verifies basic live tool-call and streaming compatibility for that exact model/runtime combination. It does not establish task quality, Eve-specific behavior, long-context reliability, approval correctness, or zero external network calls by agent tools.
