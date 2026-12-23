@@ -418,9 +418,14 @@ mod tests {
             },
         };
         let request = report_command_result_request(
-            DEVICE_ID, "50000000-0000-4000-8000-000000000005",
-            PROJECT_ID, GRANT_ID, outcome, NOW,
-        ).expect("result request");
+            DEVICE_ID,
+            "50000000-0000-4000-8000-000000000005",
+            PROJECT_ID,
+            GRANT_ID,
+            outcome,
+            NOW,
+        )
+        .expect("result request");
         let json = serde_json::to_value(&request).expect("json");
         assert_eq!(json["command"], "report-command-result");
         assert_eq!(json["commandId"], "50000000-0000-4000-8000-000000000005");
@@ -449,12 +454,32 @@ mod tests {
             },
         };
         let expected = br#"[2,"60000000-0000-4000-8000-000000000006","20000000-0000-4000-8000-000000000002","50000000-0000-4000-8000-000000000005","30000000-0000-4000-8000-000000000003","40000000-0000-4000-8000-000000000004",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","report-command-result",{"status":"completed","report":{"displayName":"My Unreal Game","localProjectLinked":true,"descriptorValidated":true,"metadataOnly":true}}]"#;
-        assert_eq!(canonical_payload(&vector).expect("canonical payload"), expected);
-        assert!(report_command_result_request(DEVICE_ID, "bad", PROJECT_ID, GRANT_ID,
-            CommandResultOutcome::Failed { failure_code: "bad".to_owned() }, NOW).is_err());
-        assert!(report_command_result_request(DEVICE_ID, "50000000-0000-4000-8000-000000000005",
-            PROJECT_ID, GRANT_ID,
-            CommandResultOutcome::Failed { failure_code: "Bad failure".to_owned() }, NOW).is_err());
+        assert_eq!(
+            canonical_payload(&vector).expect("canonical payload"),
+            expected
+        );
+        assert!(report_command_result_request(
+            DEVICE_ID,
+            "bad",
+            PROJECT_ID,
+            GRANT_ID,
+            CommandResultOutcome::Failed {
+                failure_code: "bad".to_owned()
+            },
+            NOW
+        )
+        .is_err());
+        assert!(report_command_result_request(
+            DEVICE_ID,
+            "50000000-0000-4000-8000-000000000005",
+            PROJECT_ID,
+            GRANT_ID,
+            CommandResultOutcome::Failed {
+                failure_code: "Bad failure".to_owned()
+            },
+            NOW
+        )
+        .is_err());
     }
 
     #[test]
