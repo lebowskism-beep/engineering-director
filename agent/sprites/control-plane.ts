@@ -171,6 +171,14 @@ export function createSecureSpriteControlPlane(
     await response.text();
   }
 
+  async function stopAndConfirm(name: string, signal?: AbortSignal): Promise<void> {
+    await stopInternal(name, signal);
+    const stopped = await getSprite(name, signal);
+    if (stopped && (stopped.status === "running" || stopped.status === "warm")) {
+      throw new Error("Sprite did not stop; refusing to continue without verified egress isolation.");
+    }
+  }
+
   return {
     async ensureReady(identity, signal) {
       const expected = identityFor(identity);
@@ -216,11 +224,9 @@ export function createSecureSpriteControlPlane(
       if (!hasDenyAllPolicy(policy)) {
         // Never repair a potentially unrestricted running resource in place.
         if (sprite.status === "running" || sprite.status === "warm") {
-          await stopInternal(sprite.name, signal);
+          await stopAndConfirm(sprite.name, signal);
           const stopped = await getSprite(sprite.name, signal);
-          if (!stopped || stopped.status === "running" || stopped.status === "warm") {
-            throw new Error("Sprite did not stop before egress policy repair; execution remains blocked.");
-          }
+          if (!stopped) throw new Error("Managed Sprite disappeared during egress policy repair.");
           sprite = stopped;
         }
         await setDenyAll(sprite.name, signal);
@@ -241,9 +247,16 @@ export function createSecureSpriteControlPlane(
         throw new Error(`Managed Sprite did not become ready (status: ${ready.status}).`);
       }
       // Re-read policy after start to catch provider-side state drift before returning a connection.
-      if (!hasDenyAllPolicy(await getPolicy(ready.name, signal))) {
-        await stopInternal(ready.name, signal);
-        throw new Error("Sprite egress policy changed during startup; the Sprite was stopped.");
+      let verifiedPolicy: unknown;
+      try {
+        verifiedPolicy = await getPolicy(ready.name, signal);
+      } catch {
+        await stopAndConfirm(ready.name, signal);
+        throw new Error("Unable to re-verify Sprite egress policy after startup; the Sprite was stopped and no connection was returned.");
+      }
+      if (!hasDenyAllPolicy(verifiedPolicy)) {
+        await stopAndConfirm(ready.name, signal);
+        throw new Error("Sprite egress policy changed during startup; the Sprite was stopped and no connection was returned.");
       }
       return ready;
     },
@@ -255,7 +268,9 @@ export function createSecureSpriteControlPlane(
       if (sprite.externalGroupId !== expected.externalGroupId) {
         throw new Error("Refusing to stop a Sprite outside this exact session identity.");
       }
-      if (sprite.status === "running" || sprite.status === "warm") await stopInternal(expected.name, signal);
+      if (sprite.status === "running" || sprite.status === "warm") {
+        await stopAndConfirm(expected.name, signal);
+      }
     },
 
     async delete(identity, signal) {
