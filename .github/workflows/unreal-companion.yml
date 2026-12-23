@@ -1,0 +1,55 @@
+name: Unreal companion
+
+on:
+  push:
+    branches: [feat/unreal-engine-first-class-target]
+    paths:
+      - "apps/unreal-companion/**"
+      - ".github/workflows/unreal-companion.yml"
+  pull_request:
+    paths:
+      - "apps/unreal-companion/**"
+      - ".github/workflows/unreal-companion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux Secret Service build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        working-directory: apps/unreal-companion
+        run: cargo fmt --all -- --check
+
+      - name: Run tests
+        working-directory: apps/unreal-companion
+        run: cargo test --all-targets
+
+      - name: Run Clippy
+        working-directory: apps/unreal-companion
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build release binary
+        working-directory: apps/unreal-companion
+        run: cargo build --release
