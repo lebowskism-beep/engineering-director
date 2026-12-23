@@ -425,7 +425,11 @@ export function createSpritesWebSocketConnector(
     if (request.signal?.aborted) {
       throw request.signal.reason ?? new Error("Operation aborted.");
     }
-    const defaultTimeout = AbortSignal.timeout(10_000);
+    const connectTimeoutMs = request.connectTimeoutMs ?? 10_000;
+    if (!Number.isSafeInteger(connectTimeoutMs) || connectTimeoutMs < 1 || connectTimeoutMs > 10_000) {
+      throw new SpritesExecConnectError("rejected", "Sprites connection timeout is invalid.");
+    }
+    const defaultTimeout = AbortSignal.timeout(connectTimeoutMs);
     const signal = request.signal
       ? AbortSignal.any([request.signal, defaultTimeout])
       : defaultTimeout;
@@ -554,11 +558,8 @@ export function createSpritesWebSocketConnector(
     }
     return {
       events,
-      send(data) {
-        if (socket.readyState !== 1) {
-          throw new SpritesExecConnectError("transient", "Sprites WebSocket is not open.");
-        }
-        socket.send(data);
+      async send(data) {
+        await sendSpritesStdin(socket, data, request.signal);
       },
       close() {
         if (socket.readyState === 0 || socket.readyState === 1) socket.close();
