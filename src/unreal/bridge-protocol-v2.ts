@@ -72,6 +72,10 @@ export type UnrealBridgeV2Request =
             readonly status: "completed";
             readonly report: {
               readonly displayName: string;
+              readonly fileVersion: number | null;
+              readonly engineAssociation: string | null;
+              readonly moduleNames: readonly string[];
+              readonly pluginNames: readonly string[];
               readonly localProjectLinked: true;
               readonly descriptorValidated: true;
               readonly metadataOnly: true;
@@ -284,12 +288,30 @@ export function parseUnrealBridgeV2Request(
     let outcome: Extract<UnrealBridgeV2Request, { command: "report-command-result" }>["outcome"];
     if (value.outcome.status === "completed") {
       if (!exactKeys(value.outcome, ["status", "report"]) || !isRecord(value.outcome.report) ||
-          !exactKeys(value.outcome.report, ["displayName", "localProjectLinked", "descriptorValidated", "metadataOnly"]) ||
+          !exactKeys(value.outcome.report, [
+            "displayName", "fileVersion", "engineAssociation", "moduleNames", "pluginNames",
+            "localProjectLinked", "descriptorValidated", "metadataOnly",
+          ]) ||
           typeof value.outcome.report.displayName !== "string" ||
           value.outcome.report.displayName.trim() !== value.outcome.report.displayName ||
           value.outcome.report.displayName.length < 1 ||
           value.outcome.report.displayName.length > 160 ||
           /[\u0000-\u001f\u007f]/.test(value.outcome.report.displayName) ||
+          !(value.outcome.report.fileVersion === null ||
+            (Number.isSafeInteger(value.outcome.report.fileVersion) && value.outcome.report.fileVersion > 0)) ||
+          !(value.outcome.report.engineAssociation === null ||
+            (typeof value.outcome.report.engineAssociation === "string" &&
+             value.outcome.report.engineAssociation.trim() === value.outcome.report.engineAssociation &&
+             value.outcome.report.engineAssociation.length <= 128 &&
+             !/[\u0000-\u001f\u007f]/.test(value.outcome.report.engineAssociation))) ||
+          !Array.isArray(value.outcome.report.moduleNames) ||
+          !Array.isArray(value.outcome.report.pluginNames) ||
+          value.outcome.report.moduleNames.length > 128 ||
+          value.outcome.report.pluginNames.length > 128 ||
+          [...value.outcome.report.moduleNames, ...value.outcome.report.pluginNames].some((name) =>
+            typeof name !== "string" || name.length < 1 || name.length > 128 ||
+            !/^[A-Za-z0-9_.-]+$/.test(name)
+          ) ||
           value.outcome.report.localProjectLinked !== true ||
           value.outcome.report.descriptorValidated !== true ||
           value.outcome.report.metadataOnly !== true) {
@@ -299,6 +321,10 @@ export function parseUnrealBridgeV2Request(
         status: "completed",
         report: {
           displayName: value.outcome.report.displayName,
+          fileVersion: value.outcome.report.fileVersion as number | null,
+          engineAssociation: value.outcome.report.engineAssociation as string | null,
+          moduleNames: [...value.outcome.report.moduleNames] as string[],
+          pluginNames: [...value.outcome.report.pluginNames] as string[],
           localProjectLinked: true,
           descriptorValidated: true,
           metadataOnly: true,
