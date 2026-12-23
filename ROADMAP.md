@@ -169,3 +169,14 @@ Architecture decision: docs/ADR-0003-ANDROID-CLIENT-AND-SELF-HOSTED-PLATFORM.md.
 - [ ] Complete Vercel Sandbox and AI Gateway replacement, production security review, quotas, and live concurrency/fault-injection gates before public multi-user release.
 
 Latest verification is on the open draft PR #29. The debug artifact is a test build only; no release signing key, production OAuth client/resource, production API host, or production deployment is configured.
+
+## Native agent workspace increment (2026-12-22)
+
+- [x] Add the first native agent workspace UI using the pinned Eve TypeScript Client SDK, not a hand-written HTTP/NDJSON protocol.
+- [x] Submit a first instruction by creating a durable Eve session; send follow-up instructions to the existing session.
+- [x] Stream assistant content deltas and completion events, and surface tool/task activity events.
+- [x] Persist the active Eve session ID through Android SecureStore and restore the server-side transcript with an Eve session snapshot after app restart.
+- [x] Add a cooperative stop action targeting the active Eve session.
+- [ ] Verify compile, Android APK build, and end-to-end live Preview session against the deployed backend. CI runs #51252317558 and #51252317736 are pending/queued.
+- [ ] Add native approval/question decision controls. Until implemented, the app explicitly identifies pending interactions and directs users to the web client rather than implying the decision was made.
+- [ ] Add session history/listing, reconnect UX, structured tool output, and real device testing.
