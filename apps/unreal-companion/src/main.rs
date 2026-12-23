@@ -947,6 +947,7 @@ mod command_cycle_tests {
             "http://{address}/api/unreal/bridge/commands/result"
         ))?;
         let expires_at = now_unix_ms().map_err(anyhow::Error::msg)? + 60_000;
+        let local_path_for_assert = root.to_string_lossy().into_owned();
 
         let server = tokio::spawn(async move {
             let (mut poll_stream, _) = listener.accept().await?;
@@ -976,7 +977,7 @@ mod command_cycle_tests {
             let (mut result_stream, _) = listener.accept().await?;
             let result_bytes = read_http_request(&mut result_stream).await?;
             let result_text = String::from_utf8_lossy(&result_bytes);
-            assert!(!result_text.contains(root.to_string_lossy().as_ref()));
+            assert!(!result_text.contains(&local_path_for_assert));
             let result_json = request_json(&result_bytes)?;
             assert_eq!(result_json["request"]["command"], "report-command-result");
             assert_eq!(result_json["request"]["commandId"], COMMAND_ID);
