@@ -59,7 +59,8 @@ pub fn register_project(
         .parent()
         .context("The selected project descriptor has no parent directory.")?
         .to_path_buf();
-    let root_metadata = fs::metadata(&root).context("Could not inspect the selected project root.")?;
+    let root_metadata =
+        fs::metadata(&root).context("Could not inspect the selected project root.")?;
     let root_identity = platform_file_identity(&root_metadata);
     let descriptor_relative_path = descriptor
         .file_name()
@@ -113,8 +114,7 @@ pub fn inspect_registered_project(
             .projects
             .into_iter()
             .find(|project| {
-                project.server_project_id == server_project_id
-                    && project.device_id == device_id
+                project.server_project_id == server_project_id && project.device_id == device_id
             })
             .context("The requested local project is not registered on this device.")?
     };
@@ -133,8 +133,7 @@ pub fn unlink_project(
     update_registry(registry_path, |document| {
         let before = document.projects.len();
         document.projects.retain(|project| {
-            !(project.server_project_id == server_project_id
-                && project.device_id == device_id)
+            !(project.server_project_id == server_project_id && project.device_id == device_id)
         });
         removed = document.projects.len() != before;
         Ok(())
@@ -146,9 +145,10 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
     if record.schema_version != REGISTRY_SCHEMA_VERSION
         || !record.canonical_root.is_absolute()
         || record.descriptor_relative_path.is_absolute()
-        || record.descriptor_relative_path.components().any(|component| {
-            !matches!(component, Component::Normal(_))
-        })
+        || record
+            .descriptor_relative_path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
     {
         bail!("The saved local project registration is malformed.");
     }
@@ -197,7 +197,7 @@ fn lock_registry(registry_path: &Path) -> Result<File> {
 }
 
 fn read_registry(registry_path: &Path) -> Result<RegistryDocument> {
-    let mut file = match File::open(registry_path) {
+    let file = match File::open(registry_path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(RegistryDocument {
@@ -216,15 +216,15 @@ fn read_registry(registry_path: &Path) -> Result<RegistryDocument> {
     if bytes.len() as u64 > MAX_REGISTRY_BYTES {
         bail!("The local project registry exceeds its size limit; it was not modified.");
     }
-    let document: RegistryDocument = serde_json::from_slice(&bytes)
-        .context("The local project registry is corrupt or uses an unsupported format; it was not replaced.")?;
+    let document: RegistryDocument = serde_json::from_slice(&bytes).context(
+        "The local project registry is corrupt or uses an unsupported format; it was not replaced.",
+    )?;
     validate_document(&document)?;
     Ok(document)
 }
 
 fn validate_document(document: &RegistryDocument) -> Result<()> {
-    if document.schema_version != REGISTRY_SCHEMA_VERSION
-        || document.projects.len() > MAX_PROJECTS
+    if document.schema_version != REGISTRY_SCHEMA_VERSION || document.projects.len() > MAX_PROJECTS
     {
         bail!("The local project registry schema or project count is unsupported.");
     }
@@ -240,7 +240,11 @@ fn validate_document(document: &RegistryDocument) -> Result<()> {
             || !project.canonical_root.is_absolute()
             || project.descriptor_relative_path.is_absolute()
             || project.descriptor_relative_path.components().count() != 1
-            || !project.descriptor_relative_path.to_string_lossy().to_lowercase().ends_with(".uproject")
+            || !project
+                .descriptor_relative_path
+                .to_string_lossy()
+                .to_lowercase()
+                .ends_with(".uproject")
         {
             bail!("The local project registry contains an invalid record.");
         }
@@ -377,7 +381,11 @@ mod tests {
             let moved = root.with_extension("moved");
             fs::rename(&root, &moved).expect("move original root");
             fs::create_dir_all(&root).expect("replacement root");
-            fs::write(root.join("SampleGame.uproject"), br#"{"FileVersion":3,"Modules":[]}"#).expect("replacement descriptor");
+            fs::write(
+                root.join("SampleGame.uproject"),
+                br#"{"FileVersion":3,"Modules":[]}"#,
+            )
+            .expect("replacement descriptor");
             assert!(inspect_registered_project(&registry, server_id, device_id).is_err());
             fs::remove_dir_all(&root).expect("remove replacement");
             fs::rename(&moved, &root).expect("restore original root");
@@ -394,7 +402,13 @@ mod tests {
         let (server_id, device_id, tenant_id) = ids();
         register_project(&registry, server_id, device_id, tenant_id, &project)
             .expect("first registration");
-        let duplicate = register_project(&registry, "50000000-0000-4000-8000-000000000005", device_id, tenant_id, &project);
+        let duplicate = register_project(
+            &registry,
+            "50000000-0000-4000-8000-000000000005",
+            device_id,
+            tenant_id,
+            &project,
+        );
         assert!(duplicate.is_err());
         assert!(register_project(&registry, "bad", device_id, tenant_id, &project).is_err());
         fs::remove_dir_all(root).expect("cleanup");
