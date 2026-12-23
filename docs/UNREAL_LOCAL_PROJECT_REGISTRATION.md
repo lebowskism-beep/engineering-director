@@ -1,6 +1,6 @@
 # Unreal Local Project Registration
 
-Status: registration service boundary and unit tests implemented. A desktop picker, persistent local registry adapter, device pairing flow, companion transport, and request dispatch are not implemented.
+Status: the TypeScript registration service boundary and tests are implemented. The native Rust companion now has an explicit CLI-based local project registry with durable per-user persistence. A graphical desktop picker, live companion transport, and request dispatch are not implemented.
 
 ## Registration contract
 
@@ -32,13 +32,13 @@ A production store adapter must:
 - Treat missing, corrupt, or inaccessible storage as unavailable. Never silently create an empty registry and imply that prior registrations remain active.
 - Support explicit project revocation and credential revocation before exposing project operations.
 
-The current repository contains only the store interface and a test-only in-memory adapter. No durable local store is claimed.
+The TypeScript service still uses an injected store interface and does not itself provide durable persistence. Separately, the native Rust companion implements a versioned JSON registry in the per-user application data directory. It uses bounded reads, an inter-process lock, atomic replacement, and restrictive Unix directory/file permissions. On Windows it relies on the inherited LocalAppData profile ACL; explicit ACL verification is outstanding. Unix root device/inode identity is captured and rechecked. Windows native file-ID identity is not yet implemented.
 
 ## Security boundary
 
 This module is not a desktop application, OS sandbox, pairing protocol, or transport. It does not protect against a fully compromised local OS account. The picker callback is a trust boundary: production wiring must originate from a native file-picker UI, not from a web page, model tool, or remotely supplied request.
 
-The registration service is not yet connected to the server-side project registry or capability-grant tables. A later pairing/enrollment operation must bind the local project ID and canonical root identity to the server-issued project ID without allowing a remote caller to replace the selected root.
+The registration service is not yet connected to the server-side capability-grant tables. The native companion can register metadata with the server and then link the server-issued project ID to the explicitly selected local descriptor. The local canonical path remains on the device and is never sent to the server. The recovery command verifies that the requested tenant matches the tenant bound to the paired device. This local link does not itself grant capabilities or authorize remote operations.
 
 ## Verification
 
@@ -52,3 +52,16 @@ The service also exports `verifyRegisteredLocalUnrealProject`. Before each local
 The verifier checks the canonical root path, directory type, device and inode identity captured at registration, and re-runs the bounded project reader. It checks root identity again after inspection and rejects a replaced or redirected root and unavailable/invalid project descriptors. This detects common root replacement and symlink changes, but does not eliminate filesystem time-of-check/time-of-use races. A native companion still needs OS-level isolation and should open/use project resources through the constrained reader/provider rather than trusting cached paths.
 
 Additional tests cover successful revalidation and rejection after the registered root is deleted and recreated.
+
+
+## Native companion registry
+
+The Rust companion provides these local commands:
+
+- `register-project`: inspect a selected local `.uproject`, register only its bounded display metadata with the server, then persist the server-issued project ID and local canonical root.
+- `link-project`: recover the local mapping after a successful server registration when local persistence did not complete. The supplied tenant must match the paired device's OS-keychain tenant binding.
+- `list-projects`: list local mappings.
+- `inspect-project`: revalidate the saved root identity and project descriptor before reporting the mapping as valid.
+- `unlink-project`: remove only the local mapping. It does not delete server metadata or revoke server-side grants.
+
+The local registry uses schema version 1, a 4 MiB document limit, a 1,000-project limit, a five-second inter-process lock wait, and atomic file replacement. It refuses to overwrite malformed or unsupported registry data. The current implementation does not eliminate filesystem time-of-check/time-of-use races and is not an OS sandbox. Windows ACL and file-ID hardening remain outstanding.
