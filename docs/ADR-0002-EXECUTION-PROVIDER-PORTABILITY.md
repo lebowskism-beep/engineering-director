@@ -24,7 +24,7 @@ The first portability increment introduces `ExecutionProvider` in `src/sandbox/e
 
 ### Daytona: preferred first alternate-adapter candidate
 
-Daytona documents isolated sandbox environments, including Firecracker-based VM sandboxes, filesystem and memory persistence, snapshot workflows, and per-sandbox outbound firewall controls. Its documented firewall option `networkBlockAll` can deny all outbound traffic on eligible organization tiers. The TypeScript SDK 2.x uses the `@daytona/sdk` package and `daytona.v0` API namespace.
+Daytona documents isolated sandbox environments, including Firecracker-based VM sandboxes, filesystem and memory persistence, snapshot workflows, and per-sandbox outbound firewall controls. Its documented firewall option `networkBlockAll` can deny all outbound traffic on eligible organization tiers. The TypeScript SDK 2.x uses the `@daytona/sdk` package and the `daytona.v2` API namespace.
 
 Published pay-as-you-go rates at the time of this ADR are $0.0504 per vCPU-hour, $0.0162 per GiB-hour of memory, and $0.000108 per GiB-hour of storage after the first five free GiB. The published page advertises $200 in free compute, but credit eligibility and account limits must be verified before relying on it.
 
@@ -105,7 +105,6 @@ Official references:
 - The migration's object-key constraint was corrected after CI exposed malformed SQL and a fixture-ordering issue. It has now been applied to the isolated Preview branch and its checksum and table/column/foreign-key presence were verified. No production schema was modified.
 - No production branch, production bucket, production migration, or production deployment was modified. See https://neon.com/docs/storage/authentication.
 
-
 ## Daytona security and cost gate review (2026-12-23)
 
 The current Daytona documentation sharpens the earlier open questions and changes the adoption decision:
@@ -127,7 +126,6 @@ Current documentation reviewed:
 - https://www.daytona.com/pricing
 - https://www.daytona.io/docs/sandboxes
 
-
 ## Eve session-sandbox provider boundary (2026-12-23)
 
 The repository has two distinct sandbox integrations, and migrating only one does not complete the Vercel exit:
@@ -135,7 +133,7 @@ The repository has two distinct sandbox integrations, and migrating only one doe
 1. **Disposable execution provider** — `src/sandbox/execution-provider.ts` is the application-owned contract used for isolated test execution, npm artifact creation, and snapshot-backed offline installation. It creates short-lived disposable environments and returns opaque provider snapshot IDs.
 2. **Eve session workspace provider** — `agent/sandbox.ts` currently selects Eve's `VercelSandbox.environment()` for hosted agent sessions. This is the longer-lived per-session workspace used by agent tools between turns. It is a separate lifecycle and API contract.
 
-The pinned Eve 1.24.0 source exposes the public `eve/sandbox/provider` entry point, including `defineSandboxProvider`, `SandboxConnection`, and lifecycle hooks for `prepare`, idempotent `start`, cross-process `resume`, `onSessionIdle`, and `onSessionEnd`. A custom provider can therefore bridge Eve session workspaces to an independent remote VM service without forking Eve or pretending the disposable execution contract is sufficient.
+The pinned Eve 1.24.0 package is verified to export `defineSandboxProvider`, `SandboxConnection`, `SandboxSessionContext`, and `SandboxSessionGoneError` from the public `eve/sandbox/provider` entry point. The release source is commit `8ffca21` (eve@1.24.0). The custom-provider contract therefore exists in the app's actual locked version; no Eve upgrade is required to implement the adapter.
 
 **Required design for the Eve adapter:**
 - Use the Eve session ID only as a namespaced, opaque provider identity. Tenant ownership and authorization remain in the application database and Eve auth layer.
@@ -149,7 +147,6 @@ The pinned Eve 1.24.0 source exposes the public `eve/sandbox/provider` entry poi
 
 This custom provider seam is confirmed from the pinned Eve source, but no adapter or provider resource has been created. Daytona is not yet approved because its current documented strict per-sandbox `networkBlockAll` control requires Tier 3/4; see the review above.
 
-
 ## Fly Sprites 2 candidate review (2026-12-23)
 
 Fly Sprites 2 is now the strongest candidate for a controlled no-cost technical evaluation, ahead of generic Fly Machines and alongside Daytona:
@@ -159,15 +156,8 @@ Fly Sprites 2 is now the strongest candidate for a controlled no-cost technical 
 - Sprites 2 currently runs only in Virginia (`iad`). The documentation states it is not yet covered by Fly's SOC 2 report or EU data-processing terms. This is a production compliance and data-residency gate that must be revisited before customer source code is placed there.
 - Free plan limits are three Sprites total and one organization user. The account page advertises a $1 welcome credit without a card; the recurring $5 monthly Free-plan usage requires a card. Developer is listed at $0/month plus usage and allows 100 running Sprites. Usage is metered: CPU $0.0385/CPU-hour, memory $0.021875/GB-hour, hot storage $0.50/GiB-month while awake, cold storage $0.02/GiB-month. No budget, account, card, or API token has been created or authorized.
 - Sprites 2's JavaScript SDK supports create/manage, command execution, file writes, and network policies. Several file API methods (read/list/move/copy/delete/metadata) currently return 409; the docs recommend using command execution for these operations. This creates adapter work and must be tested for safe path handling, bounded streaming, and cancellation before selection.
-- The Sprites 2 API requires the `Sprites-Api-Version: 2026-12-01` header. Its SDK supports API version 2 with JavaScript SDK 0.3.0 or newer. The free tier's three-Sprite cap is sufficient for a tiny isolated proof, not multi-user staging or production capacity.
+- The Sprites 2 API requires the `Sprites-Api-Version: 2026-12-01` header. Its SDK supports API version 2 with JavaScript SDK 0.3.0 or newer. No SDK has been added to the repository.
 
 **Evaluation order:** Prefer a one-Sprite, non-customer-data proof of concept if the user authorizes creating a Fly account/token. Test host-enforced deny-all with both ordinary HTTP and raw TCP/UDP attempts, VM isolation identity, create/exec/write/read/delete, sleep/wake, checkpoint/restore, API retries, and cleanup after caller interruption. No customer repository or secrets may be used in this first test.
 
 **Selection remains conditional:** Sprites 2 is not yet a production-approved provider. Its compliance gap, US-only region, file-API limitations, quotas, and real cancellation/cleanup semantics must be resolved. Do not create an account, add credentials, or provision a Sprite without explicit user authorization.
-
-Official references:
-- https://docs.fly.io/sprites
-- https://docs.fly.io/sprites/sprites-2/overview
-- https://docs.fly.io/sprites/sprites-2/egress-policies
-- https://docs.fly.io/sprites/sprites-2/sdks
-- https://fly.io/pricing?view=full
