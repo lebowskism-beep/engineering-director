@@ -258,3 +258,10 @@ This is device management UI only. It does not provide a desktop companion, OS k
 The tenant owner/admin panel now starts a five-minute pairing session and exposes the one-time pairing payload in a read-only field. The user explicitly copies the compact JSON payload into the native companion's hidden terminal prompt. The UI does not persist the secret to local storage, and clears the visible payload when the active tenant changes or the user dismisses it. It also displays the device UUID in the inventory so a user can recover a pending local key if the pairing response was lost.
 
 The local CLI uses the server's exact domain-separated proof format, stores the private key in the OS credential store, and supports pending-key recovery. Cross-platform build/test verification is still pending. Pairing registration does not establish a live connection.
+
+
+## Pairing-session retention maintenance
+
+Added `pruneExpiredUnrealBridgePairingSessions` as a trusted server-side maintenance helper. It deletes expired pending/locked sessions and consumed sessions older than seven days in bounded batches (default 1,000, maximum 5,000) using `FOR UPDATE SKIP LOCKED` for concurrent workers. PostgreSQL regression coverage verifies that expired and old consumed rows are removed while active sessions and recently consumed records are retained.
+
+The helper is not exposed through an API and is not yet connected to a scheduled maintenance runner. Production retention therefore still requires a separately reviewed trusted server-side schedule. No production migration or cleanup has been run.
