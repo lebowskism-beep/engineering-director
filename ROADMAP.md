@@ -209,7 +209,8 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 
 - [x] Verify Eve 1.24.0 supports direct AI SDK model instances and includes first-party OpenAI/Anthropic helpers.
 - [x] Identify the current Gateway routing point: the root agent's dynamic selector returns string model IDs.
-- [ ] Replace each allowlisted Gateway model ID with a server-authored direct provider model instance.
+- [x] Implement an allowlisted direct-provider model factory behind `ENGINEERING_DIRECT_MODEL_ROUTING=direct`, preserving the Gateway default until live credentials and checks are ready.
+- [x] Add explicit verified context-window values for each currently supported direct model.
 - [ ] Define and verify provider-native model context-window metadata.
 - [ ] Audit compaction, subagents, dynamic subagents, decision/approval models, `auto()` choices/fallbacks, and delegated model lists for hidden Gateway paths.
 - [ ] Establish the authorized server-side provider credential strategy; never treat a Vercel Gateway key as a direct provider key.
