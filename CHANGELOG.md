@@ -286,3 +286,12 @@
 - Added fake-socket tests for output bytes, exit persistence, transient reconnect, and duplicate-spawn refusal.
 - Explicit limitation: output delivery is at-least-once across the narrow crash window between stream enqueue and database offset commit. Eve's current stream interface has no acknowledgement callback for exactly-once delivery.
 - The authenticated WebSocket connector, file-transfer operations, Eve provider lifecycle, live Sprite proof, and Neon migration remain unimplemented/unapproved.
+
+
+## Sprites 2 authenticated transport and workspace filesystem (2026-12-23)
+
+- Added an authenticated Node/Undici WebSocket connector with explicit Sprites API versioning, access preflight, non-TTY detachable sessions, output-offset reattachment, bounded handshake waits, and remote kill requests.
+- Model-authored commands are staged through the HTTPS file-write request body and launched through a fixed wrapper. Command text is no longer included in WebSocket URL query parameters. Environment forwarding remains disabled pending a dedicated secret-delivery design.
+- Added workspace filesystem operations for binary reads, writes, and removal. Writes travel through exec stdin and are created as the sandbox user using a temporary file plus atomic rename, avoiding root-owned workspace files.
+- Added lexical and remote realpath containment checks, symlink-escape rejection, file/batch size limits, and explicit recursive deletion behavior.
+- Remaining work: WebSocket queue/backpressure limits, full fault injection, Eve provider lifecycle wiring, and live Sprite validation. These adapters are not yet connected to the production Eve runtime.
