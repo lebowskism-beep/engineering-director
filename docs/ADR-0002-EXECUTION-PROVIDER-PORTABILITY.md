@@ -252,3 +252,17 @@ API references:
 - https://docs.fly.io/sprites/sprites-2/egress-policies
 - https://docs.fly.io/sprites/api/2026-12-01/sprites/start-a-sprite
 - https://docs.fly.io/sprites/api/2026-12-01/sprites/stop-a-sprite
+
+### Sprites exec-session durability constraint (2026-12-23)
+
+The current Sprites 2 WebSocket protocol supports stdout/stderr as framed binary messages and process exit status as a separate frame. A disconnected exec session can be reattached with its session ID and an output byte offset, but only for 30 seconds after the last socket disconnect; after that, the command is ended. This is materially weaker than assuming an indefinitely durable remote process.
+
+The Eve connection adapter must therefore:
+- Keep the WebSocket attached for the full process lifetime during normal operation.
+- Persist the provider exec-session ID and output offset in recoverable state.
+- Reattach immediately after transient disconnects and prove replay is byte-correct without duplicate or missing output.
+- Treat loss of the 30-second reattach window as a process-lost condition, not a successful resume.
+- Test worker crash/restart, token expiry (WebSocket close code 1008), Sprite restart (1012), and transient disconnect (1013).
+- Use the WebSocket framed protocol for exact byte streams; the HTTP exec endpoint replaces invalid UTF-8 unless base64 output encoding is explicitly selected, and its command timeout is capped at 10 minutes.
+
+This creates a required recovery-window test before Sprites can be accepted as Eve's durable session sandbox.
