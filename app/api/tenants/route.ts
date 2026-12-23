@@ -101,7 +101,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request)) {
-    return Response.json({ error: "This request was not accepted." }, { status: 403 });
+    return privateJson({ error: "This request was not accepted." }, { status: 403 });
   }
   const auth = await identityOrResponse(request);
   if (auth.response) return auth.response;
@@ -109,16 +109,16 @@ export async function POST(request: Request): Promise<Response> {
   let body: unknown = null;
   const raw = await request.text();
   if (raw.length > 2048) {
-    return Response.json({ error: "The request is too large." }, { status: 413 });
+    return privateJson({ error: "The request is too large." }, { status: 413 });
   }
   if (raw.length > 0) {
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-      return Response.json({ error: "A JSON request is required." }, { status: 415 });
+      return privateJson({ error: "A JSON request is required." }, { status: 415 });
     }
     try {
       body = JSON.parse(raw);
     } catch {
-      return Response.json({ error: "The request body is invalid." }, { status: 400 });
+      return privateJson({ error: "The request body is invalid." }, { status: 400 });
     }
   }
 
@@ -126,7 +126,7 @@ export async function POST(request: Request): Promise<Response> {
     raw.length > 0 &&
     (typeof body !== "object" || body === null || Array.isArray(body) || !("name" in body))
   ) {
-    return Response.json({ error: "The organization request is invalid." }, { status: 400 });
+    return privateJson({ error: "The organization request is invalid." }, { status: 400 });
   }
   const organizationName =
     typeof body === "object" && body !== null && !Array.isArray(body)
@@ -136,7 +136,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     if (organizationName !== undefined) {
       if (typeof organizationName !== "string") {
-        return Response.json({ error: "Organization name is invalid." }, { status: 400 });
+        return privateJson({ error: "Organization name is invalid." }, { status: 400 });
       }
       const requestKey = request.headers.get("idempotency-key");
       if (
@@ -144,7 +144,7 @@ export async function POST(request: Request): Promise<Response> {
         requestKey.length > 200 ||
         requestKey !== requestKey.trim()
       ) {
-        return Response.json({ error: "A valid idempotency key is required." }, { status: 400 });
+        return privateJson({ error: "A valid idempotency key is required." }, { status: 400 });
       }
       const created = await withDatabaseTransaction((client) =>
         createTenantForUser(client, {
@@ -156,7 +156,7 @@ export async function POST(request: Request): Promise<Response> {
       const tenants = await withDatabaseTransaction((client) =>
         readTenantOptions(client, auth.identity.userSubject),
       );
-      return Response.json(
+      return privateJson(
         { tenants, createdTenantId: created.tenantId },
         { status: created.created ? 201 : 200 },
       );
@@ -173,15 +173,15 @@ export async function POST(request: Request): Promise<Response> {
       });
       return readTenantOptions(client, auth.identity.userSubject);
     });
-    return Response.json({ tenants });
+    return privateJson({ tenants });
   } catch (error) {
     if (error instanceof TenantProvisioningError) {
       const status =
         error.code === "invalid_input" ? 400 :
         error.code === "idempotency_conflict" || error.code === "tenant_creation_incomplete" ? 409 :
         error.code === "not_authorized" ? 403 : 503;
-      return Response.json({ error: error.message }, { status });
+      return privateJson({ error: error.message }, { status });
     }
-    return Response.json({ error: "The organization could not be created." }, { status: 503 });
+    return privateJson({ error: "The organization could not be created." }, { status: 503 });
   }
 }
