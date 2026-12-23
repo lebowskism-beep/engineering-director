@@ -3,8 +3,8 @@ use clap::{Parser, Subcommand};
 use engineering_director_unreal_companion::{
     credentials::{discard_pending_key, promote_pending_key, store_pending_key},
     pairing::{
-        create_device_key, now_unix_ms, proof_signature, public_key_pem,
-        signing_key_bytes, validate_server_url, PairingPayload, PairingResponse,
+        create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
+        validate_server_url, PairingPayload, PairingResponse,
     },
 };
 use reqwest::{redirect::Policy, Client, StatusCode};
@@ -15,7 +15,11 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 #[derive(Debug, Parser)]
-#[command(name = "ed-unreal-companion", version, about = "Secure local companion for Unreal Engine projects")]
+#[command(
+    name = "ed-unreal-companion",
+    version,
+    about = "Secure local companion for Unreal Engine projects"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -42,7 +46,10 @@ enum Command {
 async fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Pair { server_url } => pair(&server_url).await,
-        Command::Recover { session_id, device_id } => {
+        Command::Recover {
+            session_id,
+            device_id,
+        } => {
             Uuid::parse_str(&device_id).context("The device ID is invalid.")?;
             promote_pending_key(&session_id, &device_id)
                 .context("Could not promote the pending key in the OS credential store.")?;
@@ -56,11 +63,13 @@ async fn pair(server_url: &str) -> Result<()> {
     let endpoint = validate_server_url(server_url).map_err(anyhow::Error::msg)?;
     let mut raw_payload = prompt_password(
         "Paste the one-time pairing JSON from Engineering Director (input hidden): ",
-    ).context("Could not read the pairing payload.")?;
+    )
+    .context("Could not read the pairing payload.")?;
     let mut payload: PairingPayload = serde_json::from_str(&raw_payload)
         .context("The pairing payload is not valid JSON or contains unexpected fields.")?;
     raw_payload.zeroize();
-    payload.validate(now_unix_ms().map_err(anyhow::Error::msg)?)
+    payload
+        .validate(now_unix_ms().map_err(anyhow::Error::msg)?)
         .map_err(anyhow::Error::msg)?;
 
     let mut signing_key = create_device_key();
@@ -72,8 +81,9 @@ async fn pair(server_url: &str) -> Result<()> {
 
     // Save the private key before the network request. If the response is lost,
     // the recover command can promote this pending key after the device ID is known.
-    store_pending_key(&session_id, &private_key)
-        .context("Could not store the device key in the OS credential store. Pairing was not sent.")?;
+    store_pending_key(&session_id, &private_key).context(
+        "Could not store the device key in the OS credential store. Pairing was not sent.",
+    )?;
     private_key.zeroize();
 
     let mut request_body = json!({
@@ -82,8 +92,8 @@ async fn pair(server_url: &str) -> Result<()> {
         "publicKeyPem": public_key,
         "proofSignature": proof,
     });
-    let mut body_bytes = serde_json::to_vec(&request_body)
-        .context("Could not encode the pairing request.")?;
+    let mut body_bytes =
+        serde_json::to_vec(&request_body).context("Could not encode the pairing request.")?;
     if let Some(secret) = request_body.get_mut("pairingSecret") {
         *secret = serde_json::Value::Null;
     }
