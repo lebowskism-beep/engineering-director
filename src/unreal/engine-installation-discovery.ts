@@ -4,6 +4,8 @@ import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 const MAX_MANIFEST_FILES = 500;
+const MAX_MANIFEST_DIRECTORY_ENTRIES = 2_000;
+const MAX_DISCOVERY_LOCATIONS = 32;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_BUILD_VERSION_BYTES = 64 * 1024;
 const MAX_INSTALLATION_JOURNAL_BYTES = 8 * 1024 * 1024;
@@ -51,6 +53,7 @@ export interface UnrealEngineDiscoveryOptions {
   readonly manifestDirectories: readonly string[];
   readonly platform?: UnrealHostPlatform;
   readonly maxManifestFiles?: number;
+  readonly maxDirectoryEntries?: number;
   readonly installationJournalFiles?: readonly string[];
   readonly maxJournalLines?: number;
 }
@@ -166,16 +169,33 @@ async function readBoundedRegularFile(
       opened.ino !== before.ino ||
       opened.size > maxBytes
     ) return null;
-    const contents = await handle.readFile();
-    if (contents.byteLength > maxBytes) return null;
-    return contents.toString("utf8");
+
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let position = 0;
+    while (totalBytes <= maxBytes) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, maxBytes + 1 - totalBytes));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength, position);
+      if (bytesRead === 0) break;
+      totalBytes += bytesRead;
+      if (totalBytes > maxBytes) return null;
+      chunks.push(chunk.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+    const after = await handle.stat();
+    if (
+      after.dev !== opened.dev ||
+      after.ino !== opened.ino ||
+      after.size !== opened.size ||
+      totalBytes !== opened.size
+    ) return null;
+    return Buffer.concat(chunks, totalBytes).toString("utf8");
   } catch {
     return null;
   } finally {
     await handle?.close().catch(() => undefined);
   }
 }
-
 
 async function inspectInstallationRecord(
   manifest: EpicInstallManifest,
@@ -490,6 +510,16 @@ export async function discoverUnrealEngineInstallations(
   if (!Number.isSafeInteger(maxManifestFiles) || maxManifestFiles < 1 || maxManifestFiles > MAX_MANIFEST_FILES) {
     throw new RangeError(`maxManifestFiles must be between 1 and ${MAX_MANIFEST_FILES}.`);
   }
+  const maxDirectoryEntries = options.maxDirectoryEntries ?? MAX_MANIFEST_DIRECTORY_ENTRIES;
+  if (!Number.isSafeInteger(maxDirectoryEntries) || maxDirectoryEntries < 1 || maxDirectoryEntries > MAX_MANIFEST_DIRECTORY_ENTRIES) {
+    throw new RangeError(`maxDirectoryEntries must be between 1 and ${MAX_MANIFEST_DIRECTORY_ENTRIES}.`);
+  }
+  if (
+    options.manifestDirectories.length > MAX_DISCOVERY_LOCATIONS ||
+    (options.installationJournalFiles?.length ?? 0) > MAX_DISCOVERY_LOCATIONS
+  ) {
+    throw new RangeError(`At most ${MAX_DISCOVERY_LOCATIONS} discovery locations may be supplied per source type.`);
+  }
   const maxJournalLines = options.maxJournalLines ?? MAX_INSTALLATION_JOURNAL_LINES;
   if (!Number.isSafeInteger(maxJournalLines) || maxJournalLines < 1 || maxJournalLines > MAX_INSTALLATION_JOURNAL_LINES) {
     throw new RangeError(`maxJournalLines must be between 1 and ${MAX_INSTALLATION_JOURNAL_LINES}.`);
@@ -519,7 +549,13 @@ export async function discoverUnrealEngineInstallations(
     }
 
     try {
+      let directoryEntryCount = 0;
       for await (const entry of entries) {
+        directoryEntryCount += 1;
+        if (directoryEntryCount > maxDirectoryEntries) {
+          warnings.push({ code: "manifest_limit_reached", path: directory });
+          break;
+        }
         if (!entry.name.toLowerCase().endsWith(".item") || !entry.isFile()) continue;
         manifestCount += 1;
         if (manifestCount > maxManifestFiles) {
@@ -564,6 +600,7 @@ export interface UnrealDefaultEngineDiscoveryOptions {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly homeDirectory?: string;
   readonly maxManifestFiles?: number;
+  readonly maxDirectoryEntries?: number;
   readonly maxJournalLines?: number;
 }
 
@@ -597,6 +634,7 @@ export async function discoverDefaultUnrealEngineInstallations(
     installationJournalFiles,
     platform,
     maxManifestFiles: options.maxManifestFiles,
+    maxDirectoryEntries: options.maxDirectoryEntries,
     maxJournalLines: options.maxJournalLines,
   });
   return {

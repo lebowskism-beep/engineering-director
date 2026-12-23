@@ -121,6 +121,10 @@ describe("discoverUnrealEngineInstallations", () => {
     })).rejects.toThrow("maxManifestFiles");
     await expect(discoverUnrealEngineInstallations({
       manifestDirectories: [],
+      maxDirectoryEntries: 0,
+    })).rejects.toThrow("maxDirectoryEntries");
+    await expect(discoverUnrealEngineInstallations({
+      manifestDirectories: [],
       maxJournalLines: 0,
     })).rejects.toThrow("maxJournalLines");
   });
@@ -405,6 +409,19 @@ describe("discoverUnrealEngineInstallations", () => {
       environment: {},
       homeDirectory: "/home/tester",
     })).rejects.toThrow("Unsupported Unreal Engine host platform");
+  });
+
+
+  it("bounds every manifest-directory entry, including ignored and symlink entries", async () => {
+    const f = await fixture();
+    await writeFile(path.join(f.manifests, "ignored.txt"), "ignored");
+    await symlink(path.join(f.manifests, "UE_5.5.item"), path.join(f.manifests, "ignored-link.item"));
+    const result = await discoverUnrealEngineInstallations({
+      manifestDirectories: [f.manifests],
+      platform: "linux",
+      maxDirectoryEntries: 1,
+    });
+    expect(result.warnings.map((warning) => warning.code)).toContain("manifest_limit_reached");
   });
 
 });
