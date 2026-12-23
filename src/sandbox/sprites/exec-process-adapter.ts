@@ -734,12 +734,12 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
 
     const stdin = stdinEnabled
       ? new WritableStream<Uint8Array>({
-          write(chunk) {
+          async write(chunk) {
             if (!activeSocket || settled) throw new Error("Sprites stdin is not connected.");
-            activeSocket.send(encodeSpritesExecStdin(chunk));
+            await activeSocket.send(encodeSpritesExecStdin(chunk));
           },
-          close() {
-            if (activeSocket && !settled) activeSocket.send(encodeSpritesExecStdinEof());
+          async close() {
+            if (activeSocket && !settled) await activeSocket.send(encodeSpritesExecStdinEof());
           },
           async abort() {
             await kill();
@@ -813,7 +813,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           eveSessionId: record.eveSessionId,
           providerProcessId: record.providerProcessId,
         }, persisted.record.version);
-        if (!input.stdin) socket.send(encodeSpritesExecStdinEof());
+        if (!input.stdin) await socket.send(encodeSpritesExecStdinEof());
 
         // Keep the first session_info consumed and pass all subsequent frames through.
         const wrappedSocket: SpritesExecSocket = {
