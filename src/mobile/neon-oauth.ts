@@ -180,21 +180,42 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
 
   let cachedSession: StoredTokenSet | null | undefined;
   let refreshInFlight: Promise<string | null> | null = null;
+  let authGeneration = 0;
+  let secureStoreQueue: Promise<void> = Promise.resolve();
 
-  async function loadSession(): Promise<StoredTokenSet | null> {
+  function enqueueSecureStore<T>(operation: () => Promise<T>): Promise<T> {
+    const result = secureStoreQueue.then(operation);
+    secureStoreQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  async function loadSession(generation = authGeneration): Promise<StoredTokenSet | null> {
+    if (generation !== authGeneration) return null;
     if (cachedSession !== undefined) return cachedSession;
-    cachedSession = parseStoredTokenSet(await options.secureStore.getItemAsync(TOKEN_STORE_KEY));
+    const stored = await enqueueSecureStore(() => options.secureStore.getItemAsync(TOKEN_STORE_KEY));
+    if (generation !== authGeneration) return null;
+    if (cachedSession === undefined) cachedSession = parseStoredTokenSet(stored);
     return cachedSession;
   }
 
-  async function saveSession(session: StoredTokenSet): Promise<void> {
+  async function saveSession(session: StoredTokenSet, generation: number): Promise<boolean> {
+    if (generation !== authGeneration) return false;
+    const saved = await enqueueSecureStore(async () => {
+      if (generation !== authGeneration) return false;
+      await options.secureStore.setItemAsync(TOKEN_STORE_KEY, JSON.stringify(session));
+      return true;
+    });
+    if (!saved || generation !== authGeneration) return false;
     cachedSession = session;
-    await options.secureStore.setItemAsync(TOKEN_STORE_KEY, JSON.stringify(session));
+    return true;
   }
 
-  async function clearSession(): Promise<void> {
+  async function clearSession(generation: number): Promise<void> {
+    if (generation !== authGeneration) return;
     cachedSession = null;
-    await options.secureStore.deleteItemAsync(TOKEN_STORE_KEY);
+    await enqueueSecureStore(async () => {
+      if (generation === authGeneration) await options.secureStore.deleteItemAsync(TOKEN_STORE_KEY);
+    });
   }
 
   async function requestTokens(
@@ -234,10 +255,12 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
 
   async function refreshAccessToken(): Promise<string | null> {
     if (refreshInFlight) return refreshInFlight;
-    refreshInFlight = (async () => {
-      const session = await loadSession();
-      if (!session?.refreshToken) return null;
+    const generation = authGeneration;
+    let pending!: Promise<string | null>;
+    pending = (async () => {
       try {
+        const session = await loadSession(generation);
+        if (generation !== authGeneration || !session?.refreshToken) return null;
         const body = new URLSearchParams({
           grant_type: "refresh_token",
           client_id: clientId,
@@ -245,22 +268,25 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
           resource: resourceUrl.href.replace(/\/+$/, ""),
         });
         const refreshed = await requestTokens(body, session.refreshToken);
-        await saveSession(refreshed);
-        return refreshed.accessToken;
+        if (generation !== authGeneration) return null;
+        const saved = await saveSession(refreshed, generation);
+        return saved && generation === authGeneration ? refreshed.accessToken : null;
       } catch (error) {
+        if (generation !== authGeneration) return null;
         if (error instanceof OAuthTokenRequestError && error.code === "invalid_grant") {
-          await clearSession();
+          await clearSession(generation);
           return null;
         }
         throw new Error("Unable to refresh the sign-in session. Check the connection and try again.");
       } finally {
-        refreshInFlight = null;
+        if (refreshInFlight === pending) refreshInFlight = null;
       }
     })();
-    return refreshInFlight;
+    refreshInFlight = pending;
+    return pending;
   }
 
-  async function exchangeAuthorizationCode(code: string, verifier: string): Promise<string> {
+  async function exchangeAuthorizationCode(code: string, verifier: string, generation: number): Promise<string> {
     const body = new URLSearchParams({
       grant_type: "authorization_code",
       client_id: clientId,
@@ -270,13 +296,17 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
       resource: resourceUrl.href.replace(/\/+$/, ""),
     });
     const tokenSet = await requestTokens(body);
-    await saveSession(tokenSet);
+    if (generation !== authGeneration || !(await saveSession(tokenSet, generation))) {
+      throw new Error("Sign-in was cancelled because the session changed.");
+    }
     return tokenSet.accessToken;
   }
 
   return {
     /** Starts the hosted Neon sign-in and PKCE authorization-code flow. */
     async signIn(): Promise<void> {
+      const generation = ++authGeneration;
+      refreshInFlight = null;
       const state = await options.crypto.randomBase64Url();
       const verifier = await options.crypto.randomBase64Url();
       const challenge = await options.crypto.sha256Base64Url(verifier);
@@ -337,25 +367,31 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
       const code = callback.searchParams.get("code");
       if (!code) throw new Error("The sign-in response did not include an authorization code.");
 
-      await exchangeAuthorizationCode(code, verifier);
+      if (generation !== authGeneration) throw new Error("Sign-in was cancelled because the session changed.");
+      await exchangeAuthorizationCode(code, verifier, generation);
     },
 
     /** Returns a current access token, refreshing it before expiry when needed. */
     async getAccessToken(): Promise<string | null> {
-      const session = await loadSession();
-      if (!session) return null;
+      const generation = authGeneration;
+      const session = await loadSession(generation);
+      if (generation !== authGeneration || !session) return null;
       if (session.expiresAt > now() + REFRESH_SKEW_MS) return session.accessToken;
       return refreshAccessToken();
     },
 
     /** Clears local token material. Provider-side revocation is not assumed. */
     async signOut(): Promise<void> {
-      await clearSession();
+      const generation = ++authGeneration;
+      refreshInFlight = null;
+      await clearSession(generation);
     },
 
     /** Allows callers to restore a session from secure storage during app startup. */
     async hasSession(): Promise<boolean> {
-      return (await loadSession()) !== null;
+      const generation = authGeneration;
+      const session = await loadSession(generation);
+      return generation === authGeneration && session !== null;
     },
   };
 }
