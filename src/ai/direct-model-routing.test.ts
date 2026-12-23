@@ -31,10 +31,16 @@ describe("direct agent model routing", () => {
     expect(selection.modelContextWindowTokens).toBe(contextWindow);
   });
 
+  it("rejects model IDs outside the runtime allowlist", () => {
+    expect(() =>
+      createDirectAgentModelSelection("openai/unknown" as Parameters<typeof createDirectAgentModelSelection>[0]),
+    ).toThrow(/reviewed provider allowlist/);
+  });
+
   it("enables direct routing only for the explicit direct setting", () => {
     expect(isDirectModelRoutingEnabled("direct")).toBe(true);
     expect(isDirectModelRoutingEnabled("gateway")).toBe(false);
-    expect(isDirectModelRoutingEnabled(undefined)).toBe(false);
+    expect(isDirectModelRoutingEnabled("")).toBe(false);
     expect(isDirectModelRoutingEnabled("true")).toBe(false);
   });
 });
