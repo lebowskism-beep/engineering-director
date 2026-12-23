@@ -1,0 +1,40 @@
+name: Assemble isolated transfer payload
+
+on:
+  push:
+    branches:
+      - transfer/durable-termination-outbox
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: isolated-transfer-assembly
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out transfer branch
+        uses: actions/checkout@v4
+        with:
+          ref: transfer/durable-termination-outbox
+          fetch-depth: 0
+      - name: Apply verified compressed patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat transfer/termination-outbox.patch.gz.part-* > /tmp/termination-outbox.patch.gz
+          gzip -t /tmp/termination-outbox.patch.gz
+          gzip -dc /tmp/termination-outbox.patch.gz | git apply --check
+          gzip -dc /tmp/termination-outbox.patch.gz | git apply
+          git diff --check
+          rm -rf transfer
+          rm .github/workflows/assemble-transfer.yml
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "fix(sprites): persist remote termination retries"
+          git push origin HEAD:refs/heads/transfer/durable-termination-outbox
