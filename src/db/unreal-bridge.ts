@@ -632,3 +632,67 @@ export async function revokeUnrealBridgeProjectDiscovery(
   );
   return result.rowCount === 1 && result.rows.length === 1;
 }
+
+export interface UnrealBridgeDiscoveredProject {
+  readonly projectId: string;
+  readonly deviceId: string;
+  readonly displayName: string;
+  readonly registeredAt: number;
+}
+
+/** Return only the metadata for a project registered by this active paired device. */
+export async function findActiveUnrealBridgeProjectForDevice(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+  projectId: string,
+): Promise<UnrealBridgeDiscoveredProject | null> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId) || !validUuid(projectId)) {
+    throw new Error("Unreal bridge project discovery requires valid scoped IDs.");
+  }
+
+  const result = await client.query(
+    `SELECT project.id AS "projectId",
+            device.id AS "deviceId",
+            project.display_name AS "displayName",
+            (extract(epoch FROM project.registered_at) * 1000)::bigint AS "registeredAt"
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id
+      AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = project.tenant_id
+     WHERE project.tenant_id = $1::uuid
+       AND project.id = $2::uuid
+       AND device.id = $3::uuid
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+     LIMIT 1`,
+    [tenantId, projectId, deviceId],
+  );
+  if (result.rowCount !== 1 || result.rows.length !== 1) return null;
+
+  const row = result.rows[0] as Record<string, unknown>;
+  const registeredAt = Number(row.registeredAt);
+  if (
+    typeof row.projectId !== "string" ||
+    !validUuid(row.projectId) ||
+    typeof row.deviceId !== "string" ||
+    !validUuid(row.deviceId) ||
+    typeof row.displayName !== "string" ||
+    row.displayName.length < 1 ||
+    row.displayName.length > 160 ||
+    /[\\u0000-\\u001f\\u007f]/.test(row.displayName) ||
+    !Number.isSafeInteger(registeredAt) ||
+    registeredAt < 1
+  ) {
+    throw new Error("Stored Unreal bridge project metadata is malformed.");
+  }
+  return {
+    projectId: row.projectId,
+    deviceId: row.deviceId,
+    displayName: row.displayName,
+    registeredAt,
+  };
+}
