@@ -127,39 +127,45 @@ function createByteChannel(maxQueuedBytes = 1024 * 1024): ByteChannel {
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   let closed = false;
   let failure: unknown;
-  let spaceWaiter: (() => void) | undefined;
+  let spaceWaiters: Array<() => void> = [];
+
+  function flush(): void {
+    if (!controller) return;
+    if (failure !== undefined) {
+      controller.error(failure);
+      return;
+    }
+    if (queue.length > 0 && (controller.desiredSize ?? 0) > 0) {
+      const next = queue.shift()!;
+      queuedBytes -= next.byteLength;
+      controller.enqueue(next);
+      for (const wake of spaceWaiters) wake();
+      spaceWaiters = [];
+    } else if (closed && queue.length === 0) {
+      controller.close();
+    }
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(value) {
       controller = value;
     },
-    pull(value) {
-      const next = queue.shift();
-      if (next) {
-        queuedBytes -= next.byteLength;
-        value.enqueue(next);
-        spaceWaiter?.();
-        spaceWaiter = undefined;
-      } else if (failure !== undefined) {
-        value.error(failure);
-      } else if (closed) {
-        value.close();
-      }
+    pull() {
+      flush();
     },
     cancel() {
       closed = true;
       queue.length = 0;
       queuedBytes = 0;
-      spaceWaiter?.();
-      spaceWaiter = undefined;
+      for (const wake of spaceWaiters) wake();
+      spaceWaiters = [];
     },
-  }, { highWaterMark: 0 });
+  }, { highWaterMark: 1 });
 
   return {
     stream,
     async push(data) {
-      if (closed || failure !== undefined) return;
-      if (data.byteLength === 0) return;
+      if (closed || failure !== undefined || data.byteLength === 0) return;
       if (data.byteLength > maxQueuedBytes) {
         throw new SpritesExecAdapterError(
           "provider_failed",
@@ -167,31 +173,25 @@ function createByteChannel(maxQueuedBytes = 1024 * 1024): ByteChannel {
         );
       }
       while (!closed && failure === undefined && queuedBytes + data.byteLength > maxQueuedBytes) {
-        await new Promise<void>((resolve) => {
-          spaceWaiter = resolve;
-        });
+        await new Promise<void>((resolve) => spaceWaiters.push(resolve));
       }
       if (closed || failure !== undefined) return;
       queue.push(data.slice());
       queuedBytes += data.byteLength;
-      // pull() is invoked by the stream consumer when it requests data.
-      void controller;
+      flush();
     },
     close() {
       closed = true;
-      if (queue.length === 0) controller?.close();
-      spaceWaiter?.();
-      spaceWaiter = undefined;
+      flush();
     },
     error(error) {
       failure = error;
-      controller?.error(error);
-      spaceWaiter?.();
-      spaceWaiter = undefined;
+      flush();
+      for (const wake of spaceWaiters) wake();
+      spaceWaiters = [];
     },
   };
 }
-
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -411,6 +411,83 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     }
 
     let readySettled = false;
+    async function handleSocketEvent(event: SpritesExecSocketEventOrClose): Promise<void> {
+      if (event.type === "close") {
+        if (event.code === 1000) {
+          throw new SpritesExecAdapterError(
+            "session_lost",
+            "Sprites closed the exec socket without an exit-status frame.",
+          );
+        }
+        if (event.code === 1008) {
+          throw new SpritesExecAdapterError(
+            "token_expired",
+            "The Sprites API token expired while the command was running.",
+          );
+        }
+        if (event.code === 1011) {
+          throw new SpritesExecAdapterError(
+            "provider_failed",
+            `Sprites reported an exec failure: ${event.reason || "unknown"}.`,
+          );
+        }
+        if (event.code !== 1012 && event.code !== 1013 && event.code !== 1006) {
+          throw new SpritesExecAdapterError(
+            "provider_failed",
+            `Sprites closed the exec socket unexpectedly (code ${event.code}).`,
+          );
+        }
+        throw new SocketReconnectSignal();
+      }
+      if (typeof event.data === "string") {
+        throw new SpritesExecAdapterError(
+          "provider_failed",
+          "Unexpected text message after Sprites session_info.",
+        );
+      }
+      const frame = decodeSpritesExecFrame(event.data);
+      if (frame.type === "exit") {
+        const terminal = await finish(
+          scope,
+          currentRecord.version,
+          killed ? "cancelled" : "exited",
+          killed ? undefined : frame.exitCode,
+        );
+        if (!terminal) {
+          throw new SpritesExecAdapterError("stale_worker", "The terminal event could not be committed by the current lease owner.");
+        }
+        currentRecord = terminal;
+        settled = true;
+        stdout.close();
+        stderr.close();
+        resolveWait({ exitCode: frame.exitCode });
+        closeQuietly(activeSocket);
+        activeSocket = undefined;
+        return;
+      }
+
+      const expectedOffset = currentRecord.outputOffset;
+      const nextOffset = expectedOffset + frame.data.byteLength;
+      if (!Number.isSafeInteger(nextOffset)) {
+        throw new SpritesExecAdapterError("provider_failed", "Sprites output offset exceeded safe integer bounds.");
+      }
+      // Enqueue before committing the offset. A crash in this narrow window
+      // can replay a chunk, but committing first could permanently lose it.
+      if (frame.type === "stdout") await stdout.push(frame.data);
+      else await stderr.push(frame.data);
+      const advanced = await options.withTransaction((client) =>
+        advanceSpritesExecOutputOffset(client, {
+          ...scope,
+          owner: options.workerId,
+          expectedVersion: currentRecord.version,
+          expectedOffset,
+          nextOffset,
+        }),
+      );
+      assertUpdated(advanced, "stale_worker", "The Sprites output stream lost its database fencing lease.");
+      currentRecord = advanced.record;
+    }
+
     async function pump(): Promise<void> {
       try {
         let reconnectStartedAt: number | null = null;
@@ -418,13 +495,41 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           const iterator = activeSocket!.events[Symbol.asyncIterator]();
           let reconnect = false;
           while (!settled) {
-            const next = iterator.next();
+            const pendingNext = iterator.next();
+            let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
             const result = await Promise.race([
-              next.then((value) => ({ kind: "event" as const, value })),
-              delay(heartbeatIntervalMs, signal).then(() => ({ kind: "heartbeat" as const })),
+              pendingNext.then((value) => ({ kind: "event" as const, value })),
+              new Promise<{ kind: "heartbeat" }>((resolve) => {
+                heartbeatTimer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
+              }),
             ]);
+            if (heartbeatTimer) clearTimeout(heartbeatTimer);
             if (result.kind === "heartbeat") {
+              // Keep the same pending iterator read. Concurrent next() calls
+              // would violate the async-iterator contract and could drop frames.
               currentRecord = await renew(scope, currentRecord.version);
+              while (true) {
+                let nextTimer: ReturnType<typeof setTimeout> | undefined;
+                const nextResult = await Promise.race([
+                  pendingNext.then((value) => ({ kind: "event" as const, value })),
+                  new Promise<{ kind: "heartbeat" }>((resolve) => {
+                    nextTimer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
+                  }),
+                ]);
+                if (nextTimer) clearTimeout(nextTimer);
+                if (nextResult.kind === "heartbeat") {
+                  currentRecord = await renew(scope, currentRecord.version);
+                  continue;
+                }
+                if (nextResult.value.done) {
+                  reconnect = true;
+                  break;
+                }
+                const event = nextResult.value.value;
+                await handleSocketEvent(event);
+                break;
+              }
+              if (reconnect) break;
               continue;
             }
             if (result.value.done) {
@@ -467,45 +572,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
                 "Unexpected text message after Sprites session_info.",
               );
             }
-            const frame = decodeSpritesExecFrame(event.data);
-            if (frame.type === "exit") {
-              currentRecord = (await finish(
-                scope,
-                currentRecord.version,
-                "exited",
-                frame.exitCode,
-              )) ?? currentRecord;
-              settled = true;
-              stdout.close();
-              stderr.close();
-              resolveWait({ exitCode: frame.exitCode });
-              closeQuietly(activeSocket);
-              activeSocket = undefined;
-              return;
-            }
-
-            const expectedOffset = currentRecord.outputOffset;
-            const nextOffset = expectedOffset + frame.data.byteLength;
-            if (!Number.isSafeInteger(nextOffset)) {
-              throw new SpritesExecAdapterError("provider_failed", "Sprites output offset exceeded safe integer bounds.");
-            }
-
-            // Enqueue before committing the offset. A crash in this narrow window
-            // can replay a chunk, but committing first could permanently lose it.
-            if (frame.type === "stdout") await stdout.push(frame.data);
-            else await stderr.push(frame.data);
-
-            const advanced = await options.withTransaction((client) =>
-              advanceSpritesExecOutputOffset(client, {
-                ...scope,
-                owner: options.workerId,
-                expectedVersion: currentRecord.version,
-                expectedOffset,
-                nextOffset,
-              }),
-            );
-            assertUpdated(advanced, "stale_worker", "The Sprites output stream lost its database fencing lease.");
-            currentRecord = advanced.record;
+            await handleSocketEvent(event);
           }
 
           if (!reconnect) break;
