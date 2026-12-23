@@ -56,24 +56,25 @@ function createOptions(overrides: Record<string, unknown> = {}) {
   );
   const openAuthorizationSession = vi.fn(async (url: string, _returnUrl: string) => createAuthorizationResult(url));
   const now = vi.fn(() => 1_800_000_000_000);
-  return {
-    options: {
-      authBaseUrl,
-      clientId,
-      resource,
-      redirectUri,
-      pageOrigin,
-      appCallbackUri,
-      secureStore: store.store,
-      crypto,
-      fetch,
-      openAuthorizationSession,
-      now,
-      ...overrides,
-    },
-    store,
+  const options = {
+    authBaseUrl,
+    clientId,
+    resource,
+    redirectUri,
+    pageOrigin,
+    appCallbackUri,
+    secureStore: store.store,
     crypto,
     fetch,
+    openAuthorizationSession,
+    now,
+    ...overrides,
+  };
+  return {
+    options,
+    store,
+    crypto,
+    fetch: options.fetch as typeof globalThis.fetch,
     openAuthorizationSession,
     now,
   };
