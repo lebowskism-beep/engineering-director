@@ -40,6 +40,10 @@ const signedResult = {
       status: "completed",
       report: {
         displayName: "My Game",
+        fileVersion: 3,
+        engineAssociation: "5.4",
+        moduleNames: ["Game"],
+        pluginNames: ["ModelingTools"],
         localProjectLinked: true,
         descriptorValidated: true,
         metadataOnly: true,
