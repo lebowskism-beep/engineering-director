@@ -321,3 +321,103 @@ export async function finishUnrealBridgeCommand(
   );
   return result.rowCount === 1;
 }
+
+
+export interface UnrealBridgeCommandSummary {
+  readonly commandId: string;
+  readonly deviceId: string;
+  readonly projectId: string;
+  readonly grantId: string;
+  readonly operation: "project:discover";
+  readonly state: "pending" | "claimed" | "completed" | "failed" | "cancelled" | "expired";
+  readonly createdAt: number;
+  readonly expiresAt: number;
+  readonly finishedAt: number | null;
+  readonly attempt: number;
+  readonly result: unknown | null;
+  readonly failureCode: string | null;
+  readonly requestedBySubject: string;
+  readonly cancelledBySubject: string | null;
+}
+
+/** List a bounded command history only for an active tenant owner/admin. */
+export async function listUnrealBridgeCommands(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  requestedBySubject: string,
+  projectId?: string,
+  limit = 20,
+): Promise<readonly UnrealBridgeCommandSummary[]> {
+  if (!isValidTenantId(tenantId) ||
+      requestedBySubject.length < 1 ||
+      requestedBySubject.length > 255 ||
+      /[\\u0000-\\u001f\\u007f]/.test(requestedBySubject) ||
+      (projectId !== undefined && !validUuid(projectId)) ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("Unreal bridge command history scope is invalid.");
+  }
+  const result = await client.query(
+    `SELECT command.id, command.device_id, command.project_id, command.grant_id,
+            command.operation, command.state,
+            floor(extract(epoch FROM command.created_at) * 1000)::bigint AS created_at_ms,
+            floor(extract(epoch FROM command.expires_at) * 1000)::bigint AS expires_at_ms,
+            CASE WHEN command.finished_at IS NULL THEN NULL
+              ELSE floor(extract(epoch FROM command.finished_at) * 1000)::bigint END AS finished_at_ms,
+            command.attempt, command.result, command.failure_code,
+            command.requested_by_subject, command.cancelled_by_subject
+     FROM app.unreal_bridge_commands AS command
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = command.tenant_id
+     INNER JOIN app.tenants AS tenant ON tenant.id = command.tenant_id
+     WHERE command.tenant_id = $1::uuid
+       AND membership.user_subject = $2
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+       AND tenant.status = 'active'
+       AND ($3::uuid IS NULL OR command.project_id = $3::uuid)
+     ORDER BY command.created_at DESC, command.id DESC
+     LIMIT $4`,
+    [tenantId, requestedBySubject, projectId ?? null, limit],
+  );
+  return result.rows.map((raw) => {
+    const row = raw as Record<string, unknown>;
+    const state = row.state;
+    if (state !== "pending" && state !== "claimed" && state !== "completed" &&
+        state !== "failed" && state !== "cancelled" && state !== "expired") {
+      throw new Error("Unreal bridge command history returned an invalid state.");
+    }
+    if (typeof row.id !== "string" || !validUuid(row.id) ||
+        typeof row.device_id !== "string" || !validUuid(row.device_id) ||
+        typeof row.project_id !== "string" || !validUuid(row.project_id) ||
+        typeof row.grant_id !== "string" || !validUuid(row.grant_id) ||
+        row.operation !== "project:discover" ||
+        typeof row.requested_by_subject !== "string") {
+      throw new Error("Unreal bridge command history returned invalid identifiers.");
+    }
+    const createdAt = Number(row.created_at_ms);
+    const expiresAt = Number(row.expires_at_ms);
+    const finishedAt = row.finished_at_ms === null ? null : Number(row.finished_at_ms);
+    const attempt = Number(row.attempt);
+    if (!Number.isSafeInteger(createdAt) || !Number.isSafeInteger(expiresAt) ||
+        (finishedAt !== null && !Number.isSafeInteger(finishedAt)) ||
+        !Number.isSafeInteger(attempt) || attempt < 0 || attempt > 5) {
+      throw new Error("Unreal bridge command history returned invalid timestamps or attempts.");
+    }
+    return {
+      commandId: row.id,
+      deviceId: row.device_id,
+      projectId: row.project_id,
+      grantId: row.grant_id,
+      operation: "project:discover",
+      state,
+      createdAt,
+      expiresAt,
+      finishedAt,
+      attempt,
+      result: row.result ?? null,
+      failureCode: typeof row.failure_code === "string" ? row.failure_code : null,
+      requestedBySubject: row.requested_by_subject,
+      cancelledBySubject: typeof row.cancelled_by_subject === "string" ? row.cancelled_by_subject : null,
+    };
+  });
+}
