@@ -2,6 +2,10 @@
 
 This is the first native Android client, built with Expo + React Native. It is not a WebView wrapper.
 
+## Distribution target
+
+Engineering Director targets private, controlled Android distribution, not public app-market publication. Google Play submission and a public store listing are not release requirements. See [Private Android distribution](../../docs/PRIVATE-ANDROID-DISTRIBUTION.md) for signing, verified callback, device acceptance, artifact provenance, and recipient/update requirements.
+
 ## Current scope
 
 - Hosted Neon Preview Authorization Code + PKCE sign-in.
@@ -15,7 +19,7 @@ This is the first native Android client, built with Expo + React Native. It is n
 
 Copy .env.example to .env and set the Preview-only public client values. These are public OAuth client settings, not secrets. Do not add a client secret, production resource identifier, production API URL, or signing key to the app bundle.
 
-The Preview OAuth callback bridge currently returns to engineeringdirector://oauth/callback. This custom scheme is for development and controlled Preview testing only. Before a public release, replace it with a verified Android App Link backed by a domain association file and the actual release signing certificate fingerprint. Do not ship the custom-scheme callback as a production authentication destination.
+The Preview OAuth callback bridge currently returns to `engineeringdirector://oauth/callback`. This custom scheme is for development and controlled Preview testing only. Before a privately distributed release, replace it with a verified Android App Link backed by a domain association file and the actual release signing certificate fingerprint. Do not ship the custom-scheme callback as a production authentication destination.
 
 The app can complete sign-in without an API host, but organization/workspace loading and agent health checks require EXPO_PUBLIC_API_BASE_URL to point to a running self-hosted Engineering Director backend.
 
@@ -47,4 +51,4 @@ This is a prototype, not a release-ready voice feature. Physical-device audio ro
 
 ## Build status
 
-The repository's Android CI builds a debug APK artifact. A debug APK is for controlled testing only. A release APK requires a protected signing key, a verified Android App Link, a production OAuth client/resource, and a production backend. None of those release credentials or production resources are configured here.
+The repository's Android CI builds a debug APK artifact. A debug APK is for controlled testing only. A privately distributed release requires a protected signing key, a verified Android App Link, a configured private-distribution OAuth client/resource, a running backend, and physical-device acceptance. No release signing credentials or production resources are configured here.
