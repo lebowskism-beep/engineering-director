@@ -1,16 +1,23 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use engineering_director_unreal_companion::{
-    credentials::{discard_pending_key, promote_pending_key, store_pending_key},
+    bridge_protocol::{register_project_request, sign_request},
+    credentials::{
+        discard_pending_key, load_device_signing_key, load_device_tenant_id, promote_pending_key,
+        store_pending_key,
+    },
     pairing::{
         create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
-        validate_server_url, PairingPayload, PairingResponse,
+        validate_project_registration_url, validate_server_url, PairingPayload, PairingResponse,
     },
 };
+use project::inspect_uproject;
 use reqwest::{redirect::Policy, Client, StatusCode};
 use rpassword::prompt_password;
 use serde_json::json;
+use std::path::PathBuf;
 use std::time::Duration;
+use serde::Deserialize;
 use uuid::Uuid;
 use zeroize::Zeroize;
 
@@ -40,6 +47,18 @@ enum Command {
         #[arg(long)]
         device_id: String,
     },
+    /// Register an explicitly selected local .uproject descriptor with the paired device.
+    RegisterProject {
+        /// Engineering Director origin, for example https://app.example.com
+        #[arg(long)]
+        server_url: String,
+        /// Paired device ID shown in the Engineering Director device inventory.
+        #[arg(long)]
+        device_id: String,
+        /// Local .uproject descriptor. This path is inspected locally and never transmitted.
+        #[arg(long)]
+        project_file: PathBuf,
+    },
 }
 
 #[tokio::main]
@@ -56,7 +75,84 @@ async fn main() -> Result<()> {
             println!("Recovered the paired device key for {device_id}.");
             Ok(())
         }
+        Command::RegisterProject { server_url, device_id, project_file } => {
+            register_project(&server_url, &device_id, &project_file).await
+        }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectRegistrationResponse {
+    registered: bool,
+    #[serde(rename = "projectId")]
+    project_id: String,
+    #[serde(rename = "displayName")]
+    display_name: String,
+}
+
+async fn register_project(server_url: &str, device_id: &str, project_file: &PathBuf) -> Result<()> {
+    Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
+    let metadata = inspect_uproject(project_file).map_err(anyhow::Error::msg)?;
+    let endpoint = validate_project_registration_url(server_url).map_err(anyhow::Error::msg)?;
+    let tenant_id = load_device_tenant_id(device_id)
+        .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
+    let signing_key = load_device_signing_key(device_id)
+        .context("The paired device signing key is unavailable in the OS credential store.")?;
+    let request = register_project_request(
+        device_id,
+        &tenant_id,
+        &metadata.display_name,
+        now_unix_ms().map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let signed = sign_request(request, &signing_key).map_err(anyhow::Error::msg)?;
+    let body = serde_json::to_vec(&signed).context("Could not encode the signed project registration.")?;
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(Policy::none())
+        .no_proxy()
+        .build()
+        .context("Could not initialize the HTTPS client.")?;
+    let response = match client
+        .post(endpoint)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("x-engineering-director-tenant", &tenant_id)
+        .body(body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            bail!(
+                "The project registration outcome is unknown ({error}). The local project path was not sent. Check the Engineering Director project inventory before retrying."
+            );
+        }
+    };
+
+    if !response.status().is_success() {
+        bail!("Project registration was rejected with HTTP {}.", response.status());
+    }
+
+    let registered: ProjectRegistrationResponse = response
+        .json()
+        .await
+        .context("The registration response was invalid. Check the project inventory before retrying.")?;
+    if !registered.registered
+        || Uuid::parse_str(&registered.project_id).is_err()
+        || registered.display_name != metadata.display_name
+    {
+        bail!("The server returned an invalid project registration result.");
+    }
+
+    println!(
+        "Registered local Unreal project '{}' as {} in tenant {}.",
+        registered.display_name, registered.project_id, tenant_id
+    );
+    println!("Only the project ID and display name were sent. The local filesystem path and descriptor contents were not transmitted.");
+    println!("Project discovery and Unreal Editor control are not yet available.");
+    Ok(())
 }
 
 async fn pair(server_url: &str) -> Result<()> {
