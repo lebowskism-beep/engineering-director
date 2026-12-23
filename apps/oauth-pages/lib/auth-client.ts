@@ -1,4 +1,5 @@
-import { BetterAuthReactAdapter, createAuthClient } from "@neon/auth";
+import { createAuthClient } from "@neon/auth";
+import { BetterAuthReactAdapter } from "@neon/auth/react/adapters";
 
 const authUrl = process.env.NEXT_PUBLIC_NEON_AUTH_URL;
 if (!authUrl) {
