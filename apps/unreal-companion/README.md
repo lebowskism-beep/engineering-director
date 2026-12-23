@@ -5,7 +5,7 @@ This package currently provides the first native companion milestone: one-time d
 ## Requirements
 
 - Rust 1.75 or later.
-- Windows Credential Manager or a running Linux Secret Service (for example, GNOME Keyring or KWallet). macOS is not supported in this initial release.
+- Windows Credential Manager, macOS Keychain, or a running Linux Secret Service (for example, GNOME Keyring or KWallet). macOS support is newly added and remains provisional until the macOS CI job passes.
 - On Linux build hosts: `libdbus-1-dev` and `pkg-config`.
 
 There is deliberately no plaintext-file fallback when the operating-system credential store is unavailable.
@@ -66,7 +66,7 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release
 ```
 
-The repository CI workflow builds and tests the package on Ubuntu and Windows. macOS support is deferred until a macOS runner and native credential-store runtime can be verified.
+The repository CI workflow now builds and tests the package on Ubuntu, Windows, and macOS. The current three-platform run must pass before macOS support is considered verified.
 
 ## Current limitations
 
