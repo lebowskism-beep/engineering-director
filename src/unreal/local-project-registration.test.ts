@@ -143,7 +143,7 @@ describe("trusted local Unreal project registration", () => {
 
     const verified = await verifyRegisteredLocalUnrealProject(registered.registration);
     expect(verified.ok).toBe(true);
-    if (verified.ok) expect(verified.project.project.name).toBe("Game");
+    if (verified.ok) expect(verified.project.discovery.project.name).toBe("Game");
   });
 
   it("rejects a registered root replaced after registration", async () => {
