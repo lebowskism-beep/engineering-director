@@ -245,6 +245,10 @@ function waitFor<T>(
       reject(signal?.reason ?? new Error("Operation aborted."));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
     promise.then(
       (value) => {
         cleanup();
@@ -336,7 +340,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     reconnectWindowMs < 1_000 ||
     reconnectWindowMs > 28_000 ||
     leaseDurationMs < 1_000 ||
-    leaseDurationMs > 30_000 ||
+    leaseDurationMs > 10_000 ||
     heartbeatIntervalMs < 250 ||
     heartbeatIntervalMs >= leaseDurationMs
   ) {
@@ -854,16 +858,23 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         throw new SpritesExecAdapterError("session_lost", "The durable Sprites exec process is not recoverable.");
       }
 
-      // A crashed worker cannot release its lease. Wait for that lease to expire,
-      // but never steal a lease that a live worker is still renewing.
-      const claimDeadline = Date.now() + leaseDurationMs + 2_000;
+      // A crashed worker cannot release its lease. The lease expiry gives a
+      // conservative estimate of when its socket disappeared. Keep the whole
+      // recovery attempt inside the provider's 30-second post-disconnect window.
+      const leaseExpiry = record.attachLeaseExpiresAt
+        ? Date.parse(record.attachLeaseExpiresAt)
+        : Date.now();
+      const resumeDeadline = Math.min(
+        (Number.isFinite(leaseExpiry) ? leaseExpiry : Date.now()) + 18_000,
+        Date.now() + reconnectWindowMs,
+      );
       let claimed: SpritesExecRecord | undefined;
       while (!claimed) {
         try {
           claimed = await claim(input.scope, record.version);
         } catch (error) {
           if (!(error instanceof SpritesExecAdapterError) || error.code !== "lease_conflict") throw error;
-          if (Date.now() >= claimDeadline) {
+          if (Date.now() >= resumeDeadline) {
             throw new SpritesExecAdapterError(
               "lease_conflict",
               "Another worker still owns the Sprites exec attachment lease.",
@@ -878,9 +889,12 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         }
       }
 
-      // The old socket may have disconnected when the worker died. The lease
-      // expiry already consumed part of Sprites' 30-second reattach window.
-      const resumeDeadline = Date.now() + Math.min(reconnectWindowMs, 18_000);
+      // If the lease did not expire until after the recovery deadline, do not
+      // steal or revive a process whose provider reattach window has elapsed.
+      if (Date.now() >= resumeDeadline) {
+        await finish(input.scope, claimed.version, "lost", undefined, "reattach_window_expired");
+        throw new SpritesExecAdapterError("session_lost", "The Sprites exec reattach window expired.");
+      }
       let currentRecord = claimed;
       let socket: SpritesExecSocket | undefined;
       let iterator: AsyncIterator<SpritesExecSocketEventOrClose> | undefined;
