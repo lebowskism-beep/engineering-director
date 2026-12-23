@@ -3,8 +3,17 @@
 ## 2026-12-23: visual system
 - [x] Apply a predominantly white and cool-gray spacecraft visual system to the web application, including sign-in, dashboard, workspace, chat, approvals, and OAuth surfaces.
 - [x] Apply matching light surfaces and silver trim to the native Android shell, agent workspace, and approval/question controls.
+- [x] Refine the material treatment with pearl-white surfaces, restrained specular highlights, soft inset bevels, and subtle graphite elevation.
 - [ ] Verify the refreshed web and Android builds in CI and publish a new Preview deployment after successful verification.
 
+
+## 2026-12-23: Sprites durable exec recovery groundwork
+- [x] Add tenant-scoped metadata migration for remote exec process identity, lifecycle state, output offset, version, and attach lease.
+- [x] Define the fenced atomic repository transaction contract and explicit process recovery boundary.
+- [ ] Implement the SQL-backed repository with concurrent claim, lease renewal, offset CAS, and terminal-state tests.
+- [ ] Implement the injected Sprites WebSocket process adapter and byte-accurate reconnect tests.
+- [ ] Prove cancellation, output replay, file transfer, and 30-second recovery-window behavior before Eve provider integration.
+- [ ] Apply no migration to Neon and provision no Fly resources until separately authorized.
 
 ## Phase 0: repository baseline
 - [x] Confirm repository was empty.
