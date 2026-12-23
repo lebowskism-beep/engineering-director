@@ -345,7 +345,9 @@ mod tests {
     use std::fs;
 
     fn fixture() -> (PathBuf, PathBuf) {
-        let root = std::env::temp_dir().join(format!("ed-unreal-registry-{}", Uuid::new_v4()));
+        let root = fs::canonicalize(std::env::temp_dir())
+            .expect("canonical temp directory")
+            .join(format!("ed-unreal-registry-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).expect("root");
         let project = root.join("SampleGame.uproject");
         fs::write(&project, br#"{"FileVersion":3,"Modules":[]}"#).expect("descriptor");
