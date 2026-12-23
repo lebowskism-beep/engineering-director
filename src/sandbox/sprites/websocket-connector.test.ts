@@ -21,7 +21,7 @@ function fakeSocket() {
 describe("Sprites authenticated WebSocket connector", () => {
   it("builds a versioned non-TTY exec request with bearer authentication", async () => {
     const fake = fakeSocket();
-    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => fake.socket);
+    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => ({ socket: fake.socket, opened: Promise.resolve() }));
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
@@ -49,7 +49,7 @@ describe("Sprites authenticated WebSocket connector", () => {
 
   it("refuses to put environment values in the URL unless explicitly enabled", async () => {
     const fake = fakeSocket();
-    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => fake.socket);
+    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => ({ socket: fake.socket, opened: Promise.resolve() }));
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
@@ -66,7 +66,7 @@ describe("Sprites authenticated WebSocket connector", () => {
 
   it("attaches by durable session ID and exact committed output offset", async () => {
     const fake = fakeSocket();
-    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => fake.socket);
+    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => ({ socket: fake.socket, opened: Promise.resolve() }));
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
@@ -113,7 +113,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 404 }));
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
-      webSocketFactory: vi.fn(() => fakeSocket().socket),
+      webSocketFactory: vi.fn(() => { const fake = fakeSocket(); return { socket: fake.socket, opened: Promise.resolve() }; }),
       fetch: fetcher,
     });
 
