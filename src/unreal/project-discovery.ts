@@ -56,15 +56,37 @@ export type UnrealProjectDiscoveryResult =
   | UnrealProjectDiscoverySuccess
   | UnrealProjectDiscoveryFailure;
 
+const MAX_PROJECT_DESCRIPTOR_BYTES = 1024 * 1024;
+const MAX_PROJECT_INVENTORY_FILES = 100_000;
+const MAX_PROJECT_PATH_LENGTH = 1_024;
+
 function normalizeRelativePath(value: string): string | null {
-  if (!value || value.includes("\0") || value.startsWith("/") || /^[a-zA-Z]:/.test(value)) {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > MAX_PROJECT_PATH_LENGTH ||
+    value.includes("\0") ||
+    value.startsWith("/") ||
+    value.startsWith("\\\\") ||
+    /^[a-zA-Z]:/.test(value)
+  ) {
     return null;
   }
 
   const normalized = value.replace(/\\/g, "/");
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === ".." || segment === ".")) return null;
-  return segments.filter(Boolean).join("/");
+  if (segments.some((segment) =>
+    segment.length === 0 ||
+    segment === "." ||
+    segment === ".." ||
+    segment.includes(":") ||
+    /[. ]$/.test(segment) ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(segment) ||
+    /[\u0000-\u001f\u007f]/.test(segment),
+  )) {
+    return null;
+  }
+  return normalized;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -85,6 +107,19 @@ function optionalString(value: unknown): string | null {
 export function discoverUnrealProject(
   input: UnrealProjectDiscoveryInput,
 ): UnrealProjectDiscoveryResult {
+  if (
+    typeof input.descriptorText !== "string" ||
+    Buffer.byteLength(input.descriptorText, "utf8") > MAX_PROJECT_DESCRIPTOR_BYTES ||
+    !Array.isArray(input.files) ||
+    input.files.length > MAX_PROJECT_INVENTORY_FILES
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_file_inventory",
+      message: "The Unreal project descriptor or file inventory exceeds the supported size limit.",
+    };
+  }
+
   const projectPath = normalizeRelativePath(input.projectPath);
   if (!projectPath || !projectPath.toLowerCase().endsWith(".uproject")) {
     return {
