@@ -191,7 +191,7 @@ export async function completeUnrealBridgePairingSession(
   client: DatabaseTransactionClient,
   input: { readonly sessionId: string; readonly deviceId: string; readonly publicKeyPem: string },
   now = Date.now(),
-): Promise<string | null> {
+): Promise<{ readonly deviceId: string; readonly tenantId: string } | null> {
   if (
     !validUuid(input.sessionId) ||
     !validUuid(input.deviceId) ||
@@ -229,11 +229,15 @@ export async function completeUnrealBridgePairingSession(
      )
      SELECT $2::uuid, consumed.tenant_id, consumed.user_subject, consumed.device_name, $3
      FROM consumed
-     RETURNING id`,
+     RETURNING id, tenant_id`,
     [input.sessionId, input.deviceId, publicKeyPem, now, MAX_FAILED_PAIRING_ATTEMPTS],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
-  return result.rowCount === 1 && typeof row?.id === "string" ? row.id : null;
+  return result.rowCount === 1 &&
+    typeof row?.id === "string" &&
+    typeof row?.tenant_id === "string"
+    ? { deviceId: row.id, tenantId: row.tenant_id }
+    : null;
 }
 
 
