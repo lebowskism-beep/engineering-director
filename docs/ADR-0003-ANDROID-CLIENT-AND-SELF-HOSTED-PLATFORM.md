@@ -72,7 +72,7 @@ Before selecting a production topology, prove:
 - A single instance is sufficient for the first release; multi-instance operation is enabled only after Postgres world and schedule ownership are proven.
 - The deployment can be operated within an explicitly approved cost ceiling.
 
-Render remains a candidate, not an approved deployment. Its free web services spin down after 15 minutes of inactivity and are not a production target for a durable coding agent. Render's published paid web service entry tier starts at $7/month; actual cost depends on required compute, storage, database, and usage. No Render service, paid resource, domain, or production environment is to be created until the design is validated and the user approves the resource and expected cost.
+Render remains a candidate for the main product backend, not an approved production deployment. Its free web services spin down after 15 minutes of inactivity and are not a production target for a durable coding agent. A separate free Render Node web service has now been created solely for the Preview OAuth pages, in Ohio, using a Blueprint-generated cookie secret. Its stable onrender.com URL is trusted by the isolated Neon Preview branch, and the OAuth server stores the sign-in and consent page URLs while remaining disabled. The initial incorrect static-server service was suspended after the corrected Next.js service went live. The main product backend, durable Eve runtime, and code-execution provider are not deployed on Render. No paid resource, custom domain, or production environment was created.
 
 ### 5. Remove the Vercel execution dependency
 
