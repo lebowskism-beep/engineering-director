@@ -197,6 +197,7 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
+          accessibilityHint="Uses the Android on-device speech recognizer. Microphone audio is not sent to a speech service."
           disabled={!canRecognize || state !== "idle"}
           onPress={() => void startListening()}
           style={[styles.button, (!canRecognize || state !== "idle") && styles.disabled]}
@@ -213,6 +214,7 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityHint="Sends only the recognized transcript through your authenticated workspace to the server-configured local reasoning model."
           disabled={!localAgentReady || !canRecognize || !canSpeak || !transcript.trim() || state !== "idle"}
           onPress={() => void sendToLocalAgent()}
           style={[styles.button, (!localAgentReady || !canRecognize || !canSpeak || !transcript.trim() || state !== "idle") && styles.disabled]}
