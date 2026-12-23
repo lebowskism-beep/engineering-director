@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  registerSelectedLocalUnrealProject,\n  verifyRegisteredLocalUnrealProject,
+  registerSelectedLocalUnrealProject,
+  verifyRegisteredLocalUnrealProject,
   type LocalUnrealProjectRegistration,
   type LocalUnrealProjectRegistryStore,
 } from "./local-project-registration.js";
@@ -132,4 +133,38 @@ describe("trusted local Unreal project registration", () => {
     )).toMatchObject({ ok: false, reason: "invalid_selection" });
     expect(records.size).toBe(0);
   });
+
+  it("revalidates a registered project before reuse", async () => {
+    const project = await makeProject();
+    const { store } = makeStore();
+    const registered = await registerSelectedLocalUnrealProject(async () => project, store);
+    expect(registered.ok).toBe(true);
+    if (!registered.ok) throw new Error("fixture registration failed");
+
+    const verified = await verifyRegisteredLocalUnrealProject(registered.registration);
+    expect(verified.ok).toBe(true);
+    if (verified.ok) expect(verified.project.discovery.name).toBe("Game");
+  });
+
+  it("rejects a registered root replaced after registration", async () => {
+    const project = await makeProject();
+    const { store } = makeStore();
+    const registered = await registerSelectedLocalUnrealProject(async () => project, store);
+    expect(registered.ok).toBe(true);
+    if (!registered.ok) throw new Error("fixture registration failed");
+
+    await rm(project.projectRoot, { recursive: true, force: true });
+    await mkdir(project.projectRoot, { recursive: true });
+    await writeFile(path.join(project.projectRoot, "Game.uproject"), JSON.stringify({
+      FileVersion: 3,
+      EngineAssociation: "5.6",
+      Modules: [{ Name: "Game", Type: "Runtime" }],
+    }));
+
+    expect(await verifyRegisteredLocalUnrealProject(registered.registration)).toMatchObject({
+      ok: false,
+      reason: "project_root_changed",
+    });
+  });
+
 });
