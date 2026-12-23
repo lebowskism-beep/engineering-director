@@ -60,6 +60,7 @@ describe("Unreal bridge durable command queue", () => {
   it("claims at most one live command with a bounded lease and retry count", async () => {
     const db = clientWith([
       { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
       { rows: [{
         commandId, projectId, grantId, operation: "project:discover",
         expiresAt: "1800000000000", attempt: 2,
