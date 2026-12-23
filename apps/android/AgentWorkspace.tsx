@@ -42,6 +42,11 @@ type Props = {
   };
 };
 
+type InteractionLifecycle = {
+  responseToInteraction: Map<string, string>;
+  awaitingSettlement: Set<string>;
+};
+
 function eventRecord(event: SessionStreamEvent): Record<string, unknown> {
   return event as unknown as Record<string, unknown>;
 }
@@ -64,7 +69,35 @@ function eventPosition(event: SessionStreamEvent): string {
       }
     }
   }
-  return `${event.type}:${Math.random().toString(36).slice(2)}`;
+  return event.type;
+}
+
+function updateInteractionLifecycle(
+  event: ReceivedEvent,
+  lifecycle: InteractionLifecycle,
+): void {
+  const data = typeof event.data === "object" && event.data !== null
+    ? event.data as Record<string, unknown>
+    : {};
+  if (event.type === "response.submitted") {
+    if (typeof data.responseId === "string" && typeof data.interactionId === "string") {
+      lifecycle.responseToInteraction.set(data.responseId, data.interactionId);
+      lifecycle.awaitingSettlement.add(data.interactionId);
+    }
+    return;
+  }
+  if (event.type === "response.settled") {
+    if (typeof data.responseId !== "string") return;
+    const interactionId = lifecycle.responseToInteraction.get(data.responseId);
+    lifecycle.responseToInteraction.delete(data.responseId);
+    if (interactionId && data.outcome !== "applied") {
+      lifecycle.awaitingSettlement.delete(interactionId);
+    }
+    return;
+  }
+  if (event.type === "interaction.settled" && typeof data.interactionId === "string") {
+    lifecycle.awaitingSettlement.delete(data.interactionId);
+  }
 }
 
 function projectPendingInteractions(view: SessionView): Interaction[] {
@@ -139,7 +172,12 @@ export function AgentWorkspace(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
+  const [awaitingSettlementIds, setAwaitingSettlementIds] = useState<string[]>([]);
   const viewRef = useRef<SessionView>(emptySessionView());
+  const lifecycleRef = useRef<InteractionLifecycle>({
+    responseToInteraction: new Map(),
+    awaitingSettlement: new Set(),
+  });
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
     baseUrl: props.baseUrl,
@@ -160,7 +198,16 @@ export function AgentWorkspace(props: Props) {
         const session = client.sessions.attach(savedId);
         const snapshot = await session.snapshot();
         if (!active) return;
-        viewRef.current = foldEvents(emptySessionView(), snapshot.events as unknown as ReceivedEvent[]);
+        const received = snapshot.events as unknown as ReceivedEvent[];
+        viewRef.current = foldEvents(emptySessionView(), received);
+        lifecycleRef.current = {
+          responseToInteraction: new Map(),
+          awaitingSettlement: new Set(),
+        };
+        for (const event of received) {
+          updateInteractionLifecycle(event, lifecycleRef.current);
+        }
+        setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
         setInteractions(projectPendingInteractions(viewRef.current));
         setSessionId(savedId);
         setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
@@ -179,7 +226,10 @@ export function AgentWorkspace(props: Props) {
     response: { stream(): AsyncIterable<SessionStreamEvent> },
   ) => {
     for await (const event of response.stream()) {
-      viewRef.current = foldEvents(viewRef.current, [event as unknown as ReceivedEvent]);
+      const received = event as unknown as ReceivedEvent;
+      viewRef.current = foldEvents(viewRef.current, [received]);
+      updateInteractionLifecycle(received, lifecycleRef.current);
+      setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
       setInteractions(projectPendingInteractions(viewRef.current));
       setLines((current) => applyEvent(current, event));
       if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
@@ -227,7 +277,12 @@ export function AgentWorkspace(props: Props) {
         session = created.session;
         response = created.delivery;
         viewRef.current = emptySessionView();
+        lifecycleRef.current = {
+          responseToInteraction: new Map(),
+          awaitingSettlement: new Set(),
+        };
         setInteractions([]);
+        setAwaitingSettlementIds([]);
         setSessionId(session.id);
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
@@ -276,6 +331,11 @@ export function AgentWorkspace(props: Props) {
     try {
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
       viewRef.current = emptySessionView();
+      lifecycleRef.current = {
+        responseToInteraction: new Map(),
+        awaitingSettlement: new Set(),
+      };
+      setAwaitingSettlementIds([]);
       setInteractions([]);
       setSessionId(null);
       setLines([]);
@@ -317,6 +377,7 @@ export function AgentWorkspace(props: Props) {
 
       <NativeInteractionQueue
         interactions={interactions}
+        awaitingSettlementIds={awaitingSettlementIds}
         submittingInteractionId={submittingInteractionId}
         onAnswer={answerInteraction}
       />
