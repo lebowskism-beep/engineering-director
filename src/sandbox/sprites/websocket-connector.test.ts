@@ -9,7 +9,7 @@ function fakeFetch() {
     const url = String(input);
     if (url.endsWith("/exec")) {
       return new Response(JSON.stringify({
-        sessions: [{ id: "remote-exec-42" }, { id: "remote-exec" }],
+        sessions: [{ id: "remote-exec-42" }, { id: "remote-exec" }, { id: "early-frame" }],
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response(JSON.stringify({ name: "test-sprite" }), {
@@ -89,6 +89,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
+      fetch: fakeFetch(),
     });
 
     await connector.connect({
@@ -158,6 +159,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory: vi.fn(() => ({ socket: fake.socket, opened })),
+      fetch: fakeFetch(),
     });
 
     const connecting = connector.connect({
