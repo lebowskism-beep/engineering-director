@@ -32,17 +32,38 @@ const validInput = {
 };
 
 describe("Unreal bridge pairing persistence", () => {
-  it("persists only the hash and bounded session metadata", async () => {
-    const client = createClient();
-    await expect(createUnrealBridgePairingSession(client.asClient, validInput, now)).resolves.toBeUndefined();
-    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
-    expect(sql).toContain("INSERT INTO app.unreal_bridge_pairing_sessions");
-    expect(sql).toContain("secret_hash");
-    expect(sql).not.toContain("pairing_secret");
-    expect(values).toEqual([
+  it("serializes creation, enforces the pending-session cap, and persists only the hash", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ count: "0" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 });
+    const client = { query, asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient };
+    await expect(createUnrealBridgePairingSession(client.asClient, validInput, now)).resolves.toBe(true);
+    expect(query).toHaveBeenCalledTimes(3);
+    const [lockSql, lockValues] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(lockSql).toContain("pg_advisory_xact_lock");
+    expect(lockValues).toEqual([`${tenantId}:pairing-owner`]);
+    const [countSql, countValues] = query.mock.calls[1] as unknown as [string, unknown[]];
+    expect(countSql).toContain("status = 'pending'");
+    expect(countSql).toContain("expires_at >");
+    expect(countValues).toEqual([tenantId, "pairing-owner", 5, now]);
+    const [insertSql, insertValues] = query.mock.calls[2] as unknown as [string, unknown[]];
+    expect(insertSql).toContain("INSERT INTO app.unreal_bridge_pairing_sessions");
+    expect(insertSql).toContain("secret_hash");
+    expect(insertSql).not.toContain("pairing_secret");
+    expect(insertValues).toEqual([
       sessionId, tenantId, "pairing-owner", validInput.secretHash,
       validInput.challenge, "Desktop companion", validInput.expiresAt,
     ]);
+  });
+
+  it("rejects a sixth outstanding pairing session without inserting it", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ count: "5" }], rowCount: 1 });
+    const client = { query, asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient };
+    await expect(createUnrealBridgePairingSession(client.asClient, validInput, now)).resolves.toBe(false);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it("rejects invalid or overlong session inputs before querying", async () => {
