@@ -120,6 +120,14 @@ describe("POST /api/live/session", () => {
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 
+  it("fails closed when the paid voice feature flag is unset, even if an API key exists", async () => {
+    delete process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED;
+    process.env.OPENAI_API_KEY = "server-only-key";
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
+
   it("validates and forwards restored voice history to the provider", async () => {
     const history = [
       {
