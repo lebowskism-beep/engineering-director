@@ -1,0 +1,333 @@
+export interface MobileSecureTokenStore {
+  getItemAsync(key: string): Promise<string | null>;
+  setItemAsync(key: string, value: string): Promise<void>;
+  deleteItemAsync(key: string): Promise<void>;
+}
+
+export interface MobileOAuthCrypto {
+  /** Return a cryptographically random base64url string with at least 32 bytes of entropy. */
+  randomBase64Url(): Promise<string>;
+  /** SHA-256 the UTF-8 input and return an unpadded base64url digest. */
+  sha256Base64Url(value: string): Promise<string>;
+}
+
+export interface MobileAuthorizationResult {
+  type: "success" | "cancel" | "dismiss" | "error";
+  url?: string;
+}
+
+export interface NeonMobileAuthOptions {
+  authBaseUrl: string;
+  clientId: string;
+  resource: string;
+  /** Registered HTTPS redirect URI, served by the hosted callback bridge. */
+  redirectUri: string;
+  /** HTTPS origin trusted by the isolated Neon Preview auth branch. */
+  pageOrigin: string;
+  /** Native deep link opened by the hosted callback bridge. */
+  appCallbackUri: string;
+  secureStore: MobileSecureTokenStore;
+  crypto: MobileOAuthCrypto;
+  fetch: typeof fetch;
+  openAuthorizationSession: (
+    authorizationUrl: string,
+    returnUrl: string,
+  ) => Promise<MobileAuthorizationResult>;
+  now?: () => number;
+}
+
+interface StoredTokenSet {
+  version: 1;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}
+
+interface OAuthTokenResponse {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  token_type?: unknown;
+  expires_in?: unknown;
+}
+
+const TOKEN_STORE_KEY = "engineering-director.oauth-session.v1";
+const REFRESH_SKEW_MS = 60_000;
+
+function cleanHttpsUrl(value: string, label: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${label} must be an absolute URL.`);
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(`${label} must be a clean HTTPS URL.`);
+  }
+  return url;
+}
+
+function normalizeAuthBaseUrl(value: string): string {
+  return cleanHttpsUrl(value, "Neon Auth URL").href.replace(/\/+$/, "");
+}
+
+function validateAppCallbackUri(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("The native OAuth callback URI is invalid.");
+  }
+  if (
+    !url.protocol.endsWith(":") ||
+    url.protocol === "https:" ||
+    url.protocol === "http:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("The native OAuth callback must use the registered app deep-link scheme.");
+  }
+  return value;
+}
+
+function isStoredTokenSet(value: unknown): value is StoredTokenSet {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return record.version === 1 &&
+    typeof record.accessToken === "string" &&
+    record.accessToken.length > 0 &&
+    typeof record.refreshToken === "string" &&
+    record.refreshToken.length > 0 &&
+    typeof record.expiresAt === "number" &&
+    Number.isFinite(record.expiresAt);
+}
+
+function readTokenResponse(value: unknown, previousRefreshToken?: string): StoredTokenSet {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Neon Auth returned an invalid token response.");
+  }
+  const response = value as OAuthTokenResponse;
+  if (
+    typeof response.access_token !== "string" ||
+    response.access_token.length === 0 ||
+    typeof response.token_type !== "string" ||
+    response.token_type.toLowerCase() !== "bearer" ||
+    typeof response.expires_in !== "number" ||
+    !Number.isFinite(response.expires_in) ||
+    response.expires_in <= 0
+  ) {
+    throw new Error("Neon Auth returned an incomplete token response.");
+  }
+  const refreshToken = typeof response.refresh_token === "string" && response.refresh_token.length > 0
+    ? response.refresh_token
+    : previousRefreshToken;
+  if (!refreshToken) {
+    throw new Error("Neon Auth did not issue a refresh token.");
+  }
+  return {
+    version: 1,
+    accessToken: response.access_token,
+    refreshToken,
+    expiresAt: Date.now() + response.expires_in * 1000,
+  };
+}
+
+function parseStoredTokenSet(value: string | null): StoredTokenSet | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isStoredTokenSet(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
+  const authBaseUrl = normalizeAuthBaseUrl(options.authBaseUrl);
+  const clientId = options.clientId.trim();
+  if (!clientId) throw new Error("A public Neon OAuth client ID is required.");
+
+  const resourceUrl = cleanHttpsUrl(options.resource, "OAuth resource URL");
+  const redirectUrl = cleanHttpsUrl(options.redirectUri, "OAuth redirect URI");
+  const pageOriginUrl = cleanHttpsUrl(options.pageOrigin, "OAuth page origin");
+  if (pageOriginUrl.pathname !== "/" || pageOriginUrl.port || pageOriginUrl.search || pageOriginUrl.hash) {
+    throw new Error("The OAuth page origin must contain only an HTTPS origin.");
+  }
+  const appCallbackUri = validateAppCallbackUri(options.appCallbackUri);
+  const now = options.now ?? Date.now;
+
+  let cachedSession: StoredTokenSet | null | undefined;
+  let refreshInFlight: Promise<string | null> | null = null;
+
+  async function loadSession(): Promise<StoredTokenSet | null> {
+    if (cachedSession !== undefined) return cachedSession;
+    cachedSession = parseStoredTokenSet(await options.secureStore.getItemAsync(TOKEN_STORE_KEY));
+    return cachedSession;
+  }
+
+  async function saveSession(session: StoredTokenSet): Promise<void> {
+    cachedSession = session;
+    await options.secureStore.setItemAsync(TOKEN_STORE_KEY, JSON.stringify(session));
+  }
+
+  async function clearSession(): Promise<void> {
+    cachedSession = null;
+    await options.secureStore.deleteItemAsync(TOKEN_STORE_KEY);
+  }
+
+  async function requestTokens(
+    body: URLSearchParams,
+    previousRefreshToken?: string,
+  ): Promise<StoredTokenSet> {
+    const response = await options.fetch(`${authBaseUrl}/oauth2/token`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: pageOriginUrl.origin,
+        accept: "application/json",
+      },
+      body,
+      redirect: "error",
+    });
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("Neon Auth returned an unreadable token response.");
+    }
+    if (!response.ok) {
+      throw new Error("Neon Auth rejected the token request. Sign in again.");
+    }
+    const tokenSet = readTokenResponse(payload, previousRefreshToken);
+    return {
+      ...tokenSet,
+      expiresAt: now() + (tokenSet.expiresAt - Date.now()),
+    };
+  }
+
+  async function refreshAccessToken(): Promise<string | null> {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const session = await loadSession();
+      if (!session?.refreshToken) return null;
+      try {
+        const body = new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: clientId,
+          refresh_token: session.refreshToken,
+          resource: resourceUrl.href.replace(/\/+$/, ""),
+        });
+        const refreshed = await requestTokens(body, session.refreshToken);
+        await saveSession(refreshed);
+        return refreshed.accessToken;
+      } catch {
+        await clearSession();
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+    return refreshInFlight;
+  }
+
+  async function exchangeAuthorizationCode(code: string, verifier: string): Promise<string> {
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirectUrl.href,
+      resource: resourceUrl.href.replace(/\/+$/, ""),
+    });
+    const tokenSet = await requestTokens(body);
+    await saveSession(tokenSet);
+    return tokenSet.accessToken;
+  }
+
+  return {
+    /** Starts the hosted Neon sign-in and PKCE authorization-code flow. */
+    async signIn(): Promise<void> {
+      const state = await options.crypto.randomBase64Url();
+      const verifier = await options.crypto.randomBase64Url();
+      const challenge = await options.crypto.sha256Base64Url(verifier);
+      if (!state || !verifier || !challenge) {
+        throw new Error("Secure OAuth randomness is unavailable on this device.");
+      }
+
+      const authorizationUrl = new URL(`${authBaseUrl}/oauth2/authorize`);
+      authorizationUrl.searchParams.set("response_type", "code");
+      authorizationUrl.searchParams.set("client_id", clientId);
+      authorizationUrl.searchParams.set("redirect_uri", redirectUrl.href);
+      authorizationUrl.searchParams.set("scope", "openid offline_access");
+      authorizationUrl.searchParams.set("state", state);
+      authorizationUrl.searchParams.set("code_challenge", challenge);
+      authorizationUrl.searchParams.set("code_challenge_method", "S256");
+      authorizationUrl.searchParams.set("resource", resourceUrl.href.replace(/\/+$/, ""));
+
+      const result = await options.openAuthorizationSession(
+        authorizationUrl.toString(),
+        appCallbackUri,
+      );
+      if (result.type !== "success" || !result.url) {
+        throw new Error(result.type === "cancel" || result.type === "dismiss"
+          ? "Sign-in was cancelled."
+          : "The sign-in flow did not return to Engineering Director.");
+      }
+
+      let callback: URL;
+      try {
+        callback = new URL(result.url);
+      } catch {
+        throw new Error("The sign-in callback URL is invalid.");
+      }
+      const expected = new URL(appCallbackUri);
+      if (
+        callback.protocol !== expected.protocol ||
+        callback.hostname !== expected.hostname ||
+        callback.pathname !== expected.pathname
+      ) {
+        throw new Error("The sign-in callback did not match the registered app URI.");
+      }
+      if (callback.searchParams.get("state") !== state) {
+        throw new Error("The sign-in response state did not match this request.");
+      }
+      const returnedIssuer = callback.searchParams.get("iss");
+      if (returnedIssuer && returnedIssuer !== authBaseUrl) {
+        throw new Error("The sign-in response came from an unexpected issuer.");
+      }
+      const oauthError = callback.searchParams.get("error");
+      if (oauthError) {
+        throw new Error("Neon Auth did not approve the sign-in request.");
+      }
+      const code = callback.searchParams.get("code");
+      if (!code) throw new Error("The sign-in response did not include an authorization code.");
+
+      await exchangeAuthorizationCode(code, verifier);
+    },
+
+    /** Returns a current access token, refreshing it before expiry when needed. */
+    async getAccessToken(): Promise<string | null> {
+      const session = await loadSession();
+      if (!session) return null;
+      if (session.expiresAt > now() + REFRESH_SKEW_MS) return session.accessToken;
+      return refreshAccessToken();
+    },
+
+    /** Clears local token material. Provider-side revocation is not assumed. */
+    async signOut(): Promise<void> {
+      await clearSession();
+    },
+
+    /** Allows callers to restore a session from secure storage during app startup. */
+    async hasSession(): Promise<boolean> {
+      return (await loadSession()) !== null;
+    },
+  };
+}
