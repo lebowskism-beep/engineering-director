@@ -1,0 +1,54 @@
+# Engineering Director Unreal Companion
+
+This package currently provides the first native companion milestone: one-time device pairing and private-key storage.
+
+## Requirements
+
+- Rust 1.75 or later.
+- Windows Credential Manager, macOS Keychain, or a running Linux Secret Service (for example, GNOME Keyring or KWallet).
+- On Linux build hosts: `libdbus-1-dev` and `pkg-config`.
+
+There is deliberately no plaintext-file fallback when the operating-system credential store is unavailable.
+
+## Pairing
+
+1. In Engineering Director, an authenticated tenant owner/admin starts a five-minute pairing session.
+2. Copy the one-time pairing JSON returned by the start endpoint.
+3. Run:
+
+   ```sh
+   cargo run --release -- pair --server-url https://your-engineering-director-origin
+   ```
+
+4. Paste the JSON at the hidden terminal prompt. The payload is not accepted as a command-line argument, so it is not exposed in shell history or process arguments.
+5. The companion generates an Ed25519 identity locally, proves possession of its private key, and submits the one-time claim without a user access token.
+6. On success, the private key is stored in the platform credential store under the registered device identity.
+
+The companion rejects remote plain HTTP, URL credentials, URL paths, query strings, fragments, expired payloads, malformed UUIDs, and non-canonical secret/challenge encodings. Redirects are disabled for the pairing request.
+
+## Recovery
+
+The private key is written to the OS credential store before the network request. If the network outcome is unknown, the pending key is retained rather than silently discarded.
+
+Check the Engineering Director device inventory. If the server registered the device, use the displayed IDs to promote the pending key:
+
+```sh
+ed-unreal-companion recover --session-id <session-id> --device-id <device-id>
+```
+
+An existing pending key is never overwritten by a new pairing attempt.
+
+## Verification
+
+```sh
+cargo fmt --all -- --check
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
+cargo build --release
+```
+
+The repository CI workflow builds and tests the package on Ubuntu, Windows, and macOS. The first run is pending.
+
+## Current limitations
+
+This is not yet a live companion connection. It does not connect to Engineering Director after pairing, enumerate local Unreal projects, register projects, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require the authenticated outbound transport, local project registry, strict operation dispatcher, and Unreal Editor integration.
