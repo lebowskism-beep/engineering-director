@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createSecureSpriteControlPlane } from "../../agent/sprites/control-plane.js";
+import { createSecureSpriteControlPlane } from "./sprites/control-plane.js";
 
 const identity = { namespace: "preview", sessionId: "session-123" };
 
