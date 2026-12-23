@@ -218,7 +218,7 @@ The following foundations are implemented in this repository:
 
 The following capabilities are **not** implemented or verified:
 
-- Authenticated local companion process, device pairing, secure outbound transport, durable replay protection, OS-backed credential storage, or durable approved-project registration.
+- Authenticated live companion transport, reconnect, server-to-companion dispatch, and local request execution. Device pairing, Ed25519 identity, OS-backed credential storage, durable replay protection, and a local project registry are implemented as foundations, but are not yet joined by a live channel.
 - Race-free OS-level filesystem isolation.
 - Unreal Editor plugin/automation integration.
 - Blueprint graph or `.uasset` creation/modification and post-save/reload verification.
@@ -229,4 +229,4 @@ Therefore, Unreal support is currently a Phase 0 discovery foundation. It is not
 
 ## First engineering milestone
 
-Phase 0 now has a read-only capability-report entry point that composes project parsing, bounded local inventory, conventional engine installation discovery, and project association resolution. The next gate is validation against representative real C++ and Blueprint projects on Windows, macOS, and Linux, including real Epic Launcher installations where available. After that evidence is collected, implement the authenticated companion enrollment and transport before adding any Editor or build execution. This keeps engine-version, project-structure, host-capability, and binary-asset assumptions grounded in real installations.
+Phase 0 now has a read-only capability-report entry point that composes project parsing, bounded local inventory, engine installation discovery, and project association resolution. Native companion pairing, OS credential storage, local project registration, and owner-managed read-only discovery grants are also implemented as separate foundations. The next gate is an authenticated outbound companion channel with request delivery, companion-side signature/expiry/replay validation, and a read-only project-discovery dispatcher. Validate the complete flow against representative real C++ and Blueprint projects on Windows, macOS, and Linux, including real Epic Launcher installations where available. Do not add build or Editor execution until the read-only channel has passed cross-platform and end-to-end verification.
