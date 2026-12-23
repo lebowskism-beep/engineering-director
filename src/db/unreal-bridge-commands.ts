@@ -347,7 +347,7 @@ export async function listUnrealBridgeCommands(
   requestedBySubject: string,
   projectId?: string,
   limit = 20,
-): Promise<readonly UnrealBridgeCommandSummary[]> {
+): Promise<readonly UnrealBridgeCommandSummary[] | null> {
   if (!isValidTenantId(tenantId) ||
       requestedBySubject.length < 1 ||
       requestedBySubject.length > 255 ||
@@ -356,6 +356,21 @@ export async function listUnrealBridgeCommands(
       !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
     throw new Error("Unreal bridge command history scope is invalid.");
   }
+  const manager = await client.query(
+    `SELECT membership.user_subject
+     FROM app.tenant_memberships AS membership
+     INNER JOIN app.tenants AS tenant ON tenant.id = membership.tenant_id
+     WHERE membership.tenant_id = $1::uuid
+       AND membership.user_subject = $2
+       AND membership.status = 'active'
+       AND membership.role IN ('owner', 'admin')
+       AND tenant.status = 'active'
+     LIMIT 1
+     FOR SHARE OF membership, tenant`,
+    [tenantId, requestedBySubject],
+  );
+  if (manager.rowCount !== 1) return null;
+
   const result = await client.query(
     `SELECT command.id, command.device_id, command.project_id, command.grant_id,
             command.operation, command.state,
@@ -366,14 +381,7 @@ export async function listUnrealBridgeCommands(
             command.attempt, command.result, command.failure_code,
             command.requested_by_subject, command.cancelled_by_subject
      FROM app.unreal_bridge_commands AS command
-     INNER JOIN app.tenant_memberships AS membership
-       ON membership.tenant_id = command.tenant_id
-     INNER JOIN app.tenants AS tenant ON tenant.id = command.tenant_id
      WHERE command.tenant_id = $1::uuid
-       AND membership.user_subject = $2
-       AND membership.status = 'active'
-       AND membership.role IN ('owner', 'admin')
-       AND tenant.status = 'active'
        AND ($3::uuid IS NULL OR command.project_id = $3::uuid)
      ORDER BY command.created_at DESC, command.id DESC
      LIMIT $4`,
