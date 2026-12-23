@@ -43,9 +43,30 @@ export function createUnrealBridgeDeviceSecret(): Buffer {
 }
 
 function canonicalPayload(request: UnrealBridgeV2Request): string {
-  // The v2 parser normalizes the request to an exact, typed field set before
-  // signature verification, so unknown or alternate fields cannot be signed.
-  return JSON.stringify(request);
+  // A tuple gives the signature a canonical field order independent of the
+  // JSON property order used by a caller or transport serializer.
+  if (request.command === "capabilities") {
+    return JSON.stringify([
+      request.protocolVersion,
+      request.requestId,
+      request.deviceId,
+      request.issuedAt,
+      request.expiresAt,
+      request.nonce,
+      request.command,
+    ]);
+  }
+  return JSON.stringify([
+    request.protocolVersion,
+    request.requestId,
+    request.deviceId,
+    request.projectId,
+    request.grantId,
+    request.issuedAt,
+    request.expiresAt,
+    request.nonce,
+    request.command,
+  ]);
 }
 
 function signPayload(payload: string, secret: Buffer): string {
