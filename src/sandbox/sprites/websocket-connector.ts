@@ -444,7 +444,6 @@ export function createSpritesWebSocketConnector(
   async function kill(input: {
     spriteName: string;
     sessionId: string;
-    signal?: AbortSignal;
   }): Promise<void> {
     if (
       !/^ed-[0-9a-f]{40}$/.test(input.spriteName) ||
@@ -463,7 +462,9 @@ export function createSpritesWebSocketConnector(
           "content-type": "application/json",
         },
         body: JSON.stringify({ signal: "TERM" }),
-        ...(input.signal ? { signal: input.signal } : {}),
+        // Termination is a cleanup action and must not inherit the caller's
+        // already-aborted execution signal.
+        signal: AbortSignal.timeout(8_000),
         redirect: "error",
       },
     );
