@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { SpritesExecRegistryError } from "../../db/sprites-exec-registry.js";
 import type { DatabaseTransactionClient } from "../../db/transaction.js";
 import {
   createSpritesExecProcessAdapter,
+  type SpritesExecTransactionRunner,
   type SpritesExecSocket,
   type SpritesExecSocketEventOrClose,
 } from "./exec-process-adapter.js";
@@ -543,6 +545,40 @@ describe("Sprites exec process adapter", () => {
     expect(result).toEqual({ exitCode: 7 });
     expect(connector.connect).not.toHaveBeenCalled();
     expect(db.queries.some((query) => query.includes("SET attach_owner"))).toBe(false);
+  });
+
+
+  it("fails the process with a durable quota error when output exceeds the per-process limit", async () => {
+    const db = registryFixture();
+    const connector = {
+      connect: vi.fn(async () => socket([sessionInfo(), binary([1, 65])])),
+      kill: vi.fn(async () => undefined),
+    };
+    const withTransaction: SpritesExecTransactionRunner = async (work) =>
+      db.withTransaction(async (client) => work({
+        query: async (sql, values) => {
+          if (sql.includes("SET output_offset")) {
+            throw new SpritesExecRegistryError("output_limit_exceeded", "output quota reached");
+          }
+          return client.query(sql, values);
+        },
+        release: vi.fn(),
+      } as unknown as DatabaseTransactionClient));
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction,
+      workerId: "worker-quota",
+    });
+    const process = await adapter.spawn({
+      identity,
+      command: "printf x",
+      workingDirectory: "/workspace",
+    });
+
+    await expect(process.wait()).rejects.toMatchObject({ code: "output_limit_exceeded" });
+    expect(db.state.state).toBe("failed");
+    expect(db.state.errorCode).toBe("output_limit_exceeded");
+    expect(connector.kill).toHaveBeenCalledTimes(1);
   });
 
 });

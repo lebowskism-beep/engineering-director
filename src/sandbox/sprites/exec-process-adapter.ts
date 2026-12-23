@@ -1,5 +1,6 @@
 import {
   appendSpritesExecOutputChunk,
+  SpritesExecRegistryError,
   claimSpritesExecAttachment,
   createStartingSpritesExec,
   finishSpritesExec,
@@ -110,7 +111,8 @@ export class SpritesExecAdapterError extends Error {
       | "session_lost"
       | "token_expired"
       | "provider_failed"
-      | "stale_worker",
+      | "stale_worker"
+      | "output_limit_exceeded",
     message: string,
   ) {
     super(message);
@@ -801,7 +803,11 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           reconnectStartedAt = null;
         }
       } catch (error) {
-        const adapterError = error instanceof SpritesExecAdapterError ? error : undefined;
+        const adapterError = error instanceof SpritesExecAdapterError
+          ? error
+          : error instanceof SpritesExecRegistryError && error.code === "output_limit_exceeded"
+            ? new SpritesExecAdapterError("output_limit_exceeded", error.message)
+            : undefined;
         const outcome = killed
           ? "cancelled"
           : adapterError?.code === "session_lost"

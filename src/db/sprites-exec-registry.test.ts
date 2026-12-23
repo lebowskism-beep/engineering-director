@@ -8,6 +8,7 @@ import {
   finishSpritesExec,
   finishStartingSpritesExec,
   listSpritesExecOutputChunks,
+  MAX_SPRITES_EXEC_OUTPUT_BYTES,
   recordSpritesExecSession,
   renewSpritesExecAttachment,
   releaseSpritesExecAttachment,
@@ -336,6 +337,20 @@ describe("Sprites exec durable registry", () => {
     await expect(createStartingSpritesExec(client.asClient, {
       ...identity, eveCallId: "call_stable_123", payloadHash: "not-a-sha256",
     })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+
+  it("rejects output beyond the per-process byte quota before database access", async () => {
+    const client = createClient([]);
+    await expect(appendSpritesExecOutputChunk(client.asClient, {
+      ...scope,
+      owner: "worker-a",
+      expectedVersion: 2,
+      expectedOffset: MAX_SPRITES_EXEC_OUTPUT_BYTES,
+      channel: "stdout",
+      bytes: Uint8Array.of(1),
+    })).rejects.toMatchObject({ code: "output_limit_exceeded" });
     expect(client.query).not.toHaveBeenCalled();
   });
 

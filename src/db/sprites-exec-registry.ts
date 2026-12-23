@@ -42,9 +42,11 @@ export type SpritesExecMutation =
   | { status: "conflict" }
   | { status: "not_found" };
 
+export const MAX_SPRITES_EXEC_OUTPUT_BYTES = 16 * 1024 * 1024;
+
 export class SpritesExecRegistryError extends Error {
   constructor(
-    readonly code: "invalid_input" | "identity_conflict" | "storage_invariant",
+    readonly code: "invalid_input" | "identity_conflict" | "storage_invariant" | "output_limit_exceeded",
     message: string,
   ) {
     super(message);
@@ -675,6 +677,12 @@ export async function appendSpritesExecOutputChunk(
   const nextOffset = input.expectedOffset + input.bytes.byteLength;
   if (!Number.isSafeInteger(nextOffset)) {
     throw new SpritesExecRegistryError("invalid_input", "Sprites output offset exceeds safe integer bounds.");
+  }
+  if (nextOffset > MAX_SPRITES_EXEC_OUTPUT_BYTES) {
+    throw new SpritesExecRegistryError(
+      "output_limit_exceeded",
+      `Sprites process output exceeded the ${MAX_SPRITES_EXEC_OUTPUT_BYTES}-byte per-process limit.`,
+    );
   }
 
   const advanced = await client.query(

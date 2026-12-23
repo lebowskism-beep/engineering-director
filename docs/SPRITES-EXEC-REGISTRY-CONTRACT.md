@@ -1,6 +1,6 @@
 # Sprites exec registry transaction contract
 
-Status: tenant-scoped SQL process metadata, a binary output ledger, an injected Sprites exec process adapter, and an authenticated WebSocket connector are implemented. Migration `0004_sprites_exec_registry.sql` defines process metadata; migration `0005_sprites_exec_output_ledger.sql` defines binary-safe stdout/stderr chunk storage. The repository's `appendSpritesExecOutputChunk()` updates the process output offset and inserts the corresponding chunk in the same caller-owned database transaction. The adapter writes bounded 64 KiB chunks before exposing them to consumers. On worker recovery, it reads ordered ledger pages, verifies contiguous offsets, replays persisted stdout/stderr, then continues the attached remote process at the committed output offset. A missing or inconsistent chunk fails closed rather than presenting incomplete output. The WebSocket connector is backed by Undici for Node handshake headers. The Eve provider remains opt-in and has not been live-tested against a provisioned Sprite. Process IDs are still random on the generic sandbox path and are not yet bound to Eve `ctx.callId` or a payload hash. Do not claim exactly-once command execution.
+Status: tenant-scoped process metadata, a binary-safe output ledger, a 16 MiB combined per-process output cap, Eve invocation identity, and an injected Sprites exec adapter are implemented. Migration `0004_sprites_exec_registry.sql` defines process metadata; migration `0005_sprites_exec_output_ledger.sql` defines stdout/stderr chunk storage; migration `0006_sprites_exec_invocation_identity.sql` binds a stable Eve call ID to a SHA-256 command-payload digest; migration `0007_sprites_exec_output_quota.sql` enforces the output cap at the database layer. The repository appends each bounded chunk and advances the process offset in the same transaction. The adapter persists output before emitting it, replays retained chunks after worker recovery, reattaches to a running process on retry, and replays completed output plus exit code after a process has exited. A missing or inconsistent chunk fails closed. The first-party `run_command` tool requires explicit approval for every invocation and is available only when the opt-in Sprites provider is configured. The generic sandbox path still uses random process identities. Sprites remains disabled by default and has not been live-tested against a provisioned Sprite. Do not claim exactly-once command execution or consumer delivery.
 
 ## Scope and invariants
 
@@ -13,7 +13,7 @@ Every read and write is scoped by all of:
 - Eve session ID;
 - provider process ID.
 
-The database composite foreign key binds the tenant and Eve session to `app.agent_sessions`. A provider process UUID is generated before remote spawn and is the idempotency identity for retries of registry creation, not permission to rerun a command.
+The database composite foreign key binds the tenant and Eve session to `app.agent_sessions`. Durable tool execution derives a stable process UUID from the verified tenant, Eve session, and Eve `ctx.callId`. The stored payload hash must match on retry; a reused call ID with different command input fails closed. Raw command text and environment values are not stored in the metadata registry.
 
 Sprite identity is immutable after creation: provider Sprite ID, deterministic name, and external ownership group must match the exact expected session mapping. Never adopt a resource based on name prefix alone.
 
@@ -39,7 +39,7 @@ Implement these as short SQL transactions or single conditional statements. All 
 2. **Record remote session**: update only where the scoped row is `starting`, `exec_session_id IS NULL`, and `version` equals the caller's expected version. Set the remote session ID, state to `running`, attach timestamp, and increment version. A duplicate identical session-info message is idempotent; a different remote ID is a conflict.
 3. **Claim attachment**: atomically set a unique worker owner and short expiry only when state is `running` and the current lease is absent or expired. Include tenant/session/process key and expected version in the predicate. Return the new version and lease expiry. A live lease held by another worker prevents attachment.
 4. **Renew/release attachment**: renew only when the owner matches and the lease has not expired. Release only when owner matches. A worker that lost its lease cannot write output offsets or process state.
-5. **Append output chunk**: in one transaction, verify the active attachment owner, unexpired lease, expected metadata version, expected prior output offset, and next sequence. Insert the binary chunk into `app.sprites_exec_output_chunks`, then advance `app.sprites_exec_processes.output_offset` and its version. Both writes must commit or roll back together. Chunk sequence and combined byte offsets are monotonic; `end_offset - start_offset` must equal the exact binary payload length. A duplicate identical append may be treated as idempotent only after comparing all identity, sequence, offset, channel, and byte fields. A conflicting replay must fail closed.
+5. **Append output chunk**: in one transaction, verify the active attachment owner, unexpired lease, expected metadata version, expected prior output offset, and next sequence. Insert the binary chunk into `app.sprites_exec_output_chunks`, then advance `app.sprites_exec_processes.output_offset` and its version. Both writes must commit or roll back together. Chunk sequence and combined byte offsets are monotonic; `end_offset - start_offset` must equal the exact binary payload length. The database and repository enforce a 16 MiB combined stdout/stderr cap per process. A duplicate identical append may be treated as idempotent only after comparing all identity, sequence, offset, channel, and byte fields. A conflicting replay must fail closed.
 6. **Set terminal state**: update only from the expected active state, with matching owner/version where applicable. Persist exit code only for `exited`; set `completed_at`; clear attachment owner/lease; increment version. Duplicate identical terminal events are idempotent, conflicting terminal events fail closed.
 7. **Reconcile stale records**: list only tenant-scoped active records whose lease expired or whose age exceeds a bounded recovery threshold. Reconciliation must inspect the exact Sprite and remote exec session. It may reattach only within the provider's documented 30-second window. If that window has expired, mark `lost`, do not replay or restart the command.
 
@@ -52,7 +52,7 @@ Implement these as short SQL transactions or single conditional statements. All 
 - A process worker crash must not cause a second worker to attach concurrently while a valid lease exists.
 - A stale worker must be fenced out by owner + version + lease checks even if its old socket later emits frames.
 - If the provider's 30-second reattach window expires, preserve the fact that execution was lost. Do not report success, infer an exit code, or automatically repeat the command.
-- The adapter persists and replays output chunks, but it does not yet implement consumer acknowledgements, ledger retention, or byte quotas. This provides worker-restart replay for retained chunks, not exactly-once delivery to a consumer.
+- The adapter persists and replays output chunks, with a 16 MiB combined per-process cap. It does not yet implement consumer acknowledgements, tenant-wide quotas, ledger retention, or cleanup. This provides worker-restart replay for retained chunks, not exactly-once delivery to a consumer.
 
 ## Required tests before enabling Sprites for customer workloads
 
@@ -66,7 +66,7 @@ Implement these as short SQL transactions or single conditional statements. All 
 - Recovery inside the provider window attaches to the same exec session and resumes from the persisted offset.
 - Recovery after the provider window marks the process lost and never starts a replacement command.
 - Worker crash between receiving bytes, persisting bytes, and replaying bytes demonstrates the durable replay boundary without silent data loss.
-- Ledger retention and per-process byte quotas are enforced before the feature is enabled for customers.
+- Tenant-wide quotas, ledger retention/cleanup, and multi-worker concurrency/fault tests must be completed before the feature is enabled for customers.
 
 ## Gate
 
