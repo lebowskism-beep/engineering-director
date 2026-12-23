@@ -293,4 +293,29 @@ describe("Sprites exec process adapter", () => {
     expect(connector.connect).not.toHaveBeenCalled();
   });
 
+
+  it("marks an uncertain pre-session spawn as lost instead of a clean failure", async () => {
+    const db = registryFixture();
+    const connector = {
+      connect: vi.fn(async () => {
+        throw new Error("socket dropped before session_info");
+      }),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+    });
+
+    await expect(adapter.spawn({
+      identity,
+      command: "make test",
+      workingDirectory: "/workspace",
+    })).rejects.toThrow("socket dropped before session_info");
+    expect(connector.connect).toHaveBeenCalledTimes(1);
+    expect(db.state.state).toBe("lost");
+    expect(db.state.errorCode).toBe("spawn_outcome_unknown");
+  });
+
 });
