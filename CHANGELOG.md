@@ -253,3 +253,14 @@
 - Connected the workspace to the selected tenant and workspace scope in the Android app shell.
 - CI verification is in progress: main CI run #51252317558 and Android native CI run #51252317736.
 - Approval/question decisions, session history, and physical-device live verification remain open.
+
+
+## Sprites exec process adapter increment (2026-12-23)
+
+- Added an injected process coordinator for Sprites 2 detached WebSocket exec sessions.
+- The adapter creates a tenant-scoped idempotency record before remote spawn, persists the remote session ID before returning the process handle, and uses database attachment leases and fencing versions to prevent stale workers from mutating process state.
+- Added raw stdout/stderr byte streams, combined output-offset persistence, transient reconnect using the remote session ID and committed offset, stdin EOF handling, and a remote kill contract.
+- Token expiry leaves the process record recoverable for another worker after the current lease expires. A lost reattach window is not treated as successful command completion and commands are never silently rerun.
+- Added fake-socket tests for output bytes, exit persistence, transient reconnect, and duplicate-spawn refusal.
+- Explicit limitation: output delivery is at-least-once across the narrow crash window between stream enqueue and database offset commit. Eve's current stream interface has no acknowledgement callback for exactly-once delivery.
+- The authenticated WebSocket connector, file-transfer operations, Eve provider lifecycle, live Sprite proof, and Neon migration remain unimplemented/unapproved.
