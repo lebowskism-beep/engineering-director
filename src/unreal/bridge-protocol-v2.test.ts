@@ -25,6 +25,30 @@ describe("Unreal bridge protocol v2", () => {
     });
   });
 
+  it("accepts a bounded local project registration name without transmitting a path", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "register-project",
+      displayName: "My Unreal Game",
+    }), now)).toMatchObject({
+      ok: true,
+      request: { command: "register-project", displayName: "My Unreal Game" },
+    });
+    for (const displayName of ["", " leading", "trailing ", "bad\\nname", "x".repeat(161)]) {
+      expect(parseUnrealBridgeV2Request(JSON.stringify({
+        ...base,
+        command: "register-project",
+        displayName,
+      }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
+    }
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "register-project",
+      displayName: "My Unreal Game",
+      projectPath: "C:/Users/user/Game/Game.uproject",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
+  });
+
   it("uses a registered project ID and explicit grant, never a remote path", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
