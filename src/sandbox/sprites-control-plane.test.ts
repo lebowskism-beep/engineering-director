@@ -5,7 +5,10 @@ import { createSecureSpriteControlPlane } from "../../agent/sprites/control-plan
 const identity = { namespace: "preview", sessionId: "session-123" };
 
 function response(status: number, body?: unknown, text = ""): Response {
-  return new Response(body === undefined ? text : JSON.stringify(body), {
+  const payload = [204, 205, 304].includes(status)
+    ? null
+    : body === undefined ? text : JSON.stringify(body);
+  return new Response(payload, {
     status,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
   });
