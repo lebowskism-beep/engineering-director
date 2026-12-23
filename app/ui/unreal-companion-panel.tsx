@@ -375,6 +375,7 @@ export function UnrealCompanionPanel({
                   <span>Device: {project.deviceName} ({project.deviceId})</span>
                   <span>Registered {formatDate(project.registeredAt)}</span>
                   <span>{project.activeGrantCount === 0 ? "No capabilities granted" : `${project.activeGrantCount} active capability grant${project.activeGrantCount === 1 ? "" : "s"}`}</span>
+                  {project.discoveryGrantId ? <span>Read-only discovery grant ID: {project.discoveryGrantId}</span> : null}
                   <span>{project.discoveryGrantId ? "Read-only discovery: enabled" : "Read-only discovery: disabled"}</span>
                 </div>
                 <button
