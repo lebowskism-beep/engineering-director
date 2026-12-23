@@ -4,6 +4,7 @@ import {
   findActiveUnrealBridgeDevicePublicKey,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
   pruneExpiredUnrealBridgeNonces,
+  revokeUnrealBridgeDevice,
 } from "./unreal-bridge.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
@@ -133,6 +134,33 @@ describe("Unreal bridge nonce retention", () => {
     for (const batchSize of [0, -1, 1.5, Number.NaN, 5_001]) {
       await expect(pruneExpiredUnrealBridgeNonces(client.asClient, batchSize)).rejects.toThrow(RangeError);
     }
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Unreal bridge device revocation", () => {
+  it("revokes a device, its registered projects, and their grants atomically", async () => {
+    const client = createClient([{ id: deviceId }], 1);
+    await expect(revokeUnrealBridgeDevice(client.asClient, tenantId, deviceId)).resolves.toBe(true);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("UPDATE app.unreal_bridge_devices");
+    expect(sql).toContain("UPDATE app.unreal_bridge_projects");
+    expect(sql).toContain("UPDATE app.unreal_bridge_project_grants");
+    expect(sql).toContain("status = 'revoked'");
+    expect(sql).toContain("revoked_at = now()");
+    expect(values).toEqual([tenantId, deviceId]);
+  });
+
+  it("returns false for an already revoked or missing device", async () => {
+    const client = createClient([], 0);
+    await expect(revokeUnrealBridgeDevice(client.asClient, tenantId, deviceId)).resolves.toBe(false);
+  });
+
+  it("rejects malformed tenant or device identifiers before querying", async () => {
+    const client = createClient([]);
+    await expect(revokeUnrealBridgeDevice(client.asClient, "bad", deviceId)).rejects.toThrow("valid tenant and device");
+    await expect(revokeUnrealBridgeDevice(client.asClient, tenantId, "bad")).rejects.toThrow("valid tenant and device");
     expect(client.query).not.toHaveBeenCalled();
   });
 });
