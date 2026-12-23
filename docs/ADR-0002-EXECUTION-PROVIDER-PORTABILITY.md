@@ -223,5 +223,5 @@ The current `agent/agent.ts` dynamic selector returns the model ID string from `
 
 Official references:
 - https://github.com/vercel/eve/blob/8ffca21/docs/agent-config.md
-- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/models/openai/index.ts
-- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/models/anthropic/index.ts
+- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/public/models/openai/index.ts
+- https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/public/models/anthropic/index.ts
