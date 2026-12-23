@@ -85,6 +85,9 @@ export function parseUnrealBridgeV2Request(
   raw: string,
   now = Date.now(),
 ): UnrealBridgeV2ParseResult {
+  if (!Number.isSafeInteger(now) || now < 0) {
+    return { ok: false, reason: "invalid_auth_envelope", message: "The verification clock value is invalid." };
+  }
   if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_UNREAL_BRIDGE_V2_REQUEST_BYTES) {
     return { ok: false, reason: "request_too_large", message: "The Unreal bridge request exceeds the size limit." };
   }
