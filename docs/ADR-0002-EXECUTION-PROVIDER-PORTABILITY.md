@@ -226,7 +226,7 @@ Official references:
 - https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/public/models/openai/index.ts
 - https://github.com/vercel/eve/blob/8ffca21/packages/eve/src/public/models/anthropic/index.ts
 
-**Current implementation checkpoint:** `agent/lib/direct-models.ts` maps the reviewed IDs to Eve's direct provider helpers and explicit context sizes: GPT-5.4 mini (400,000), GPT-5.5 (1,050,000), and Claude Sonnet 5.5 (1,000,000). `agent/agent.ts` uses this mapping only when `ENGINEERING_DIRECT_MODEL_ROUTING=direct`; the unset/default path remains the current Gateway string. Unit tests verify provider/model identity, context-window values, and exact feature-flag activation. `.env.example` documents the server-only API-key requirements. No provider key has been added, no direct call has been made, and the flag remains off by default.
+**Current implementation checkpoint:** `agent/lib/direct-models.ts` maps the reviewed IDs to Eve's direct provider helpers and explicit context sizes: GPT-5.4 mini (400,000), GPT-5.5 (1,050,000), and Claude Sonnet 5.5 maps Gateway slug `anthropic/claude-sonnet-5.5` to native API ID `claude-sonnet-5-5` (1,000,000). `agent/agent.ts` uses this mapping only when `ENGINEERING_DIRECT_MODEL_ROUTING=direct`; the unset/default path remains the current Gateway string. Unit tests verify provider/model identity, context-window values, and exact feature-flag activation. `.env.example` documents the server-only API-key requirements. No provider key has been added, no direct call has been made, and the flag remains off by default.
 
 Official model references:
 - https://developers.openai.com/api/docs/models/gpt-5.4-mini
