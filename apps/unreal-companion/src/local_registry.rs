@@ -179,8 +179,18 @@ fn lock_registry(registry_path: &Path) -> Result<File> {
         .parent()
         .context("The registry path must have a parent directory.")?;
     fs::create_dir_all(parent).context("Could not create the per-user registry directory.")?;
+    let parent_metadata = fs::symlink_metadata(parent)
+        .context("Could not inspect the per-user registry directory.")?;
+    if !parent_metadata.is_dir() || parent_metadata.file_type().is_symlink() {
+        bail!("The per-user registry directory must be a real directory.");
+    }
     set_private_directory_permissions(parent)?;
     let lock_path = registry_path.with_extension("lock");
+    if let Ok(metadata) = fs::symlink_metadata(&lock_path) {
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            bail!("The local registry lock path must be a regular file.");
+        }
+    }
     let lock = OpenOptions::new()
         .create(true)
         .read(true)
@@ -203,16 +213,21 @@ fn lock_registry(registry_path: &Path) -> Result<File> {
 }
 
 fn read_registry(registry_path: &Path) -> Result<RegistryDocument> {
-    let file = match File::open(registry_path) {
-        Ok(file) => file,
+    match fs::symlink_metadata(registry_path) {
+        Ok(metadata) if !metadata.is_file() || metadata.file_type().is_symlink() => {
+            bail!("The local project registry must be a regular file.");
+        }
+        Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(RegistryDocument {
                 schema_version: REGISTRY_SCHEMA_VERSION,
                 projects: Vec::new(),
             });
         }
-        Err(error) => return Err(error).context("Could not open the local project registry."),
-    };
+        Err(error) => return Err(error).context("Could not inspect the local project registry."),
+    }
+    let file = File::open(registry_path)
+        .context("Could not open the local project registry.")?;
     let size = file.metadata()?.len();
     if size > MAX_REGISTRY_BYTES {
         bail!("The local project registry exceeds its size limit; it was not modified.");
