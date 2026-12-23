@@ -439,6 +439,28 @@ mod tests {
         fs::remove_dir_all(root).expect("cleanup");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_registry_file_and_parent_directory() {
+        use std::os::unix::fs::symlink;
+
+        let root = fixture();
+        let real_registry = root.join("real-registry.json");
+        fs::write(&real_registry, br#"{"schema_version":1,"projects":[]}"#)
+            .expect("registry file");
+        let alias_registry = root.join("alias-registry.json");
+        symlink(&real_registry, &alias_registry).expect("registry symlink");
+        assert!(list_projects(&alias_registry).is_err());
+
+        let real_directory = root.join("real-data");
+        let alias_directory = root.join("alias-data");
+        fs::create_dir_all(&real_directory).expect("real directory");
+        symlink(&real_directory, &alias_directory).expect("directory symlink");
+        assert!(list_projects(&alias_directory.join("local-projects.json")).is_err());
+
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
     #[test]
     fn refuses_to_replace_a_corrupt_registry() {
         let (root, project) = fixture();
