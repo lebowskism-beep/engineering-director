@@ -664,6 +664,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           eveSessionId: record.eveSessionId,
           providerProcessId: record.providerProcessId,
         }, persisted.record.version);
+        if (!input.stdin) socket.send(encodeSpritesExecStdinEof());
 
         // Keep the first session_info consumed and pass all subsequent frames through.
         const wrappedSocket: SpritesExecSocket = {
@@ -716,6 +717,9 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         closeQuietly(socket);
         throw new SpritesExecAdapterError("session_info_invalid", "Attached Sprites exec session did not match the durable registry.");
       }
+      // The original worker's stdin stream cannot survive a worker restart.
+      // EOF prevents the recovered process from waiting forever on an orphaned pipe.
+      socket.send(encodeSpritesExecStdinEof());
       const wrappedSocket: SpritesExecSocket = {
         send: (data) => socket.send(data),
         close: () => socket.close(),
