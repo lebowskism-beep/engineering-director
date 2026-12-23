@@ -81,6 +81,40 @@ describe("Unreal bridge protocol v2", () => {
     });
   });
 
+  it("accepts only a bounded, metadata-only command result for a claimed project", () => {
+    const request = {
+      ...base,
+      command: "report-command-result",
+      commandId: "60000000-0000-4000-8000-000000000006",
+      projectId: "30000000-0000-4000-8000-000000000003",
+      grantId: "40000000-0000-4000-8000-000000000004",
+      outcome: {
+        status: "completed",
+        report: {
+          displayName: "My Game",
+          localProjectLinked: true,
+          descriptorValidated: true,
+          metadataOnly: true,
+        },
+      },
+    };
+    expect(parseUnrealBridgeV2Request(JSON.stringify(request), now)).toMatchObject({
+      ok: true,
+      request: { command: "report-command-result", commandId: request.commandId, outcome: request.outcome },
+    });
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...request,
+      outcome: { status: "failed", failureCode: "local_project_not_linked" },
+    }), now)).toMatchObject({ ok: true, request: { outcome: { status: "failed" } } });
+    for (const invalid of [
+      { ...request, outcome: { status: "completed", report: { ...request.outcome.report, absolutePath: "C:/secret" } } },
+      { ...request, outcome: { status: "completed", report: { ...request.outcome.report, metadataOnly: false } } },
+      { ...request, outcome: { status: "failed", failureCode: "Shell failed" } },
+    ]) {
+      expect(parseUnrealBridgeV2Request(JSON.stringify(invalid), now)).toMatchObject({ ok: false });
+    }
+  });
+
   it("rejects expired requests", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
