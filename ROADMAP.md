@@ -228,3 +228,4 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Add concurrency and process-interruption fault injection around create, policy, and start.
 - [ ] Implement the Eve `SandboxConnection` command/file contract, WebSocket exec streaming, cancellation, and durable cross-process resume state.
 - [ ] Validate against one explicitly authorized Fly Sprite with no customer source or credentials.
+- [ ] Prove WebSocket process reattachment within Sprites' 30-second disconnect window, exact output-offset replay, and process-lost behavior after the window expires.
