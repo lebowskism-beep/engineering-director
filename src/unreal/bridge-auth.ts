@@ -1,11 +1,23 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  verify,
+} from "node:crypto";
 import {
   parseUnrealBridgeV2Request,
   type UnrealBridgeV2Request,
 } from "./bridge-protocol-v2.js";
 
-const DEVICE_SECRET_BYTES = 32;
-const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
+
+export interface UnrealBridgeDeviceKeyPair {
+  /** Keep this key in the operating system credential store. Never upload it. */
+  readonly privateKeyPem: string;
+  /** Register this public key with the authenticated pairing service. */
+  readonly publicKeyPem: string;
+}
 
 export interface UnrealBridgeSignedRequest {
   readonly request: UnrealBridgeV2Request;
@@ -20,8 +32,8 @@ export interface UnrealBridgeNonceClaim {
 
 /**
  * Must atomically claim a nonce in durable storage. Return false when already
- * claimed. A process-local Set is insufficient: it loses replay history on
- * restart and cannot coordinate multiple bridge workers.
+ * claimed. A process-local Set is insufficient because it loses replay history
+ * on restart and cannot coordinate multiple bridge workers.
  */
 export type ConsumeUnrealBridgeNonce = (claim: UnrealBridgeNonceClaim) => Promise<boolean>;
 
@@ -31,15 +43,19 @@ export type VerifyUnrealBridgeSignedRequestResult =
       readonly ok: false;
       readonly reason:
         | "invalid_envelope"
-        | "invalid_secret"
+        | "invalid_public_key"
         | "invalid_signature"
         | "replayed_request"
         | "replay_store_unavailable";
     };
 
-/** Generate a high-entropy per-device secret. Store it in the OS credential store. */
-export function createUnrealBridgeDeviceSecret(): Buffer {
-  return randomBytes(DEVICE_SECRET_BYTES);
+/** Create an Ed25519 identity. The private key must remain on the paired device. */
+export function createUnrealBridgeDeviceKeyPair(): UnrealBridgeDeviceKeyPair {
+  const pair = generateKeyPairSync("ed25519", {
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  return { privateKeyPem: pair.privateKey, publicKeyPem: pair.publicKey };
 }
 
 function canonicalPayload(request: UnrealBridgeV2Request): string {
@@ -69,19 +85,21 @@ function canonicalPayload(request: UnrealBridgeV2Request): string {
   ]);
 }
 
-function signPayload(payload: string, secret: Buffer): string {
-  return createHmac("sha256", secret).update(payload, "utf8").digest("base64url");
-}
-
-/** Sign a validated v2 request using the device secret held by the companion. */
+/** Sign a validated v2 request using the device's private Ed25519 key. */
 export function signUnrealBridgeRequest(
   request: UnrealBridgeV2Request,
-  secret: Buffer,
+  privateKeyPem: string,
 ): UnrealBridgeSignedRequest {
-  if (!Buffer.isBuffer(secret) || secret.byteLength !== DEVICE_SECRET_BYTES) {
-    throw new TypeError("Unreal bridge device secrets must contain exactly 32 bytes.");
+  if (typeof privateKeyPem !== "string" || !privateKeyPem.includes("PRIVATE KEY")) {
+    throw new TypeError("An Ed25519 private key in PEM format is required.");
   }
-  return { request, signature: signPayload(canonicalPayload(request), secret) };
+  const privateKey = createPrivateKey(privateKeyPem);
+  if (privateKey.asymmetricKeyType !== "ed25519") {
+    throw new TypeError("The Unreal bridge device key must use Ed25519.");
+  }
+  const signature = sign(null, Buffer.from(canonicalPayload(request), "utf8"), privateKey)
+    .toString("base64url");
+  return { request, signature };
 }
 
 /**
@@ -91,13 +109,10 @@ export function signUnrealBridgeRequest(
  */
 export async function verifyUnrealBridgeSignedRequest(
   value: unknown,
-  secret: Buffer,
+  publicKeyPem: string,
   consumeNonce: ConsumeUnrealBridgeNonce,
   now = Date.now(),
 ): Promise<VerifyUnrealBridgeSignedRequestResult> {
-  if (!Buffer.isBuffer(secret) || secret.byteLength !== DEVICE_SECRET_BYTES) {
-    return { ok: false, reason: "invalid_secret" };
-  }
   if (
     typeof value !== "object" || value === null || Array.isArray(value) ||
     Object.keys(value).length !== 2 ||
@@ -112,11 +127,23 @@ export async function verifyUnrealBridgeSignedRequest(
   const parsed = parseUnrealBridgeV2Request(serialized, now);
   if (!parsed.ok) return { ok: false, reason: "invalid_envelope" };
 
-  const expected = Buffer.from(signPayload(canonicalPayload(parsed.request), secret), "base64url");
-  const received = Buffer.from(value.signature, "base64url");
-  if (expected.byteLength !== received.byteLength || !timingSafeEqual(expected, received)) {
-    return { ok: false, reason: "invalid_signature" };
+  let publicKey;
+  try {
+    publicKey = createPublicKey(publicKeyPem);
+  } catch {
+    return { ok: false, reason: "invalid_public_key" };
   }
+  if (publicKey.asymmetricKeyType !== "ed25519") {
+    return { ok: false, reason: "invalid_public_key" };
+  }
+
+  const valid = verify(
+    null,
+    Buffer.from(canonicalPayload(parsed.request), "utf8"),
+    publicKey,
+    Buffer.from(value.signature, "base64url"),
+  );
+  if (!valid) return { ok: false, reason: "invalid_signature" };
 
   try {
     const claimed = await consumeNonce({
