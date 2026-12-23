@@ -59,7 +59,7 @@ References:
 
 Neon documents JWT verification against JWKS and identifies the user with the `sub` claim. A valid token can remain usable until it expires, even after sign-out or session revocation. Therefore the application membership check is performed on every route authentication. Protected database tools must repeat the membership check inside the same transaction as the protected operation so a membership change cannot race with the write.
 
-The current code does not invent issuer or audience values that are not part of the documented Managed Better Auth token contract. It requires signature, `sub`, and `exp`. If the live project exposes additional stable issuer/audience claims, add pinned validation after capturing and verifying an actual token contract.
+Neon Managed Better Auth's JWT plugin documents both `iss` and `aud` as the **origin** of the configured Auth URL, not the full URL path (for example, `https://<host>`, not `https://<host>/neondb/auth`). The verifier therefore derives the origin from `NEON_AUTH_BASE_URL` and requires exact issuer and audience matches, along with EdDSA signature, `sub`, and `exp`. The separate OAuth Provider access-token profile is not assumed to share this audience; validate it independently before enabling native OAuth.
 
 ## Current limitations
 
