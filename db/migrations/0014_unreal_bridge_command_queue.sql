@@ -7,6 +7,8 @@ CREATE TABLE app.unreal_bridge_commands (
   device_id uuid NOT NULL,
   project_id uuid NOT NULL,
   grant_id uuid NOT NULL,
+  requested_by_subject text NOT NULL,
+  cancelled_by_subject text,
   operation text NOT NULL CHECK (operation = 'project:discover'),
   state text NOT NULL DEFAULT 'pending'
     CHECK (state IN ('pending', 'claimed', 'completed', 'failed', 'cancelled', 'expired')),
@@ -23,6 +25,7 @@ CREATE TABLE app.unreal_bridge_commands (
   FOREIGN KEY (tenant_id, grant_id)
     REFERENCES app.unreal_bridge_project_grants (tenant_id, id) ON DELETE RESTRICT,
   CHECK (expires_at > created_at),
+  CHECK ((state = 'cancelled') = (cancelled_by_subject IS NOT NULL)),
   CHECK ((state = 'claimed') = (lease_expires_at IS NOT NULL)),
   CHECK ((state IN ('completed', 'failed', 'cancelled', 'expired')) = (finished_at IS NOT NULL)),
   CHECK (result IS NULL OR octet_length(result::text) <= 65536),
