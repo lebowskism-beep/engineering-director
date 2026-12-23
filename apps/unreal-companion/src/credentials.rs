@@ -1,4 +1,6 @@
 use anyhow::{bail, Context, Result};
+use ed25519_dalek::SigningKey;
+use crate::pairing::signing_key_from_bytes;
 use keyring::Entry;
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -127,6 +129,14 @@ pub fn promote_pending_key(session_id: &str, device_id: &str) -> Result<()> {
     pending.delete_credential()?;
     let _ = pending_tenant.delete_credential();
     Ok(())
+}
+
+/// Load a paired device's private signing key from the operating system credential store.
+pub fn load_device_signing_key(device_id: &str) -> Result<SigningKey> {
+    let secret = device_entry(device_id)?.get_secret()?;
+    signing_key_from_bytes(secret)
+        .map_err(anyhow::Error::msg)
+        .context("The paired device key in the OS credential store is invalid.")
 }
 
 /// Load the tenant associated with a paired device without exposing its private key.
