@@ -51,6 +51,8 @@ Before enabling a model for agent use, verify streaming responses, tool-call sup
 
 The current agent model catalog and Eve model adapter do not yet establish that this local route works. Implement and test a dedicated provider adapter rather than assuming that an OpenAI-compatible HTTP surface guarantees compatible tool semantics.
 
+A first server-side Ollama capability preflight now exists in `src/ai/local-model-runtime.ts`. It validates operator-supplied endpoint syntax, queries the configured model's `/api/show` metadata, and refuses to mark models that do not advertise `tools` as eligible. This is diagnostic groundwork only: it is not yet wired into agent model selection, does not prove reliable tool execution, and does not make local reasoning available to users. Its endpoint and model ID must come exclusively from server configuration (`ED_LOCAL_MODEL_BASE_URL` and `ED_LOCAL_MODEL_ID`), never from an Android request.
+
 ## Interaction model and limitations
 
 The first deliverable should be turn-based: on-device recognition produces text, the existing agent handles it, and local TTS speaks the response. TTS playback must be interruptible. Interrupting playback does not cancel the underlying agent task.
