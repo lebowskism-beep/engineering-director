@@ -129,4 +129,121 @@ BEGIN
   END IF;
 END $pairing_constraints$;
 
+
+
+-- Bounded maintenance cleanup removes expired and old consumed sessions only.
+INSERT INTO app.unreal_bridge_pairing_sessions (
+  id, tenant_id, user_subject, secret_hash, challenge, device_name, status, failed_attempts, expires_at, consumed_at
+) VALUES
+  (
+    '95000000-0000-4000-8000-000000000011',
+    '91000000-0000-4000-8000-000000000011',
+    'unreal-pairing-test-user',
+    decode(repeat('ab', 32), 'hex'),
+    'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+    'Expired pending',
+    'pending',
+    0,
+    now() - interval '1 hour',
+    NULL
+  ),
+  (
+    '96000000-0000-4000-8000-000000000011',
+    '91000000-0000-4000-8000-000000000011',
+    'unreal-pairing-test-user',
+    decode(repeat('ab', 32), 'hex'),
+    'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+    'Expired locked',
+    'locked',
+    5,
+    now() - interval '1 hour',
+    NULL
+  ),
+  (
+    '97000000-0000-4000-8000-000000000011',
+    '91000000-0000-4000-8000-000000000011',
+    'unreal-pairing-test-user',
+    decode(repeat('ab', 32), 'hex'),
+    'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+    'Old consumed',
+    'consumed',
+    0,
+    now() - interval '8 days',
+    now() - interval '8 days'
+  ),
+  (
+    '98000000-0000-4000-8000-000000000011',
+    '91000000-0000-4000-8000-000000000011',
+    'unreal-pairing-test-user',
+    decode(repeat('ab', 32), 'hex'),
+    'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+    'Active pending',
+    'pending',
+    0,
+    now() + interval '5 minutes',
+    NULL
+  ),
+  (
+    '99000000-0000-4000-8000-000000000011',
+    '91000000-0000-4000-8000-000000000011',
+    'unreal-pairing-test-user',
+    decode(repeat('ab', 32), 'hex'),
+    'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG',
+    'Recent consumed',
+    'consumed',
+    0,
+    now() - interval '1 day',
+    now() - interval '1 day'
+  );
+
+DO $pairing_cleanup$
+DECLARE
+  v_deleted integer;
+  v_remaining integer;
+BEGIN
+  WITH candidates AS (
+    SELECT id
+    FROM app.unreal_bridge_pairing_sessions
+    WHERE (
+      status IN ('pending', 'locked', 'expired')
+      AND expires_at <= now()
+    ) OR (
+      status = 'consumed'
+      AND consumed_at <= now() - interval '7 days'
+    )
+    ORDER BY expires_at ASC, id
+    LIMIT 1000
+    FOR UPDATE SKIP LOCKED
+  )
+  DELETE FROM app.unreal_bridge_pairing_sessions AS session
+  USING candidates
+  WHERE session.id = candidates.id;
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+
+  IF v_deleted <> 3 THEN
+    RAISE EXCEPTION 'pairing cleanup deleted % rows instead of 3', v_deleted;
+  END IF;
+
+  SELECT count(*) INTO v_remaining
+  FROM app.unreal_bridge_pairing_sessions
+  WHERE id IN (
+    '95000000-0000-4000-8000-000000000011',
+    '96000000-0000-4000-8000-000000000011',
+    '97000000-0000-4000-8000-000000000011'
+  );
+  IF v_remaining <> 0 THEN
+    RAISE EXCEPTION 'expired/old pairing sessions were not cleaned up';
+  END IF;
+
+  SELECT count(*) INTO v_remaining
+  FROM app.unreal_bridge_pairing_sessions
+  WHERE id IN (
+    '98000000-0000-4000-8000-000000000011',
+    '99000000-0000-4000-8000-000000000011'
+  );
+  IF v_remaining <> 2 THEN
+    RAISE EXCEPTION 'active or recently consumed pairing sessions were removed';
+  END IF;
+END $pairing_cleanup$;
+
 ROLLBACK;
