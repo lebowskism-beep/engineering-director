@@ -103,11 +103,12 @@ describe("Sprites 2 filesystem adapter", () => {
     await fs.removePath("/workspace/old-folder", { recursive: true });
     await fs.removePath("/workspace/force-folder", { recursive: true, force: true });
 
-    expect(commands[0]).toContain("'/workspace/it'\\''s a file'");
-    expect(commands[0]).toContain("rmdir --");
+    expect(commands[0]).toContain("'it'\\''s a file'");
+    expect(commands[0]).toContain('target="$parent"/');
+    expect(commands[0]).toContain('rmdir -- "$target"');
     expect(commands[0]).not.toContain("rm -rf");
-    expect(commands[1]).toContain("rm -r -- '/workspace/old-folder'");
-    expect(commands[2]).toContain("rm -rf -- '/workspace/force-folder'");
+    expect(commands[1]).toContain('rm -r -- "$target"');
+    expect(commands[2]).toContain('rm -rf -- "$target"');
   });
 
   it("rejects path traversal, paths outside the workspace, duplicate paths, and oversized writes", async () => {
