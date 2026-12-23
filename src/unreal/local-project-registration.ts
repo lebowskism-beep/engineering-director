@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
-import { readLocalUnrealProject } from "./local-project-reader.js";
+import { readLocalUnrealProject, type ReadLocalUnrealProjectResult } from "./local-project-reader.js";
 
 export interface LocalUnrealProjectRegistration {
   readonly schemaVersion: 1;
@@ -134,7 +134,7 @@ export async function registerSelectedLocalUnrealProject(
 
 
 export type VerifyLocalUnrealProjectRegistrationResult =
-  | { readonly ok: true; readonly project: Awaited<ReturnType<typeof readLocalUnrealProject>> extends infer T ? Extract<T, { ok: true }> : never }
+  | { readonly ok: true; readonly project: Extract<ReadLocalUnrealProjectResult, { ok: true }> }
   | {
       readonly ok: false;
       readonly reason: "invalid_registration" | "project_root_changed" | "project_unavailable";
