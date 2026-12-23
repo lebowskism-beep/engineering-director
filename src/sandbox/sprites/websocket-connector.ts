@@ -338,6 +338,22 @@ export function createSpritesWebSocketConnector(
     if (request.signal?.aborted) {
       throw request.signal.reason ?? new Error("Operation aborted.");
     }
+    if (request.sessionId === undefined) {
+      const env = Object.entries(request.env ?? {});
+      if (env.length > 0 && !options.allowEnvironmentInQuery) {
+        throw new SpritesExecConnectError(
+          "rejected",
+          "Refusing to place process environment values in the Sprites WebSocket URL without explicit opt-in.",
+        );
+      }
+      if (env.length > 64 || env.some(([key, value]) =>
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+        typeof value !== "string" ||
+        value.includes("\u0000")
+      )) {
+        throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
+      }
+    }
     await verifyUpgradeAccess(request);
 
     const path = request.sessionId === undefined
