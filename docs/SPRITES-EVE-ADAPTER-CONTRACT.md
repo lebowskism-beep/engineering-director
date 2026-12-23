@@ -1,6 +1,6 @@
 # Sprites 2 Eve provider contract and recovery design
 
-Status: design only. No Fly account, token, Sprite, or customer workload has been provisioned. The control-plane prototype is not a usable Eve sandbox provider.
+Status: the control-plane prototype, tenant-scoped SQL registry, and injected WebSocket process adapter are implemented as separate tested components. The process adapter is not yet connected to a concrete authenticated WebSocket client or Eve's provider lifecycle. No Fly account, token, Sprite, or customer workload has been provisioned.
 
 ## Versioned contract
 
@@ -42,7 +42,11 @@ Eve's `SandboxConnection` is a live connection object. Its `spawn()` method can 
 
 Therefore, persisting only the Sprite identity in Eve provider state is insufficient to recover an active command after an Eve worker dies. The exec session ID and last delivered output offset must be written to a shared durable store as part of spawn/stream handling. `ctx.storagePath` is documented only as a host directory the provider may use; it is not a cross-process or cross-deployment durability guarantee and must not be treated as the shared registry.
 
-Migration `0004_sprites_exec_registry.sql` now defines the first metadata-only registry schema. It is tenant-scoped through a composite foreign key to `app.agent_sessions`, tracks one provider process per tenant/session, enforces unique remote exec-session IDs within a tenant, and records a monotonic output offset, version, lifecycle state, and expiring attach lease. It deliberately excludes command text, environment values, output bytes, credentials, and customer files. The migration is committed but not applied. The SQL repository contract and atomic state transitions still need implementation and tests.
+Migration `0004_sprites_exec_registry.sql` defines a metadata-only registry. It is tenant-scoped through a composite foreign key to `app.agent_sessions`, tracks provider process identity, enforces unique remote exec-session IDs within a tenant, and records a combined stdout/stderr output offset, version, lifecycle state, and expiring attach lease. It excludes command text, environment values, output bytes, credentials, and customer files. CI applies it to an ephemeral PostgreSQL database and runs constraint tests; it has not been applied to Neon. The SQL repository is implemented in `src/db/sprites-exec-registry.ts`.
+
+The first process adapter increment is implemented in `src/sandbox/sprites/exec-process-adapter.ts`. It creates the idempotency record before remote spawn, persists the first `session_info`, claims and renews a fenced attachment lease, streams raw stdout/stderr bytes, advances the combined output offset, sends stdin EOF for non-interactive commands, and reconnects after transient socket loss using the saved session ID and offset. It uses an injected `SpritesExecConnector`; the authenticated WebSocket handshake and Eve provider integration are not implemented yet. Fake-socket tests cover initial streaming, exit persistence, transient reconnect, and duplicate-spawn refusal.
+
+Output delivery is at-least-once at the crash boundary: the adapter enqueues bytes before committing the offset to avoid permanent loss. A worker crash between those operations can replay a frame. Eve's current `ReadableStream` contract provides no consumer acknowledgement to make output delivery and offset persistence atomic. Do not claim exactly-once output until a downstream offset/deduplication protocol exists.
 
 Minimum record key: application namespace + Eve session ID + provider process ID. Minimum fields: Sprite ID/name and ownership identity, Sprites exec session ID, process lifecycle state, monotonic stdout/stderr offsets (or a single protocol-defined byte offset), last attach timestamp, and update/version metadata. Records need atomic compare-and-swap or equivalent concurrency control, expiry/reconciliation, and tenant scoping. No raw credentials or customer file contents belong in this registry.
 
@@ -50,9 +54,9 @@ A recovery attempt must atomically claim/reconcile the process record, attach wi
 
 ## Implementation sequence and gates
 
-1. Finish the pure WebSocket frame parser and state machine with fake-socket tests: fragmented messages, binary payloads, interleaved stdout/stderr, stdin, EOF, exit status, close codes, duplicate frames, and malformed frames.
-2. Define and test the shared durable exec-session registry contract, including concurrent attach claims, atomic offset advancement, worker crash, and expiry. Use the existing Postgres infrastructure only after schema, migration, tenant isolation, and lifecycle ownership are reviewed.
-3. Implement the Sprites command process adapter against injected HTTP/WebSocket clients. Prove cancellation, output replay, backpressure, and process-tree termination.
+1. [x] Finish the pure WebSocket frame parser and initial process adapter state machine; add fake-socket tests for raw bytes, stdin EOF, exit status, transient close, reconnect offset, and duplicate-spawn refusal. Extend tests for backpressure, worker crash windows, token refresh, and cancellation.
+2. [x] Define and implement the tenant-scoped SQL registry, atomic offset advancement, attachment leases, and fencing. [ ] Add live PostgreSQL concurrent-worker and stale-lease tests; current CI database tests verify migration constraints but not multi-worker races.
+3. [x] Implement the process coordinator against an injected socket connector, including session persistence, raw output streams, output-offset resume, and remote kill contract. [ ] Implement the concrete authenticated WebSocket connector and prove remote cancellation/process-tree termination.
 4. Implement safe file transfer and path validation with binary fixtures, large-file limits, symlink/traversal tests, partial-write cleanup, and interruption recovery.
 5. Implement the Eve provider lifecycle around the adapter, including stopped provisioning, resume policy verification, idle stop, and idempotent delete.
 6. Add provider contract tests using Eve's public types and fake connections.
