@@ -161,16 +161,20 @@ describe("Sprites stopped-create and deny-all gate", () => {
       .digest("hex");
     const name = `ed-${digest.slice(0, 40)}`;
     const externalGroupId = `engineering-director:${digest}`;
+    let stopped = false;
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
       if (method === "GET" && path === `/v1/sprites/${name}`) {
         return response(200, {
-          ...sprite(name, "running"),
+          ...sprite(name, stopped ? "cold" : "running"),
           external_group_id: externalGroupId,
         });
       }
-      if (method === "POST" && path.endsWith("/stop")) return response(200);
+      if (method === "POST" && path.endsWith("/stop")) {
+        stopped = true;
+        return response(200);
+      }
       if (method === "DELETE" && path === `/v1/sprites/${name}`) return response(204);
       return response(500);
     });
