@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import type { SessionContext } from "eve/context";
 import {
   defineSandboxProvider,
@@ -9,6 +10,7 @@ import {
 } from "eve/sandbox/provider";
 import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { registerAgentSession } from "../../src/db/agent-sessions.js";
+import { finishActiveSpritesExecsForSession } from "../../src/db/sprites-exec-registry.js";
 import type { SpritesExecIdentity } from "../../src/db/sprites-exec-registry.js";
 import { withDatabaseTransaction } from "../../src/db/transaction.js";
 import {
@@ -56,6 +58,15 @@ export interface SpritesSandboxDependencies {
   execAdapter?: Pick<ReturnType<typeof createSpritesExecProcessAdapter>, "spawn">;
   resolveCaller?: (ctx: SandboxSessionContext) => WorkspaceCaller;
   registerSession?: (caller: WorkspaceCaller, eveSessionId: string) => Promise<void>;
+  finishSessionProcesses?: (input: {
+    tenantId: string;
+    eveSessionId: string;
+    spriteId: string;
+    spriteName: string;
+    externalGroupId: string;
+    outcome: "cancelled" | "lost";
+    errorCode: string;
+  }) => Promise<number>;
 }
 
 function defaultResolveCaller(ctx: SandboxSessionContext): WorkspaceCaller {
@@ -78,6 +89,23 @@ async function drain(stream: ReadableStream<Uint8Array>, limit = 64 * 1024): Pro
   } finally {
     reader.releaseLock();
   }
+}
+
+function validateWorkspaceDirectory(path: string): string {
+  if (
+    typeof path !== "string" ||
+    !path.startsWith("/") ||
+    path.length > 4096 ||
+    /[\\u0000-\\u001f\\u007f]/.test(path) ||
+    path.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    throw new Error("Sprites command working directory is invalid.");
+  }
+  const normalized = posix.resolve(path);
+  if (normalized !== SPRITES_WORKSPACE_ROOT && !normalized.startsWith(SPRITES_WORKSPACE_ROOT + "/")) {
+    throw new Error("Sprites command working directory must stay inside the workspace.");
+  }
+  return normalized;
 }
 
 function managedIdentity(ctx: SandboxSessionContext, caller: WorkspaceCaller): ManagedSpriteIdentity {
@@ -142,6 +170,8 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       tenantPrincipalId: caller.principalId,
     }));
   });
+  const finishSessionProcesses = dependencies.finishSessionProcesses ?? (async (input) =>
+    withTransaction((client) => finishActiveSpritesExecsForSession(client, input)));
 
   function processIdentity(
     ctx: SandboxSessionContext,
@@ -211,10 +241,11 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
         if (Object.keys(input.env).length > 0) {
           throw new Error("Per-command environment forwarding is disabled until a secret-safe transport is implemented.");
         }
+        const workingDirectory = validateWorkspaceDirectory(input.workingDirectory);
         return adapter.spawn({
           identity: processIdentity(ctx, caller, sprite),
           command: input.command,
-          workingDirectory: input.workingDirectory,
+          workingDirectory,
           ...(input.stdin ? { stdin: true } : {}),
           ...(input.signal ? { signal: input.signal } : {}),
         });
@@ -303,6 +334,17 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       const caller = resolveCaller(ctx);
       if (state) validateState(state, ctx, caller);
       await controlPlane.stop(managedIdentity(ctx, caller), options.signal);
+      if (state) {
+        await finishSessionProcesses({
+          tenantId: state.tenantId,
+          eveSessionId: state.eveSessionId,
+          spriteId: state.spriteId,
+          spriteName: state.spriteName,
+          externalGroupId: state.externalGroupId,
+          outcome: "lost",
+          errorCode: "sandbox_idle_stopped",
+        });
+      }
     },
 
     async onSessionEnd(
@@ -313,6 +355,17 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       const caller = resolveCaller(ctx);
       if (state) validateState(state, ctx, caller);
       await controlPlane.delete(managedIdentity(ctx, caller), options.signal);
+      if (state) {
+        await finishSessionProcesses({
+          tenantId: state.tenantId,
+          eveSessionId: state.eveSessionId,
+          spriteId: state.spriteId,
+          spriteName: state.spriteName,
+          externalGroupId: state.externalGroupId,
+          outcome: "lost",
+          errorCode: "sandbox_session_ended",
+        });
+      }
     },
   };
 }
