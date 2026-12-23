@@ -8,6 +8,22 @@ const PROTOCOL_VERSION: u8 = 2;
 const REQUEST_TTL_MS: u64 = 60_000;
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDiscoveryReport {
+    pub display_name: String,
+    pub local_project_linked: bool,
+    pub descriptor_validated: bool,
+    pub metadata_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum CommandResultOutcome {
+    Completed { report: ProjectDiscoveryReport },
+    Failed { failure_code: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(
     tag = "command",
     rename_all = "kebab-case",
@@ -41,6 +57,18 @@ pub enum BridgeRequest {
         issued_at: u64,
         expires_at: u64,
         nonce: String,
+    },
+    ReportCommandResult {
+        protocol_version: u8,
+        request_id: String,
+        device_id: String,
+        command_id: String,
+        project_id: String,
+        grant_id: String,
+        issued_at: u64,
+        expires_at: u64,
+        nonce: String,
+        outcome: CommandResultOutcome,
     },
 }
 
@@ -124,6 +152,55 @@ pub fn discover_project_request(
     })
 }
 
+pub fn report_command_result_request(
+    device_id: &str,
+    command_id: &str,
+    project_id: &str,
+    grant_id: &str,
+    outcome: CommandResultOutcome,
+    now_ms: u64,
+) -> Result<BridgeRequest, String> {
+    Uuid::parse_str(command_id).map_err(|_| "The command ID is invalid.".to_owned())?;
+    Uuid::parse_str(project_id).map_err(|_| "The registered project ID is invalid.".to_owned())?;
+    Uuid::parse_str(grant_id).map_err(|_| "The project grant ID is invalid.".to_owned())?;
+    match &outcome {
+        CommandResultOutcome::Completed { report } => {
+            if report.display_name.trim() != report.display_name
+                || report.display_name.is_empty()
+                || report.display_name.len() > 160
+                || report.display_name.chars().any(char::is_control)
+                || !report.local_project_linked
+                || !report.descriptor_validated
+                || !report.metadata_only
+            {
+                return Err("The completed project discovery report is invalid.".to_owned());
+            }
+        }
+        CommandResultOutcome::Failed { failure_code } => {
+            if failure_code.is_empty()
+                || failure_code.len() > 64
+                || !failure_code.as_bytes()[0].is_ascii_lowercase()
+                || !failure_code.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+            {
+                return Err("The command failure code is invalid.".to_owned());
+            }
+        }
+    }
+    let (request_id, nonce, expires_at) = common_fields(device_id, now_ms)?;
+    Ok(BridgeRequest::ReportCommandResult {
+        protocol_version: PROTOCOL_VERSION,
+        request_id,
+        device_id: device_id.to_owned(),
+        command_id: command_id.to_owned(),
+        project_id: project_id.to_owned(),
+        grant_id: grant_id.to_owned(),
+        issued_at: now_ms,
+        expires_at,
+        nonce,
+        outcome,
+    })
+}
+
 fn canonical_payload(request: &BridgeRequest) -> Result<Vec<u8>, String> {
     match request {
         BridgeRequest::Capabilities {
@@ -181,6 +258,30 @@ fn canonical_payload(request: &BridgeRequest) -> Result<Vec<u8>, String> {
             expires_at,
             nonce,
             "discover-registered-project",
+        )),
+        BridgeRequest::ReportCommandResult {
+            protocol_version,
+            request_id,
+            device_id,
+            command_id,
+            project_id,
+            grant_id,
+            issued_at,
+            expires_at,
+            nonce,
+            outcome,
+        } => serde_json::to_vec(&(
+            protocol_version,
+            request_id,
+            device_id,
+            command_id,
+            project_id,
+            grant_id,
+            issued_at,
+            expires_at,
+            nonce,
+            "report-command-result",
+            outcome,
         )),
     }
     .map_err(|_| "Could not encode the signed bridge request.".to_owned())
