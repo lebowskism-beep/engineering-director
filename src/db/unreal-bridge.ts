@@ -389,3 +389,80 @@ export async function listActiveUnrealBridgeDevices(
     };
   });
 }
+
+export interface UnrealBridgeProjectSummary {
+  readonly projectId: string;
+  readonly deviceId: string;
+  readonly deviceName: string;
+  readonly displayName: string;
+  readonly registeredAt: number;
+  readonly activeGrantCount: number;
+}
+
+/** List bounded active project metadata for tenant owners and admins. */
+export async function listActiveUnrealBridgeProjects(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+): Promise<readonly UnrealBridgeProjectSummary[]> {
+  if (!isValidTenantId(tenantId)) {
+    throw new Error("Unreal bridge project inventory requires a valid tenant ID.");
+  }
+
+  const result = await client.query(
+    `SELECT project.id AS "projectId",
+            project.device_id AS "deviceId",
+            device.display_name AS "deviceName",
+            project.display_name AS "displayName",
+            (extract(epoch FROM project.registered_at) * 1000)::bigint AS "registeredAt",
+            (SELECT count(*)::integer
+             FROM app.unreal_bridge_project_grants AS grant_record
+             WHERE grant_record.tenant_id = project.tenant_id
+               AND grant_record.project_id = project.id
+               AND grant_record.device_id = project.device_id
+               AND grant_record.status = 'active'
+               AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())) AS "activeGrantCount"
+     FROM app.unreal_bridge_projects AS project
+     INNER JOIN app.unreal_bridge_devices AS device
+       ON device.tenant_id = project.tenant_id
+      AND device.id = project.device_id
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = project.tenant_id
+     WHERE project.tenant_id = $1::uuid
+       AND project.status = 'active'
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+     ORDER BY project.registered_at DESC, project.id
+     LIMIT 200`,
+    [tenantId],
+  );
+
+  return result.rows.map((raw) => {
+    const row = raw as Record<string, unknown>;
+    const registeredAt = Number(row.registeredAt);
+    if (
+      typeof row.projectId !== "string" ||
+      !validUuid(row.projectId) ||
+      typeof row.deviceId !== "string" ||
+      !validUuid(row.deviceId) ||
+      typeof row.deviceName !== "string" ||
+      row.deviceName.length < 1 ||
+      row.deviceName.length > 80 ||
+      typeof row.displayName !== "string" ||
+      row.displayName.length < 1 ||
+      row.displayName.length > 160 ||
+      !Number.isSafeInteger(registeredAt) ||
+      !Number.isInteger(row.activeGrantCount) ||
+      (row.activeGrantCount as number) < 0
+    ) {
+      throw new Error("Stored Unreal bridge project inventory is malformed.");
+    }
+    return {
+      projectId: row.projectId,
+      deviceId: row.deviceId,
+      deviceName: row.deviceName,
+      displayName: row.displayName,
+      registeredAt,
+      activeGrantCount: row.activeGrantCount as number,
+    };
+  });
+}
