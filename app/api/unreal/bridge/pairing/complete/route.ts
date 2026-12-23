@@ -123,7 +123,7 @@ export async function POST(request: Request): Promise<Response> {
   const deviceId = randomUUID();
 
   try {
-    const result: CompletionResult = await withDatabaseTransaction(async (client) => {
+    const result = await withDatabaseTransaction<CompletionResult>(async (client) => {
       const membership = await findActiveTenantMembership(client, tenantId, identity.userSubject);
       if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
         return { ok: false, reason: "forbidden" };
