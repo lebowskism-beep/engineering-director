@@ -35,7 +35,7 @@ describe("Unreal bridge durable command queue", () => {
     expect(db.query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.capability = 'project:discover'");
     expect(db.query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF project, device, tenant, membership, grant_record");
-    expect(db.query.mock.calls[1]?.[0]).toContain("MAX");
+    expect(db.query.mock.calls[1]?.[0]).toContain("count(*)");
     expect(db.query.mock.calls[2]?.[0]).toContain("requested_by_subject");
     expect(db.query.mock.calls[2]?.[1]?.[5]).toBe("owner-subject");
   });
