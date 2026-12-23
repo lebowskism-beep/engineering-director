@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
       if (stored?.objectKey === objectKey) stored = null;
     }),
   };
-  const getConfig = vi.fn(() => ({ branchId: "br-morning-bar-bm4iwmge" }));
+  const getConfig = vi.fn(() => ({ branchId: "br-square-cherry-bnebyc7x" }));
   const createStorage = vi.fn(() => storage);
   const reset = () => {
     stored = null;
@@ -59,7 +59,7 @@ describe("preview object storage smoke endpoint", () => {
     vi.stubEnv("ED_PREVIEW_STORAGE_SMOKE_TOKEN", TOKEN);
     mocks.reset();
     vi.clearAllMocks();
-    mocks.getConfig.mockReturnValue({ branchId: "br-morning-bar-bm4iwmge" } as never);
+    mocks.getConfig.mockReturnValue({ branchId: "br-square-cherry-bnebyc7x" } as never);
   });
 
   it("uploads, reads, verifies, and deletes a small private object with operator authorization", async () => {
