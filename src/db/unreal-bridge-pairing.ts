@@ -1,3 +1,4 @@
+import { createPublicKey } from "node:crypto";
 import type { DatabaseTransactionClient } from "./transaction.js";
 import { isValidTenantId } from "./tenant-memberships.js";
 
@@ -179,6 +180,16 @@ export async function completeUnrealBridgePairingSession(
   ) {
     throw new Error("Unreal bridge pairing completion input is invalid.");
   }
+  let publicKeyPem: string;
+  try {
+    const publicKey = createPublicKey(input.publicKeyPem);
+    if (publicKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("The companion key must use Ed25519.");
+    }
+    publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  } catch {
+    throw new Error("Unreal bridge pairing completion input is invalid.");
+  }
   const result = await client.query(
     `WITH consumed AS (
        UPDATE app.unreal_bridge_pairing_sessions
@@ -195,7 +206,7 @@ export async function completeUnrealBridgePairingSession(
      SELECT $2::uuid, consumed.tenant_id, consumed.user_subject, $3
      FROM consumed
      RETURNING id`,
-    [input.sessionId, input.deviceId, input.publicKeyPem, now, MAX_FAILED_PAIRING_ATTEMPTS],
+    [input.sessionId, input.deviceId, publicKeyPem, now, MAX_FAILED_PAIRING_ATTEMPTS],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
   return result.rowCount === 1 && typeof row?.id === "string" ? row.id : null;
