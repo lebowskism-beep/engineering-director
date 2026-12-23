@@ -6,8 +6,8 @@ import {
   type LiveVoiceController,
   type LiveVoiceStatus,
   type LiveVoiceTaskResult,
-  type LiveTranscriptDelta,
 } from "./LiveVoiceSession";
+import type { LiveTranscriptDelta } from "../../src/mobile/live-voice-protocol";
 
 type Props = {
   baseUrl: string;
