@@ -3,7 +3,7 @@ import { isValidTenantId } from "./tenant-memberships.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const PUBLIC_KEY_PATTERN = /^-----BEGIN PUBLIC KEY-----[\\s\\S]+-----END PUBLIC KEY-----\\s*$/;
+const PUBLIC_KEY_PATTERN = /^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----\s*$/;
 const MAX_PAIRING_TTL_MS = 5 * 60 * 1000;
 const MAX_FAILED_PAIRING_ATTEMPTS = 5;
 
@@ -33,12 +33,12 @@ function validUuid(value: string): boolean {
 }
 
 function validUserSubject(value: string): boolean {
-  return value.length >= 1 && value.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(value);
+  return value.length >= 1 && value.length <= 255 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 function validDeviceName(value: string): boolean {
   return value.trim() === value && value.length >= 1 && value.length <= 80 &&
-    !/[\\u0000-\\u001f\\u007f]/.test(value);
+    !/[\u0000-\u001f\u007f]/.test(value);
 }
 
 /** Persist only the SHA-256 pairing-secret hash, never the one-time secret. */
