@@ -151,7 +151,12 @@ export async function authorizeUnrealBridgeCompanionRequest(
     // result requests hold shared grant/device locks and must not upgrade them.
     if (verified.request.command === "capabilities" || verified.request.command === "register-project" ||
         verified.request.command === "poll-commands") {
-      await recordUnrealBridgeDeviceSeen(client, tenantId, verified.request.deviceId);
+      const deviceStillActive = await recordUnrealBridgeDeviceSeen(
+        client,
+        tenantId,
+        verified.request.deviceId,
+      );
+      if (!deviceStillActive) return { ok: false, reason: "device_not_authorized" };
     }
 
     if (verified.request.command === "capabilities" || verified.request.command === "register-project" ||
