@@ -160,3 +160,11 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - The provider connection layer still needs exec WebSocket stream handling, process-tree cancellation, filesystem operations over supported mechanisms, persistent state across processes, and cleanup/reconciliation.
 - Sprites 2 exec WebSocket sessions are reattachable for only 30 seconds after the last socket disconnect. This is a hard recovery constraint for worker restarts and must be tested before claiming durable Eve process recovery. HTTP exec is capped at 10 minutes and can replace invalid UTF-8 unless base64 output mode is used.
 - `vercelOidc()` remains only as a conditional legacy Vercel runtime compatibility path. Self-hosted requests already forward the original bearer token to Eve and are authenticated by Neon Managed Auth. Remove the OIDC branch only during final Vercel runtime cutover; no replacement auth scheme is required.
+
+
+## Sprites Eve provider contract finding (2026-12-23)
+
+- Exact Eve 1.24.0 source confirms that the provider's JSON state is returned by `start()`; later `SandboxConnection.spawn()` calls have no API to update that state. Active Sprites exec session IDs and output offsets therefore need a separate shared durable registry for cross-worker recovery.
+- Eve's `ctx.storagePath` is a host directory, not a documented cross-process/deployment store. Do not use it as the authoritative exec-session registry.
+- Sprites exec reattachment is limited to 30 seconds after disconnect. Recovery beyond that window must mark the command lost rather than silently rerun it.
+- Full lifecycle and transport requirements are documented in `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`. No WebSocket adapter, shared registry, Fly resource, or production provider wiring has been implemented.
