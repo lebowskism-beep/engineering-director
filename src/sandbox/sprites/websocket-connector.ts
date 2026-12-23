@@ -282,9 +282,10 @@ export function createSpritesWebSocketConnector(
   const fetcher = options.fetch ?? globalThis.fetch;
 
   async function verifyUpgradeAccess(request: SpritesExecSocketRequest): Promise<void> {
-    const resourcePath = request.sessionId === undefined
-      ? `sprites/${encodeURIComponent(request.spriteName)}`
-      : `sprites/${encodeURIComponent(request.spriteName)}/exec`;
+    // Verify the Sprite and token without using the session-list endpoint:
+    // recently exited sessions can remain attachable for the provider's
+    // post-exit retention window even if they no longer appear as open.
+    const resourcePath = `sprites/${encodeURIComponent(request.spriteName)}`;
     let response: Response;
     try {
       response = await fetcher(new URL(resourcePath, `${API_BASE_URL}/`), {
@@ -303,34 +304,7 @@ export function createSpritesWebSocketConnector(
       await response.text();
       throw mapHttpFailure(response.status, "Sprites rejected the WebSocket access check.");
     }
-    if (request.sessionId === undefined) {
-      await response.text();
-      return;
-    }
-
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      throw new SpritesExecConnectError("transient", "Sprites returned an invalid exec-session list.");
-    }
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      !("sessions" in body) ||
-      !Array.isArray(body.sessions)
-    ) {
-      throw new SpritesExecConnectError("transient", "Sprites returned an invalid exec-session list.");
-    }
-    const found = body.sessions.some((item) =>
-      typeof item === "object" &&
-      item !== null &&
-      "id" in item &&
-      item.id === request.sessionId
-    );
-    if (!found) {
-      throw new SpritesExecConnectError("not_found", "The remote Sprites exec session no longer exists.");
-    }
+    await response.text();
   }
 
   async function connect(request: SpritesExecSocketRequest): Promise<SpritesExecSocket> {
