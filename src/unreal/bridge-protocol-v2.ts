@@ -45,6 +45,29 @@ export type UnrealBridgeV2Request =
       readonly expiresAt: number;
       readonly nonce: string;
       readonly command: "discover-registered-project";
+    }
+  | {
+      readonly protocolVersion: typeof UNREAL_BRIDGE_V2;
+      readonly requestId: string;
+      readonly deviceId: string;
+      readonly commandId: string;
+      readonly projectId: string;
+      readonly grantId: string;
+      readonly issuedAt: number;
+      readonly expiresAt: number;
+      readonly nonce: string;
+      readonly command: "report-command-result";
+      readonly outcome:
+        | {
+            readonly status: "completed";
+            readonly report: {
+              readonly displayName: string;
+              readonly localProjectLinked: true;
+              readonly descriptorValidated: true;
+              readonly metadataOnly: true;
+            };
+          }
+        | { readonly status: "failed"; readonly failureCode: string };
     };
 
 export type UnrealBridgeV2ParseResult =
@@ -207,6 +230,70 @@ export function parseUnrealBridgeV2Request(
         expiresAt: value.expiresAt as number,
         nonce: value.nonce,
         command: "discover-registered-project",
+      },
+    };
+  }
+
+  if (value.command === "report-command-result") {
+    if (!exactKeys(value, [
+      "protocolVersion", "requestId", "deviceId", "commandId", "projectId", "grantId",
+      "issuedAt", "expiresAt", "nonce", "command", "outcome",
+    ])) {
+      return { ok: false, reason: "invalid_request", message: "The command result request contains unsupported fields." };
+    }
+    if (!validUuid(value.commandId) || !validUuid(value.projectId) || !validUuid(value.grantId)) {
+      return { ok: false, reason: "invalid_identity", message: "The command, project, and grant IDs must be UUIDs." };
+    }
+    if (!isRecord(value.outcome)) {
+      return { ok: false, reason: "invalid_request", message: "The command result outcome is invalid." };
+    }
+    let outcome: Extract<UnrealBridgeV2Request, { command: "report-command-result" }>["outcome"];
+    if (value.outcome.status === "completed") {
+      if (!exactKeys(value.outcome, ["status", "report"]) || !isRecord(value.outcome.report) ||
+          !exactKeys(value.outcome.report, ["displayName", "localProjectLinked", "descriptorValidated", "metadataOnly"]) ||
+          typeof value.outcome.report.displayName !== "string" ||
+          value.outcome.report.displayName.trim() !== value.outcome.report.displayName ||
+          value.outcome.report.displayName.length < 1 ||
+          value.outcome.report.displayName.length > 160 ||
+          /[\\u0000-\\u001f\\u007f]/.test(value.outcome.report.displayName) ||
+          value.outcome.report.localProjectLinked !== true ||
+          value.outcome.report.descriptorValidated !== true ||
+          value.outcome.report.metadataOnly !== true) {
+        return { ok: false, reason: "invalid_request", message: "The completed command report is invalid." };
+      }
+      outcome = {
+        status: "completed",
+        report: {
+          displayName: value.outcome.report.displayName,
+          localProjectLinked: true,
+          descriptorValidated: true,
+          metadataOnly: true,
+        },
+      };
+    } else if (value.outcome.status === "failed") {
+      if (!exactKeys(value.outcome, ["status", "failureCode"]) ||
+          typeof value.outcome.failureCode !== "string" ||
+          !/^[a-z][a-z0-9_]{0,63}$/.test(value.outcome.failureCode)) {
+        return { ok: false, reason: "invalid_request", message: "The failed command result code is invalid." };
+      }
+      outcome = { status: "failed", failureCode: value.outcome.failureCode };
+    } else {
+      return { ok: false, reason: "invalid_request", message: "The command result status is invalid." };
+    }
+    return {
+      ok: true,
+      request: {
+        protocolVersion: UNREAL_BRIDGE_V2,
+        requestId: value.requestId,
+        deviceId: value.deviceId,
+        commandId: value.commandId,
+        projectId: value.projectId,
+        grantId: value.grantId,
+        issuedAt: value.issuedAt as number,
+        expiresAt: value.expiresAt as number,
+        nonce: value.nonce,
+        command: "report-command-result",
+        outcome,
       },
     };
   }
