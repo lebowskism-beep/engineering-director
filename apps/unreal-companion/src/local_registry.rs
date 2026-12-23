@@ -379,8 +379,7 @@ fn platform_file_identity(
     {
         bail!("The registered project root must remain a real directory, not a reparse point.");
     }
-    let file_index = ((information.nFileIndexHigh as u64) << 32)
-        | information.nFileIndexLow as u64;
+    let file_index = ((information.nFileIndexHigh as u64) << 32) | information.nFileIndexLow as u64;
     Ok(Some(format!(
         "{:08x}:{:016x}",
         information.dwVolumeSerialNumber, file_index
