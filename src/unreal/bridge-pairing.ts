@@ -37,7 +37,7 @@ function decodeCanonical32(value: string): Buffer | null {
 
 /** Create a high-entropy, single-use pairing secret and Ed25519 proof challenge. */
 export function createUnrealBridgePairingMaterial(now = Date.now()): UnrealBridgePairingMaterial {
-  if (!Number.isSafeInteger(now) || now < 0) {
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + PAIRING_TTL_MS)) {
     throw new RangeError("Pairing creation time must be a non-negative safe integer.");
   }
   const secretBytes = randomBytes(PAIRING_SECRET_BYTES);

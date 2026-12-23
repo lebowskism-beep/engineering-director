@@ -51,7 +51,7 @@ describe("Unreal bridge pairing primitives", () => {
       material.sessionId, material.challenge, proof, pair.publicKeyPem,
     )).toBe(true);
     expect(verifyUnrealBridgePairingProof(
-      material.sessionId, material.challenge, proof.slice(0, -1) + "A", pair.publicKeyPem,
+      material.sessionId, material.challenge, (proof[0] === "A" ? "B" : "A") + proof.slice(1), pair.publicKeyPem,
     )).toBe(false);
     expect(verifyUnrealBridgePairingProof(
       material.sessionId, material.challenge, proof, createUnrealBridgeDeviceKeyPair().publicKeyPem,
@@ -69,7 +69,7 @@ describe("Unreal bridge pairing primitives", () => {
     expect(isValidUnrealBridgeDeviceName("Desktop companion")).toBe(true);
     expect(isValidUnrealBridgeDeviceName("")).toBe(false);
     expect(isValidUnrealBridgeDeviceName(" padded ")).toBe(false);
-    expect(isValidUnrealBridgeDeviceName("bad\\nname")).toBe(false);
+    expect(isValidUnrealBridgeDeviceName("bad" + String.fromCharCode(10) + "name")).toBe(false);
     expect(isValidUnrealBridgeDeviceName("x".repeat(81))).toBe(false);
   });
 });
