@@ -168,3 +168,39 @@ Official references:
 - https://docs.fly.io/sprites/sprites-2/egress-policies
 - https://docs.fly.io/sprites/sprites-2/sdks
 - https://fly.io/pricing?view=full
+
+## Fly Sprites Eve integration review (2026-12-23)
+
+Fly publishes an Eve adapter, `@flydotio/sprites-eve`, at source commit `6a03f338792c6f93176f7823213278cb4a9e7518`. It targets Eve 1.x and provides a useful implementation reference for session naming, checkpoint templates, file transfer over exec, and the `SandboxConnection` contract. It is explicitly marked prototype by its README.
+
+**It must not be adopted unchanged for untrusted code.** The provider creates or forks a Sprite first and applies the requested egress policy afterward. Its own README documents that a process crash between those operations leaves the Sprite unrestricted. The implementation also applies policy only when the Sprite was newly created; an existing Sprite found after an interrupted start is not revalidated. This is a fail-open recovery path, not an acceptable isolation guarantee.
+
+A safer create sequence appears possible through the Sprites 2 API:
+
+1. Create the Sprite with `start: false`, leaving compute stopped.
+2. Apply the host-enforced deny-all policy while the Sprite is stopped.
+3. Read the policy back and require an exact deny-all result.
+4. Only then allow any command execution that can wake the Sprite.
+5. On every resume/start, verify the stored Sprite identity and policy before returning a usable connection. A missing or mismatched resource fails closed and enters cleanup/reconciliation.
+
+The public create API documents `start: false`, but the current JavaScript SDK `CreateSpriteOptions` does not expose that field. A hardened adapter would therefore need a small raw-API create operation or an upstream SDK change. This sequence is a design hypothesis until tested against a real Sprite; no account or resource exists.
+
+Additional implementation constraints from the current SDK and Sprites 2 documentation:
+
+- Use JavaScript SDK 0.3.0 or newer and Node.js 24 or newer.
+- Do not use the SDK's filesystem read/list/move/copy/delete methods on Sprites 2; those operations currently return 409. The Fly Eve prototype uses bounded command execution for file I/O instead.
+- Avoid `execFileHTTP` for streamed or high-volume output. The SDK documents ambiguous frame boundaries in that HTTP protocol and recommends WebSocket-based `exec` or `execFile`.
+- The SDK's command API supports AbortSignal and timeout, but cancellation must be tested to prove the remote process actually stops.
+- The Fly Eve prototype's template path uses checkpoint/fork. Fork limits and template retention must be accounted for, and old template Sprites need explicit garbage collection.
+- The egress policy is host-enforced and guest code cannot modify it. No rules means unrestricted internet access, so policy verification must be mandatory rather than relying on provider defaults.
+
+**Decision:** Keep Fly Sprites 2 as the leading no-cost evaluation candidate, but do not install `@fly/sprites` or `@flydotio/sprites-eve` yet. First complete the static threat-model review and adapter contract. Any live proof requires explicit authorization to create/use a Fly account and API token. The proof must use no customer repository or secrets, must set policy before start, and must test process interruption between every lifecycle operation.
+
+Official references:
+- https://docs.fly.io/sprites/integrations/vercel-eve
+- https://github.com/superfly/sprites-eve
+- https://docs.fly.io/sprites/api/2026-12-01/sprites/create-a-sprite
+- https://docs.fly.io/sprites/api/2026-12-01/network-policy/replace-the-network-policy
+- https://docs.fly.io/sprites/sprites-2/egress-policies
+- https://docs.fly.io/sprites/sprites-2/sdks
+- https://github.com/superfly/sprites-js
