@@ -17,7 +17,11 @@ pub struct ProjectDiscoveryReport {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "status", rename_all = "lowercase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "status",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CommandResultOutcome {
     Completed { report: ProjectDiscoveryReport },
     Failed { failure_code: String },
@@ -207,7 +211,9 @@ pub fn report_command_result_request(
             if failure_code.is_empty()
                 || failure_code.len() > 64
                 || !failure_code.as_bytes()[0].is_ascii_lowercase()
-                || !failure_code.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+                || !failure_code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
             {
                 return Err("The command failure code is invalid.".to_owned());
             }
@@ -394,7 +400,10 @@ mod tests {
             nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-".to_owned(),
         };
         let expected = br#"[2,"20000000-0000-4000-8000-000000000002","30000000-0000-4000-8000-000000000003","10000000-0000-4000-8000-000000000001",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","poll-commands"]"#;
-        assert_eq!(canonical_payload(&vector).expect("canonical payload"), expected);
+        assert_eq!(
+            canonical_payload(&vector).expect("canonical payload"),
+            expected
+        );
         assert!(poll_commands_request(DEVICE_ID, "bad", NOW).is_err());
     }
 
