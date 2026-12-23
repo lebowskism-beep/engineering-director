@@ -1,7 +1,10 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use engineering_director_unreal_companion::{
-    bridge_protocol::{discover_project_request, register_project_request, sign_request},
+    bridge_protocol::{
+        discover_project_request, poll_commands_request, register_project_request,
+        report_command_result_request, sign_request, CommandResultOutcome, ProjectDiscoveryReport,
+    },
     credentials::{
         discard_pending_key, load_device_signing_key, load_device_tenant_id, promote_pending_key,
         store_pending_key, validate_tenant_binding,
@@ -12,7 +15,8 @@ use engineering_director_unreal_companion::{
     },
     pairing::{
         create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
-        validate_project_discovery_url, validate_project_registration_url, validate_server_url,
+        validate_command_poll_url, validate_command_result_url, validate_project_discovery_url,
+        validate_project_registration_url, validate_server_url,
         PairingPayload, PairingResponse,
     },
     project::inspect_uproject,
@@ -93,6 +97,15 @@ enum Command {
         /// Active read-only discovery grant ID shown in the project inventory.
         #[arg(long)]
         grant_id: String,
+    },
+    /// Poll once for a queued read-only discovery task, execute it locally, and report the result.
+    RunPendingOnce {
+        /// Engineering Director origin, for example https://app.example.com
+        #[arg(long)]
+        server_url: String,
+        /// Paired device ID shown in the Engineering Director device inventory.
+        #[arg(long)]
+        device_id: String,
     },
     /// Register an explicitly selected local .uproject descriptor with the paired device.
     RegisterProject {
@@ -192,6 +205,9 @@ async fn main() -> Result<()> {
             project_id,
             grant_id,
         } => discover_project(&server_url, &device_id, &project_id, &grant_id).await,
+        Command::RunPendingOnce { server_url, device_id } => {
+            run_pending_command_once(&server_url, &device_id).await
+        }
         Command::RegisterProject {
             server_url,
             device_id,
@@ -216,6 +232,32 @@ struct ProjectDiscoveryResponse {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CommandPollResponse {
+    polled: bool,
+    commands: Vec<QueuedCommand>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QueuedCommand {
+    command_id: String,
+    project_id: String,
+    grant_id: String,
+    operation: String,
+    expires_at: u64,
+    attempt: u8,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CommandResultResponse {
+    accepted: bool,
+    command_id: String,
+    state: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ProjectRegistrationResponse {
     registered: bool,
     #[serde(rename = "projectId")]
@@ -229,7 +271,7 @@ async fn discover_project(
     device_id: &str,
     project_id: &str,
     grant_id: &str,
-) -> Result<()> {
+) -> Result<ProjectDiscoveryReport> {
     let device_id = Uuid::parse_str(device_id)
         .context("The paired device ID is invalid.")?
         .to_string();
@@ -319,16 +361,158 @@ async fn discover_project(
                 "The local project descriptor name does not match the registered server metadata."
             );
         }
-        println!(
-            "Verified local project root: {}",
-            verified.canonical_root.display()
-        );
+        println!("Verified local project descriptor and root identity.");
     } else {
-        println!(
-            "No local project path is linked on this machine. Use link-project to associate a selected .uproject file."
-        );
+        bail!("No local project is linked on this machine. Use link-project to associate a selected .uproject file.");
     }
-    println!("This operation returned metadata only. No project files were read or transferred.");
+    println!("This operation returned metadata only. No project files were transferred.");
+    Ok(ProjectDiscoveryReport {
+        display_name: discovered.display_name,
+        local_project_linked: true,
+        descriptor_validated: true,
+        metadata_only: true,
+    })
+}
+
+async fn read_bounded_response(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+    context: &str,
+) -> Result<Vec<u8>> {
+    if response.content_length().is_some_and(|length| length > max_bytes as u64) {
+        bail!("{context} exceeds the response size limit.");
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.context(context.to_owned())? {
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            bail!("{context} exceeds the response size limit.");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<()> {
+    let device_id = Uuid::parse_str(device_id)
+        .context("The paired device ID is invalid.")?
+        .to_string();
+    let tenant_id = load_device_tenant_id(&device_id)
+        .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
+    let signing_key = load_device_signing_key(&device_id)
+        .context("The paired device signing key is unavailable in the OS credential store.")?;
+    let poll_endpoint = validate_command_poll_url(server_url).map_err(anyhow::Error::msg)?;
+    let poll_request = poll_commands_request(
+        &device_id,
+        &tenant_id,
+        now_unix_ms().map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let signed_poll = sign_request(poll_request, &signing_key).map_err(anyhow::Error::msg)?;
+    let poll_body = serde_json::to_vec(&signed_poll).context("Could not encode the signed poll request.")?;
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(Policy::none())
+        .no_proxy()
+        .build()
+        .context("Could not initialize the HTTPS client.")?;
+    let poll_response = client
+        .post(poll_endpoint)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("x-engineering-director-tenant", &tenant_id)
+        .body(poll_body)
+        .send()
+        .await
+        .context("The signed command poll request failed.")?;
+    if !poll_response.status().is_success() {
+        bail!("The command poll was rejected with HTTP {}.", poll_response.status());
+    }
+    let poll_bytes = read_bounded_response(
+        poll_response,
+        20 * 1024,
+        "The command poll response",
+    )
+    .await?;
+    let poll: CommandPollResponse = serde_json::from_slice(&poll_bytes)
+        .context("The command poll response was invalid.")?;
+    if !poll.polled || poll.commands.len() > 1 {
+        bail!("The server returned an invalid command poll response.");
+    }
+    let Some(command) = poll.commands.into_iter().next() else {
+        println!("No pending Unreal discovery command is available.");
+        return Ok(());
+    };
+
+    let now = now_unix_ms().map_err(anyhow::Error::msg)?;
+    let command_id = Uuid::parse_str(&command.command_id)
+        .context("The queued command ID is invalid.")?
+        .to_string();
+    let project_id = Uuid::parse_str(&command.project_id)
+        .context("The queued project ID is invalid.")?
+        .to_string();
+    let grant_id = Uuid::parse_str(&command.grant_id)
+        .context("The queued grant ID is invalid.")?
+        .to_string();
+    if command.operation != "project:discover"
+        || command.expires_at <= now
+        || command.expires_at > now.saturating_add(10 * 60 * 1000)
+        || !(1..=5).contains(&command.attempt)
+    {
+        bail!("The queued command is expired or outside the supported operation policy.");
+    }
+
+    let outcome = match discover_project(server_url, &device_id, &project_id, &grant_id).await {
+        Ok(report) => CommandResultOutcome::Completed { report },
+        Err(error) => {
+            eprintln!("Local discovery could not complete: {error:#}");
+            CommandResultOutcome::Failed {
+                failure_code: "local_discovery_failed".to_owned(),
+            }
+        }
+    };
+    let expected_state = match &outcome {
+        CommandResultOutcome::Completed { .. } => "completed",
+        CommandResultOutcome::Failed { .. } => "failed",
+    };
+    let result_endpoint = validate_command_result_url(server_url).map_err(anyhow::Error::msg)?;
+    let result_request = report_command_result_request(
+        &device_id,
+        &command_id,
+        &project_id,
+        &grant_id,
+        outcome,
+        now_unix_ms().map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let signed_result = sign_request(result_request, &signing_key).map_err(anyhow::Error::msg)?;
+    let result_body = serde_json::to_vec(&signed_result)
+        .context("Could not encode the signed command result.")?;
+    let result_response = client
+        .post(result_endpoint)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("x-engineering-director-tenant", &tenant_id)
+        .body(result_body)
+        .send()
+        .await
+        .context("The signed command result request failed.")?;
+    if !result_response.status().is_success() {
+        bail!("The command result was rejected with HTTP {}.", result_response.status());
+    }
+    let result_bytes = read_bounded_response(
+        result_response,
+        4 * 1024,
+        "The command result response",
+    )
+    .await?;
+    let result: CommandResultResponse = serde_json::from_slice(&result_bytes)
+        .context("The command result response was invalid.")?;
+    if !result.accepted || result.command_id != command_id || result.state != expected_state {
+        bail!("The server did not confirm the expected command result.");
+    }
+    println!(
+        "Command {} was recorded as {}.",
+        result.command_id, result.state
+    );
     Ok(())
 }
 
