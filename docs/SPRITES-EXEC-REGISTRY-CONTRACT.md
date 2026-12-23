@@ -46,6 +46,7 @@ Implement these as short SQL transactions or single conditional statements. All 
 ## Stream and crash semantics
 
 - Keep the WebSocket attached for the command's lifetime whenever possible.
+- Renew the attachment lease both while waiting for socket events and while a consumer's backpressure pauses output delivery; the lease must not expire simply because a downstream reader is slow.
 - On transient socket loss, claim/retain the process record and reattach immediately using the saved remote session ID and last committed output offset.
 - The adapter advances the combined stdout/stderr byte offset after enqueueing each raw frame to the consumer-facing stream. A crash after enqueue but before the SQL offset commit can replay that frame after reattachment. This is an at-least-once boundary, not exactly-once delivery; Eve's current byte-stream interface has no acknowledgement hook with which to atomically commit consumer receipt. Never claim exactly-once semantics until a downstream offset/deduplication contract exists.
 - Never advance the offset before output is delivered. That would create unrecoverable gaps.
