@@ -63,8 +63,15 @@ async function readBody(request: Request): Promise<
   }
 }
 
-async function authenticateManager(request: Request) {
-  if (!sameOriginWhenPresent(request)) return { error: response({ error: "Request rejected." }, 403) } as const;
+type ManagerAuth =
+  | { readonly ok: true; readonly identity: { userSubject: string }; readonly tenantId: string }
+  | { readonly ok: false; readonly response: Response };
+
+async function authenticateManager(request: Request): Promise<ManagerAuth> {
+  if (!sameOriginWhenPresent(request)) {
+    return { ok: false, response: response({ error: "Request rejected." }, 403) };
+  }
+
   let identity: { userSubject: string } | null;
   try {
     identity = await authenticateNeonUser(request);
@@ -72,18 +79,22 @@ async function authenticateManager(request: Request) {
     const message = error instanceof Error ? error.message : "";
     const unauthorized = message.includes("invalid or expired");
     return {
-      error: response(
+      ok: false,
+      response: response(
         { error: unauthorized ? "Sign-in has expired." : "Sign-in verification is unavailable." },
         unauthorized ? 401 : 503,
       ),
-    } as const;
+    };
   }
-  if (!identity) return { error: response({ error: "Sign in to manage project capabilities." }, 401) } as const;
+  if (!identity) {
+    return { ok: false, response: response({ error: "Sign in to manage project capabilities." }, 401) };
+  }
+
   const tenantId = request.headers.get(TENANT_HEADER);
   if (!tenantId || !isValidTenantId(tenantId)) {
-    return { error: response({ error: "Select a valid tenant." }, 400) } as const;
+    return { ok: false, response: response({ error: "Select a valid tenant." }, 400) };
   }
-  return { identity, tenantId } as const;
+  return { ok: true, identity, tenantId };
 }
 
 function validObject(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -94,13 +105,18 @@ function validObject(value: unknown, keys: readonly string[]): value is Record<s
 /** Grant the only currently supported capability: read-only project discovery. */
 export async function POST(request: Request): Promise<Response> {
   const auth = await authenticateManager(request);
-  if ("error" in auth) return auth.error;
+  if (!auth.ok) return auth.response;
+
   const body = await readBody(request);
-  if (!body.ok) return response({ error: body.status === 413 ? "Request body is too large." : "Request body is invalid." }, body.status);
-  if (!validObject(body.value, ["projectId"]) ||
-      typeof body.value.projectId !== "string" || !UUID_PATTERN.test(body.value.projectId)) {
+  if (!body.ok) {
+    return response({ error: body.status === 413 ? "Request body is too large." : "Request body is invalid." }, body.status);
+  }
+  const value = body.value;
+  if (!validObject(value, ["projectId"]) ||
+      typeof value.projectId !== "string" || !UUID_PATTERN.test(value.projectId)) {
     return response({ error: "A valid project ID is required." }, 400);
   }
+  const projectId = value.projectId;
 
   try {
     const result = await withDatabaseTransaction(async (client) => {
@@ -110,7 +126,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       const grantId = await grantUnrealBridgeProjectDiscovery(client, {
         tenantId: auth.tenantId,
-        projectId: body.value.projectId as string,
+        projectId,
         grantId: randomUUID(),
         grantedBySubject: auth.identity.userSubject,
       });
@@ -127,14 +143,20 @@ export async function POST(request: Request): Promise<Response> {
 /** Revoke one discovery grant without changing the device or project registration. */
 export async function DELETE(request: Request): Promise<Response> {
   const auth = await authenticateManager(request);
-  if ("error" in auth) return auth.error;
+  if (!auth.ok) return auth.response;
+
   const body = await readBody(request);
-  if (!body.ok) return response({ error: body.status === 413 ? "Request body is too large." : "Request body is invalid." }, body.status);
-  if (!validObject(body.value, ["projectId", "grantId"]) ||
-      typeof body.value.projectId !== "string" || !UUID_PATTERN.test(body.value.projectId) ||
-      typeof body.value.grantId !== "string" || !UUID_PATTERN.test(body.value.grantId)) {
+  if (!body.ok) {
+    return response({ error: body.status === 413 ? "Request body is too large." : "Request body is invalid." }, body.status);
+  }
+  const value = body.value;
+  if (!validObject(value, ["projectId", "grantId"]) ||
+      typeof value.projectId !== "string" || !UUID_PATTERN.test(value.projectId) ||
+      typeof value.grantId !== "string" || !UUID_PATTERN.test(value.grantId)) {
     return response({ error: "Valid project and grant IDs are required." }, 400);
   }
+  const projectId = value.projectId;
+  const grantId = value.grantId;
 
   try {
     const result = await withDatabaseTransaction(async (client) => {
@@ -145,15 +167,15 @@ export async function DELETE(request: Request): Promise<Response> {
       const revoked = await revokeUnrealBridgeProjectDiscovery(
         client,
         auth.tenantId,
-        body.value.projectId as string,
-        body.value.grantId as string,
+        projectId,
+        grantId,
         auth.identity.userSubject,
       );
       return { authorized: true as const, revoked };
     });
     if (!result.authorized) return response({ error: "Only tenant owners and admins can revoke project capabilities." }, 403);
     if (!result.revoked) return response({ error: "The active discovery grant was not found." }, 404);
-    return response({ revoked: true, capability: "project:discover", grantId: body.value.grantId });
+    return response({ revoked: true, capability: "project:discover", grantId });
   } catch {
     return response({ error: "The project capability could not be revoked." }, 503);
   }
