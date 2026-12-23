@@ -1,5 +1,11 @@
 # Roadmap
 
+## 2026-12-23: visual system
+- [x] Apply a predominantly white and cool-gray spacecraft visual system to the web application, including sign-in, dashboard, workspace, chat, approvals, and OAuth surfaces.
+- [x] Apply matching light surfaces and silver trim to the native Android shell, agent workspace, and approval/question controls.
+- [ ] Verify the refreshed web and Android builds in CI and publish a new Preview deployment after successful verification.
+
+
 ## Phase 0: repository baseline
 - [x] Confirm repository was empty.
 - [x] Establish first recoverable Git commit.
