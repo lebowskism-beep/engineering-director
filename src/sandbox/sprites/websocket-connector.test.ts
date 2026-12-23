@@ -133,7 +133,8 @@ describe("Sprites authenticated WebSocket connector", () => {
   });
   it("buffers session_info frames received before the upgrade promise resolves", async () => {
     const fake = fakeSocket();
-    fake.socket.readyState = 0;
+    const mutableSocket = fake.socket as unknown as { readyState: number };
+    mutableSocket.readyState = 0;
     let resolveUpgrade!: () => void;
     const opened = new Promise<void>((resolve) => { resolveUpgrade = resolve; });
     const connector = createSpritesWebSocketConnector({
@@ -150,7 +151,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     fake.listeners.get("message")?.({
       data: JSON.stringify({ type: "session_info", session_id: "early-frame", tty: false }),
     });
-    fake.socket.readyState = 1;
+    mutableSocket.readyState = 1;
     resolveUpgrade();
 
     const connected = await connecting;
