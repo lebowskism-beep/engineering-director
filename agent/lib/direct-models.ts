@@ -31,6 +31,8 @@ export function createDirectAgentModelSelection(
         model: anthropic(modelId),
         modelContextWindowTokens: 1_000_000,
       };
+    default:
+      throw new Error(`Direct model "${modelId}" is not in the reviewed provider allowlist.`);
   }
 }
 
