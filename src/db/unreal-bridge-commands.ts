@@ -157,7 +157,7 @@ export async function claimUnrealBridgeCommand(
          AND (grant_record.expires_at IS NULL OR grant_record.expires_at > now())
        ORDER BY command.created_at, command.id
        LIMIT 1
-       FOR UPDATE OF command SKIP LOCKED
+       FOR UPDATE OF command, project, device, tenant, grant_record, membership SKIP LOCKED
      )
      UPDATE app.unreal_bridge_commands AS command
      SET state = 'claimed',
