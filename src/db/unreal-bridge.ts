@@ -88,8 +88,7 @@ export async function findActiveUnrealBridgeDeviceIdentity(
        AND device.status = 'active'
        AND tenant.status = 'active'
        AND membership.status = 'active'
-     LIMIT 1
-     FOR SHARE OF device, tenant, membership`,
+     LIMIT 1`,
     [tenantId, deviceId],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
@@ -118,19 +117,26 @@ export async function recordUnrealBridgeDeviceSeen(
     throw new Error("Unreal bridge device heartbeat requires valid tenant and device IDs.");
   }
   const result = await client.query(
-    `UPDATE app.unreal_bridge_devices
+    `UPDATE app.unreal_bridge_devices AS device
      SET last_seen_at = now()
-     WHERE tenant_id = $1::uuid
-       AND id = $2::uuid
-       AND status = 'active'
-     RETURNING id`,
+     FROM app.tenants AS tenant
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = tenant.id
+     WHERE device.tenant_id = $1::uuid
+       AND device.id = $2::uuid
+       AND device.status = 'active'
+       AND tenant.id = device.tenant_id
+       AND tenant.status = 'active'
+       AND membership.tenant_id = device.tenant_id
+       AND membership.user_subject = device.user_subject
+       AND membership.status = 'active'
+     RETURNING device.id`,
     [tenantId, deviceId],
   );
   if (result.rowCount !== 1) {
     throw new Error("The authenticated Unreal bridge device is no longer active.");
   }
 }
-
 /** Register opaque project metadata for an active paired device. No local path is accepted. */
 export async function registerUnrealBridgeProject(
   client: DatabaseTransactionClient,
