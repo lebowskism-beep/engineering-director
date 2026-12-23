@@ -34,6 +34,7 @@ Voice, text, and future interfaces are clients of the same authenticated agent/s
 - Honest about limits: do not invent capabilities or promise unrestricted device control, infinite context, or unlimited compute. Avoid arbitrary product restrictions and explain genuine platform/provider limits.
 - Safe by design: permissions and confirmation gates are enforced outside model-generated text and code.
 - Extensible: provider-neutral interfaces allow model, voice, execution, and device adapters to evolve independently.
+- Free by default: the normal product path must remain usable without paid services or upgrades. Paid provider access, hosted compute, integrations, and higher resource tiers may be offered as optional upgrades, but must be clearly disclosed and explicitly selected before provisioning or metered use. Never silently upgrade a plan, provision paid resources, or incur charges.
 
 ## Scope boundary
 
