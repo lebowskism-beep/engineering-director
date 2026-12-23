@@ -55,7 +55,7 @@ describe("authorizeUnrealBridgeRequest", () => {
       { rows: [{ publicKeyPem: keys.publicKeyPem }], rowCount: 1 },
       { rows: [{ device_id: deviceId }], rowCount: 1 },
     ]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: true, request: signed.request });
     expect(db.query).toHaveBeenCalledTimes(2);
   });
@@ -64,7 +64,7 @@ describe("authorizeUnrealBridgeRequest", () => {
     const keys = createUnrealBridgeDeviceKeyPair();
     const signed = signUnrealBridgeRequest(request(), keys.privateKeyPem);
     const db = client([{ rows: [], rowCount: 0 }]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: false, reason: "device_not_authorized" });
     expect(db.query).toHaveBeenCalledTimes(1);
   });
@@ -77,7 +77,7 @@ describe("authorizeUnrealBridgeRequest", () => {
       { rows: [{ device_id: deviceId }], rowCount: 1 },
       { rows: [], rowCount: 0 },
     ]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: false, reason: "grant_denied" });
   });
 
@@ -86,7 +86,7 @@ describe("authorizeUnrealBridgeRequest", () => {
     const otherKeys = createUnrealBridgeDeviceKeyPair();
     const signed = signUnrealBridgeRequest(request(), otherKeys.privateKeyPem);
     const db = client([{ rows: [{ publicKeyPem: keys.publicKeyPem }], rowCount: 1 }]);
-    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, signed, now))
+    await expect(authorizeUnrealBridgeRequest(db.asClient, tenantId, "user-subject-1", signed, now))
       .resolves.toEqual({ ok: false, reason: "invalid_signature" });
     expect(db.query).toHaveBeenCalledTimes(1);
   });
