@@ -1,5 +1,6 @@
 import {
   createRemoteJWKSet,
+  decodeProtectedHeader,
   jwtVerify,
   type JWTVerifyGetKey,
 } from "jose";
@@ -59,6 +60,72 @@ function getJwks(): ReturnType<typeof createRemoteJWKSet> {
   return cachedJwks;
 }
 
+function getAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const configuredUrl = env.NEON_AUTH_BASE_URL;
+  if (!configuredUrl) {
+    throw new Error("Neon Managed Better Auth base URL is not configured.");
+  }
+  let url: URL;
+  try {
+    url = new URL(configuredUrl);
+  } catch {
+    throw new Error("Neon Managed Better Auth base URL is invalid.");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("Neon Managed Better Auth base URL must be a clean HTTPS URL.");
+  }
+  return url.href.replace(/\\/+$/, "");
+}
+
+export interface NeonOAuthVerificationConfig {
+  issuer: string;
+  resource: string;
+  clientIds: readonly string[];
+}
+
+function getOAuthVerificationConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): NeonOAuthVerificationConfig {
+  const issuer = getAuthBaseUrl(env);
+  const resourceValue = env.NEON_AUTH_OAUTH_RESOURCE;
+  const configuredClientIds =
+    env.NEON_AUTH_OAUTH_CLIENT_IDS ?? env.NEON_AUTH_OAUTH_CLIENT_ID ?? "";
+
+  let resourceUrl: URL;
+  try {
+    if (!resourceValue) throw new Error("missing resource");
+    resourceUrl = new URL(resourceValue);
+  } catch {
+    throw new Error("Neon OAuth protected-resource URL is not configured or is invalid.");
+  }
+  if (
+    resourceUrl.protocol !== "https:" ||
+    resourceUrl.username ||
+    resourceUrl.password ||
+    resourceUrl.search ||
+    resourceUrl.hash ||
+    resourceUrl.origin === new URL(issuer).origin
+  ) {
+    throw new Error("Neon OAuth protected-resource URL must be a distinct, clean HTTPS URL.");
+  }
+
+  const clientIds = configuredClientIds
+    .split(",")
+    .map((clientId) => clientId.trim())
+    .filter(Boolean);
+  if (clientIds.length === 0) {
+    throw new Error("No approved Neon OAuth client IDs are configured.");
+  }
+
+  return { issuer, resource: resourceUrl.href.replace(/\\/+$/, ""), clientIds };
+}
+
 function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
   const configuredUrl = env.NEON_AUTH_BASE_URL;
   if (!configuredUrl) {
@@ -98,6 +165,11 @@ export async function verifyNeonAccessToken(
   issuer: string,
   audience: string = issuer,
 ): Promise<{ userSubject: string }> {
+  const header = decodeProtectedHeader(token);
+  if (header.typ === "at+jwt") {
+    throw new Error("OAuth resource access tokens require the OAuth token verifier.");
+  }
+
   const { payload } = await jwtVerify(token, jwks, {
     algorithms: ["EdDSA"],
     issuer,
@@ -116,6 +188,49 @@ export async function verifyNeonAccessToken(
   return { userSubject: payload.sub };
 }
 
+export async function verifyNeonOAuthAccessToken(
+  token: string,
+  jwks: JWTVerifyGetKey,
+  config: NeonOAuthVerificationConfig,
+): Promise<{ userSubject: string; clientId: string; scopes: string[] }> {
+  const header = decodeProtectedHeader(token);
+  if (header.typ !== "at+jwt" || header.alg !== "EdDSA") {
+    throw new Error("Neon OAuth access token must use typ at+jwt and EdDSA.");
+  }
+
+  const { payload } = await jwtVerify(token, jwks, {
+    algorithms: ["EdDSA"],
+    issuer: config.issuer,
+    audience: config.resource,
+    requiredClaims: ["iss", "aud", "sub", "exp", "client_id"],
+  });
+
+  if (
+    typeof payload.sub !== "string" ||
+    payload.sub.length < 1 ||
+    payload.sub.length > MAX_USER_SUBJECT_LENGTH
+  ) {
+    throw new Error("Neon OAuth access token has an invalid subject.");
+  }
+
+  if (
+    typeof payload.client_id !== "string" ||
+    !config.clientIds.includes(payload.client_id)
+  ) {
+    throw new Error("Neon OAuth access token was issued to an unapproved client.");
+  }
+
+  const scopes = typeof payload.scope === "string"
+    ? payload.scope.split(" ").filter(Boolean)
+    : [];
+
+  return {
+    userSubject: payload.sub,
+    clientId: payload.client_id,
+    scopes,
+  };
+}
+
 /**
  * Authenticates a Neon Managed Better Auth bearer token and binds it to one
  * active application tenant membership. principalId includes tenant scope so
@@ -124,9 +239,11 @@ export async function verifyNeonAccessToken(
 export interface NeonManagedAuthOptions {
   /** Test seam for a local JWKS. Production uses NEON_AUTH_JWKS_URL. */
   jwks?: JWTVerifyGetKey;
-  /** Test seam for the expected Neon Auth issuer and audience. */
+  /** Test seam for the expected Neon Auth session issuer and audience. */
   issuer?: string;
   audience?: string;
+  /** Test seam for the separate Neon OAuth resource-token profile. */
+  oauth?: NeonOAuthVerificationConfig;
   /** Skip workspace selection for tenant-level APIs such as workspace listing. */
   workspaceSelection?: "enforce" | "skip";
   /** Test seam for explicit tenant membership lookup. */
@@ -187,6 +304,7 @@ export async function authenticateNeonUser(
   jwksOverride?: JWTVerifyGetKey,
   issuerOverride?: string,
   audienceOverride?: string,
+  oauthConfigOverride?: NeonOAuthVerificationConfig,
 ): Promise<{ userSubject: string } | null> {
   const token = readBearerToken(request);
   if (!token) return null;
@@ -211,6 +329,38 @@ export async function authenticateNeonUser(
     });
   }
 
+  let tokenType: string | undefined;
+  try {
+    tokenType = decodeProtectedHeader(token).typ;
+  } catch {
+    throw new UnauthenticatedError({
+      code: "invalid_bearer_token",
+      message: "Your sign-in token is invalid or expired. Sign in again.",
+    });
+  }
+
+  if (tokenType === "at+jwt") {
+    let oauthConfig: NeonOAuthVerificationConfig;
+    try {
+      oauthConfig = oauthConfigOverride ?? getOAuthVerificationConfig();
+    } catch {
+      throw new HttpError(503, {
+        code: "authentication_unavailable",
+        message: "OAuth access-token verification is not configured. Try again shortly.",
+      });
+    }
+
+    try {
+      const identity = await verifyNeonOAuthAccessToken(token, jwks, oauthConfig);
+      return { userSubject: identity.userSubject };
+    } catch {
+      throw new UnauthenticatedError({
+        code: "invalid_bearer_token",
+        message: "Your sign-in token is invalid or expired. Sign in again.",
+      });
+    }
+  }
+
   try {
     return await verifyNeonAccessToken(token, jwks, issuer, audienceOverride ?? issuer);
   } catch {
@@ -223,7 +373,13 @@ export async function authenticateNeonUser(
 
 export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Request> {
   return async (request) => {
-    const identity = await authenticateNeonUser(request, options.jwks, options.issuer, options.audience);
+    const identity = await authenticateNeonUser(
+      request,
+      options.jwks,
+      options.issuer,
+      options.audience,
+      options.oauth,
+    );
     if (!identity) return null;
     const userSubject = identity.userSubject;
 
