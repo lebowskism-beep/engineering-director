@@ -26,9 +26,22 @@ export function createDirectAgentModelSelection(
         model: openai(modelId),
         modelContextWindowTokens: 1_050_000,
       };
+    case "openai/gpt-6.3-astra":
+    case "openai/gpt-6.2-sol":
+    case "openai/gpt-6.1-terra":
+    case "openai/gpt-6-luna":
+      return {
+        model: openai(modelId),
+        modelContextWindowTokens: 1_050_000,
+      };
     case "anthropic/claude-sonnet-5.5":
       return {
         model: anthropic("claude-sonnet-5-5"),
+        modelContextWindowTokens: 1_000_000,
+      };
+    case "anthropic/claude-sonnet-5.6":
+      return {
+        model: anthropic("claude-sonnet-5-6"),
         modelContextWindowTokens: 1_000_000,
       };
     default:
