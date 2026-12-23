@@ -103,11 +103,13 @@ describe("local Ollama agent model provider", () => {
     );
 
     const selection = await createVerifiedLocalAgentModelSelection(
-      validEnvironment,
+      { ...validEnvironment, ED_LOCAL_MODEL_API_KEY: "gateway-test-secret" },
       fetch,
     );
 
     expect(selection.model.modelId).toBe("qwen3.5:9b");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization"))
+      .toBe("Bearer gateway-test-secret");
     expect(fetch).toHaveBeenCalledOnce();
     expect(String(fetch.mock.calls[0]?.[0])).toBe(
       "http://127.0.0.1:11434/api/show",
