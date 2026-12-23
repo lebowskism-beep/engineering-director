@@ -207,7 +207,7 @@ The feature branch now includes the durable storage foundation for explicit comp
 - The completion operation inserts the device and consumes the session in one SQL statement. Callers must verify the secret and Ed25519 proof while holding the session row lock, and must execute completion inside the same database transaction. If device insertion fails, the transaction must roll back the session consumption.
 - PostgreSQL regression coverage and TypeScript unit tests are included in CI.
 
-This is a persistence layer only. The authenticated pairing-start endpoint, secret-protected completion endpoint, proof-verification orchestration, device revocation API, native companion UX, and OS credential storage are not implemented yet. The migration is feature-branch code and must not be applied to production without separate approval. Expired pairing-session retention cleanup also remains to be scheduled as trusted server-side maintenance.
+This paragraph describes the original persistence-only migration milestone and is superseded by the implementation above: authenticated pairing, proof verification, device revocation, native companion OS credential storage, and signed HTTPS polling are now implemented. Physical-host credential-store verification, scheduled retention cleanup, and a packaged companion release remain outstanding. The migrations remain feature-branch code and have not been applied to production.
 
 
 ## Pairing API milestone
@@ -240,7 +240,7 @@ A device revocation immediately removes its eligibility from the existing active
 - Device revocation remains available through `POST /api/unreal/bridge/devices/revoke`.
 - Added TypeScript unit/route tests and PostgreSQL regression coverage for device display-name constraints and preservation through pairing. CI applies migration 0012 and runs its database regression test.
 
-This is API and persistence support only. A visible device-management screen, local companion application, OS credential storage, authenticated outbound companion transport, and live device connection/revocation test remain outstanding.
+This earlier API milestone has since been extended with the device-management UI, native Rust companion, OS credential storage, and signed outbound HTTPS polling. Physical-device installation, live revocation behavior, and persistent push/IPC transport remain outstanding.
 
 
 ## Companion device management UI milestone
@@ -251,7 +251,7 @@ This is API and persistence support only. A visible device-management screen, lo
 - The panel clears stale device data when the selected tenant changes and does not request device inventory for non-admin roles.
 - The UI states plainly that the live authenticated connection and Unreal Editor integration are not yet available.
 
-This is device management UI only. It does not provide a desktop companion, OS key storage, QR/pairing workflow, authenticated outbound transport, or Unreal Editor automation.
+The device-management UI is now paired with the native Rust companion, OS credential storage, one-time pairing workflow, and authenticated outbound HTTPS polling. It still does not provide Unreal Editor automation or persistent push/IPC transport.
 
 
 ## Dashboard pairing handoff milestone
