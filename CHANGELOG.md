@@ -1,3 +1,9 @@
+## Sprites process lifecycle hardening (2026-12-23)
+
+- Keep attachment leases renewed while stdout/stderr backpressure pauses the WebSocket pump.
+- Give remote process termination its own bounded request so an already-aborted execution signal cannot cancel the cleanup request.
+- Added regression coverage for blocked output consumers and abort-triggered remote termination.
+
 ## Sprites Node WebSocket transport (2026-12-23)
 
 - Added Undici as a direct runtime dependency and implemented a Node-only WebSocket factory that sends the required Bearer and API-version handshake headers.
