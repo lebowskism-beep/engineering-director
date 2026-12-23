@@ -28,6 +28,7 @@ import { LiveVoiceControls } from "./LiveVoiceControls";
 import { OfflineSpeechControls } from "./OfflineSpeechControls";
 import { handleLiveVoiceTask } from "./voice-task-handler";
 import type { LiveVoiceController } from "./LiveVoiceSession";
+import { mobileSessionStorageKey, mobileVoiceTranscriptStorageKey } from "../../src/mobile/session-storage.js";
 import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   appendLiveVoiceTaskContext,
@@ -37,13 +38,7 @@ import {
   type LiveTranscriptDelta,
 } from "../../src/mobile/live-voice-protocol";
 
-const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
 const VOICE_STORAGE_KEY = "engineering-director.android.voice.v1";
-const VOICE_TRANSCRIPT_STORAGE_KEY = "engineering-director.android.voice-transcript.v1";
-
-function voiceTranscriptStorageKey(tenantId: string, scope: string): string {
-  return VOICE_TRANSCRIPT_STORAGE_KEY + ":" + encodeURIComponent(tenantId) + ":" + encodeURIComponent(scope);
-}
 
 type ChatLine = {
   id: string;
@@ -155,6 +150,7 @@ function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
 export function AgentWorkspace(props: Props) {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const activeSessionStorageKey = mobileSessionStorageKey(props.tenantId, props.workspaceId);
   const [draft, setDraft] = useState("");
   const [voiceId, setVoiceId] = useState<LiveVoiceId>("marin");
   const [voiceTranscript, setVoiceTranscript] = useState<LiveTranscriptDelta[]>([]);
@@ -214,6 +210,14 @@ export function AgentWorkspace(props: Props) {
 
   useEffect(() => {
     let active = true;
+    setSessionId(null);
+    setLines([]);
+    setInteractions([]);
+    setAwaitingSettlementIds([]);
+    setStatus("Restoring your saved agent session…");
+    setError(null);
+    viewRef.current = emptySessionView();
+    lifecycleRef.current = createInteractionLifecycle();
     setVoiceTranscriptReady(false);
     setVoiceTranscriptScope(null);
     setVoiceTranscript([]);
@@ -221,7 +225,7 @@ export function AgentWorkspace(props: Props) {
     async function restore() {
       let savedId: string | null = null;
       try {
-        savedId = await props.storage.getItemAsync(SESSION_STORAGE_KEY);
+        savedId = await props.storage.getItemAsync(activeSessionStorageKey);
       } catch {
         // Continue with a device-local draft transcript if the session pointer is unavailable.
       }
@@ -230,7 +234,7 @@ export function AgentWorkspace(props: Props) {
       const transcriptScope = savedId ?? "draft";
       try {
         const savedTranscript = await props.storage.getItemAsync(
-          voiceTranscriptStorageKey(props.tenantId, transcriptScope),
+          mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, transcriptScope),
         );
         if (!active) return;
         setVoiceTranscript(parseStoredVoiceTranscript(savedTranscript));
@@ -267,11 +271,11 @@ export function AgentWorkspace(props: Props) {
     }
     void restore();
     return () => { active = false; };
-  }, [client, props.storage, props.tenantId]);
+  }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId]);
 
   useEffect(() => {
     if (!voiceTranscriptReady || !voiceTranscriptScope) return;
-    const key = voiceTranscriptStorageKey(props.tenantId, voiceTranscriptScope);
+    const key = mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, voiceTranscriptScope);
     const serialized = JSON.stringify(voiceTranscript);
     transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
       .catch(() => undefined)
@@ -279,7 +283,7 @@ export function AgentWorkspace(props: Props) {
       .catch(() => {
         setError("The voice transcript could not be saved securely on this device.");
       });
-  }, [props.storage, props.tenantId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
+  }, [props.storage, props.tenantId, props.workspaceId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
 
   const consume = useCallback(async (
     response: { stream(): AsyncIterable<SessionStreamEvent> },
@@ -371,11 +375,11 @@ export function AgentWorkspace(props: Props) {
         setVoiceTranscriptScope(session.id);
         transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
           .catch(() => undefined)
-          .then(() => props.storage.deleteItemAsync(voiceTranscriptStorageKey(props.tenantId, "draft")))
+          .then(() => props.storage.deleteItemAsync(mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, "draft")))
           .catch(() => {
             setError("The previous voice transcript draft could not be cleared from this device.");
           });
-        await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
+        await props.storage.setItemAsync(activeSessionStorageKey, session.id);
       }
       setStatus("Agent is working…");
       const result = await consume(response, onProgress);
@@ -391,7 +395,7 @@ export function AgentWorkspace(props: Props) {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [client, consume, props.storage, props.tenantId, sessionId, submittingInteractionId]);
+  }, [activeSessionStorageKey, client, consume, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId]);
 
   const send = useCallback(async () => {
     const message = draft.trim();
@@ -483,8 +487,8 @@ export function AgentWorkspace(props: Props) {
     try {
       await transcriptWriteQueueRef.current.catch(() => undefined);
       const oldScope = voiceTranscriptScope ?? sessionId ?? "draft";
-      await props.storage.deleteItemAsync(voiceTranscriptStorageKey(props.tenantId, oldScope));
-      await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
+      await props.storage.deleteItemAsync(mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, oldScope));
+      await props.storage.deleteItemAsync(activeSessionStorageKey);
       pendingVoiceDelegationRef.current = null;
       pendingVoiceControllerRef.current = null;
       viewRef.current = emptySessionView();
@@ -501,7 +505,7 @@ export function AgentWorkspace(props: Props) {
     } catch {
       setError("Could not clear the saved session pointer or local voice transcript.");
     }
-  }, [busy, props.storage, props.tenantId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
+  }, [activeSessionStorageKey, busy, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
 
   return (
     <View style={styles.panel}>

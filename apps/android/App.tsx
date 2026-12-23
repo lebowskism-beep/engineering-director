@@ -370,6 +370,7 @@ export default function App() {
                 {agentStatus ? <Text style={styles.success}>{agentStatus}</Text> : null}
                 {selectedWorkspace && selectedTenant && authClient && apiBaseUrl ? (
                   <AgentWorkspace
+                    key={`${selectedTenant.tenantId}:${selectedWorkspace.workspaceId}`}
                     baseUrl={apiBaseUrl}
                     getAccessToken={getMobileAccessToken}
                     tenantId={selectedTenant.tenantId}
