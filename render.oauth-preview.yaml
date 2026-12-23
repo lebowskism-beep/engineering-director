@@ -8,7 +8,7 @@ services:
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build:oauth-pages
     startCommand: pnpm exec next start apps/oauth-pages --hostname 0.0.0.0
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
