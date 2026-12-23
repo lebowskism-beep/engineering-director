@@ -17,6 +17,8 @@ vi.mock("../../../../lib/auth/server", () => ({
 
 import { DELETE, GET, PATCH, POST, PUT } from "./route";
 
+const routeContext = {} as Parameters<typeof GET>[1];
+
 describe("Neon Managed Auth route cache policy", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -32,7 +34,7 @@ describe("Neon Managed Auth route cache policy", () => {
     mocks.handlers.GET.mockResolvedValueOnce(
       Response.redirect("https://example.test/auth/callback", 302),
     );
-    const response = await GET(new Request("https://example.test/api/auth/sign-in"));
+    const response = await GET(new Request("https://example.test/api/auth/sign-in"), routeContext);
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("https://example.test/auth/callback");
