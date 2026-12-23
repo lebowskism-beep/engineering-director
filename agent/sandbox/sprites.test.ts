@@ -53,14 +53,16 @@ function setup(overrides: {
     return processResult();
   });
   const registerSession = vi.fn(async () => undefined);
+  const finishSessionProcesses = vi.fn(async () => 0);
   const implementation = createSpritesSandboxImplementation({
     token: "test-token",
     controlPlane,
     execAdapter: { spawn },
     resolveCaller: () => caller,
     registerSession,
+    finishSessionProcesses,
   });
-  return { implementation, controlPlane, spawn, inputs, registerSession };
+  return { implementation, controlPlane, spawn, inputs, registerSession, finishSessionProcesses };
 }
 
 describe("Sprites Eve session sandbox provider", () => {
@@ -136,8 +138,8 @@ describe("Sprites Eve session sandbox provider", () => {
     expect(controlPlane.resume).not.toHaveBeenCalled();
   });
 
-  it("stops compute on idle and deletes the exact session resource at session end", async () => {
-    const { implementation, controlPlane } = setup();
+  it("stops compute and fences active process records on idle and session end", async () => {
+    const { implementation, controlPlane, finishSessionProcesses } = setup();
     const started = await implementation.start(ctx, undefined, artifact);
 
     await implementation.onSessionIdle(ctx, started.state, {});
@@ -151,6 +153,41 @@ describe("Sprites Eve session sandbox provider", () => {
       namespace: caller.tenantId,
       sessionId: ctx.session.id,
     }, undefined);
+    expect(finishSessionProcesses).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      tenantId: caller.tenantId,
+      eveSessionId: ctx.session.id,
+      spriteId: sprite.id,
+      spriteName: sprite.name,
+      externalGroupId: sprite.externalGroupId,
+      outcome: "lost",
+      errorCode: "sandbox_idle_stopped",
+    }));
+    expect(finishSessionProcesses).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      tenantId: caller.tenantId,
+      eveSessionId: ctx.session.id,
+      spriteId: sprite.id,
+      spriteName: sprite.name,
+      externalGroupId: sprite.externalGroupId,
+      outcome: "lost",
+      errorCode: "sandbox_session_ended",
+    }));
+  });
+
+  it("rejects command working directories outside the configured workspace", async () => {
+    const { implementation, spawn } = setup();
+    const started = await implementation.start(ctx, undefined, artifact);
+
+    await expect(started.connection.spawn({
+      command: "pwd",
+      env: {},
+      workingDirectory: "/home/sprite/.ssh",
+    })).rejects.toThrow("must stay inside the workspace");
+    await expect(started.connection.spawn({
+      command: "pwd",
+      env: {},
+      workingDirectory: "/home/sprite/workspace/../.ssh",
+    })).rejects.toThrow("invalid");
+    expect(spawn).toHaveBeenCalledTimes(1);
   });
 
   it("refuses to silently ignore authored sandbox files during template preparation", async () => {
