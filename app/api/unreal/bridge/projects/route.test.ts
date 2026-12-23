@@ -32,6 +32,7 @@ const projects = [{
   displayName: "My Unreal Game",
   registeredAt: 1_800_000_000_000,
   activeGrantCount: 0,
+  discoveryGrantId: null,
 }];
 
 function request(headers: Record<string, string> = {}) {
