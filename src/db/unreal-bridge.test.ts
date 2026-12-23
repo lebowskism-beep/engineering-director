@@ -51,8 +51,7 @@ describe("Unreal bridge database authorization", () => {
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
     expect(sql).toContain("membership.status = 'active'");
     expect(sql).toContain("device.status = 'active'");
-    expect(sql).toContain("FOR SHARE OF device, tenant, membership");
-    expect(sql).toContain("SET last_seen_at = now()");
+    expect(sql).not.toContain("FOR SHARE");
     expect(values).toEqual([tenantId, deviceId]);
   });
 
@@ -62,6 +61,8 @@ describe("Unreal bridge database authorization", () => {
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
     expect(sql).toContain("SET last_seen_at = now()");
     expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("tenant.status = 'active'");
+    expect(sql).toContain("membership.status = 'active'");
     expect(values).toEqual([tenantId, deviceId]);
   });
 
