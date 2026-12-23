@@ -5,6 +5,7 @@ export type SpritesExecOutputFrame =
 
 export interface SpritesExecSessionInfo {
   readonly sessionId: string;
+  readonly tty: false;
 }
 
 function asBytes(input: Uint8Array | ArrayBuffer): Uint8Array {
@@ -57,12 +58,13 @@ export function decodeSpritesExecSessionInfo(input: string): SpritesExecSessionI
     Array.isArray(value) ||
     Reflect.get(value, "type") !== "session_info" ||
     typeof Reflect.get(value, "session_id") !== "string" ||
-    Reflect.get(value, "session_id").length === 0
+    Reflect.get(value, "session_id").length === 0 ||
+    Reflect.get(value, "tty") !== false
   ) {
     throw new Error("Sprites exec WebSocket did not provide a valid session_info message.");
   }
 
-  return { sessionId: Reflect.get(value, "session_id") as string };
+  return { sessionId: Reflect.get(value, "session_id") as string, tty: false };
 }
 
 /** Encodes stdin bytes using the Sprites 2 exec channel marker. */
