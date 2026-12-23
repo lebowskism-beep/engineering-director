@@ -11,7 +11,7 @@ const sessionId = "92000000-0000-4000-8000-000000000011";
 const tenantId = "91000000-0000-4000-8000-000000000011";
 const deviceId = "93000000-0000-4000-8000-000000000011";
 const now = 1_800_000_000_000;
-const publicKeyPem = "-----BEGIN PUBLIC KEY-----\\n" + "A".repeat(44) + "\\n-----END PUBLIC KEY-----";
+const publicKeyPem = "-----BEGIN PUBLIC KEY-----\n" + "A".repeat(44) + "\n-----END PUBLIC KEY-----";
 
 function createClient(rows: unknown[] = [], rowCount = rows.length) {
   const query = vi.fn(async () => ({ rows, rowCount }));
