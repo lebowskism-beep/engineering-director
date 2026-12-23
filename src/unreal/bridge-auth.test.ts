@@ -89,6 +89,26 @@ describe("authenticated Unreal bridge v2 requests", () => {
     )).resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
   });
 
+  it("signs and verifies a tenant-bound command poll request", async () => {
+    const request: Extract<UnrealBridgeV2Request, { command: "poll-commands" }> = {
+      protocolVersion: 2,
+      requestId: "b31e6c90-4d21-4b76-8c2a-9f10d3e5b7c9",
+      deviceId,
+      tenantId: "10000000-0000-4000-8000-000000000001",
+      issuedAt: now,
+      expiresAt: now + 30_000,
+      nonce: "zyxwvutsrqponmlkjihgfedcba9876543210_-",
+      command: "poll-commands",
+    };
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const signed = signUnrealBridgeRequest(request, keys.privateKeyPem);
+    await expect(verifyUnrealBridgeSignedRequest(signed, keys.publicKeyPem, async () => true, now))
+      .resolves.toEqual({ ok: true, request });
+    const tampered = { ...signed, request: { ...signed.request, tenantId: "50000000-0000-4000-8000-000000000005" } };
+    await expect(verifyUnrealBridgeSignedRequest(tampered, keys.publicKeyPem, async () => true, now))
+      .resolves.toMatchObject({ ok: false, reason: "invalid_signature" });
+  });
+
   it("authenticates a capabilities request without a project grant", async () => {
     const request = capabilitiesRequest();
     const keys = createUnrealBridgeDeviceKeyPair();
