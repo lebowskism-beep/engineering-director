@@ -62,6 +62,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isSamePath(left: string, right: string): boolean {
+  return path.relative(left, right) === "" && path.relative(right, left) === "";
+}
+
 function isWithinRoot(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative === "" ||
@@ -152,6 +156,9 @@ async function inspectInstallation(
       return { ok: false, warning: { code: "engine_root_unavailable", path: manifest.InstallLocation } };
     }
     root = await realpath(manifest.InstallLocation);
+    if (!isSamePath(path.resolve(manifest.InstallLocation), root)) {
+      return { ok: false, warning: { code: "engine_root_unavailable", path: manifest.InstallLocation } };
+    }
     const canonicalInfo = await stat(root);
     if (!canonicalInfo.isDirectory()) {
       return { ok: false, warning: { code: "engine_root_unavailable", path: manifest.InstallLocation } };
@@ -161,6 +168,14 @@ async function inspectInstallation(
   }
 
   const buildVersionPath = path.join(root, "Engine", "Build", "Build.version");
+  try {
+    const canonicalBuildVersionPath = await realpath(buildVersionPath);
+    if (!isWithinRoot(root, canonicalBuildVersionPath)) {
+      return { ok: false, warning: { code: "build_version_invalid", path: buildVersionPath } };
+    }
+  } catch {
+    return { ok: false, warning: { code: "build_version_invalid", path: buildVersionPath } };
+  }
   const buildVersionText = await readBoundedRegularFile(buildVersionPath, MAX_BUILD_VERSION_BYTES);
   if (buildVersionText === null) {
     return { ok: false, warning: { code: "build_version_invalid", path: buildVersionPath } };
@@ -180,23 +195,28 @@ async function inspectInstallation(
   const minor = buildValue.MinorVersion;
   const patch = buildValue.PatchVersion;
   const changelist = buildValue.Changelist;
+  const appVersion = /^UE_([0-9]+)\\.([0-9]+)(?:\\.[0-9]+)?$/.exec(manifest.AppName);
   if (
     !Number.isSafeInteger(major) || (major as number) < 1 ||
     !Number.isSafeInteger(minor) || (minor as number) < 0 ||
     !Number.isSafeInteger(patch) || (patch as number) < 0 ||
-    (changelist !== undefined && (!Number.isSafeInteger(changelist) || (changelist as number) < 0))
+    (changelist !== undefined && (!Number.isSafeInteger(changelist) || (changelist as number) < 0)) ||
+    !appVersion ||
+    Number(appVersion[1]) !== major ||
+    Number(appVersion[2]) !== minor
   ) {
     return { ok: false, warning: { code: "build_version_invalid", path: buildVersionPath } };
   }
 
   const editorExecutable = path.join(root, editorRelativePath(platform));
+  let canonicalEditorExecutable: string;
   try {
     const editorInfo = await lstat(editorExecutable);
     if (!editorInfo.isFile() || editorInfo.isSymbolicLink()) {
       return { ok: false, warning: { code: "editor_executable_missing", path: editorExecutable } };
     }
-    const canonicalEditor = await realpath(editorExecutable);
-    if (!isWithinRoot(root, canonicalEditor)) {
+    canonicalEditorExecutable = await realpath(editorExecutable);
+    if (!isWithinRoot(root, canonicalEditorExecutable)) {
       return { ok: false, warning: { code: "editor_executable_missing", path: editorExecutable } };
     }
   } catch {
@@ -207,7 +227,7 @@ async function inspectInstallation(
     ok: true,
     installation: {
       root,
-      editorExecutable,
+      editorExecutable: canonicalEditorExecutable,
       version: `${major}.${minor}.${patch}`,
       majorVersion: major as number,
       minorVersion: minor as number,
@@ -248,7 +268,12 @@ export async function discoverUnrealEngineInstallations(
         warnings.push({ code: "manifest_directory_unavailable", path: directory });
         continue;
       }
-      entries = await opendir(directory);
+      const canonicalDirectory = await realpath(directory);
+      if (!isSamePath(path.resolve(directory), canonicalDirectory)) {
+        warnings.push({ code: "manifest_directory_unavailable", path: directory });
+        continue;
+      }
+      entries = await opendir(canonicalDirectory);
     } catch {
       warnings.push({ code: "manifest_directory_unavailable", path: directory });
       continue;

@@ -6,7 +6,11 @@ import { discoverUnrealEngineInstallations } from "./engine-installation-discove
 
 const temporaryDirectories: string[] = [];
 
-async function fixture(appName = "UE_5.5", version = { MajorVersion: 5, MinorVersion: 5, PatchVersion: 2, Changelist: 12345678 }) {
+async function fixture(
+  appName = "UE_5.5",
+  version: { MajorVersion: number; MinorVersion: number; PatchVersion: number; Changelist?: number } =
+    { MajorVersion: 5, MinorVersion: 5, PatchVersion: 2, Changelist: 12345678 },
+) {
   const base = await mkdtemp(path.join(os.tmpdir(), "unreal-engine-discovery-"));
   temporaryDirectories.push(base);
   const manifests = path.join(base, "Manifests");
