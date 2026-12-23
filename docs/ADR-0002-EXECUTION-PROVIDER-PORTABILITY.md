@@ -126,3 +126,25 @@ Current documentation reviewed:
 - https://www.daytona.io/docs/en/limits/
 - https://www.daytona.com/pricing
 - https://www.daytona.io/docs/sandboxes
+
+
+## Eve session-sandbox provider boundary (2026-12-23)
+
+The repository has two distinct sandbox integrations, and migrating only one does not complete the Vercel exit:
+
+1. **Disposable execution provider** — `src/sandbox/execution-provider.ts` is the application-owned contract used for isolated test execution, npm artifact creation, and snapshot-backed offline installation. It creates short-lived disposable environments and returns opaque provider snapshot IDs.
+2. **Eve session workspace provider** — `agent/sandbox.ts` currently selects Eve's `VercelSandbox.environment()` for hosted agent sessions. This is the longer-lived per-session workspace used by agent tools between turns. It is a separate lifecycle and API contract.
+
+The pinned Eve 1.24.0 source exposes the public `eve/sandbox/provider` entry point, including `defineSandboxProvider`, `SandboxConnection`, and lifecycle hooks for `prepare`, idempotent `start`, cross-process `resume`, `onSessionIdle`, and `onSessionEnd`. A custom provider can therefore bridge Eve session workspaces to an independent remote VM service without forking Eve or pretending the disposable execution contract is sufficient.
+
+**Required design for the Eve adapter:**
+- Use the Eve session ID only as a namespaced, opaque provider identity. Tenant ownership and authorization remain in the application database and Eve auth layer.
+- Implement start as a provider-side idempotent upsert so concurrent or cross-process opens cannot create duplicate machines for one Eve session.
+- Persist only versioned, non-secret provider state in Eve's durable session state; resolve remote resource IDs server-side and verify ownership before every operation.
+- Implement resume without silently recreating a missing machine; report the provider's session-gone condition so recovery is explicit and auditable.
+- Implement idle stop while preserving the durable workspace, and idempotent end/delete cleanup with a reconciliation path for interrupted requests.
+- Keep application credentials outside the guest. Use the same immutable workspace snapshot/provenance controls and strict file/path/transfer bounds as the existing application tools.
+- Prove external network denial at the provider/host boundary. Do not rely on firewall rules that guest-controlled root can modify.
+- Add contract and fault-injection tests for duplicate starts, cross-process resume, expired/missing VMs, cancellation, stop/resume, deletion, stale state, tenant isolation, and cleanup retries.
+
+This custom provider seam is confirmed from the pinned Eve source, but no adapter or provider resource has been created. Daytona is not yet approved because its current documented strict per-sandbox `networkBlockAll` control requires Tier 3/4; see the review above.
