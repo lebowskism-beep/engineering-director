@@ -221,3 +221,14 @@ A device revocation immediately removes its eligibility from the existing active
 - Added TypeScript unit/route tests and PostgreSQL regression coverage for device display-name constraints and preservation through pairing. CI applies migration 0012 and runs its database regression test.
 
 This is API and persistence support only. A visible device-management screen, local companion application, OS credential storage, authenticated outbound companion transport, and live device connection/revocation test remain outstanding.
+
+
+## Companion device management UI milestone
+
+- Added a tenant owner/admin dashboard panel for viewing registered Unreal companion devices.
+- The panel shows only the API's bounded metadata: device name, registration time, last-seen time, and active project count.
+- Device revocation requires an explicit browser confirmation and then calls the tenant-scoped revocation endpoint. The UI removes the device only after the server confirms success.
+- The panel clears stale device data when the selected tenant changes and does not request device inventory for non-admin roles.
+- The UI states plainly that the desktop companion and live authenticated connection are not yet available.
+
+This is device management UI only. It does not provide a desktop companion, OS key storage, QR/pairing workflow, authenticated outbound transport, or Unreal Editor automation.
