@@ -23,6 +23,7 @@ import {
   type MobileWorkspace,
 } from "../../src/mobile/api-client";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
+import { AgentWorkspace } from "./AgentWorkspace";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -48,6 +49,11 @@ const oauthRedirectUri = process.env.EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI ?? "";
 const oauthPageOrigin = process.env.EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN ?? "";
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
 const appCallbackUri = "engineeringdirector://oauth/callback";
+const mobileChatStorage = {
+  getItemAsync: SecureStore.getItemAsync,
+  setItemAsync: SecureStore.setItemAsync,
+  deleteItemAsync: SecureStore.deleteItemAsync,
+};
 
 let authClient: ReturnType<typeof createNeonMobileAuthClient> | null = null;
 let authConfigurationError: string | null = null;
@@ -144,6 +150,8 @@ export default function App() {
   const [selectedTenant, setSelectedTenant] = useState<MobileTenant | null>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<MobileWorkspace | null>(null);
   const [agentStatus, setAgentStatus] = useState<string | null>(null);
+
+  const getMobileAccessToken = useCallback(async () => authClient?.getAccessToken() ?? null, []);
 
   const loadTenants = useCallback(async () => {
     if (!apiClient) {
@@ -360,6 +368,16 @@ export default function App() {
                   </Pressable>
                 ))}
                 {agentStatus ? <Text style={styles.success}>{agentStatus}</Text> : null}
+                {selectedWorkspace && selectedTenant && authClient && apiBaseUrl ? (
+                  <AgentWorkspace
+                    baseUrl={apiBaseUrl}
+                    getAccessToken={getMobileAccessToken}
+                    tenantId={selectedTenant.tenantId}
+                    workspaceId={selectedWorkspace.workspaceId}
+                    fetch={expoFetch}
+                    storage={mobileChatStorage}
+                  />
+                ) : null}
               </View>
             ) : null}
           </>
