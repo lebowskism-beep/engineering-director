@@ -438,7 +438,7 @@ describe("Unreal bridge device-scoped project discovery", () => {
     const malformed = createClient([{
       projectId,
       deviceId,
-      displayName: "bad\\nname",
+      displayName: "bad\nname",
       registeredAt: "1800000000000",
     }]);
     await expect(findActiveUnrealBridgeProjectForDevice(
