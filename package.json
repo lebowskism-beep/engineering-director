@@ -21,6 +21,7 @@
     "build:oauth-pages": "next build apps/oauth-pages --webpack"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.111",
     "eve": "1.24.0",
     "zod": "^4.1.12",
     "just-bash": "^3.6.5",

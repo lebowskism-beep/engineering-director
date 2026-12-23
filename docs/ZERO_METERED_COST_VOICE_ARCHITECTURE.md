@@ -1,6 +1,6 @@
 # Zero-metered-cost voice architecture
 
-Status: Architecture decision and implementation contract. This document does not claim that local voice mode is implemented yet.
+Status: Architecture decision and implementation contract. Server-side local reasoning-model selection is implemented behind an explicit operator setting. Android offline speech recognition, offline text-to-speech, and the complete local voice path are not implemented yet.
 
 ## Objective
 
@@ -15,6 +15,26 @@ Add a voice mode that does not call a metered third-party speech, realtime voice
 | Off | None | No | Voice controls remain unavailable. |
 
 Local mode is not equivalent to zero operating cost. It uses device/server compute, electricity, network, and any separately operated infrastructure. The guarantee is no metered third-party inference calls.
+
+## Implemented local reasoning-model adapter
+
+The server-side Eve agent can now select an Ollama-compatible model when the operator explicitly sets:
+
+- `ENGINEERING_DIRECT_MODEL_ROUTING=local`
+- `ED_LOCAL_MODEL_PROVIDER=ollama`
+- `ED_LOCAL_MODEL_BASE_URL=http://127.0.0.1:11434` for a local Ollama process, or an HTTPS URL for an operator-managed remote runtime
+- `ED_LOCAL_MODEL_ID` to an installed model identifier
+- `ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS` to the context length actually allocated by the runtime
+
+The adapter uses `@ai-sdk/openai-compatible` and Ollama's OpenAI Chat Completions endpoint. It reports usage where the runtime supplies it. The provider is named `ollama`, so Eve does not mistake it for OpenAI and inject OpenAI-specific hosted capabilities.
+
+Before each model selection, the server calls Ollama's `/api/show` endpoint and requires the selected model to advertise native tool support. Missing configuration, an unreachable runtime, a missing model, or absent tool capability fails the model selection. There is no hosted fallback. HTTP is allowed only for loopback endpoints; non-loopback endpoints must use HTTPS. Redirects are rejected.
+
+The adapter's tests exercise the OpenAI-compatible tool-call round trip with a deterministic mock endpoint, including tool execution and the final response. They also verify streaming text, request cancellation, configuration validation, and fail-closed capability preflight. These tests establish SDK protocol compatibility for the mock contract, not live compatibility with every Ollama model. A real local Ollama integration run and model-quality evaluation remain outstanding.
+
+The configured runtime must be reachable from the **Eve agent server process**. A cloud-hosted backend cannot reach an end user's laptop or Android device through `127.0.0.1`. To use a laptop-hosted Ollama instance, run the backend on that same host or provide a trusted HTTPS endpoint reachable by the backend. Never expose an unauthenticated Ollama listener directly to the public internet.
+
+This adapter does not implement local speech recognition or speech synthesis. It is a local reasoning-model capability that can later be combined with the Android on-device audio components below.
 
 ## Target data flow
 

@@ -8,9 +8,13 @@ import {
   createDirectAgentModelSelection,
   isDirectModelRoutingEnabled,
 } from "./lib/direct-models.js";
+import {
+  createVerifiedLocalAgentModelSelection,
+  isLocalModelRoutingEnabled,
+} from "../src/ai/local-model-provider.js";
 
 export default defineAgent({
-  model: defineDynamic((ctx) => {
+  model: defineDynamic(async (ctx) => {
     if (MOCK_MODELS) {
       return {
         model: SCRIPTED_MODEL,
@@ -21,6 +25,9 @@ export default defineAgent({
     const modelId = isSupportedAgentModel(selectedModel)
       ? selectedModel
       : DEFAULT_AGENT_MODEL;
+    if (isLocalModelRoutingEnabled()) {
+      return createVerifiedLocalAgentModelSelection();
+    }
     return isDirectModelRoutingEnabled()
       ? createDirectAgentModelSelection(modelId)
       : modelId;

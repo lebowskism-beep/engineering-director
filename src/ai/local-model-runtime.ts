@@ -75,6 +75,8 @@ export async function probeOllamaModel(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ model, verbose: false }),
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
     });
   } catch {
     return {
