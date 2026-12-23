@@ -38,6 +38,15 @@ pub enum BridgeRequest {
         expires_at: u64,
         nonce: String,
     },
+    PollCommands {
+        protocol_version: u8,
+        request_id: String,
+        device_id: String,
+        tenant_id: String,
+        issued_at: u64,
+        expires_at: u64,
+        nonce: String,
+    },
     RegisterProject {
         protocol_version: u8,
         request_id: String,
@@ -98,6 +107,24 @@ pub fn capabilities_request(device_id: &str, now_ms: u64) -> Result<BridgeReques
         protocol_version: PROTOCOL_VERSION,
         request_id,
         device_id: device_id.to_owned(),
+        issued_at: now_ms,
+        expires_at,
+        nonce,
+    })
+}
+
+pub fn poll_commands_request(
+    device_id: &str,
+    tenant_id: &str,
+    now_ms: u64,
+) -> Result<BridgeRequest, String> {
+    Uuid::parse_str(tenant_id).map_err(|_| "The tenant ID is invalid.".to_owned())?;
+    let (request_id, nonce, expires_at) = common_fields(device_id, now_ms)?;
+    Ok(BridgeRequest::PollCommands {
+        protocol_version: PROTOCOL_VERSION,
+        request_id,
+        device_id: device_id.to_owned(),
+        tenant_id: tenant_id.to_owned(),
         issued_at: now_ms,
         expires_at,
         nonce,
@@ -219,6 +246,24 @@ fn canonical_payload(request: &BridgeRequest) -> Result<Vec<u8>, String> {
             nonce,
             "capabilities",
         )),
+        BridgeRequest::PollCommands {
+            protocol_version,
+            request_id,
+            device_id,
+            tenant_id,
+            issued_at,
+            expires_at,
+            nonce,
+        } => serde_json::to_vec(&(
+            protocol_version,
+            request_id,
+            device_id,
+            tenant_id,
+            issued_at,
+            expires_at,
+            nonce,
+            "poll-commands",
+        )),
         BridgeRequest::RegisterProject {
             protocol_version,
             request_id,
@@ -329,6 +374,28 @@ mod tests {
         assert_eq!(json["request"]["command"], "capabilities");
         assert_eq!(json["request"]["deviceId"], DEVICE_ID);
         assert!(json["request"].get("nonce").is_some());
+    }
+
+    #[test]
+    fn poll_commands_request_is_tenant_bound_and_matches_typescript_signing_tuple() {
+        let request = poll_commands_request(DEVICE_ID, TENANT_ID, NOW).expect("poll request");
+        let json = serde_json::to_value(&request).expect("json");
+        assert_eq!(json["command"], "poll-commands");
+        assert_eq!(json["tenantId"], TENANT_ID);
+        assert!(json.get("projectPath").is_none());
+
+        let vector = BridgeRequest::PollCommands {
+            protocol_version: 2,
+            request_id: "20000000-0000-4000-8000-000000000002".to_owned(),
+            device_id: "30000000-0000-4000-8000-000000000003".to_owned(),
+            tenant_id: TENANT_ID.to_owned(),
+            issued_at: NOW,
+            expires_at: NOW + 60_000,
+            nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-".to_owned(),
+        };
+        let expected = br#"[2,"20000000-0000-4000-8000-000000000002","30000000-0000-4000-8000-000000000003","10000000-0000-4000-8000-000000000001",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","poll-commands"]"#;
+        assert_eq!(canonical_payload(&vector).expect("canonical payload"), expected);
+        assert!(poll_commands_request(DEVICE_ID, "bad", NOW).is_err());
     }
 
     #[test]
