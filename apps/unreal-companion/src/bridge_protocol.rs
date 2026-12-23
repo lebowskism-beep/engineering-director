@@ -192,7 +192,7 @@ mod tests {
             expires_at: 1_800_000_060_000,
             nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-".to_owned(),
         };
-        let expected = br#"[2,\"20000000-0000-4000-8000-000000000002\",\"30000000-0000-4000-8000-000000000003\",1800000000000,1800000060000,\"abcdefghijklmnopqrstuvwxyz0123456789_-\",\"capabilities\"]"#;
+        let expected = br#"[2,"20000000-0000-4000-8000-000000000002","30000000-0000-4000-8000-000000000003",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","capabilities"]"#;
         assert_eq!(canonical_payload(&request).expect("canonical payload"), expected);
     }
 
