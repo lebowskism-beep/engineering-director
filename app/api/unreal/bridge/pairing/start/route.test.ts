@@ -76,6 +76,7 @@ describe("POST /api/unreal/bridge/pairing/start", () => {
     expect(res.status).toBe(201);
     await expect(res.json()).resolves.toEqual({
       sessionId: material.sessionId,
+      tenantId,
       pairingSecret: material.pairingSecret,
       challenge: material.challenge,
       deviceName: "Desktop companion",
