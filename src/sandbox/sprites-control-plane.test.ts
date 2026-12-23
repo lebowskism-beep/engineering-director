@@ -24,6 +24,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
   it("creates stopped, applies and reads back deny-all before starting", async () => {
     let name = "";
     let externalGroupId = "";
+    let policyReads = 0;
     const api = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
@@ -43,7 +44,10 @@ describe("Sprites stopped-create and deny-all gate", () => {
         return response(200, { rules: [{ domain: "*", action: "deny" }] });
       }
       if (method === "GET" && path.endsWith("/policy/network")) {
-        return response(200, { rules: [{ domain: "*", action: "deny" }] });
+        policyReads += 1;
+        return response(200, policyReads === 1
+          ? { rules: [] }
+          : { rules: [{ domain: "*", action: "deny" }] });
       }
       if (method === "POST" && path.endsWith("/start")) return response(200, undefined, "");
       return response(500, { error: "unexpected request" });
@@ -77,6 +81,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
       if (method === "GET" && path === `/v1/sprites/${name}`) {
         return response(200, { ...sprite(name), external_group_id: externalGroupId });
       }
+      if (method === "GET" && path.endsWith("/policy/network")) return response(200, { rules: [] });
       if (method === "POST" && path.endsWith("/policy/network")) return response(403);
       return response(500);
     });
