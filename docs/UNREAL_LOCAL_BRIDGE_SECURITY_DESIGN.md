@@ -1,21 +1,23 @@
 # Unreal Local Bridge: Security and Integration Design
 
-Status: implementation in progress. Server-side pairing, device revocation/inventory, a native Rust companion, a persistent local project registry, and owner/admin project discovery grants are implemented on the feature branch. Cross-platform companion verification is still required. There is no authenticated live transport or Unreal Editor automation.
+Status: implementation in progress. Server-side pairing, device revocation/inventory, a native Rust companion, a persistent local project registry, owner/admin project discovery grants, a durable command queue, signed HTTPS polling, and signed command-result submission are implemented on the feature branch. Linux and Windows companion CI pass; macOS CI and real-host end-to-end verification remain outstanding. There is no Unreal Editor automation.
 
 ## Implemented authorization foundation and remaining boundary
 
-The repository contains server-side authorization/enrollment foundations, a native companion CLI, a local project registry, and owner/admin device/project management. The companion is not yet connected to the service over a live authenticated channel.
+The repository contains server-side authorization/enrollment foundations, a native companion CLI, a local project registry, owner/admin device/project management, and a bounded command polling path. The companion initiates authenticated HTTPS requests; the service does not open an inbound connection to the user's machine.
 
 - Protocol-v2 request validation with bounded payloads, short expiry windows, UUID-scoped device/project/grant identifiers, and strict command allowlisting.
 - Ed25519 device request signing and signature verification.
 - Durable database nonce claims to reject replay across process restarts and concurrent workers.
 - Tenant-scoped checks for an active device, active tenant membership, active registered project, and the exact active `project:discover` grant.
 - A same-origin-when-present, authenticated `POST /api/unreal/bridge/authorize` endpoint with bounded request-body parsing and non-cacheable responses.
+- A signed `POST /api/unreal/bridge/commands/poll` endpoint that claims at most one queued command for the exact paired device and tenant. Claiming rechecks and locks the active project, grant, tenant, device, and membership scope in the database transaction.
+- A signed `POST /api/unreal/bridge/commands/result` endpoint that accepts only a bounded metadata-only discovery report or a sanitized failure code. It rechecks the command ID, project, grant, active lease, device, tenant, and membership before recording completion.
 - An authenticated owner/admin pairing-start endpoint that creates a five-minute, single-use session and returns the 256-bit secret once.
 - A native-companion pairing-completion endpoint that accepts no user access token. It requires the one-time 256-bit secret and Ed25519 proof, locks the session row, revalidates the initiating user's active owner/admin membership, counts invalid attempts, and atomically consumes the session while registering the device.
 - Authenticated owner/admin device inventory and revocation endpoints, plus a dashboard panel for device review and explicit revocation confirmation.
 
-The authorization endpoint still returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data. Pairing registers an identity; it does not establish a live connection.
+The legacy authorization endpoint still returns only an authorization result and request metadata. The separate command-poll endpoint lets the paired companion claim a narrowly typed command over outbound HTTPS. The companion performs only local registration revalidation for `project:discover`, then submits a signed metadata-only result. No server-supplied filesystem path or arbitrary process command is accepted. Pairing alone still does not establish a persistent connection.
 
 ### Initial Rust companion CLI
 
@@ -29,7 +31,7 @@ The feature branch now includes `apps/unreal-companion`, a Rust CLI for pairing 
 - Stores a pending key before the network request and provides a recovery command if the server response or credential promotion is interrupted. Existing pending keys are never overwritten.
 - Attempts to zeroize transient secret buffers and does not log pairing material.
 
-The Rust package and three-platform CI workflow are present. A prior Windows/Ubuntu run failed at `cargo fmt --check` because a symlink regression test was not rustfmt-formatted; that source file has since been formatted. A fresh successful cross-platform run is required before verification can be claimed. The CLI is not yet packaged or installed on a real host. It pairs, stores device identity, and manages local project registrations; it does not open a live channel or execute Unreal operations.
+The Rust package and three-platform CI workflow are present. The CLI supports `run-pending-once` and continuous `poll` modes. Polling uses signed protocol-v2 requests, default TLS validation, disabled redirects, bounded response bodies, one command at a time, a 1-to-60-second configured interval, bounded retry backoff, and Ctrl+C shutdown. The only dispatched operation is `project:discover`: the companion revalidates the registered local descriptor and returns a signed metadata-only report. It does not transmit local paths or descriptor contents and does not execute shell commands. Linux and Windows formatting, tests, Clippy, and release builds pass; macOS CI is still queued. The CLI is not yet packaged or installed on a real host.
 
 ### Replay-record retention
 
@@ -37,11 +39,11 @@ The durable nonce table intentionally retains consumed request nonces until thei
 
 Not implemented:
 - Packaged/released companion installers and physical-device installation verification.
-- Outbound authenticated TLS/IPC transport, server-to-companion message delivery, reconnect, request dispatch, or local capability response.
-- Server-to-companion message delivery, reconnect, request dispatch, or local capability response.
+- Persistent push/IPC transport, push notifications, and host-level reconnect supervision. The current transport is periodic HTTPS polling.
+- Race-free OS sandboxing, explicit Windows registry ACL verification, and Windows native file-ID identity checks.
 - Unreal Editor integration, build/test execution, Blueprint/asset authoring, profiling, or packaging.
 
-Migrations `0010_unreal_bridge_security`, `0011_unreal_bridge_pairing_sessions`, `0012_unreal_bridge_device_display_name`, and `0013_unreal_bridge_project_grant_uniqueness`, plus their database tests, are part of the feature branch and CI. None has been applied to a production database. The server-side pairing flow is implemented, but must not be described as a complete bridge or as an operational local connection. The migration has not been applied to production.
+Migrations `0010_unreal_bridge_security`, `0011_unreal_bridge_pairing_sessions`, `0012_unreal_bridge_device_display_name`, `0013_unreal_bridge_project_grant_uniqueness`, and `0014_unreal_bridge_command_queue`, plus their database tests, are part of the feature branch and CI. None has been applied to a production database. The server-side pairing flow is implemented, but must not be described as a complete bridge or as an operational local connection. The migration has not been applied to production.
 
 
 ## Scope
@@ -282,7 +284,7 @@ The helper is not exposed through an API and is not yet connected to a scheduled
 - The native endpoint does not require a browser bearer token. It resolves the paired device's public key and active tenant membership from the device record, verifies the signature, and atomically consumes the nonce.
 - Project insertion rechecks that the paired device, tenant, and membership remain active in the same transaction.
 - Only the project display name is sent to the server. Local filesystem paths, source files, shell commands, and arbitrary project contents are not accepted by this endpoint.
-- The companion now persists the local project mapping after server registration. An owner/admin can separately grant or revoke `project:discover`; this does not establish a persistent companion connection or dispatch a discovery request.
+- The companion now persists the local project mapping after server registration. An owner/admin can separately grant or revoke `project:discover`; the companion polls for an approved command and reports a signed metadata-only result. This is not a persistent push connection.
 
 
 ## Native companion local project registry
@@ -302,4 +304,4 @@ The owner/admin project inventory now exposes a single initial capability contro
 - Allows revocation only for the exact active discovery grant in the selected tenant.
 - Returns the active discovery grant ID in the bounded project inventory so the UI can reflect and revoke it.
 
-This grant currently authorizes only the server-side signed-request authorization check for `discover-registered-project`. There is still no live companion transport or dispatch, so granting it does not yet cause the companion to read or return project data. Write, build, and Editor grants are deliberately not exposed until their operation-specific approval, execution, cancellation, and rollback boundaries are implemented.
+This grant authorizes only the typed `project:discover` command. The companion revalidates the locally registered descriptor and returns bounded metadata; it does not expose a general file-read API, write files, build, launch processes, or control the Editor. Write, build, and Editor grants remain unavailable until their operation-specific approval, execution, cancellation, and rollback boundaries are implemented.
