@@ -120,6 +120,7 @@ function writeCommand(): string {
     'case "$parent_real" in "$root_real"|"$root_real"/*) ;; *) exit 46;; esac',
     'target="$parent_real/$(basename -- "$path")"',
     '[ ! -L "$target" ] || exit 46',
+    '[ ! -d "$target" ] || exit 45',
     'tmp=$(mktemp "$parent_real/.ed-write.XXXXXX") || exit 64',
     'trap \'rm -f -- "$tmp"\' EXIT',
     'head -c "$size" > "$tmp" || exit 64',
