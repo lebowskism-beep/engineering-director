@@ -434,6 +434,8 @@ mod tests {
         let saved = register_project(&registry, server_id, device_id, tenant_id, &project)
             .expect("register");
         assert_eq!(saved.display_name, "SampleGame");
+        #[cfg(windows)]
+        assert!(saved.root_identity.is_some(), "Windows root file identity must be captured.");
         let listed = list_projects(&registry).expect("list");
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].server_project_id, server_id);
