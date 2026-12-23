@@ -196,4 +196,37 @@ describe("Sprites stopped-create and deny-all gate", () => {
     expect(api.mock.calls.some(call => call[1]?.method === "DELETE")).toBe(false);
   });
 
+  it("reuses an exact-identity Sprite after a concurrent create wins", async () => {
+    const digest = createHash("sha256")
+      .update(identity.namespace)
+      .update("\\0")
+      .update(identity.sessionId)
+      .digest("hex");
+    const name = `ed-${digest.slice(0, 40)}`;
+    const externalGroupId = `engineering-director:${digest}`;
+    let spriteReads = 0;
+    const api = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const method = init?.method ?? "GET";
+      if (method === "GET" && path === `/v1/sprites/${name}`) {
+        spriteReads += 1;
+        return spriteReads === 1
+          ? response(404)
+          : response(200, { ...sprite(name, "running"), external_group_id: externalGroupId });
+      }
+      if (method === "POST" && path === "/v1/sprites") return response(409, { code: "already_exists" });
+      if (method === "GET" && path.endsWith("/policy/network")) {
+        return response(200, { rules: [{ domain: "*", action: "deny" }] });
+      }
+      return response(500);
+    });
+    const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
+
+    const result = await control.ensureReady(identity);
+
+    expect(result.name).toBe(name);
+    expect(result.status).toBe("running");
+    expect(api.mock.calls.filter(call => String(call[0]).endsWith("/start"))).toHaveLength(0);
+  });
+
 });
