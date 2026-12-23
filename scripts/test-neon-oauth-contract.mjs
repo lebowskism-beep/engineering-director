@@ -218,7 +218,10 @@ try {
   });
   const tokenResponse = await fetch(`${authBaseUrl}/oauth2/token`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      origin: pageOrigin,
+    },
     body: tokenBody,
   });
   const tokenResult = await jsonResponse(tokenResponse, "OAuth token exchange");
