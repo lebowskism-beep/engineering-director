@@ -12,7 +12,12 @@ The repository now contains a **server-side authorization gate prototype**, not 
 - Tenant-scoped checks for an active device, active tenant membership, active registered project, and the exact active `project:discover` grant.
 - A same-origin-when-present, authenticated `POST /api/unreal/bridge/authorize` endpoint with bounded request-body parsing and non-cacheable responses.
 
-The authorization endpoint returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data.
+The authorization endpoint returns only an authorization result and request metadata.
+
+### Replay-record retention
+
+The durable nonce table intentionally retains consumed request nonces until their request expiry. A bounded cleanup primitive, `pruneExpiredUnrealBridgeNonces`, now deletes expired rows in batches of at most 5,000 using `FOR UPDATE SKIP LOCKED`, so concurrent maintenance workers do not contend on the same rows. The helper is not called from the authorization request path and is not yet wired to a scheduled maintenance runner. A trusted server-side maintenance task must invoke it periodically before this prototype is suitable for sustained production traffic. Do not expose nonce cleanup as a user-controlled API.
+ It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data.
 
 Not implemented:
 - Device enrollment/pairing and user-visible approval UI.
