@@ -103,6 +103,7 @@ export class LiveVoiceSession implements LiveVoiceController {
       channel.onclose = () => {
         if (this.stopping) return;
         this.stopping = true;
+        this.flushPendingDelegations();
         this.options.onStatus("error");
         this.options.onError("The voice event channel closed unexpectedly. The agent workspace remains available.");
         this.rejectStarted?.(new Error("The voice event channel closed unexpectedly."));
@@ -114,12 +115,14 @@ export class LiveVoiceSession implements LiveVoiceController {
         else if (peer.connectionState === "disconnected") this.options.onStatus("reconnecting");
         else if (peer.connectionState === "failed") {
           this.stopping = true;
+          this.flushPendingDelegations();
           this.options.onStatus("error");
           this.options.onError("The secure voice connection failed. The agent workspace remains available.");
           this.rejectStarted?.(new Error("The secure voice connection failed."));
           void this.releaseResources();
         } else if (peer.connectionState === "closed" && !this.stopping) {
           this.stopping = true;
+          this.flushPendingDelegations();
           this.options.onStatus("idle");
           this.rejectStarted?.(new Error("The live voice session closed unexpectedly."));
           void this.releaseResources();
@@ -202,7 +205,7 @@ export class LiveVoiceSession implements LiveVoiceController {
     this.stopping = true;
     this.options.onStatus("closing");
     this.rejectStarted?.(new Error("The voice session was closed while connecting."));
-    this.clearPendingDelegations();
+    this.flushPendingDelegations();
 
     const channel = this.channel;
     if (channel?.readyState === "open") {
@@ -261,6 +264,7 @@ export class LiveVoiceSession implements LiveVoiceController {
       this.resolveClosed?.();
       if (!this.stopping) {
         this.stopping = true;
+        this.flushPendingDelegations();
         this.options.onStatus("idle");
         this.rejectStarted?.(new Error("The live voice session closed before it became ready."));
         void this.releaseResources();
@@ -409,12 +413,15 @@ export class LiveVoiceSession implements LiveVoiceController {
     );
   }
 
-  private clearPendingDelegations(): void {
+  private flushPendingDelegations(): void {
     if (this.pendingDelegationTimer) clearTimeout(this.pendingDelegationTimer);
     this.pendingDelegationTimer = null;
-    this.pendingDelegations.length = 0;
-    this.pendingDelegationStartedAt = null;
-    this.queuedDelegations = 0;
+    while (this.pendingDelegations.length > 0) {
+      this.pendingDelegationStartedAt = null;
+      this.dispatchPendingDelegation();
+      if (this.pendingDelegationTimer) clearTimeout(this.pendingDelegationTimer);
+      this.pendingDelegationTimer = null;
+    }
   }
 
   private nextEventId(): string {
@@ -423,7 +430,7 @@ export class LiveVoiceSession implements LiveVoiceController {
   }
 
   private async releaseResources(): Promise<void> {
-    this.clearPendingDelegations();
+    this.flushPendingDelegations();
     this.channel?.close();
     this.channel = null;
     this.peer?.close();
