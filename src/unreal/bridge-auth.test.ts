@@ -42,6 +42,10 @@ function commandResultRequest(): Extract<UnrealBridgeV2Request, { command: "repo
       status: "completed",
       report: {
         displayName: "My Unreal Game",
+        fileVersion: 3,
+        engineAssociation: "5.4",
+        moduleNames: ["Game"],
+        pluginNames: ["ModelingTools"],
         localProjectLinked: true,
         descriptorValidated: true,
         metadataOnly: true,
