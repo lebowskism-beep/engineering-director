@@ -26,6 +26,25 @@ There is deliberately no plaintext-file fallback when the operating-system crede
 
 The companion rejects remote plain HTTP, URL credentials, URL paths, query strings, fragments, expired payloads, malformed UUIDs, and non-canonical secret/challenge encodings. Redirects are disabled for the pairing request.
 
+## Local project registration
+
+After pairing, register a local Unreal project using its descriptor:
+
+```sh
+ed-unreal-companion register-project \
+  --server-url https://your-engineering-director-origin \
+  --device-id <paired-device-id> \
+  --project-file "/path/to/MyGame/MyGame.uproject"
+```
+
+The selected path is an explicit local CLI argument. The companion rejects symbolic-link path components, requires a regular `.uproject` file, limits descriptor inspection to 1 MiB, and validates the JSON structure. It derives the display name from the descriptor filename.
+
+The signed request sends the tenant/device identity, short-lived request envelope, nonce, signature, and display name. It does **not** send the local filesystem path or descriptor contents. The server stores opaque project metadata only.
+
+If the network request fails after it may have reached the server, check the Engineering Director project inventory before retrying. A retry creates a new registration request.
+
+This does not yet grant project capabilities, transfer project files, discover the local project over a live connection, run commands, or control Unreal Editor.
+
 ## Recovery
 
 The private key is written to the OS credential store before the network request. If the network outcome is unknown, the pending key is retained rather than silently discarded.
@@ -51,7 +70,7 @@ The repository CI workflow builds and tests the package on Ubuntu and Windows. m
 
 ## Current limitations
 
-This is not yet a live companion connection. It does not connect to Engineering Director after pairing, enumerate local Unreal projects, register projects, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require the authenticated outbound transport, local project registry, strict operation dispatcher, and Unreal Editor integration.
+This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, grant project capabilities, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require the authenticated outbound transport, local project registry, strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file.
 
 
 ## CI binaries
