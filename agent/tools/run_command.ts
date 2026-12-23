@@ -106,6 +106,7 @@ export default defineTool({
       "",
       "Execution controls:",
       "- One command, with no environment-variable forwarding.",
+      "- Sprites is an optional provider that may incur usage charges; it is used only when the operator explicitly configures ENGINEERING_DIRECTOR_SANDBOX_PROVIDER=sprites.",
       "- Deny-all network policy. No user-supplied environment variables or credentials are forwarded; provider-managed runtime environment remains provider-controlled.",
       "- Workspace-confined working directory.",
       "- Durable invocation ID and payload hash prevent a retry from silently launching a different command.",

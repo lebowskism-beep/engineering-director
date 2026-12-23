@@ -58,11 +58,15 @@ See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and 
 
 Model routing is fail-closed. Set `ENGINEERING_DIRECT_MODEL_ROUTING=local` to use an operator-managed Ollama model without hosted inference charges. Set `direct` only to opt into metered OpenAI/Anthropic provider SDK calls, or `gateway` only to opt into the metered Vercel AI Gateway. If the mode is unset or invalid, agent model calls stop with a configuration error instead of silently sending prompts to a hosted provider. Provider credentials remain server-only. Hosted voice is separately disabled by default.
 
+## Execution and sandbox cost
+
+The session sandbox defaults to the local JustBash adapter. Hosted Vercel and Sprites session sandboxes require explicit operator selection through `ENGINEERING_DIRECTOR_SANDBOX_PROVIDER`. Disposable microVM execution for untrusted project tests and npm workflows is disabled unless the operator explicitly sets `ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel` in the hosted Vercel runtime. Vercel Sandbox and Sprites may incur usage charges; they are optional upgrades, not the default operating path. With no provider selected, execution tools fail closed rather than silently provisioning hosted resources.
+
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
 - Next.js and React for the customer-facing web application.
 - Neon Managed Better Auth for identity and Neon Postgres for tenant-scoped application data.
-- Vercel Sandbox SDK for disposable per-invocation microVM execution.
+- Optional, explicitly enabled Vercel Sandbox adapter for disposable per-invocation microVM execution.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
 - GitHub Actions for CI.

@@ -1,3 +1,4 @@
+import { isVercelExecutionProviderEnabled } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
@@ -112,6 +113,7 @@ function approvalPrompt(input: InstallInput): string {
     `Root lifecycle scripts to skip: ${plan.rootLifecycleScripts.join(", ") || "none"}`,
     "",
     "This copies only the selected repository's registered working files into a fresh disposable microVM.",
+    "This uses the optional metered Vercel Sandbox provider; charges may apply. It is disabled unless the operator explicitly sets ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel.",
     `It extracts the approved npm@${bundle.npmCliVersion} CLI archive, verifies its exact version, runs npm ci offline with all lifecycle scripts disabled, then runs only node --test.`,
     "Project test code will execute as untrusted code inside the microVM with deny-all network access and no credentials.",
     "No arbitrary shell command, npm run script, or general build command will run.",
@@ -155,8 +157,8 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
-      if (process.env.VERCEL !== "1") {
-        return { type: "denied", reason: "This approved workflow is available only in the hosted Vercel runtime." };
+      if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+        return { type: "denied", reason: "This approved workflow requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) {
@@ -203,8 +205,8 @@ export default defineTool({
     prompt: ({ input }) => approvalPrompt(input),
   },
   async execute({ repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision }, ctx) {
-    if (process.env.VERCEL !== "1") {
-      throw new Error("Dependency-enabled isolated execution is available only in the hosted Vercel runtime.");
+    if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+      throw new Error("Dependency-enabled isolated execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
 
     const request = { repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision };

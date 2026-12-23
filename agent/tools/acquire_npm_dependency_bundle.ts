@@ -1,3 +1,4 @@
+import { isVercelExecutionProviderEnabled } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
@@ -61,8 +62,8 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
-      if (process.env.VERCEL !== "1") {
-        return { type: "denied", reason: "This approved workflow is available only in the hosted Vercel runtime." };
+      if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+        return { type: "denied", reason: "This approved workflow requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) {
@@ -89,8 +90,8 @@ export default defineTool({
     prompt: ({ input }) => approvalPrompt(input),
   },
   async execute({ repository, commitSha, planId }, ctx) {
-    if (process.env.VERCEL !== "1") {
-      throw new Error("npm dependency acquisition is available only in the hosted Vercel runtime.");
+    if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+      throw new Error("npm dependency acquisition requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
     const canonicalRepository = parseRepositoryTarget(repository).canonical;
     const normalizedCommit = commitSha.toLowerCase();

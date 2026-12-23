@@ -106,9 +106,20 @@ export const vercelExecutionProvider: ExecutionProvider = {
  * adapter until another provider passes the same isolation and contract tests.
  * This explicit seam prevents vendor SDK calls from spreading through tools.
  */
+export function isVercelExecutionProviderEnabled(
+  value: string | undefined = process.env.ENGINEERING_DIRECTOR_EXECUTION_PROVIDER,
+): boolean {
+  return value === "vercel";
+}
+
 export function getExecutionProvider(): ExecutionProvider {
-  const configured = process.env.ENGINEERING_DIRECTOR_EXECUTION_PROVIDER ?? "vercel";
-  if (configured !== "vercel") {
+  const configured = process.env.ENGINEERING_DIRECTOR_EXECUTION_PROVIDER;
+  if (!isVercelExecutionProviderEnabled(configured)) {
+    if (configured === undefined || configured === "") {
+      throw new Error(
+        "Disposable hosted execution is disabled by default. Set ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel only after explicitly authorizing the metered Vercel Sandbox upgrade.",
+      );
+    }
     throw new Error(
       `Execution provider "${configured}" is not installed. No fallback provider will be selected implicitly.`,
     );
