@@ -68,7 +68,7 @@ describe("POST /api/unreal/bridge/pairing/start", () => {
     mocks.findActiveTenantMembership.mockResolvedValue({
       tenantId, userSubject: "user-subject-1", role: "owner",
     });
-    mocks.createUnrealBridgePairingSession.mockResolvedValue(undefined);
+    mocks.createUnrealBridgePairingSession.mockResolvedValue(true);
   });
 
   it("creates a short-lived pairing and returns the secret exactly once", async () => {
@@ -118,6 +118,14 @@ describe("POST /api/unreal/bridge/pairing/start", () => {
     const crossOrigin = await POST(request(undefined, { origin: "https://attacker.test" }));
     expect(crossOrigin.status).toBe(403);
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 when the tenant user already has five outstanding pairing sessions", async () => {
+    mocks.createUnrealBridgePairingSession.mockResolvedValue(false);
+    const res = await POST(request());
+    expect(res.status).toBe(429);
+    expect(mocks.createUnrealBridgePairingSession).toHaveBeenCalledOnce();
+    await expect(res.json()).resolves.toMatchObject({ error: expect.stringContaining("five active pairing sessions") });
   });
 
   it("requires a valid tenant and a well-formed device name", async () => {
