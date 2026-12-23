@@ -16,8 +16,7 @@ use engineering_director_unreal_companion::{
     pairing::{
         create_device_key, now_unix_ms, proof_signature, public_key_pem, signing_key_bytes,
         validate_command_poll_url, validate_command_result_url, validate_project_discovery_url,
-        validate_project_registration_url, validate_server_url,
-        PairingPayload, PairingResponse,
+        validate_project_registration_url, validate_server_url, PairingPayload, PairingResponse,
     },
     project::inspect_uproject,
 };
@@ -207,9 +206,10 @@ async fn main() -> Result<()> {
         } => discover_project(&server_url, &device_id, &project_id, &grant_id)
             .await
             .map(|_| ()),
-        Command::RunPendingOnce { server_url, device_id } => {
-            run_pending_command_once(&server_url, &device_id).await
-        }
+        Command::RunPendingOnce {
+            server_url,
+            device_id,
+        } => run_pending_command_once(&server_url, &device_id).await,
         Command::RegisterProject {
             server_url,
             device_id,
@@ -385,7 +385,10 @@ async fn read_bounded_response(
     max_bytes: usize,
     context: &str,
 ) -> Result<Vec<u8>> {
-    if response.content_length().is_some_and(|length| length > max_bytes as u64) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > max_bytes as u64)
+    {
         bail!("{context} exceeds the response size limit.");
     }
     let mut body = Vec::new();
@@ -414,7 +417,8 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
     )
     .map_err(anyhow::Error::msg)?;
     let signed_poll = sign_request(poll_request, &signing_key).map_err(anyhow::Error::msg)?;
-    let poll_body = serde_json::to_vec(&signed_poll).context("Could not encode the signed poll request.")?;
+    let poll_body =
+        serde_json::to_vec(&signed_poll).context("Could not encode the signed poll request.")?;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(15))
@@ -431,16 +435,15 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         .await
         .context("The signed command poll request failed.")?;
     if !poll_response.status().is_success() {
-        bail!("The command poll was rejected with HTTP {}.", poll_response.status());
+        bail!(
+            "The command poll was rejected with HTTP {}.",
+            poll_response.status()
+        );
     }
-    let poll_bytes = read_bounded_response(
-        poll_response,
-        20 * 1024,
-        "The command poll response",
-    )
-    .await?;
-    let poll: CommandPollResponse = serde_json::from_slice(&poll_bytes)
-        .context("The command poll response was invalid.")?;
+    let poll_bytes =
+        read_bounded_response(poll_response, 20 * 1024, "The command poll response").await?;
+    let poll: CommandPollResponse =
+        serde_json::from_slice(&poll_bytes).context("The command poll response was invalid.")?;
     if !poll.polled || poll.commands.len() > 1 {
         bail!("The server returned an invalid command poll response.");
     }
@@ -502,14 +505,13 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         .await
         .context("The signed command result request failed.")?;
     if !result_response.status().is_success() {
-        bail!("The command result was rejected with HTTP {}.", result_response.status());
+        bail!(
+            "The command result was rejected with HTTP {}.",
+            result_response.status()
+        );
     }
-    let result_bytes = read_bounded_response(
-        result_response,
-        4 * 1024,
-        "The command result response",
-    )
-    .await?;
+    let result_bytes =
+        read_bounded_response(result_response, 4 * 1024, "The command result response").await?;
     let result: CommandResultResponse = serde_json::from_slice(&result_bytes)
         .context("The command result response was invalid.")?;
     if !result.accepted || result.command_id != command_id || result.state != expected_state {
