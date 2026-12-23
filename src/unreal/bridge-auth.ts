@@ -112,7 +112,9 @@ export async function verifyUnrealBridgeEnvelope(
     return { ok: false, reason: "invalid_envelope" };
   }
 
-  const parsedRequest = parseUnrealBridgeRequest(JSON.stringify(value.request));
+  const serializedRequest = JSON.stringify(value.request);
+  if (typeof serializedRequest !== "string") return { ok: false, reason: "invalid_envelope" };
+  const parsedRequest = parseUnrealBridgeRequest(serializedRequest);
   if (!parsedRequest.ok) return { ok: false, reason: "invalid_envelope" };
 
   if (value.issuedAt > now + UNREAL_BRIDGE_AUTH_CLOCK_SKEW_MS) {
