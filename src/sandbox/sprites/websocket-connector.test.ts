@@ -151,6 +151,36 @@ describe("Sprites authenticated WebSocket connector", () => {
       expect.objectContaining({ method: "POST" }),
     );
   });
+
+  it("captures an immediate first frame from a synchronous Node WebSocket factory", async () => {
+    const fake = fakeSocket();
+    const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string>; signal?: AbortSignal }) => {
+      queueMicrotask(() => fake.listeners.get("message")?.({
+        data: JSON.stringify({ type: "session_info", session_id: "immediate-frame", tty: false }),
+      }));
+      return { socket: fake.socket, opened: Promise.resolve() };
+    });
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory,
+      fetch: fakeFetch(),
+    });
+
+    const connected = await connector.connect({
+      spriteName: `ed-${"f".repeat(40)}`,
+      command: "true",
+      workingDirectory: "/workspace",
+    });
+    const iterator = connected.events[Symbol.asyncIterator]();
+    await expect(iterator.next()).resolves.toMatchObject({
+      done: false,
+      value: {
+        type: "message",
+        data: JSON.stringify({ type: "session_info", session_id: "immediate-frame", tty: false }),
+      },
+    });
+  });
+
   it("buffers session_info frames received before the upgrade promise resolves", async () => {
     const fake = fakeSocket();
     const mutableSocket = fake.socket as unknown as { readyState: number };
