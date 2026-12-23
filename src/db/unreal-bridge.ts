@@ -133,9 +133,7 @@ export async function recordUnrealBridgeDeviceSeen(
      RETURNING device.id`,
     [tenantId, deviceId],
   );
-  if (result.rowCount !== 1) {
-    throw new Error("The authenticated Unreal bridge device is no longer active.");
-  }
+  return result.rowCount === 1;
 }
 /** Register opaque project metadata for an active paired device. No local path is accepted. */
 export async function registerUnrealBridgeProject(
