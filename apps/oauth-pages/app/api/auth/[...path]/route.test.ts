@@ -17,6 +17,8 @@ vi.mock("../../../../lib/auth-server", () => ({
 
 import { DELETE, GET, PATCH, POST, PUT } from "./route";
 
+const routeContext = {} as Parameters<typeof GET>[1];
+
 describe("self-hosted Neon auth route cache policy", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -35,7 +37,7 @@ describe("self-hosted Neon auth route cache policy", () => {
     ["DELETE", DELETE],
     ["PATCH", PATCH],
   ] as const)("marks %s auth responses as non-cacheable without stripping cookies", async (method, route) => {
-    const response = await route(new Request("https://example.test/api/auth/session", { method }));
+    const response = await route(new Request("https://example.test/api/auth/session", { method }), routeContext);
 
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("pragma")).toBe("no-cache");
