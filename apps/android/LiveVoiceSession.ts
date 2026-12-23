@@ -1,10 +1,12 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
+import type { LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   createLiveContextAppend,
   LiveVoiceTranscriptLedger,
   parseLiveServerEvent,
   type LiveServerEvent,
+  type LiveTranscriptDelta,
 } from "../../src/mobile/live-voice-protocol";
 
 export type LiveVoiceStatus =
@@ -16,9 +18,11 @@ export interface LiveVoiceController {
 export interface LiveVoiceSessionOptions {
   baseUrl: string;
   tenantId: string;
+  voice: LiveVoiceId;
   getAccessToken: () => Promise<string | null>;
   fetch: typeof globalThis.fetch;
   onTask: (message: string, delegationId: string) => Promise<LiveVoiceTaskResult>;
+  onTranscript: (fragment: LiveTranscriptDelta) => void;
   onStatus: (status: LiveVoiceStatus) => void;
   onError: (message: string) => void;
 }
@@ -137,7 +141,7 @@ export class LiveVoiceSession implements LiveVoiceController {
             "Content-Type": "application/json",
             "x-engineering-director-tenant": this.options.tenantId,
           },
-          body: JSON.stringify({ sdp }),
+          body: JSON.stringify({ sdp, voice: this.options.voice }),
         },
       );
 
@@ -248,12 +252,14 @@ export class LiveVoiceSession implements LiveVoiceController {
       return;
     }
     if (event.type === "session.input_transcript.delta") {
-      this.transcriptLedger.record(event);
+      const fragment = this.transcriptLedger.record(event);
+      if (fragment) this.options.onTranscript(fragment);
       if (this.pendingDelegations.length > 0) this.schedulePendingDelegation(700);
       return;
     }
     if (event.type === "session.output_transcript.delta") {
-      this.transcriptLedger.record(event);
+      const fragment = this.transcriptLedger.record(event);
+      if (fragment) this.options.onTranscript(fragment);
       return;
     }
     if (event.type !== "session.delegation.created") return;

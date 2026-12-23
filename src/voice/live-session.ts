@@ -1,3 +1,5 @@
+import { isLiveVoiceId, type LiveVoiceId } from "./voice-catalog.js";
+
 const LIVE_SESSIONS_ENDPOINT = "https://api.openai.com/v1/live/sessions";
 const MAX_SDP_LENGTH = 128_000;
 
@@ -17,7 +19,7 @@ export interface CreateLiveVoiceSessionOptions {
   apiKey: string;
   sdp: string;
   safetyIdentifier: string;
-  voice?: string;
+  voice?: LiveVoiceId;
   fetcher?: typeof fetch;
 }
 
@@ -54,6 +56,9 @@ export async function createLiveVoiceSession(
   }
   if (!/^[a-f0-9]{64}$/i.test(options.safetyIdentifier)) {
     throw new Error("A valid privacy-preserving safety identifier is required.");
+  }
+  if (options.voice !== undefined && !isLiveVoiceId(options.voice)) {
+    throw new Error("The selected live voice is not supported.");
   }
   if (!isValidLiveVoiceOffer(options.sdp)) {
     throw new Error("A valid WebRTC audio offer is required.");

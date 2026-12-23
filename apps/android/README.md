@@ -29,6 +29,22 @@ npm run start
 
 Use a development build or a generated APK for testing OAuth callbacks. Expo Go does not provide the custom app scheme needed for this flow.
 
+## Live voice prototype
+
+The workspace includes an opt-in GPT-Live 1.2 WebRTC voice path. It delegates spoken work to the same Eve session used by typed messages; it is not a separate task agent.
+
+To test it in a controlled Preview environment:
+
+- Configure `ENGINEERING_DIRECTOR_VOICE_ENABLED=true` and `OPENAI_API_KEY` on the self-hosted backend only.
+- Build and install the native Android development APK. Expo Go does not include the required native WebRTC module.
+- Select a tenant/workspace, sign in, and explicitly start voice. Android requests microphone permission at runtime.
+- Keep the workspace visible for approvals and questions. Spoken agreement does not approve consequential actions.
+- Ending voice stops microphone capture but does not cancel an Eve task that has already been accepted.
+
+The server verifies sign-in and active tenant membership before creating a provider session. The API key never belongs in the Android app configuration. Live provider usage can incur charges. Voice remains disabled unless the server feature flag is explicitly enabled. The Android client offers the documented built-in voice catalogue, stores the selected voice in secure local storage, and displays recent user/assistant transcript captions; the voice selection applies to the next session.
+
+This is a prototype, not a release-ready voice feature. Physical-device audio routing, TURN/network reliability, interruption and reconnect behavior, usage limits, session expiry, and the selectable voice catalogue still require validation and implementation.
+
 ## Build status
 
 The repository's Android CI builds a debug APK artifact. A debug APK is for controlled testing only. A release APK requires a protected signing key, a verified Android App Link, a production OAuth client/resource, and a production backend. None of those release credentials or production resources are configured here.

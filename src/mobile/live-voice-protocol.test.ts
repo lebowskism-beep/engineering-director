@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  appendTranscriptFragment,
   createLiveContextAppend,
   LiveVoiceTranscriptLedger,
   parseLiveServerEvent,
@@ -98,5 +99,33 @@ describe("LiveVoiceTranscriptLedger", () => {
     expect(createLiveContextAppend(
       "session.thinking.append", "delegation-8", "x".repeat(2_000), "client-event-9",
     ).content).toHaveLength(1_600);
+  });
+});
+
+describe("appendTranscriptFragment", () => {
+  it("merges adjacent fragments from the same speaker without changing their text", () => {
+    const first = { role: "user" as const, text: "Build ", startMs: 0, endMs: 200 };
+    const second = { role: "user" as const, text: "the app.", startMs: 200, endMs: 500 };
+    expect(appendTranscriptFragment([first], second)).toEqual([
+      { role: "user", text: "Build the app.", startMs: 0, endMs: 500 },
+    ]);
+  });
+
+  it("keeps speaker changes and separated utterances as distinct transcript lines", () => {
+    const user = { role: "user" as const, text: "First.", startMs: 0, endMs: 200 };
+    const assistant = { role: "assistant" as const, text: "Okay.", startMs: 250, endMs: 400 };
+    const followUp = { role: "user" as const, text: "Second.", startMs: 2_000, endMs: 2_300 };
+    expect(appendTranscriptFragment([user], assistant)).toHaveLength(2);
+    expect(appendTranscriptFragment([user, assistant], followUp)).toHaveLength(3);
+  });
+
+  it("bounds the visible transcript without altering the underlying session ledger", () => {
+    const entries = Array.from({ length: 45 }, (_, index) => ({
+      role: "user" as const,
+      text: String(index),
+      startMs: index * 2_000,
+      endMs: index * 2_000 + 100,
+    }));
+    expect(appendTranscriptFragment(entries.slice(0, 40), entries[40]!)).toHaveLength(40);
   });
 });

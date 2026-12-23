@@ -5,6 +5,7 @@ import {
   isValidTenantId,
 } from "../../../../src/db/tenant-memberships";
 import { withDatabaseTransaction } from "../../../../src/db/transaction";
+import { isLiveVoiceId } from "../../../../src/voice/voice-catalog";
 import {
   createLiveVoiceSession,
   isValidLiveVoiceOffer,
@@ -109,7 +110,7 @@ export async function POST(request: Request): Promise<Response> {
   const voiceValue = (body as Record<string, unknown>).voice;
   if (
     voiceValue !== undefined &&
-    (typeof voiceValue !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(voiceValue))
+    !isLiveVoiceId(voiceValue)
   ) {
     return errorResponse("The selected voice is invalid.", 400);
   }

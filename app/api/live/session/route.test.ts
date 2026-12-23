@@ -120,6 +120,12 @@ describe("POST /api/live/session", () => {
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 
+  it("rejects voice names that are not in the provider catalogue", async () => {
+    const response = await POST(request({ sdp: OFFER, voice: "unsupported-voice" }));
+    expect(response.status).toBe(400);
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
   it("rejects cross-origin browser requests", async () => {
     const response = await POST(request({ sdp: OFFER }, { origin: "https://attacker.example" }));
     expect(response.status).toBe(403);

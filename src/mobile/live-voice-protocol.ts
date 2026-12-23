@@ -103,3 +103,22 @@ export function createLiveContextAppend(
     content: content.slice(0, 1_600),
   };
 }
+
+export function appendTranscriptFragment(
+  current: LiveTranscriptDelta[],
+  fragment: LiveTranscriptDelta,
+): LiveTranscriptDelta[] {
+  const last = current[current.length - 1];
+  if (
+    last &&
+    last.role === fragment.role &&
+    fragment.startMs >= last.endMs &&
+    fragment.startMs - last.endMs <= 1_500
+  ) {
+    return [
+      ...current.slice(0, -1),
+      { ...last, text: last.text + fragment.text, endMs: fragment.endMs },
+    ];
+  }
+  return [...current, fragment].slice(-40);
+}

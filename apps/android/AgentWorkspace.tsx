@@ -26,8 +26,11 @@ import {
 import { NativeInteractionQueue } from "./NativeInteractionQueue";
 import { LiveVoiceControls } from "./LiveVoiceControls";
 import type { LiveVoiceController } from "./LiveVoiceSession";
+import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
+import { appendTranscriptFragment, type LiveTranscriptDelta } from "../../src/mobile/live-voice-protocol";
 
 const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
+const VOICE_STORAGE_KEY = "engineering-director.android.voice.v1";
 
 type ChatLine = {
   id: string;
@@ -140,6 +143,8 @@ export function AgentWorkspace(props: Props) {
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [voiceId, setVoiceId] = useState<LiveVoiceId>("marin");
+  const [voiceTranscript, setVoiceTranscript] = useState<LiveTranscriptDelta[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Your conversation is stored by the agent service.");
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +156,27 @@ export function AgentWorkspace(props: Props) {
   const busyRef = useRef(false);
   const voiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void props.storage.getItemAsync(VOICE_STORAGE_KEY).then((saved) => {
+      if (active && isLiveVoiceId(saved)) setVoiceId(saved);
+    }).catch(() => {
+      // The default voice remains available if secure preference storage is unavailable.
+    });
+    return () => { active = false; };
+  }, [props.storage]);
+
+  const changeVoice = useCallback((nextVoice: LiveVoiceId) => {
+    setVoiceId(nextVoice);
+    void props.storage.setItemAsync(VOICE_STORAGE_KEY, nextVoice).catch(() => {
+      setError("The voice preference could not be saved. It will reset to the default next time.");
+    });
+  }, [props.storage]);
+
+  const handleVoiceTranscript = useCallback((fragment: LiveTranscriptDelta) => {
+    setVoiceTranscript((current) => appendTranscriptFragment(current, fragment));
+  }, []);
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
     baseUrl: props.baseUrl,
@@ -422,11 +448,25 @@ export function AgentWorkspace(props: Props) {
       <LiveVoiceControls
         baseUrl={props.baseUrl}
         tenantId={props.tenantId}
+        voice={voiceId}
+        onVoiceChange={changeVoice}
         getAccessToken={props.getAccessToken}
         fetch={props.fetch}
         onTask={handleVoiceTask}
+        onTranscript={handleVoiceTranscript}
         onReady={setVoiceController}
       />
+      {voiceTranscript.length > 0 ? (
+        <View style={styles.voiceTranscriptPanel}>
+          <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
+          {voiceTranscript.slice(-6).map((fragment, index) => (
+            <View key={`${fragment.role}:${fragment.startMs}:${index}`} style={styles.voiceTranscriptLine}>
+              <Text style={styles.voiceTranscriptSpeaker}>{fragment.role === "user" ? "You" : "Assistant"}</Text>
+              <Text style={styles.voiceTranscriptText}>{fragment.text}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       <TextInput
         accessibilityLabel="Message the engineering agent"
@@ -452,6 +492,19 @@ export function AgentWorkspace(props: Props) {
 }
 
 const styles = StyleSheet.create({
+  voiceTranscriptPanel: {
+    maxHeight: 190,
+    marginTop: 8,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F7",
+  },
+  voiceTranscriptTitle: { color: "#526879", fontSize: 10, fontWeight: "800", marginBottom: 5 },
+  voiceTranscriptLine: { marginTop: 4 },
+  voiceTranscriptSpeaker: { color: "#71818D", fontSize: 9, fontWeight: "800" },
+  voiceTranscriptText: { color: "#344B5C", fontSize: 11, lineHeight: 16 },
+
   panel: { backgroundColor: "#FBFCFD", borderColor: "#CAD4DC", borderWidth: 1, borderRadius: 20, padding: 16, marginBottom: 14, shadowColor: "#536879", shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.075, shadowRadius: 16, elevation: 2 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   headingCopy: { flex: 1 },
