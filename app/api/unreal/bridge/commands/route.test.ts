@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   withDatabaseTransaction: vi.fn(),
   enqueueUnrealBridgeDiscoveryCommand: vi.fn(),
   cancelUnrealBridgeCommand: vi.fn(),
+  listUnrealBridgeCommands: vi.fn(),
 }));
 
 vi.mock("../../../../../src/auth/neon-managed-auth", () => ({
@@ -20,9 +21,10 @@ vi.mock("../../../../../src/db/transaction", () => ({
 vi.mock("../../../../../src/db/unreal-bridge-commands", () => ({
   enqueueUnrealBridgeDiscoveryCommand: mocks.enqueueUnrealBridgeDiscoveryCommand,
   cancelUnrealBridgeCommand: mocks.cancelUnrealBridgeCommand,
+  listUnrealBridgeCommands: mocks.listUnrealBridgeCommands,
 }));
 
-import { DELETE, POST } from "./route";
+import { DELETE, GET, POST } from "./route";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const projectId = "30000000-0000-4000-8000-000000000003";
@@ -53,6 +55,47 @@ describe("Unreal companion command management", () => {
     );
     mocks.enqueueUnrealBridgeDiscoveryCommand.mockResolvedValue(commandId);
     mocks.cancelUnrealBridgeCommand.mockResolvedValue(true);
+    mocks.listUnrealBridgeCommands.mockResolvedValue([{
+      commandId, deviceId, projectId, grantId, operation: "project:discover",
+      state: "completed", createdAt: 1_800_000_000_000, expiresAt: 1_800_000_120_000,
+      finishedAt: 1_800_000_005_000, attempt: 1,
+      result: { displayName: "My Game", moduleNames: ["Game"], metadataOnly: true },
+      failureCode: null, requestedBySubject: "owner-subject", cancelledBySubject: null,
+    }]);
+  });
+
+  it("lists recent command results under the authenticated owner/admin tenant", async () => {
+    const req = new Request(
+      `https://app.example.test/api/unreal/bridge/commands?projectId=${projectId}&limit=10`,
+      {
+        headers: {
+          authorization: "Bearer user-access-token",
+          "x-engineering-director-tenant": tenantId,
+        },
+      },
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      commands: [expect.objectContaining({
+        commandId, projectId, state: "completed",
+        result: { displayName: "My Game", moduleNames: ["Game"], metadataOnly: true },
+      })],
+    });
+    expect(mocks.listUnrealBridgeCommands).toHaveBeenCalledWith(
+      expect.anything(), tenantId, "owner-subject", projectId, 10,
+    );
+  });
+
+  it("rejects malformed command history filters before querying", async () => {
+    const req = new Request("https://app.example.test/api/unreal/bridge/commands?projectId=bad&limit=100", {
+      headers: {
+        authorization: "Bearer user-access-token",
+        "x-engineering-director-tenant": tenantId,
+      },
+    });
+    expect((await GET(req)).status).toBe(400);
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
   it("queues only a scoped read-only discovery command", async () => {
