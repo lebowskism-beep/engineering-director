@@ -70,6 +70,12 @@ export function UnrealCompanionPanel({
 
   useEffect(() => {
     let active = true;
+    if (!canManage || !tenantId) {
+      setDevices([]);
+      setLoading(false);
+      return () => { active = false; };
+    }
+    setDevices([]);
     async function load() {
       setLoading(true);
       setError("");
@@ -87,7 +93,7 @@ export function UnrealCompanionPanel({
     }
     void load();
     return () => { active = false; };
-  }, [tenantId]);
+  }, [tenantId, canManage]);
 
   async function revoke(device: CompanionDevice) {
     const confirmed = window.confirm(
