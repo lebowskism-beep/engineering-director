@@ -232,3 +232,23 @@ Official model references:
 - https://developers.openai.com/api/docs/models/gpt-5.4-mini
 - https://developers.openai.com/api/docs/models/gpt-5.5
 - https://platform.claude.com/docs/en/models/sonnet-5-5/overview
+
+## Hardened Sprites 2 control-plane prototype (2026-12-23)
+
+A server-side control-plane module now implements the security-critical provisioning order without requiring a Fly account or SDK dependency:
+
+1. Derive a deterministic provider name from the Eve session ID and application namespace using SHA-256; the raw session ID is not sent as the Sprite name.
+2. Create with `start: false`, an application ownership label, a deterministic `external_group_id`, and bounded initial resource/idle settings.
+3. On a deterministic-name conflict, inspect the existing resource and require the exact external ownership identity. Never adopt an arbitrary pre-existing resource.
+4. Read the network policy. If it is not the exact single-rule deny-all policy, stop a running/warm Sprite and verify it is stopped before changing policy.
+5. Apply deny-all, read it back, and refuse to start if it does not match exactly.
+6. Start only after policy verification, then verify resource identity/status and read back the policy again. If policy drift is detected during startup, stop and fail closed.
+7. Stop/delete operations require a deterministic Engineering Director ownership identity, and are idempotent when the resource is absent.
+
+The module uses an injected fetch and the versioned Sprites 2 HTTP API. Unit tests cover stopped creation ordering, policy rejection, name-collision ownership, and post-start policy drift. This is a control-plane prototype, **not yet an Eve `SandboxConnection` implementation**. It does not yet implement exec WebSocket streams, file semantics, cross-process state persistence, concurrency/fault injection, or real-provider validation. Do not enable it or claim Vercel sandbox replacement complete.
+
+API references:
+- https://docs.fly.io/sprites/api/2026-12-01/sprites/create-a-sprite
+- https://docs.fly.io/sprites/sprites-2/egress-policies
+- https://docs.fly.io/sprites/api/2026-12-01/sprites/start-a-sprite
+- https://docs.fly.io/sprites/api/2026-12-01/sprites/stop-a-sprite
