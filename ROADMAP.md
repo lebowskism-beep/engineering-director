@@ -243,9 +243,9 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Add injected-HTTP unit tests for create ordering, policy refusal, ownership collision, and post-start policy drift.
 - [ ] Run typecheck and full unit tests for the prototype.
 - [ ] Add concurrency and process-interruption fault injection around create, policy, and start.
-- [ ] Implement the Eve `SandboxConnection` command/file contract, WebSocket exec streaming, cancellation, and durable cross-process resume state.
+- [ ] Complete the authenticated Sprites WebSocket connector, file operations, and Eve `SandboxConnection` provider lifecycle.
 - [ ] Validate against one explicitly authorized Fly Sprite with no customer source or credentials.
-- [ ] Prove WebSocket process reattachment within Sprites' 30-second disconnect window, exact output-offset replay, and process-lost behavior after the window expires.
+- [ ] Prove WebSocket process reattachment within Sprites' 30-second disconnect window and process-lost behavior after the window expires. Output is currently at-least-once at the worker-crash boundary; exactly-once delivery is not claimed.
 ## Vercel OIDC retirement
 
 - [x] Verify self-hosted `withEve` forwards the caller Bearer token to the local Eve service and Neon Managed Auth remains the verifier.
@@ -259,12 +259,28 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Confirm that Eve's provider state is returned at sandbox start and has no connection-level update callback for exec sessions created later.
 - [x] Identify the need for a shared durable exec-session registry; `ctx.storagePath` is host-local and is not a cross-worker durability guarantee.
 - [x] Record the byte-level Sprites WebSocket frame protocol and 30-second reattach constraint.
-- [ ] Specify and test the shared registry's atomic attach claim, offset advancement, tenant scoping, and expiry/reconciliation.
-- [ ] Implement the injected WebSocket frame parser/state machine and fake-socket tests.
-- [ ] Implement cancellable process streaming and safe binary file transfer.
+- [x] Specify and implement the tenant-scoped SQL registry's atomic attach claim, offset advancement, version fencing, and lease expiry.
+- [x] Add CI migration application and PostgreSQL constraint tests for tenant binding, uniqueness, lifecycle invariants, and offsets. Multi-worker concurrency still needs a live shared-database test.
+- [x] Implement the injected Sprites exec process coordinator: idempotent spawn intent, session-info persistence, attachment leases, raw stdout/stderr streaming, combined byte-offset persistence, transient reconnect, stdin EOF, and remote-kill contract.
+- [x] Add fake-socket tests for initial output, exit persistence, transient reconnect from the committed offset, and duplicate-spawn refusal. Latest adapter tests are awaiting CI verification.
+- [ ] Implement the concrete authenticated WebSocket connector and validate the exact Sprites 2 handshake/query contract.
+- [ ] Add fault-injection tests for cancellation, worker crash between stream delivery and offset commit, lease expiry, token refresh, and remote process-tree termination.
+- [ ] Implement safe binary file transfer and path validation.
 - [ ] Implement and test the complete Eve provider lifecycle before any runtime wiring.
 - [ ] Obtain explicit authorization before provisioning a no-customer-data Fly proof resource.
 - Contract detail: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
 
 - [x] Add a dependency-free Sprites exec WebSocket frame codec for raw stdout/stderr bytes, exit status, initial session metadata, stdin, and EOF.
 - [x] Add focused protocol tests for binary preservation, malformed frames, session-info validation, and stdin framing. CI runs #51263231272 and #51263231308 are queued/pending on this checkpoint; do not treat the tests as passed until those runs finish.
+
+
+## Sprites process adapter implementation (2026-12-23)
+
+- [x] Implement `src/sandbox/sprites/exec-process-adapter.ts` using injected transport and transaction dependencies, keeping the network client testable and credentials outside the adapter.
+- [x] Persist the remote session ID before returning a process handle and fence attachment ownership with the SQL registry.
+- [x] Stream stdout/stderr as opaque bytes, persist one combined output byte offset, and reattach transiently disconnected processes using the remote session ID and committed offset.
+- [x] Send stdin EOF for non-interactive commands and after worker recovery, because the original worker's writable stdin cannot survive a restart.
+- [x] Preserve running registry state on token expiry so a replacement worker with refreshed credentials can recover after the old lease expires.
+- [x] Document the unavoidable at-least-once output boundary between a ReadableStream enqueue and SQL offset commit. The Eve byte-stream API has no acknowledgement hook for exactly-once delivery.
+- [ ] Await CI validation of adapter unit tests and complete Android debug APK build.
+- [ ] Add a concrete authenticated WebSocket connector, cancellation fault injection, file transfer, and Eve provider lifecycle.
