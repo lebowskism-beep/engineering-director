@@ -1,3 +1,15 @@
+## Sprites Eve session provider (2026-12-23)
+
+- Added an opt-in Eve provider backed by the authenticated Sprites 2 WebSocket connector, tenant-scoped exec registry, and workspace-scoped filesystem adapter.
+- Added tenant/workspace session registration, deterministic Sprite identity, fail-closed resume with deny-all policy re-verification, workspace bootstrap, idle stop, session-end deletion, and process-registry fencing.
+- Added provider lifecycle tests with fake control-plane and process dependencies. The provider is not enabled by default and has not been validated against a live Sprite.
+- Documented the Eve 1.24 limitation: sandbox sessions can resume, but in-flight process handles remain worker-local. A durable command tool keyed by `ctx.callId` and a separate output-chunk ledger are still required for worker-crash-safe command execution.
+
+## Model catalog refresh (2026-12-23)
+
+- Added OpenAI GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, and Anthropic Claude Sonnet 5.6 as selectable catalog entries while retaining the previous GPT-5.5 and Sonnet 5.5 options.
+- Model catalog entries use provider API IDs; direct routing and tool-streaming conformance remain separate validation work.
+
 ## Sprites process lifecycle hardening (2026-12-23)
 
 - Keep attachment leases renewed while stdout/stderr backpressure pauses the WebSocket pump.
