@@ -199,6 +199,69 @@ function validateRequest(request: SpritesExecSocketRequest): void {
   }
 }
 
+interface HeaderCapableNodeWebSocketConstructor {
+  new (
+    url: string,
+    options: { headers: Record<string, string> },
+  ): SpritesWebSocketLike;
+}
+
+/**
+ * Node 24's server-side WebSocket constructor supports handshake headers.
+ * Browser WebSocket cannot send the required Bearer token and is not supported.
+ */
+export function createNodeSpritesWebSocketFactory(
+  WebSocketConstructor?: HeaderCapableNodeWebSocketConstructor,
+): SpritesWebSocketFactory {
+  const Constructor = WebSocketConstructor ??
+    (globalThis.WebSocket as unknown as HeaderCapableNodeWebSocketConstructor | undefined);
+  if (!Constructor) {
+    throw new Error("Node.js 24 WebSocket support is required for Sprites execution.");
+  }
+
+  return (url, options) => new Promise((resolve, reject) => {
+    let socket: SpritesWebSocketLike;
+    try {
+      socket = new Constructor(url, { headers: options.headers });
+    } catch {
+      reject(new SpritesExecConnectError("transient", "Unable to create the Sprites WebSocket connection."));
+      return;
+    }
+
+    let settled = false;
+    const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.close();
+      reject(options.signal?.reason ?? new Error("Operation aborted."));
+    };
+
+    socket.addEventListener("open", () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(socket);
+    }, { once: true });
+    socket.addEventListener("error", () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.close();
+      reject(new SpritesExecConnectError("transient", "Sprites WebSocket handshake failed."));
+    }, { once: true });
+    socket.addEventListener("close", () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new SpritesExecConnectError("transient", "Sprites WebSocket closed before opening."));
+    }, { once: true });
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (options.signal?.aborted) onAbort();
+  });
+}
+
 export function createSpritesWebSocketConnector(
   options: SpritesWebSocketConnectorOptions,
 ): SpritesExecConnector {
