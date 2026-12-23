@@ -121,10 +121,10 @@ describe("Unreal bridge pairing persistence", () => {
   });
 
   it("atomically consumes a pending session and inserts the paired device", async () => {
-    const client = createClient([{ id: deviceId }], 1);
+    const client = createClient([{ id: deviceId, tenant_id: tenantId }], 1);
     await expect(completeUnrealBridgePairingSession(client.asClient, {
       sessionId, deviceId, publicKeyPem,
-    }, now)).resolves.toBe(deviceId);
+    }, now)).resolves.toEqual({ deviceId, tenantId });
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
     expect(sql).toContain("UPDATE app.unreal_bridge_pairing_sessions");
     expect(sql).toContain("status = 'consumed'");
