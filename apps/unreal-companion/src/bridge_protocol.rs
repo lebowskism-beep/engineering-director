@@ -11,6 +11,10 @@ const REQUEST_TTL_MS: u64 = 60_000;
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDiscoveryReport {
     pub display_name: String,
+    pub file_version: Option<u64>,
+    pub engine_association: Option<String>,
+    pub module_names: Vec<String>,
+    pub plugin_names: Vec<String>,
     pub local_project_linked: bool,
     pub descriptor_validated: bool,
     pub metadata_only: bool,
@@ -200,6 +204,16 @@ pub fn report_command_result_request(
                 || report.display_name.is_empty()
                 || report.display_name.len() > 160
                 || report.display_name.chars().any(char::is_control)
+                || report.file_version.is_some_and(|version| version == 0)
+                || report.engine_association.as_ref().is_some_and(|value| {
+                    value.trim() != value || value.len() > 128 || value.chars().any(char::is_control)
+                })
+                || report.module_names.len() > 128
+                || report.plugin_names.len() > 128
+                || report.module_names.iter().chain(report.plugin_names.iter()).any(|name| {
+                    name.is_empty() || name.len() > 128
+                        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+                })
                 || !report.local_project_linked
                 || !report.descriptor_validated
                 || !report.metadata_only
@@ -412,6 +426,10 @@ mod tests {
         let outcome = CommandResultOutcome::Completed {
             report: ProjectDiscoveryReport {
                 display_name: "My Unreal Game".to_owned(),
+                file_version: Some(3),
+                engine_association: Some("5.4".to_owned()),
+                module_names: vec!["Game".to_owned()],
+                plugin_names: vec!["ModelingTools".to_owned()],
                 local_project_linked: true,
                 descriptor_validated: true,
                 metadata_only: true,
@@ -447,13 +465,17 @@ mod tests {
             outcome: CommandResultOutcome::Completed {
                 report: ProjectDiscoveryReport {
                     display_name: "My Unreal Game".to_owned(),
+                    file_version: Some(3),
+                    engine_association: Some("5.4".to_owned()),
+                    module_names: vec!["Game".to_owned()],
+                    plugin_names: vec!["ModelingTools".to_owned()],
                     local_project_linked: true,
                     descriptor_validated: true,
                     metadata_only: true,
                 },
             },
         };
-        let expected = br#"[2,"60000000-0000-4000-8000-000000000006","20000000-0000-4000-8000-000000000002","50000000-0000-4000-8000-000000000005","30000000-0000-4000-8000-000000000003","40000000-0000-4000-8000-000000000004",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","report-command-result",{"status":"completed","report":{"displayName":"My Unreal Game","localProjectLinked":true,"descriptorValidated":true,"metadataOnly":true}}]"#;
+        let expected = br#"[2,"60000000-0000-4000-8000-000000000006","20000000-0000-4000-8000-000000000002","50000000-0000-4000-8000-000000000005","30000000-0000-4000-8000-000000000003","40000000-0000-4000-8000-000000000004",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","report-command-result",{"status":"completed","report":{"displayName":"My Unreal Game","fileVersion":3,"engineAssociation":"5.4","moduleNames":["Game"],"pluginNames":["ModelingTools"],"localProjectLinked":true,"descriptorValidated":true,"metadataOnly":true}}]"#;
         assert_eq!(
             canonical_payload(&vector).expect("canonical payload"),
             expected
