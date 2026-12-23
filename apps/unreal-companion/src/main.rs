@@ -230,19 +230,25 @@ async fn discover_project(
     project_id: &str,
     grant_id: &str,
 ) -> Result<()> {
-    Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
-    Uuid::parse_str(project_id).context("The project ID is invalid.")?;
-    Uuid::parse_str(grant_id).context("The discovery grant ID is invalid.")?;
+    let device_id = Uuid::parse_str(device_id)
+        .context("The paired device ID is invalid.")?
+        .to_string();
+    let project_id = Uuid::parse_str(project_id)
+        .context("The project ID is invalid.")?
+        .to_string();
+    let grant_id = Uuid::parse_str(grant_id)
+        .context("The discovery grant ID is invalid.")?
+        .to_string();
 
     let endpoint = validate_project_discovery_url(server_url).map_err(anyhow::Error::msg)?;
-    let tenant_id = load_device_tenant_id(device_id)
+    let tenant_id = load_device_tenant_id(&device_id)
         .context("The paired device's tenant binding is unavailable in the OS credential store.")?;
     let signing_key = load_device_signing_key(device_id)
         .context("The paired device signing key is unavailable in the OS credential store.")?;
     let request = discover_project_request(
-        device_id,
-        project_id,
-        grant_id,
+        &device_id,
+        &project_id,
+        &grant_id,
         now_unix_ms().map_err(anyhow::Error::msg)?,
     )
     .map_err(anyhow::Error::msg)?;
@@ -300,7 +306,7 @@ async fn discover_project(
         });
     if let Some(record) = local {
         validate_tenant_binding(&record.tenant_id, &tenant_id)?;
-        let verified = inspect_registered_project(&registry_path, project_id, device_id)?;
+        let verified = inspect_registered_project(&registry_path, &project_id, &device_id)?;
         if verified.display_name != discovered.display_name {
             bail!("The local project descriptor name does not match the registered server metadata.");
         }
