@@ -104,3 +104,25 @@ Official references:
 - The application now contains the branch-bound S3 adapter, archive codec, Postgres snapshot lifecycle repository, persistence saga, and approval-gated checkpoint tool. Automated tests cover archive integrity/bounds, storage requests, lifecycle authorization, operation fencing, and uncertain upload handling.
 - The migration's object-key constraint was corrected after CI exposed malformed SQL and a fixture-ordering issue. It has now been applied to the isolated Preview branch and its checksum and table/column/foreign-key presence were verified. No production schema was modified.
 - No production branch, production bucket, production migration, or production deployment was modified. See https://neon.com/docs/storage/authentication.
+
+
+## Daytona security and cost gate review (2026-12-23)
+
+The current Daytona documentation sharpens the earlier open questions and changes the adoption decision:
+
+- Daytona's current TypeScript SDK 2.x uses `@daytona/sdk` and the `daytona.v2` namespace for new integrations. The older `v0` namespace remains available for compatibility. Node.js 22.15+ is required; this repository uses Node 24, so the runtime version is compatible.
+- Daytona documents its VM sandbox as a Firecracker microVM with its own guest kernel and virtualized hardware. This is a promising isolation primitive, but the exact API resource type and organization tier must be verified in a real conformance environment before any untrusted workload is admitted.
+- The firewall documentation now states that Tier 1 and Tier 2 organization network restrictions cannot be overridden at sandbox level and retain access to essential services. Per-sandbox `networkBlockAll: true` is configurable only on Tier 3 and Tier 4. This means a free/low-tier Daytona account is not currently proven to meet this project's strict deny-all requirement.
+- Daytona's limits page lists a $500 top-up for Tier 3 and a $2,000 top-up every 30 days for Tier 4. These are material financial gates, not an assumed free feature. The public pricing page separately advertises a Starter plan with $200 one-time compute credits and no required credit card, but those credits do not remove the Tier 1/2 network-policy restriction.
+- No Daytona account, API key, sandbox, credit top-up, paid plan, or workload has been created or authorized.
+
+**Decision update:** Daytona remains a technical candidate, not an approved implementation target. Do not add its SDK or create resources until the user explicitly approves an account and any required financial commitment, and a controlled test proves the exact Firecracker VM mode, externally enforced deny-all egress, command cancellation, bounded resources, snapshot lifecycle, deletion, and auditability.
+
+The next no-cost engineering step is to compare a self-managed Firecracker execution control plane with Fly Machines and other providers, focusing on whether network denial can be enforced outside the guest without requiring an expensive tier. Do not substitute guest-controlled firewall rules for a host/provider-enforced boundary.
+
+Current documentation reviewed:
+- https://www.daytona.io/docs/typescript-sdk/
+- https://www.daytona.io/docs/en/network-limits/
+- https://www.daytona.io/docs/en/limits/
+- https://www.daytona.com/pricing
+- https://www.daytona.io/docs/sandboxes
