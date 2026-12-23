@@ -3,11 +3,13 @@ import {
   consumeUnrealBridgeNonce,
   findActiveUnrealBridgeDeviceIdentity,
   findActiveUnrealBridgeDevicePublicKey,
+  grantUnrealBridgeProjectDiscovery,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
   listActiveUnrealBridgeDevices,
   listActiveUnrealBridgeProjects,
   pruneExpiredUnrealBridgeNonces,
   registerUnrealBridgeProject,
+  revokeUnrealBridgeProjectDiscovery,
   revokeUnrealBridgeDevice,
 } from "./unreal-bridge.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -276,6 +278,7 @@ describe("Unreal bridge project inventory", () => {
       displayName: "My Unreal Game",
       registeredAt: "1800000000000",
       activeGrantCount: 0,
+      discoveryGrantId: null,
     }]);
     await expect(listActiveUnrealBridgeProjects(client.asClient, tenantId)).resolves.toEqual([{
       projectId,
@@ -284,6 +287,7 @@ describe("Unreal bridge project inventory", () => {
       displayName: "My Unreal Game",
       registeredAt: 1_800_000_000_000,
       activeGrantCount: 0,
+      discoveryGrantId: null,
     }]);
     const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
     expect(sql).toContain("project.status = 'active'");
@@ -313,6 +317,71 @@ describe("Unreal bridge project inventory", () => {
     const client = createClient([]);
     await expect(listActiveUnrealBridgeProjects(client.asClient, "bad"))
       .rejects.toThrow("valid tenant");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Unreal bridge owner-managed discovery grants", () => {
+  it("locks the project scope and creates a permanent read-only discovery grant", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ device_id: deviceId }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ id: grantId }], rowCount: 1 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(grantUnrealBridgeProjectDiscovery(client, {
+      tenantId, projectId, grantId, grantedBySubject: "owner-subject",
+    })).resolves.toBe(grantId);
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF project, device, tenant, membership");
+    expect(query.mock.calls[1]?.[0]).toContain("expires_at <= now()");
+    expect(query.mock.calls[2]?.[0]).toContain("'project:discover'");
+    expect(query.mock.calls[2]?.[0]).toContain("ON CONFLICT (tenant_id, project_id, device_id, capability)");
+  });
+
+  it("returns the existing active grant without creating duplicates", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ device_id: deviceId }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ id: grantId }], rowCount: 1 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(grantUnrealBridgeProjectDiscovery(client, {
+      tenantId, projectId, grantId: "50000000-0000-4000-8000-000000000005",
+      grantedBySubject: "owner-subject",
+    })).resolves.toBe(grantId);
+  });
+
+  it("does not grant a project outside an active owner/admin scope", async () => {
+    const query = vi.fn().mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    await expect(grantUnrealBridgeProjectDiscovery(client, {
+      tenantId, projectId, grantId, grantedBySubject: "member-subject",
+    })).resolves.toBeNull();
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("revokes only the requested discovery grant under owner/admin membership", async () => {
+    const client = createClient([{ id: grantId }], 1);
+    await expect(revokeUnrealBridgeProjectDiscovery(
+      client.asClient, tenantId, projectId, grantId, "owner-subject",
+    )).resolves.toBe(true);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("grant_record.capability = 'project:discover'");
+    expect(sql).toContain("membership.role IN ('owner', 'admin')");
+    expect(sql).toContain("grant_record.status = 'active'");
+    expect(values).toEqual([tenantId, projectId, grantId, "owner-subject"]);
+  });
+
+  it("rejects malformed grant and revocation inputs before querying", async () => {
+    const client = createClient([]);
+    await expect(grantUnrealBridgeProjectDiscovery(client.asClient, {
+      tenantId, projectId: "bad", grantId, grantedBySubject: "owner",
+    })).rejects.toThrow("grant input is invalid");
+    await expect(revokeUnrealBridgeProjectDiscovery(
+      client.asClient, tenantId, projectId, "bad", "owner",
+    )).rejects.toThrow("revocation input is invalid");
     expect(client.query).not.toHaveBeenCalled();
   });
 });
