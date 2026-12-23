@@ -1,6 +1,6 @@
 # Sprites 2 Eve provider contract and recovery design
 
-Status: the control-plane prototype, tenant-scoped SQL registry, and injected WebSocket process adapter are implemented as separate tested components. The process adapter is not yet connected to a concrete authenticated WebSocket client or Eve's provider lifecycle. No Fly account, token, Sprite, or customer workload has been provisioned.
+Status: the control-plane prototype, tenant-scoped SQL registry, injected process adapter, and authenticated Sprites WebSocket connector are implemented as separate components. The connector builds versioned Sprites 2 exec/attach requests, maps provider failures, and sends remote kill requests. It requires an injected server-side WebSocket factory that supports handshake headers; no concrete transport library is wired yet, and the connector is not wired to Eve's provider lifecycle. Environment values are refused by default because the Sprites WebSocket API transports them in URL query parameters; enabling that path requires explicit opt-in. No Fly account, token, Sprite, or customer workload has been provisioned.
 
 ## Versioned contract
 
