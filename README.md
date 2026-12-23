@@ -43,6 +43,26 @@ Directory results are capped at 100 entries, API responses at 1 MB, GitHub file 
 
 Arbitrary shell, general project builds, user-defined package-manager commands, Git/GitHub writes, issue/PR mutations, database changes, and deployment are not enabled. The only package installation command exposed is the separately approved fixed offline `npm ci --ignore-scripts` workflow, invoked through the exact npm CLI archive bound to the immutable bundle. The only project-code execution command exposed is the fixed Node test runner in a fresh disposable microVM. It is invoked either by the dependency-free test tool or, after a separate approval, by the offline npm install/test workflow. Both transfer only the selected repository's registered working files, with no baseline files, sibling workspaces, credentials, or network access. Live hosted verification, durable artifact lifecycle, and additional independent security review remain open.
 
+
+## Unreal Engine development status
+
+Unreal Engine is a first-class planned development target. The current implementation establishes project understanding and local discovery foundations:
+
+- Parse `.uproject` descriptors and classify C++ versus Blueprint projects from a bounded project inventory.
+- Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling.
+- Validate a small, versioned bridge request protocol for read-only capability and project-discovery requests.
+- Discover Epic Games Launcher engine installations from `.item` manifests on Windows and macOS, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values. Detection and association lookup are not proof that the editor launches or that a project builds.
+- Maintain a security design for a future authenticated local companion, project pairing, capability grants, and allowlisted editor operations.
+
+Implementation and verification boundaries are explicit:
+
+- The authenticated local companion, device pairing, secure transport, durable replay protection, and OS-backed credential storage are not implemented.
+- Unreal Editor automation, Blueprint and `.uasset` authoring, C++ compilation, automated play-testing, profiling, and packaging are not implemented.
+- Linux source-build installation discovery is not implemented; no default Linux launcher manifest path is guessed.
+- No arbitrary shell or general project-build command is exposed.
+
+See [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md) for scope, implementation boundaries, and next verification gates.
+
 ## Identity and database status
 
 Neon Postgres and Neon Managed Better Auth are connected through the Vercel Marketplace integration. The application has a tenant-scoped AuthFn, a request-scoped transactional database adapter, an initial application schema migration, and fenced operation claim/lease/finalization primitives.
