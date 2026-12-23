@@ -95,6 +95,7 @@ function mapHttpFailure(status: number, message: string): SpritesExecConnectErro
 }
 
 function mapFactoryFailure(error: unknown): SpritesExecConnectError {
+  if (error instanceof SpritesExecConnectError) return error;
   if (
     typeof error === "object" &&
     error !== null &&
@@ -103,10 +104,9 @@ function mapFactoryFailure(error: unknown): SpritesExecConnectError {
   ) {
     return mapHttpFailure(error.status, "Sprites rejected the WebSocket upgrade.");
   }
-  return new SpritesExecConnectError(
-    "transient",
-    error instanceof Error ? error.message : "Sprites WebSocket connection failed.",
-  );
+  // Never propagate a low-level WebSocket error message: it may contain the
+  // complete URL, including command arguments and temporary paths.
+  return new SpritesExecConnectError("transient", "Sprites WebSocket connection failed.");
 }
 
 function shellQuote(value: string): string {
