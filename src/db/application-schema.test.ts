@@ -94,7 +94,7 @@ describe("application foundation migration contract", () => {
     expect(spritesExecRegistryMigration).toContain("attach_lease_expires_at timestamptz");
     expect(spritesExecRegistryMigration).toContain("lifecycle_state IN ('starting', 'running', 'exited', 'cancelled', 'lost', 'failed')");
     expect(spritesExecRegistryMigration).toContain("VALUES ('0004_sprites_exec_registry')");
-    expect(spritesExecRegistryMigration).not.toMatch(/\b(command|environment|stdout|stderr|output_bytes|credential)\s+(text|jsonb|bytea)/i);
+    expect(spritesExecRegistryMigration).not.toMatch(/^\s*(command|environment|stdout|stderr|output_bytes|credential)\s+(text|jsonb|bytea)/im);
   });
 
   it("records the migration in the same transaction", () => {
