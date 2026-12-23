@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DatabaseTransactionClient } from "../../db/transaction.js";
+import {
+  createSpritesExecProcessAdapter,
+  type SpritesExecSocket,
+  type SpritesExecSocketEventOrClose,
+} from "./exec-process-adapter.js";
+
+const identity = {
+  id: "30000000-0000-4000-8000-000000000003",
+  tenantId: "10000000-0000-4000-8000-000000000001",
+  eveSessionId: "eve-session-abc",
+  providerProcessId: "20000000-0000-4000-8000-000000000002",
+  spriteId: "sprite-abc",
+  spriteName: `ed-${"a".repeat(40)}`,
+  externalGroupId: "engineering-director:test",
+};
+
+function registryFixture() {
+  const state: Record<string, unknown> = {
+    ...identity,
+    execSessionId: null,
+    state: "starting",
+    outputOffset: "0",
+    version: "0",
+    attachOwner: null,
+    attachLeaseExpiresAt: null,
+    exitCode: null,
+    errorCode: null,
+  };
+  const queries: string[] = [];
+  const query = vi.fn(async (sql: string, values: unknown[] = []) => {
+    queries.push(sql);
+    if (sql.includes("INSERT INTO app.sprites_exec_processes")) {
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET exec_session_id")) {
+      state.execSessionId = values[3];
+      state.state = "running";
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET attach_owner")) {
+      state.attachOwner = values[3];
+      state.attachLeaseExpiresAt = new Date(Date.now() + Number(values[4])).toISOString();
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET attach_lease_expires_at")) {
+      state.attachLeaseExpiresAt = new Date(Date.now() + Number(values[4])).toISOString();
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET output_offset")) {
+      state.outputOffset = String(values[5]);
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SET lifecycle_state")) {
+      state.state = values[5] ?? values[3];
+      state.exitCode = values[6] ?? null;
+      state.errorCode = values[7] ?? values[4] ?? null;
+      state.attachOwner = null;
+      state.attachLeaseExpiresAt = null;
+      state.version = String(Number(state.version) + 1);
+      return { rows: [{ ...state }], rowCount: 1 };
+    }
+    throw new Error(`Unexpected registry query: ${sql}`);
+  });
+  const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+  return {
+    state,
+    queries,
+    withTransaction: <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => work(client),
+  };
+}
+
+function socket(events: SpritesExecSocketEventOrClose[]): SpritesExecSocket {
+  return {
+    events: (async function* () {
+      for (const event of events) yield event;
+    })(),
+    send: vi.fn(),
+    close: vi.fn(),
+  };
+}
+
+async function readBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  while (true) {
+    const result = await reader.read();
+    if (result.done) break;
+    chunks.push(result.value);
+  }
+  const length = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  const output = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
+
+const sessionInfo = (id = "remote-exec-1") => ({
+  type: "message" as const,
+  data: JSON.stringify({ type: "session_info", session_id: id, tty: false }),
+});
+const binary = (bytes: number[]) => ({ type: "message" as const, data: Uint8Array.from(bytes) });
+
+describe("Sprites exec process adapter", () => {
+  it("persists the remote session, streams raw bytes, advances offsets, and records exit", async () => {
+    const db = registryFixture();
+    const connection = socket([
+      sessionInfo(),
+      binary([1, 0, 255, 65]),
+      binary([2, 195, 40]),
+      binary([3, 7]),
+    ]);
+    const connector = {
+      connect: vi.fn(async () => connection),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+    });
+
+    const process = await adapter.spawn({
+      identity,
+      command: "printf test",
+      workingDirectory: "/workspace",
+    });
+    const exit = await process.wait();
+    const stdout = await readBytes(process.stdout);
+    const stderr = await readBytes(process.stderr);
+
+    expect(exit).toEqual({ exitCode: 7 });
+    expect(stdout).toEqual(Uint8Array.of(0, 255, 65));
+    expect(stderr).toEqual(Uint8Array.of(195, 40));
+    expect(db.state.outputOffset).toBe("5");
+    expect(db.state.state).toBe("exited");
+    expect(db.state.exitCode).toBe(7);
+    expect(connector.connect).toHaveBeenCalledWith(expect.objectContaining({
+      spriteName: identity.spriteName,
+      command: "printf test",
+      workingDirectory: "/workspace",
+    }));
+  });
+
+  it("reattaches after a transient close from the committed combined output offset", async () => {
+    const db = registryFixture();
+    const first = socket([
+      sessionInfo(),
+      binary([1, 65, 66]),
+      { type: "close", code: 1013, reason: "temporary disconnect" },
+    ]);
+    const second = socket([
+      sessionInfo(),
+      binary([2, 67]),
+      binary([3, 0]),
+    ]);
+    const connector = {
+      connect: vi.fn()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+      heartbeatIntervalMs: 500,
+    });
+
+    const process = await adapter.spawn({
+      identity,
+      command: "printf abc",
+      workingDirectory: "/workspace",
+    });
+    const exit = await process.wait();
+    const stdout = await readBytes(process.stdout);
+    const stderr = await readBytes(process.stderr);
+
+    expect(exit).toEqual({ exitCode: 0 });
+    expect(stdout).toEqual(Uint8Array.of(65, 66));
+    expect(stderr).toEqual(Uint8Array.of(67));
+    expect(connector.connect).toHaveBeenCalledTimes(2);
+    expect(connector.connect.mock.calls[1]?.[0]).toMatchObject({
+      sessionId: "remote-exec-1",
+      outputOffset: 2,
+    });
+    expect(db.state.outputOffset).toBe("3");
+    expect(db.state.state).toBe("exited");
+  });
+
+  it("does not spawn a provider process twice for the same idempotency key", async () => {
+    const db = registryFixture();
+    const original = db.withTransaction;
+    db.withTransaction = async (work) => {
+      // Simulate an already-existing starting row returned by the registry.
+      const client = {
+        query: async (sql: string) => sql.includes("INSERT INTO app.sprites_exec_processes")
+          ? { rows: [], rowCount: 0 }
+          : { rows: [{ ...db.state }], rowCount: 1 },
+        release: vi.fn(),
+      } as unknown as DatabaseTransactionClient;
+      return work(client);
+    };
+    const connector = {
+      connect: vi.fn(async () => socket([sessionInfo()])),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+    });
+
+    await expect(adapter.spawn({
+      identity,
+      command: "false",
+      workingDirectory: "/workspace",
+    })).rejects.toMatchObject({ code: "already_exists" });
+    expect(connector.connect).not.toHaveBeenCalled();
+    db.withTransaction = original;
+  });
+});
