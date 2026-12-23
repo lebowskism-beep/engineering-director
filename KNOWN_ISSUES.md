@@ -158,3 +158,4 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - This is not a complete Eve sandbox provider and is not selected by runtime configuration. No Fly token, account, Sprite, SDK dependency, or customer workload exists.
 - The module must pass CI typecheck/unit tests and added concurrency/interruption fault tests before further integration. Real provider validation remains explicitly gated.
 - The provider connection layer still needs exec WebSocket stream handling, process-tree cancellation, filesystem operations over supported mechanisms, persistent state across processes, and cleanup/reconciliation.
+- Sprites 2 exec WebSocket sessions are reattachable for only 30 seconds after the last socket disconnect. This is a hard recovery constraint for worker restarts and must be tested before claiming durable Eve process recovery. HTTP exec is capped at 10 minutes and can replace invalid UTF-8 unless base64 output mode is used.
