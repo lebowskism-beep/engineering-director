@@ -399,6 +399,56 @@ mod tests {
     }
 
     #[test]
+    fn report_command_result_is_bound_to_command_project_grant_and_outcome() {
+        let outcome = CommandResultOutcome::Completed {
+            report: ProjectDiscoveryReport {
+                display_name: "My Unreal Game".to_owned(),
+                local_project_linked: true,
+                descriptor_validated: true,
+                metadata_only: true,
+            },
+        };
+        let request = report_command_result_request(
+            DEVICE_ID, "50000000-0000-4000-8000-000000000005",
+            PROJECT_ID, GRANT_ID, outcome, NOW,
+        ).expect("result request");
+        let json = serde_json::to_value(&request).expect("json");
+        assert_eq!(json["command"], "report-command-result");
+        assert_eq!(json["commandId"], "50000000-0000-4000-8000-000000000005");
+        assert_eq!(json["projectId"], PROJECT_ID);
+        assert_eq!(json["grantId"], GRANT_ID);
+        assert_eq!(json["outcome"]["report"]["metadataOnly"], true);
+        assert!(json.get("projectPath").is_none());
+
+        let vector = BridgeRequest::ReportCommandResult {
+            protocol_version: 2,
+            request_id: "60000000-0000-4000-8000-000000000006".to_owned(),
+            device_id: DEVICE_ID.to_owned(),
+            command_id: "50000000-0000-4000-8000-000000000005".to_owned(),
+            project_id: PROJECT_ID.to_owned(),
+            grant_id: GRANT_ID.to_owned(),
+            issued_at: NOW,
+            expires_at: NOW + 60_000,
+            nonce: "abcdefghijklmnopqrstuvwxyz0123456789_-".to_owned(),
+            outcome: CommandResultOutcome::Completed {
+                report: ProjectDiscoveryReport {
+                    display_name: "My Unreal Game".to_owned(),
+                    local_project_linked: true,
+                    descriptor_validated: true,
+                    metadata_only: true,
+                },
+            },
+        };
+        let expected = br#"[2,"60000000-0000-4000-8000-000000000006","20000000-0000-4000-8000-000000000002","50000000-0000-4000-8000-000000000005","30000000-0000-4000-8000-000000000003","40000000-0000-4000-8000-000000000004",1800000000000,1800000060000,"abcdefghijklmnopqrstuvwxyz0123456789_-","report-command-result",{"status":"completed","report":{"displayName":"My Unreal Game","localProjectLinked":true,"descriptorValidated":true,"metadataOnly":true}}]"#;
+        assert_eq!(canonical_payload(&vector).expect("canonical payload"), expected);
+        assert!(report_command_result_request(DEVICE_ID, "bad", PROJECT_ID, GRANT_ID,
+            CommandResultOutcome::Failed { failure_code: "bad".to_owned() }, NOW).is_err());
+        assert!(report_command_result_request(DEVICE_ID, "50000000-0000-4000-8000-000000000005",
+            PROJECT_ID, GRANT_ID,
+            CommandResultOutcome::Failed { failure_code: "Bad failure".to_owned() }, NOW).is_err());
+    }
+
+    #[test]
     fn canonical_capabilities_payload_matches_the_typescript_protocol_vector() {
         let request = BridgeRequest::Capabilities {
             protocol_version: 2,
