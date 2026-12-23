@@ -37,7 +37,7 @@ interface SpritesArtifact extends Record<string, SandboxJson> {
   templateKey: string;
 }
 
-interface SpritesProviderState extends Record<string, SandboxPreparedArtifact> {
+interface SpritesProviderState extends Record<string, SandboxJson> {
   protocolVersion: 1;
   tenantId: string;
   workspaceId: string;
