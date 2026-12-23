@@ -129,3 +129,25 @@ describe("appendTranscriptFragment", () => {
     expect(appendTranscriptFragment(entries.slice(0, 40), entries[40]!)).toHaveLength(40);
   });
 });
+
+
+describe("createLiveContextAppend content limits", () => {
+  it("preserves short content without modification", () => {
+    const event = createLiveContextAppend(
+      "session.commentary.append", "delegation-1", "The task is complete.", "event-1",
+    );
+    expect(event.content).toBe("The task is complete.");
+  });
+
+  it("bounds UTF-8 content and preserves Unicode boundaries", () => {
+    const event = createLiveContextAppend(
+      "session.thinking.append",
+      "delegation-2",
+      "完成".repeat(1_000) + " 🎙️".repeat(1_000),
+      "event-2",
+    );
+    expect(new TextEncoder().encode(event.content).byteLength).toBeLessThanOrEqual(450);
+    expect(event.content.endsWith("…")).toBe(true);
+    expect(event.content.includes("�")).toBe(false);
+  });
+});

@@ -217,6 +217,7 @@ export function AgentWorkspace(props: Props) {
 
   const consume = useCallback(async (
     response: { stream(): AsyncIterable<SessionStreamEvent> },
+    onProgress?: (message: string) => void,
   ) => {
     let replyText = "";
     let interactionRequired = false;
@@ -233,6 +234,8 @@ export function AgentWorkspace(props: Props) {
       if (event.type === "interaction.opened") interactionRequired = true;
       if (event.type === "interaction.settled") interactionSettled = true;
       if (event.type === "turn.settled") turnSettled = true;
+      const progress = activityFor(event);
+      if (progress) onProgress?.(progress);
 
       viewRef.current = foldEvents(viewRef.current, [received]);
       applyInteractionLifecycleEvent(received, lifecycleRef.current);
@@ -263,7 +266,11 @@ export function AgentWorkspace(props: Props) {
     return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
   }, []);
 
-  const sendMessage = useCallback(async (message: string, voiceDelegationId?: string) => {
+  const sendMessage = useCallback(async (
+    message: string,
+    voiceDelegationId?: string,
+    onProgress?: (message: string) => void,
+  ) => {
     const normalized = message.trim();
     if (!normalized) throw new Error("Enter an instruction before sending.");
     if (busyRef.current || submittingInteractionId !== null) {
@@ -298,7 +305,7 @@ export function AgentWorkspace(props: Props) {
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
       setStatus("Agent is working…");
-      const result = await consume(response);
+      const result = await consume(response, onProgress);
       if (voiceDelegationId && result.interactionRequired) {
         pendingVoiceDelegationRef.current = voiceDelegationId;
       }
@@ -324,14 +331,18 @@ export function AgentWorkspace(props: Props) {
     }
   }, [busy, draft, sendMessage, submittingInteractionId]);
 
-  const handleVoiceTask = useCallback(async (message: string, delegationId: string) => {
+  const handleVoiceTask = useCallback(async (
+    message: string,
+    delegationId: string,
+    onProgress: (message: string) => void,
+  ) => {
     if (openInteractions(viewRef.current).length > 0) {
       pendingVoiceDelegationRef.current = delegationId;
       return {
         text: "The agent needs a response or approval on screen. Please review that request before continuing.",
       };
     }
-    const result = await sendMessage(message, delegationId);
+    const result = await sendMessage(message, delegationId, onProgress);
     if (result.interactionRequired) {
       return {
         text: "The agent needs a response or approval. Please review the request on screen and choose an option.",

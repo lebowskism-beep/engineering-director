@@ -30,6 +30,27 @@ Voice is a first-class interaction surface for the same agent. It is not a separ
 - Provide a reliable text transcript and accessible controls. Voice must never be the only way to understand or control an operation.
 - Handle noisy audio, silence, partial utterances, recognition uncertainty, and connection loss explicitly. Confirm consequentially ambiguous instructions before acting.
 
+### 2A. Conversational agent behavior and background delegation
+
+The voice experience should meet the interaction pattern demonstrated by Meta Muse Realtime Voice, without requiring Engineering Director to use Meta's model or surrender its own agent, policies, tools, or identity.
+
+- The realtime voice model owns the live conversational turn-taking: it listens, responds with low latency, handles natural pauses, and accepts interruptions without requiring a wake phrase or rigid command syntax during an explicitly started session.
+- The voice conversation remains available while delegated work runs. A long-running task must not freeze the microphone, block follow-up questions, or force the user to wait silently for completion.
+- Delegated work runs through the same authenticated Engineering Director agent and capability policy used by text. The voice layer is a conversational interface, not a privileged alternate execution path.
+- Progress events from the agent are supplied quietly as context to the voice model. The voice model can answer questions such as "How is that going?" accurately, without inventing progress or interrupting the user with unsolicited status narration.
+- When work completes, the authoritative result is returned to the same voice conversation and summarized naturally. If voice disconnects, the task remains durable and its result remains available in the workspace.
+- Follow-up requests received while a task is active must remain conversationally responsive. Backend work may be queued or independently scheduled according to session concurrency guarantees, but the voice model must accurately describe whether a task is queued, running, waiting for approval, completed, or failed.
+- Interrupting speech stops or replaces the current spoken response. It does not silently cancel a backend task. Task cancellation is a separate, explicit action and must be confirmed by the agent runtime.
+- The voice experience should support voice-only, transcript-plus-controls, and optional expressive avatar presentation. An avatar is presentation, not a prerequisite for useful voice interaction.
+- The user can choose voice/persona and speaking preferences. These preferences must not weaken system policy or change tool permissions.
+
+Acceptance criteria:
+- Ask the agent to perform a task that takes longer than a normal conversational turn. The user can ask a follow-up while the task continues.
+- Ask "How is that going?" during execution. The spoken answer must be based on actual agent progress events.
+- Interrupt the assistant mid-sentence. Audio playback stops promptly, the new user turn is accepted, and the underlying task remains unchanged unless separately cancelled.
+- Complete a delegated task after the voice connection is closed. The workspace still shows its authoritative result, and a later session can recover the conversation/task context.
+- Requests that require approval continue to use the existing explicit approval UI and server-side authorization rules.
+
 ### 3. No arbitrary tiny context or interaction caps
 
 - Do not impose arbitrary product-level message counts, short conversation windows, or small fixed context ceilings when the selected model/provider supports more.

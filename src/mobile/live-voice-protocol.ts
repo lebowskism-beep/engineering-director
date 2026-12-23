@@ -90,6 +90,25 @@ export class LiveVoiceTranscriptLedger {
     return { delegationId: delegation.id, message, context };
   }
 }
+const MAX_LIVE_CONTEXT_BYTES = 450;
+
+function truncateLiveContext(content: string): string {
+  let result = "";
+  let bytes = 0;
+  for (const character of content) {
+    const codePoint = character.codePointAt(0)!;
+    const characterBytes = codePoint <= 0x7f ? 1
+      : codePoint <= 0x7ff ? 2
+        : codePoint <= 0xffff ? 3 : 4;
+    if (bytes + characterBytes > MAX_LIVE_CONTEXT_BYTES - 3) {
+      return result + "…";
+    }
+    result += character;
+    bytes += characterBytes;
+  }
+  return result;
+}
+
 export function createLiveContextAppend(
   type: "session.thinking.append" | "session.commentary.append",
   delegationId: string,
@@ -100,7 +119,7 @@ export function createLiveContextAppend(
     type,
     event_id: eventId,
     delegation_id: delegationId,
-    content: content.slice(0, 1_600),
+    content: truncateLiveContext(content),
   };
 }
 

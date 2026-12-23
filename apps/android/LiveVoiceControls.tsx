@@ -16,7 +16,7 @@ type Props = {
   onVoiceChange: (voice: LiveVoiceId) => void;
   getAccessToken: () => Promise<string | null>;
   fetch: typeof globalThis.fetch;
-  onTask: (message: string, delegationId: string) => Promise<LiveVoiceTaskResult>;
+  onTask: (message: string, delegationId: string, onProgress: (content: string) => void) => Promise<LiveVoiceTaskResult>;
   onTranscript: (fragment: LiveTranscriptDelta) => void;
   onReady: (controller: LiveVoiceController | null) => void;
 };

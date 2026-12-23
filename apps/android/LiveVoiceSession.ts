@@ -14,6 +14,7 @@ export type LiveVoiceStatus =
 export interface LiveVoiceTaskResult { text: string; }
 export interface LiveVoiceController {
   sendCommentary(delegationId: string, content: string): void;
+  sendProgress(delegationId: string, content: string): void;
 }
 export interface LiveVoiceSessionOptions {
   baseUrl: string;
@@ -21,7 +22,7 @@ export interface LiveVoiceSessionOptions {
   voice: LiveVoiceId;
   getAccessToken: () => Promise<string | null>;
   fetch: typeof globalThis.fetch;
-  onTask: (message: string, delegationId: string) => Promise<LiveVoiceTaskResult>;
+  onTask: (message: string, delegationId: string, onProgress: (content: string) => void) => Promise<LiveVoiceTaskResult>;
   onTranscript: (fragment: LiveTranscriptDelta) => void;
   onStatus: (status: LiveVoiceStatus) => void;
   onError: (message: string) => void;
@@ -185,6 +186,14 @@ export class LiveVoiceSession implements LiveVoiceController {
     if (!channel || channel.readyState !== "open" || !delegationId) return;
     channel.send(JSON.stringify(createLiveContextAppend(
       "session.commentary.append", delegationId, content, this.nextEventId(),
+    )));
+  }
+
+  sendProgress(delegationId: string, content: string): void {
+    const channel = this.channel;
+    if (!channel || channel.readyState !== "open" || !delegationId || !content.trim()) return;
+    channel.send(JSON.stringify(createLiveContextAppend(
+      "session.thinking.append", delegationId, content, this.nextEventId(),
     )));
   }
 
@@ -356,7 +365,11 @@ export class LiveVoiceSession implements LiveVoiceController {
 
     this.taskQueue = this.taskQueue.then(async () => {
       try {
-        const result = await this.options.onTask(contextualMessage, delegation.delegationId);
+        const result = await this.options.onTask(
+          contextualMessage,
+          delegation.delegationId,
+          (progress) => this.sendProgress(delegation.delegationId, progress),
+        );
         this.sendCommentary(
           delegation.delegationId,
           result.text || "The agent has not confirmed completion. Check the workspace for the current status.",
