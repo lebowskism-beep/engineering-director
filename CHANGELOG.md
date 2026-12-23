@@ -1,3 +1,7 @@
+## OAuth sign-in viewport (2026-12-23)
+
+- Applied the fixed, safe-area-aware viewport behavior to the OAuth sign-in route as well as the primary sign-in surface. Short-height layouts now reduce card, form, and control spacing rather than allowing the document to scroll.
+
 ## Sprites Eve session provider (2026-12-23)
 
 - Added an opt-in Eve provider backed by the authenticated Sprites 2 WebSocket connector, tenant-scoped exec registry, and workspace-scoped filesystem adapter.
