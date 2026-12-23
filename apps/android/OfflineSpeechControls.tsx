@@ -10,12 +10,25 @@ import {
 import OfflineSpeechModule from "./modules/ed-offline-speech";
 import type { OfflineSpeechCapabilities } from "./modules/ed-offline-speech";
 
-export function OfflineSpeechControls() {
+type OfflineSpeechControlsProps = {
+  baseUrl: string;
+  tenantId: string;
+  getAccessToken: () => Promise<string | null>;
+  fetch: typeof globalThis.fetch;
+  onSendTranscript: (transcript: string) => Promise<{
+    replyText: string;
+    interactionRequired: boolean;
+  }>;
+};
+
+export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
   const localeTag = Intl.DateTimeFormat().resolvedOptions().locale || "en-US";
   const [capabilities, setCapabilities] = useState<OfflineSpeechCapabilities | null>(null);
   const [transcript, setTranscript] = useState("");
   const [state, setState] = useState("checking");
   const [error, setError] = useState<string | null>(null);
+  const [localAgentReady, setLocalAgentReady] = useState(false);
+  const [localAgentStatus, setLocalAgentStatus] = useState("checking");
 
   const refreshCapabilities = useCallback(async () => {
     try {
@@ -25,8 +38,37 @@ export function OfflineSpeechControls() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not inspect offline speech capabilities.");
       setState("unavailable");
+      setCapabilities(null);
     }
-  }, []);
+
+    try {
+      const token = await props.getAccessToken();
+      if (!token) throw new Error("Sign in to check local agent availability.");
+      const endpoint = new URL("/api/local-model/status", props.baseUrl).toString();
+      const response = await props.fetch(endpoint, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-engineering-director-tenant": props.tenantId,
+        },
+      });
+      const status = await response.json() as {
+        mode?: string;
+        available?: boolean;
+      };
+      const ready = response.ok && status.mode === "local" && status.available === true;
+      setLocalAgentReady(ready);
+      setLocalAgentStatus(ready
+        ? "Local reasoning model: ready"
+        : status.mode === "local"
+          ? "Local reasoning model: unavailable"
+          : "Local reasoning model: not selected on server");
+    } catch (cause) {
+      setLocalAgentReady(false);
+      setLocalAgentStatus("Local reasoning model: status check failed");
+      setError(cause instanceof Error ? cause.message : "Could not verify local agent availability.");
+    }
+  }, [props.baseUrl, props.fetch, props.getAccessToken, props.tenantId]);
 
   useEffect(() => {
     const transcriptSubscription = OfflineSpeechModule.addListener(
@@ -87,6 +129,33 @@ export function OfflineSpeechControls() {
     }
   }, [localeTag]);
 
+  const sendToLocalAgent = useCallback(async () => {
+    const normalized = transcript.trim();
+    if (!normalized || !localAgentReady) return;
+    if (!canSpeak) {
+      setError("Install an offline text-to-speech voice before using local voice conversation.");
+      return;
+    }
+    setError(null);
+    setState("sending");
+    try {
+      const result = await props.onSendTranscript(normalized);
+      const spokenReply = result.replyText.trim() || (
+        result.interactionRequired
+          ? "I need your approval or input. Please review the request on screen."
+          : ""
+      );
+      if (spokenReply) {
+        setState("speaking");
+        await OfflineSpeechModule.speakAsync(spokenReply, localeTag);
+      }
+      setState("idle");
+    } catch (cause) {
+      setState("idle");
+      setError(cause instanceof Error ? cause.message : "The local agent request failed.");
+    }
+  }, [canSpeak, localAgentReady, localeTag, props.onSendTranscript, transcript]);
+
   const speak = useCallback(async () => {
     setError(null);
     const text = transcript.trim() || "Offline text to speech is running on this device.";
@@ -117,6 +186,7 @@ export function OfflineSpeechControls() {
           Microphone: {capabilities ? (capabilities.microphonePermissionGranted ? "permission granted" : "permission required") : "checking"}
         </Text>
       </View>
+      <Text style={styles.capability}>{localAgentStatus}</Text>
       <Text style={styles.state}>State: {state}</Text>
       <View style={styles.actions}>
         <Pressable
@@ -134,6 +204,14 @@ export function OfflineSpeechControls() {
           style={[styles.secondaryButton, state !== "listening" && state !== "processing" && styles.disabled]}
         >
           <Text style={styles.secondaryButtonText}>Stop listening</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!localAgentReady || !canRecognize || !canSpeak || !transcript.trim() || state !== "idle"}
+          onPress={() => void sendToLocalAgent()}
+          style={[styles.button, (!localAgentReady || !canRecognize || !canSpeak || !transcript.trim() || state !== "idle") && styles.disabled]}
+        >
+          <Text style={styles.buttonText}>Send transcript to local agent</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
