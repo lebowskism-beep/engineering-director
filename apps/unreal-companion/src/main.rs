@@ -106,6 +106,18 @@ enum Command {
         #[arg(long)]
         device_id: String,
     },
+    /// Continuously poll for owner-approved read-only project discovery commands.
+    Poll {
+        /// Engineering Director origin, for example https://app.example.com
+        #[arg(long)]
+        server_url: String,
+        /// Paired device ID shown in the Engineering Director device inventory.
+        #[arg(long)]
+        device_id: String,
+        /// Poll interval in seconds (1 to 60).
+        #[arg(long, default_value_t = 5)]
+        interval_seconds: u64,
+    },
     /// Register an explicitly selected local .uproject descriptor with the paired device.
     RegisterProject {
         /// Engineering Director origin, for example https://app.example.com
@@ -210,6 +222,11 @@ async fn main() -> Result<()> {
             server_url,
             device_id,
         } => run_pending_command_once(&server_url, &device_id).await,
+        Command::Poll {
+            server_url,
+            device_id,
+            interval_seconds,
+        } => poll_commands(&server_url, &device_id, interval_seconds).await,
         Command::RegisterProject {
             server_url,
             device_id,
@@ -528,6 +545,45 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
         "Command {} was recorded as {}.",
         result.command_id, result.state
     );
+    Ok(())
+}
+
+async fn poll_commands(server_url: &str, device_id: &str, interval_seconds: u64) -> Result<()> {
+    if !(1..=60).contains(&interval_seconds) {
+        bail!("The polling interval must be between 1 and 60 seconds.");
+    }
+    Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
+    println!("Polling for approved Unreal discovery commands every {interval_seconds}s. Press Ctrl+C to stop.");
+
+    let shutdown = tokio::signal::ctrl_c();
+    tokio::pin!(shutdown);
+    let mut delay_seconds = interval_seconds;
+
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => {
+                println!("Stopped Unreal companion polling.");
+                break;
+            }
+            result = run_pending_command_once(server_url, device_id) => {
+                match result {
+                    Ok(()) => delay_seconds = interval_seconds,
+                    Err(error) => {
+                        eprintln!("Unreal companion poll failed: {error:#}");
+                        delay_seconds = delay_seconds.saturating_mul(2).min(15);
+                    }
+                }
+            }
+        }
+
+        tokio::select! {
+            _ = &mut shutdown => {
+                println!("Stopped Unreal companion polling.");
+                break;
+            }
+            _ = tokio::time::sleep(Duration::from_secs(delay_seconds)) => {}
+        }
+    }
     Ok(())
 }
 
