@@ -28,7 +28,7 @@ Not implemented:
 - Server-to-companion message delivery, reconnect, request dispatch, or local capability response.
 - Unreal Editor integration, build/test execution, Blueprint/asset authoring, profiling, or packaging.
 
-Migration `0010_unreal_bridge_security` and its database tests are part of the feature branch and CI. The migration has **not** been applied to a production database. The server-side pairing flow is implemented, but must not be described as a complete bridge or as an operational local connection. The migration has not been applied to production.
+Migrations `0010_unreal_bridge_security`, `0011_unreal_bridge_pairing_sessions`, and `0012_unreal_bridge_device_display_name`, plus their database tests, are part of the feature branch and CI. None has been applied to a production database. The server-side pairing flow is implemented, but must not be described as a complete bridge or as an operational local connection. The migration has not been applied to production.
 
 
 ## Scope
