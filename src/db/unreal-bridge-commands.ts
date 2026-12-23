@@ -91,8 +91,13 @@ export async function enqueueUnrealBridgeDiscoveryCommand(
        AND expires_at > now()`,
     [input.tenantId, input.deviceId],
   );
-  const activeCount = Number((active.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
-  if (active.rowCount !== 1 || !Number.isSafeInteger(activeCount) ||
+  const activeCountValue = (active.rows[0] as Record<string, unknown> | undefined)?.count;
+  const activeCount = typeof activeCountValue === "number"
+    ? activeCountValue
+    : typeof activeCountValue === "string" && /^\\d+$/.test(activeCountValue)
+      ? Number(activeCountValue)
+      : Number.NaN;
+  if (active.rowCount !== 1 || !Number.isSafeInteger(activeCount) || activeCount < 0 ||
       activeCount >= MAX_ACTIVE_COMMANDS_PER_DEVICE) return null;
 
   const inserted = await client.query(
