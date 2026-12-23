@@ -95,15 +95,15 @@ function validateAppCallbackUri(value: string): string {
     throw new Error("The native OAuth callback URI is invalid.");
   }
   if (
-    !url.protocol.endsWith(":") ||
-    url.protocol === "https:" ||
-    url.protocol === "http:" ||
+    url.protocol !== "engineeringdirector:" ||
+    url.hostname !== "oauth" ||
+    url.pathname !== "/callback" ||
     url.username ||
     url.password ||
     url.search ||
     url.hash
   ) {
-    throw new Error("The native OAuth callback must use the registered app deep-link scheme.");
+    throw new Error("The native OAuth callback must use engineeringdirector://oauth/callback.");
   }
   return value;
 }
@@ -280,8 +280,13 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
       const state = await options.crypto.randomBase64Url();
       const verifier = await options.crypto.randomBase64Url();
       const challenge = await options.crypto.sha256Base64Url(verifier);
-      if (!state || !verifier || !challenge) {
-        throw new Error("Secure OAuth randomness is unavailable on this device.");
+      const base64UrlPattern = /^[A-Za-z0-9_-]{43,128}$/;
+      if (
+        !base64UrlPattern.test(state) ||
+        !base64UrlPattern.test(verifier) ||
+        !base64UrlPattern.test(challenge)
+      ) {
+        throw new Error("Secure OAuth randomness is unavailable or below the required entropy.");
       }
 
       const authorizationUrl = new URL(`${authBaseUrl}/oauth2/authorize`);
