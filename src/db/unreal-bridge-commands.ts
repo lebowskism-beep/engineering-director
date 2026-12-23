@@ -94,7 +94,7 @@ export async function enqueueUnrealBridgeDiscoveryCommand(
   const activeCountValue = (active.rows[0] as Record<string, unknown> | undefined)?.count;
   const activeCount = typeof activeCountValue === "number"
     ? activeCountValue
-    : typeof activeCountValue === "string" && /^\\d+$/.test(activeCountValue)
+    : typeof activeCountValue === "string" && /^\d+$/.test(activeCountValue)
       ? Number(activeCountValue)
       : Number.NaN;
   if (active.rowCount !== 1 || !Number.isSafeInteger(activeCount) || activeCount < 0 ||
