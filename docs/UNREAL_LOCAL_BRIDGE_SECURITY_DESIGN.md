@@ -305,3 +305,18 @@ The owner/admin project inventory now exposes a single initial capability contro
 - Returns the active discovery grant ID in the bounded project inventory so the UI can reflect and revoke it.
 
 This grant authorizes only the typed `project:discover` command. The companion revalidates the locally registered descriptor and returns bounded metadata; it does not expose a general file-read API, write files, build, launch processes, or control the Editor. Write, build, and Editor grants remain unavailable until their operation-specific approval, execution, cancellation, and rollback boundaries are implemented.
+
+
+## Bounded command polling and result reporting
+
+The first command loop is implemented for the single read-only `project:discover` capability:
+
+1. An owner/admin grants discovery for a specific tenant, registered project, and paired device.
+2. The dashboard queues a command with a two-minute expiry. The queue is capped at ten active commands per device. The record retains the requesting user subject and, on cancellation, the cancelling user subject.
+3. The companion sends a tenant-bound, Ed25519-signed `poll-commands` request over outbound HTTPS. Polling defaults to five seconds, accepts a bounded interval, backs off on transient errors, and stops on Ctrl+C.
+4. The server verifies the paired device, tenant, request signature, nonce, and active membership, then claims at most one command using a bounded lease and `SKIP LOCKED`. Attempts are capped.
+5. The companion accepts only the typed `project:discover` operation. It resolves the project through its local registry and revalidates the registered root and `.uproject` descriptor. It does not accept a path from the server and does not invoke a shell or process.
+6. The companion returns a signed result containing only the project display name and metadata-validation flags, or a bounded failure code. The local absolute path, descriptor contents, source files, and directory inventory are not sent.
+7. The result endpoint rechecks device, tenant, exact project and grant, active grant status, command expiry, and the active lease before storing the result. A cancelled, expired, revoked, replayed, or mismatched command is rejected.
+
+This is periodic outbound HTTPS polling, not a persistent push socket. The completed operation validates local registration metadata only. It does not yet inventory source/content files, automate Unreal Editor, create or modify assets, compile, run play-tests, profile, or package a game. Those require separate capability design and independent safety/approval boundaries.
