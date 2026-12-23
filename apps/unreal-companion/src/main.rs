@@ -204,7 +204,9 @@ async fn main() -> Result<()> {
             device_id,
             project_id,
             grant_id,
-        } => discover_project(&server_url, &device_id, &project_id, &grant_id).await,
+        } => discover_project(&server_url, &device_id, &project_id, &grant_id)
+            .await
+            .map(|_| ()),
         Command::RunPendingOnce { server_url, device_id } => {
             run_pending_command_once(&server_url, &device_id).await
         }
@@ -325,9 +327,13 @@ async fn discover_project(
         );
     }
 
-    let discovered: ProjectDiscoveryResponse = response
-        .json()
-        .await
+    let response_bytes = read_bounded_response(
+        response,
+        4 * 1024,
+        "The project discovery response",
+    )
+    .await?;
+    let discovered: ProjectDiscoveryResponse = serde_json::from_slice(&response_bytes)
         .context("The project discovery response was invalid.")?;
     if !discovered.discovered
         || discovered.project_id != project_id
