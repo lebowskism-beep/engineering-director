@@ -46,24 +46,26 @@ Arbitrary shell, general project builds, user-defined package-manager commands, 
 
 ## Unreal Engine development status
 
-Unreal Engine is a first-class planned development target. The current implementation establishes project understanding and local discovery foundations:
+Unreal Engine is a first-class development target. The repository now has Phase 0 discovery foundations and a partial native companion enrollment/registration foundation:
 
 - Parse `.uproject` descriptors and classify C++ versus Blueprint projects from a bounded project inventory.
-- Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling. A trusted picker-injected registration service captures canonical root identity, requires atomic duplicate-safe insertion, and revalidates the root before reuse. The native picker UI and durable local registry adapter remain outstanding.
-- Validate signed protocol-v2 bridge requests and authorize active paired-device identities and exact tenant/project discovery grants through a server-side gate. This gate returns an authorization result only; no local companion transport or request dispatch exists.
-- Discover Epic Games Launcher engine installations from legacy `.item` manifests and the newer v2 JSONL journal on Windows, macOS, and Linux, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values. Detection and association lookup are not proof that the editor launches or that a project builds. Compose a read-only capability report with `buildDefaultUnrealCapabilityReport()` that summarizes project inventory, scanned installation locations, association matches, and outstanding implementation states without claiming authorization or runtime verification.
-- Maintain a security design for a future authenticated local companion, project pairing, capability grants, and allowlisted editor operations.
+- Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling.
+- Discover Epic Games Launcher engine installations from legacy `.item` manifests and the v2 JSONL journal on Windows, macOS, and Linux, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values.
+- Pair a native Rust companion with a one-time secret and Ed25519 proof, storing its private key and tenant binding in the OS credential store. The CLI supports pending-key recovery and device identity management.
+- Register opaque project metadata from the paired companion without transmitting local filesystem paths or project contents. The native companion stores the canonical local project root in a bounded, locked, atomic per-user registry and supports link/list/inspect/unlink commands.
+- Manage registered devices and projects in the tenant owner/admin UI. Owners/admins can grant and revoke the first supported capability, `project:discover`, scoped to one project/device. A partial unique index prevents duplicate active grants, and the server checks the exact active grant during signed request authorization.
+- Maintain signed protocol-v2 request validation, Ed25519 verification, durable nonce replay protection, and tenant/device/project-grant authorization.
 
-Implementation and verification boundaries are explicit:
+Implementation and verification boundaries remain explicit:
 
-- Device enrollment/pairing, user approval UI, the local companion, secure outbound transport, server-to-companion dispatch, project registration/revocation UI, and OS-backed credential storage are not implemented. The server-side Ed25519 and durable nonce authorization foundation is a prototype, not a complete bridge.
+- The companion still has no authenticated outbound live transport, reconnect loop, cloud-to-device dispatch, or local request dispatcher. The authorization endpoint does not execute project operations.
+- The first discovery grant is not a file-read, write, build, shell, or Editor permission. Those capabilities remain unavailable.
+- OS-level race-free filesystem isolation, Windows native file-ID verification, and explicit Windows registry ACL verification remain outstanding.
 - Unreal Editor automation, Blueprint and `.uasset` authoring, C++ compilation, automated play-testing, profiling, and packaging are not implemented.
-- Linux source-build installation discovery is not implemented; no default Linux launcher manifest path is guessed.
+- Linux source-build installation discovery outside the Epic Launcher journal is not implemented.
 - No arbitrary shell or general project-build command is exposed.
 
-A trusted local project-registration service boundary is also implemented: it accepts only a project selected by an injected native picker, validates the canonical root and descriptor, checks the project through the bounded reader, and requires atomic duplicate-safe registry insertion. The picker UI and durable local registry adapter are not implemented. See [local project registration](docs/UNREAL_LOCAL_PROJECT_REGISTRATION.md).
-
-See [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md) for scope, implementation boundaries, and next verification gates.
+This is still an incomplete Unreal development bridge, not an end-to-end Unreal game-development capability. The companion can pair and register metadata locally, but a real authenticated connection and read-only discovery dispatch must pass cross-platform and end-to-end verification before the first bridge milestone is considered complete. See [local project registration](docs/UNREAL_LOCAL_PROJECT_REGISTRATION.md), [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md).
 
 ## Identity and database status
 
