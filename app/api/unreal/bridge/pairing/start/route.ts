@@ -103,10 +103,10 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const material = createUnrealBridgePairingMaterial();
-    const created = await withDatabaseTransaction(async (client) => {
+    const result = await withDatabaseTransaction(async (client) => {
       const membership = await findActiveTenantMembership(client, tenantId, identity.userSubject);
-      if (!membership || (membership.role !== "owner" && membership.role !== "admin")) return false;
-      await createUnrealBridgePairingSession(client, {
+      if (!membership || (membership.role !== "owner" && membership.role !== "admin")) return "forbidden" as const;
+      const created = await createUnrealBridgePairingSession(client, {
         sessionId: material.sessionId,
         tenantId,
         userSubject: identity.userSubject,
@@ -115,9 +115,14 @@ export async function POST(request: Request): Promise<Response> {
         deviceName,
         expiresAt: material.expiresAt,
       });
-      return true;
+      return created ? "created" as const : "limit" as const;
     });
-    if (!created) return response({ error: "Only tenant owners and admins can pair devices." }, 403);
+    if (result === "forbidden") {
+      return response({ error: "Only tenant owners and admins can pair devices." }, 403);
+    }
+    if (result === "limit") {
+      return response({ error: "You already have five active pairing sessions. Wait for one to expire or complete before starting another." }, 429);
+    }
 
     return response({
       sessionId: material.sessionId,
