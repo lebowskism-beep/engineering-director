@@ -6,11 +6,14 @@ import {
 } from "./websocket-connector.js";
 
 function fakeFetch() {
-  return vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.endsWith("/exec")) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (init?.method === "PUT") {
+      const bytes = init.body as Uint8Array;
       return new Response(JSON.stringify({
-        sessions: [{ id: "remote-exec-42" }, { id: "remote-exec" }, { id: "early-frame" }],
+        mode: "0644",
+        path: url.searchParams.get("path"),
+        size: bytes.byteLength,
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response(JSON.stringify({ name: "test-sprite" }), {
@@ -38,10 +41,11 @@ describe("Sprites authenticated WebSocket connector", () => {
   it("builds a versioned non-TTY exec request with bearer authentication", async () => {
     const fake = fakeSocket();
     const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => ({ socket: fake.socket, opened: Promise.resolve() }));
+    const fetcher = fakeFetch();
     const connector = createSpritesWebSocketConnector({
       token: "server-secret",
       webSocketFactory,
-      fetch: fakeFetch(),
+      fetch: fetcher,
     });
 
     await connector.connect({
@@ -54,12 +58,18 @@ describe("Sprites authenticated WebSocket connector", () => {
     const url = new URL(rawUrl);
     expect(url.protocol).toBe("wss:");
     expect(url.pathname).toBe(`/v1/sprites/ed-${"a".repeat(40)}/exec`);
-    expect(url.searchParams.getAll("cmd")).toEqual(["/bin/bash", "-lc", "npm test"]);
+    expect(url.searchParams.getAll("cmd").slice(0, 2)).toEqual(["/bin/bash", "-lc"]);
+    expect(url.searchParams.getAll("cmd")[2]).toMatch(/^exec \/bin\/bash -- '\/workspace\/\.ed-exec-[0-9a-f-]+\.sh'$/);
+    expect(url.searchParams.getAll("cmd")[2]).not.toContain("npm test");
     expect(url.searchParams.get("path")).toBe("/bin/bash");
     expect(url.searchParams.get("dir")).toBe("/workspace");
     expect(url.searchParams.get("tty")).toBe("false");
     expect(url.searchParams.get("stdin")).toBe("true");
     expect(url.searchParams.get("detachable")).toBe("true");
+    const write = fetcher.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(write).toBeDefined();
+    expect(new TextDecoder().decode(write?.[1]?.body as Uint8Array)).toContain("npm test");
+    expect(new TextDecoder().decode(write?.[1]?.body as Uint8Array)).toContain('rm -f -- "$0"');
     expect(options.headers).toEqual({
       authorization: "Bearer server-secret",
       "sprites-api-version": "2026-12-01",
