@@ -255,7 +255,7 @@ export function parseUnrealBridgeV2Request(
           value.outcome.report.displayName.trim() !== value.outcome.report.displayName ||
           value.outcome.report.displayName.length < 1 ||
           value.outcome.report.displayName.length > 160 ||
-          /[\\u0000-\\u001f\\u007f]/.test(value.outcome.report.displayName) ||
+          /[\u0000-\u001f\u007f]/.test(value.outcome.report.displayName) ||
           value.outcome.report.localProjectLinked !== true ||
           value.outcome.report.descriptorValidated !== true ||
           value.outcome.report.metadataOnly !== true) {
