@@ -6,40 +6,39 @@ The local Unreal discovery module can inspect Epic Games Launcher `.item` manife
 
 The discovery result means **detected**, not runnable, authorized, or verified. A binary's presence does not prove that it starts successfully or that a project can be built with it.
 
-## Default manifest locations
+## Default installation sources
 
-`getDefaultUnrealEngineManifestDirectories()` supplies the conventional Epic Games Launcher manifest directory on:
+The older Epic Games Launcher writes `.item` manifests. `getDefaultUnrealEngineManifestDirectories()` supplies the conventional directory on Windows and macOS:
 
-- Windows: `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`
+- Windows: `%ProgramData%\\Epic\\EpicGamesLauncher\\Data\\Manifests`
 - macOS: `~/Library/Application Support/Epic/EpicGamesLauncher/Data/Manifests`
 
-Linux returns no default directory. Linux Unreal installations are commonly built from source and are not represented by one stable Epic Launcher `.item` directory. Linux source-build discovery is not implemented by this module.
+The newer Epic Games Launcher v2 writes an append-only JSONL installation journal. `getDefaultUnrealEngineInstallationJournalFiles()` supplies the conventional path on all three supported desktop platforms:
 
-Callers can pass an explicitly selected manifest directory:
+- Windows: `%LOCALAPPDATA%\\com.epicgames.eglv2\\installations.jsonl`
+- macOS: `~/Library/Application Support/com.epicgames.eglv2/installations.jsonl`
+- Linux: `~/.local/share/com.epicgames.eglv2/installations.jsonl`
+
+Linux source-built Unreal installations outside the Epic Launcher journal are not discovered automatically.
+
+Callers can pass both default source locations:
 
 ```ts
 import {
   discoverUnrealEngineInstallations,
   getDefaultUnrealEngineManifestDirectories,
+  getDefaultUnrealEngineInstallationJournalFiles,
 } from "./engine-installation-discovery.js";
 
 const result = await discoverUnrealEngineInstallations({
   manifestDirectories: getDefaultUnrealEngineManifestDirectories(),
   installationJournalFiles: getDefaultUnrealEngineInstallationJournalFiles(),
 });
-
-for (const engine of result.installations) {
-  console.log(engine.version, engine.root, engine.editorExecutable);
-}
-
-for (const warning of result.warnings) {
-  console.warn(warning.code, warning.path);
-}
 ```
 
 ## Validation
 
-For each manifest, discovery:
+For each launcher installation source, discovery:
 
 1. Requires a regular, bounded `.item` file and parses its JSON.
 2. Validates the Epic `AppName` version and absolute install location.
@@ -49,7 +48,7 @@ For each manifest, discovery:
 6. Checks the platform-specific Unreal Editor executable is a regular file inside the canonical engine root.
 7. Deduplicates installations by canonical root and sorts versions numerically.
 
-The scanner caps manifest count and file sizes, skips symlinked manifest entries, and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
+The scanner caps manifest count, journal line count, and file sizes; skips symlinked source files; and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
 
 ## Security and limits
 
@@ -64,7 +63,7 @@ The scanner caps manifest count and file sizes, skips symlinked manifest entries
 
 Before an installation can be marked runnable or verified, the local companion must invoke only the discovered, allowlisted editor executable with a typed, fixed argument schema, bounded execution time and logs, explicit user-granted capability, and no shell interpolation. A subsequent validation step must test the actual engine process and a controlled project build. Those gates remain future work.
 
-Each result includes `sourcePath` and `sourceKind` so a v1 manifest and a v2 journal record are not mislabeled as the same source.
+Each result includes `sourcePath` and `sourceKind` (`legacy_manifest` or `v2_installation_journal`) so the origin is not mislabeled.
 
 ## Project EngineAssociation lookup
 

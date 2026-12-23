@@ -15,7 +15,8 @@ const engine: UnrealEngineInstallation = {
   patchVersion: 2,
   changelist: 12345678,
   appName: "UE_5.5",
-  manifestPath: "/manifests/UE_5.5.item",
+  sourcePath: "/manifests/UE_5.5.item",
+  sourceKind: "legacy_manifest",
 };
 
 function projectResult(engineAssociation: string | null = "5.5") {
@@ -69,7 +70,7 @@ describe("buildUnrealCapabilityReport", () => {
       },
       engineDiscovery: {
         status: "found",
-        scannedManifestDirectoryCount: 1,
+        scannedLocationCount: 1,
         installations: [{ version: "5.5.2" }],
       },
       projectEngineAssociation: { status: "matched", matches: [{ version: "5.5.2" }] },
@@ -91,11 +92,11 @@ describe("buildUnrealCapabilityReport", () => {
         installations: [],
         warnings: [{ code: "manifest_directory_unavailable", path: "/manifests" }],
       },
-      scannedManifestDirectoryCount: 1,
+      scannedLocationCount: 1,
     }));
     expect(report.engineDiscovery).toMatchObject({
       status: "none_found_in_scanned_locations",
-      scannedManifestDirectoryCount: 1,
+      scannedLocationCount: 1,
       warnings: [{ code: "manifest_directory_unavailable" }],
     });
     expect(report.projectEngineAssociation).toMatchObject({
@@ -117,7 +118,7 @@ describe("buildUnrealCapabilityReport", () => {
 
   it("rejects invalid scan counts", () => {
     expect(() => buildUnrealCapabilityReport(input({
-      scannedManifestDirectoryCount: -1,
+      scannedLocationCount: -1,
     }))).toThrow("non-negative integer");
   });
 });

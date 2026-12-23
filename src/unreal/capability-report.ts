@@ -56,7 +56,7 @@ export interface UnrealCapabilityReportInput {
   readonly hostPlatform: UnrealHostPlatform;
   readonly project: UnrealProjectDiscoveryResult;
   readonly engineDiscovery: UnrealEngineDiscoveryResult;
-  readonly scannedManifestDirectoryCount: number;
+  readonly scannedLocationCount: number;
 }
 
 /**
@@ -69,10 +69,10 @@ export function buildUnrealCapabilityReport(
   input: UnrealCapabilityReportInput,
 ): UnrealCapabilityReport {
   if (
-    !Number.isSafeInteger(input.scannedManifestDirectoryCount) ||
-    input.scannedManifestDirectoryCount < 0
+    !Number.isSafeInteger(input.scannedLocationCount) ||
+    input.scannedLocationCount < 0
   ) {
-    throw new RangeError("scannedManifestDirectoryCount must be a non-negative integer.");
+    throw new RangeError("scannedLocationCount must be a non-negative integer.");
   }
 
   const project = input.project.ok
@@ -105,7 +105,7 @@ export function buildUnrealCapabilityReport(
       status: input.engineDiscovery.installations.length > 0
         ? "found"
         : "none_found_in_scanned_locations",
-      scannedManifestDirectoryCount: input.scannedManifestDirectoryCount,
+      scannedLocationCount: input.scannedLocationCount,
       installations: input.engineDiscovery.installations,
       warnings: input.engineDiscovery.warnings,
     },
