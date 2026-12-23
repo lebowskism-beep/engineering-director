@@ -94,4 +94,3 @@ mod tests {
         assert!(!same_device_key(&expected, &[7u8; 31]));
     }
 }
-
