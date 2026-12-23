@@ -16,8 +16,8 @@ function getProcessVoiceEnvironment(): VoiceModeEnvironment {
 
 /**
  * Voice is off unless an operator explicitly selects a mode.
- * The local mode is reserved for the future on-device/local-model pipeline;
- * it must never be treated as permission to use a hosted provider.
+ * Local mode uses on-device speech components and an explicitly configured
+ * local reasoning runtime; it never grants permission to contact a hosted provider.
  */
 export function resolveVoiceExecutionMode(
   environment: VoiceModeEnvironment = getProcessVoiceEnvironment(),
