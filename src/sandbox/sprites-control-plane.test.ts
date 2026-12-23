@@ -54,6 +54,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
           : { rules: [{ domain: "*", action: "deny" }] });
       }
       if (method === "POST" && path.endsWith("/start")) return response(200, undefined, "");
+      if (method === "GET" && path.startsWith("/v1/sprites/")) return response(404);
       return response(500, { error: "unexpected request" });
     });
 
@@ -87,6 +88,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
       }
       if (method === "GET" && path.endsWith("/policy/network")) return response(200, { rules: [] });
       if (method === "POST" && path.endsWith("/policy/network")) return response(403);
+      if (method === "GET" && path.startsWith("/v1/sprites/")) return response(404);
       return response(500);
     });
     const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
@@ -106,6 +108,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
       if (method === "GET" && path === `/v1/sprites/${name}`) {
         return response(200, { ...sprite(name), external_group_id: "someone-else" });
       }
+      if (method === "GET" && path.startsWith("/v1/sprites/")) return response(404);
       return response(500);
     });
     const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
@@ -143,6 +146,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
         stopped = true;
         return response(200);
       }
+      if (method === "GET" && path.startsWith("/v1/sprites/")) return response(404);
       return response(500);
     });
     const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
@@ -152,7 +156,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
   it("scopes stop and delete to the exact namespace and session identity", async () => {
     const digest = createHash("sha256")
       .update(identity.namespace)
-      .update("\\0")
+      .update("\0")
       .update(identity.sessionId)
       .digest("hex");
     const name = `ed-${digest.slice(0, 40)}`;
@@ -199,7 +203,7 @@ describe("Sprites stopped-create and deny-all gate", () => {
   it("reuses an exact-identity Sprite after a concurrent create wins", async () => {
     const digest = createHash("sha256")
       .update(identity.namespace)
-      .update("\\0")
+      .update("\0")
       .update(identity.sessionId)
       .digest("hex");
     const name = `ed-${digest.slice(0, 40)}`;
