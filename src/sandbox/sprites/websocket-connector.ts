@@ -28,6 +28,11 @@ export interface SpritesWebSocketLike {
   readonly readyState: number;
   binaryType: string;
   addEventListener(
+    type: "open",
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void;
+  addEventListener(
     type: "message",
     listener: (event: SpritesWebSocketMessageEvent) => void,
   ): void;
@@ -219,47 +224,53 @@ export function createNodeSpritesWebSocketFactory(
     throw new Error("Node.js 24 WebSocket support is required for Sprites execution.");
   }
 
-  return (url, options) => new Promise((resolve, reject) => {
+  return (url, options) => {
     let socket: SpritesWebSocketLike;
     try {
       socket = new Constructor(url, { headers: options.headers });
     } catch {
-      reject(new SpritesExecConnectError("transient", "Unable to create the Sprites WebSocket connection."));
-      return;
+      throw new SpritesExecConnectError("transient", "Unable to create the Sprites WebSocket connection.");
     }
 
     let settled = false;
+    let resolveOpened!: () => void;
+    let rejectOpened!: (error: unknown) => void;
+    const opened = new Promise<void>((resolve, reject) => {
+      resolveOpened = resolve;
+      rejectOpened = reject;
+    });
     const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
     const onAbort = () => {
       if (settled) return;
       settled = true;
       cleanup();
       socket.close();
-      reject(options.signal?.reason ?? new Error("Operation aborted."));
+      rejectOpened(options.signal?.reason ?? new Error("Operation aborted."));
     };
 
     socket.addEventListener("open", () => {
       if (settled) return;
       settled = true;
       cleanup();
-      resolve(socket);
+      resolveOpened();
     }, { once: true });
     socket.addEventListener("error", () => {
       if (settled) return;
       settled = true;
       cleanup();
       socket.close();
-      reject(new SpritesExecConnectError("transient", "Sprites WebSocket handshake failed."));
+      rejectOpened(new SpritesExecConnectError("transient", "Sprites WebSocket handshake failed."));
     }, { once: true });
     socket.addEventListener("close", () => {
       if (settled) return;
       settled = true;
       cleanup();
-      reject(new SpritesExecConnectError("transient", "Sprites WebSocket closed before opening."));
+      rejectOpened(new SpritesExecConnectError("transient", "Sprites WebSocket closed before opening."));
     }, { once: true });
     options.signal?.addEventListener("abort", onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
-  });
+    return { socket, opened };
+  };
 }
 
 export function createSpritesWebSocketConnector(
