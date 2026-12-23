@@ -1,7 +1,7 @@
 import { defineSandbox } from "eve/sandbox";
 import { JustBashSandbox } from "eve/sandbox/just-bash";
 import { VercelSandbox } from "eve/sandbox/vercel";
-import { createSpritesSandboxProvider } from "./sandbox/sprites.js";
+import { createSpritesSandboxProvider } from "./providers/sprites-sandbox.js";
 
 const deployed = process.env.VERCEL === "1";
 const useSprites = process.env.ENGINEERING_DIRECTOR_SANDBOX_PROVIDER === "sprites";
