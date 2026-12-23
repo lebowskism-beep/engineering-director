@@ -212,9 +212,9 @@ export function createSpritesWebSocketConnector(
     }
 
     const path = request.sessionId === undefined
-      ? `/sprites/${encodeURIComponent(request.spriteName)}/exec`
-      : `/sprites/${encodeURIComponent(request.spriteName)}/exec/${encodeURIComponent(request.sessionId)}`;
-    const url = new URL(path, API_BASE_URL);
+      ? `sprites/${encodeURIComponent(request.spriteName)}/exec`
+      : `sprites/${encodeURIComponent(request.spriteName)}/exec/${encodeURIComponent(request.sessionId)}`;
+    const url = new URL(path, `${API_BASE_URL}/`);
     if (request.sessionId === undefined) {
       const env = Object.entries(request.env ?? {});
       if (env.length > 0 && !options.allowEnvironmentInQuery) {
