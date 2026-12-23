@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   createNeonObjectStorage,
   getNeonObjectStorageConfig,
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const PREVIEW_STORAGE_BRANCH_ID = "br-morning-bar-bm4iwmge";
+const STORAGE_SMOKE_TOKEN_ENV = "ED_PREVIEW_STORAGE_SMOKE_TOKEN";
 
 type StorageFailureStage = "upload" | "readback" | "cleanup";
 type StorageFailureCategory =
@@ -22,6 +23,24 @@ type StorageFailureCategory =
   | "NETWORK_ERROR"
   | "READBACK_MISMATCH"
   | "STORAGE_REQUEST_FAILED";
+
+function hasSmokeAuthorization(request: Request): boolean {
+  const expected = process.env[STORAGE_SMOKE_TOKEN_ENV];
+  const authorization = request.headers.get("authorization");
+  if (
+    !expected ||
+    expected.length < 32 ||
+    expected.length > 4096 ||
+    /[\r\n]/.test(expected) ||
+    !authorization?.startsWith("Bearer ")
+  ) {
+    return false;
+  }
+  const suppliedBytes = Buffer.from(authorization.slice("Bearer ".length), "utf8");
+  const expectedBytes = Buffer.from(expected, "utf8");
+  return suppliedBytes.byteLength === expectedBytes.byteLength &&
+    timingSafeEqual(suppliedBytes, expectedBytes);
+}
 
 function safeFailureCategory(error: unknown): StorageFailureCategory {
   const details = safeFailureDetails(error);
@@ -64,9 +83,11 @@ function safeFailureDetails(error: unknown): {
   };
 }
 
-export async function GET(): Promise<Response> {
-  if (process.env.VERCEL_ENV !== "preview") {
-    return new Response(null, { status: 404 });
+export async function POST(request: Request): Promise<Response> {
+  // This endpoint mutates object storage. Keep it Preview-only and require a
+  // dedicated operator token before performing any storage operation.
+  if (process.env.VERCEL_ENV !== "preview" || !hasSmokeAuthorization(request)) {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
   let config: ReturnType<typeof getNeonObjectStorageConfig>;
@@ -79,7 +100,7 @@ export async function GET(): Promise<Response> {
     );
   }
   if (config.branchId !== PREVIEW_STORAGE_BRANCH_ID) {
-    return new Response(null, { status: 404 });
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
   const endpointHost = /^https:\/\/([^/]+)/.exec(config.endpoint)?.[1] ?? "invalid";
