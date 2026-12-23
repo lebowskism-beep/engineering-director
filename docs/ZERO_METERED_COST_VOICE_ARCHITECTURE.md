@@ -44,11 +44,13 @@ The local Android module lives at apps/android/modules/ed-offline-speech and is 
 - Partial/final transcripts and listening state are exposed to JavaScript as native events. Cancellation destroys the recognizer.
 - Text-to-speech selects only installed Android voices where Voice.isNetworkConnectionRequired is false. If no matching local voice exists, speech output fails instead of using a network voice.
 - The module exposes capability checks and requires the app to obtain Android's runtime microphone permission before recognition.
-- OfflineSpeechControls provides a device test panel for local dictation and local speech output. It explicitly states that agent reasoning is a separate server-side setting.
+- OfflineSpeechControls checks the authenticated `GET /api/local-model/status` endpoint before enabling agent handoff. The endpoint verifies tenant membership and runs the server-side Ollama capability preflight; it exposes only a ready/unavailable result, not the model URL or credentials.
+- When the server reports a ready local model, the Android UI can submit the recognized transcript through the existing authenticated Eve session and speak the returned agent response using the offline TTS voice. Agent approvals and questions remain in the existing workspace interaction queue.
+- Spoken agent responses are bounded to 1,200 characters; the full answer remains visible in the transcript. The UI does not send the transcript to Eve unless the local model status endpoint confirms local routing is selected and healthy.
 
 The module has passed Android TypeScript checking, Expo JavaScript export, Expo local-module autolinking resolution, and native project generation in the isolated development environment. A local Android SDK was not available for Kotlin compilation in that environment. The Android CI build is the required native compile check. Physical-device testing must still verify API-level support, microphone permission, downloaded offline recognition language packs, installed offline TTS voices, interruption, and lifecycle cleanup.
 
-The test panel is not yet an end-to-end voice assistant: recognized text is not automatically submitted to Eve, and Eve responses are not automatically spoken. Local reasoning remains a separate server-side model choice, and the backend must be able to reach its configured Ollama runtime. No hosted voice fallback is introduced.
+The initial turn-based local voice path is now connected: on-device recognition, authenticated tenant-scoped Eve session submission, and local TTS playback. The server must be configured with `ENGINEERING_DIRECT_MODEL_ROUTING=local` and must be able to reach its configured Ollama runtime. The Android client first checks the authenticated local-model status endpoint and disables agent handoff when local routing is not selected or the runtime preflight fails. This is not full-duplex Muse-style speech; physical-device testing, live Ollama evaluation, and end-to-end network-call auditing remain outstanding. No hosted voice fallback is introduced.
 
 ## Target data flow
 
@@ -106,9 +108,9 @@ This is not yet Meta Muse-style full-duplex speech-to-speech. Streaming partial 
 ## Implementation sequence
 
 1. Add an explicit mode/cost contract to server configuration and client preferences. Default to off until local mode is available; hosted mode requires explicit selection.
-2. Implement an Android native module for on-device speech recognition and local TTS, with runtime capability checks and no network fallback.
+2. Implement an Android native module for on-device speech recognition and local TTS, with runtime capability checks and no network fallback. (Implemented; physical-device verification remains.)
 3. Evaluate the implemented server-side Ollama adapter against a live local runtime and representative multi-step Eve tasks. Validate structured output, context limits, tool safety, latency, and recovery behavior.
-4. Add end-to-end tests proving that local mode cannot reach hosted speech or reasoning adapters.
+4. Add end-to-end tests proving that local mode cannot reach hosted speech or reasoning adapters. (Server selection and hosted-voice non-fallback tests exist; full Android-to-agent network auditing remains.)
 5. Add local-mode status, setup diagnostics, and a clear distinction between inference charges and infrastructure costs.
 6. Benchmark on-device recognition/TTS and local reasoning on representative devices and networks.
 
