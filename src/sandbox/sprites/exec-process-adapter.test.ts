@@ -120,7 +120,17 @@ function registryFixture(existing = false) {
     state,
     queries,
     chunks,
-    withTransaction: <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => work(client),
+    withTransaction: async <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => {
+      const stateBefore = { ...state };
+      const chunksBefore = chunks.map((chunk) => ({ ...chunk, bytes: chunk.bytes.slice() }));
+      try {
+        return await work(client);
+      } catch (error) {
+        Object.assign(state, stateBefore);
+        chunks.splice(0, chunks.length, ...chunksBefore);
+        throw error;
+      }
+    },
   };
 }
 
@@ -547,6 +557,41 @@ describe("Sprites exec process adapter", () => {
     expect(db.queries.some((query) => query.includes("SET attach_owner"))).toBe(false);
   });
 
+
+  it("rolls back output offsets and terminates the remote process when tenant quota is exceeded", async () => {
+    const db = registryFixture();
+    const connector = {
+      connect: vi.fn(async () => socket([sessionInfo(), binary([1, 65])])),
+      kill: vi.fn(async () => undefined),
+    };
+    const withTransaction: SpritesExecTransactionRunner = async (work) =>
+      db.withTransaction((client) => work({
+        query: async (sql: string, values?: unknown[]) => {
+          if (sql.includes("INSERT INTO app.sprites_exec_output_chunks")) {
+            throw new SpritesExecRegistryError("tenant_quota_exceeded", "tenant quota reached");
+          }
+          return client.query(sql, values);
+        },
+        release: vi.fn(),
+      } as unknown as DatabaseTransactionClient));
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction,
+      workerId: "worker-tenant-quota",
+    });
+    const process = await adapter.spawn({
+      identity,
+      command: "printf x",
+      workingDirectory: "/workspace",
+    });
+
+    await expect(process.wait()).rejects.toMatchObject({ code: "tenant_quota_exceeded" });
+    expect(db.state.state).toBe("failed");
+    expect(db.state.errorCode).toBe("tenant_quota_exceeded");
+    expect(db.state.outputOffset).toBe("0");
+    expect(db.chunks).toHaveLength(0);
+    expect(connector.kill).toHaveBeenCalledTimes(1);
+  });
 
   it("fails the process with a durable quota error when output exceeds the per-process limit", async () => {
     const db = registryFixture();
