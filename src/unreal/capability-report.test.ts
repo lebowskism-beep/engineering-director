@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { discoverUnrealProject } from "./project-discovery.js";
 import {
+  buildDefaultUnrealCapabilityReport,
   buildUnrealCapabilityReport,
   type UnrealCapabilityReportInput,
 } from "./capability-report.js";
@@ -121,4 +122,26 @@ describe("buildUnrealCapabilityReport", () => {
       scannedLocationCount: -1,
     }))).toThrow("non-negative integer");
   });
+
+  it("builds a complete default-host report from the conventional engine locations", async () => {
+    const report = await buildDefaultUnrealCapabilityReport({
+      hostPlatform: "linux",
+      project: projectResult(),
+      environment: {},
+      homeDirectory: "/tmp/engineering-director-unreal-test-home",
+    });
+    expect(report.hostPlatform).toBe("linux");
+    expect(report.project.status).toBe("discovered");
+    expect(report.engineDiscovery).toMatchObject({
+      status: "none_found_in_scanned_locations",
+      scannedLocationCount: 1,
+      installations: [],
+      warnings: [{ code: "installation_journal_unavailable" }],
+    });
+    expect(report.projectEngineAssociation).toMatchObject({
+      status: "unmatched",
+      association: "5.5",
+    });
+  });
+
 });

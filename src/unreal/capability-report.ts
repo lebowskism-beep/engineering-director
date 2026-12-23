@@ -1,4 +1,5 @@
 import type { UnrealProjectDiscoveryResult } from "./project-discovery.js";
+import { discoverDefaultUnrealEngineInstallations } from "./engine-installation-discovery.js";
 import {
   resolveUnrealEngineAssociation,
   type UnrealEngineAssociationResolution,
@@ -125,4 +126,34 @@ export function buildUnrealCapabilityReport(
       packaging: "not_implemented",
     },
   };
+}
+
+
+export interface BuildDefaultUnrealCapabilityReportInput {
+  readonly hostPlatform: UnrealHostPlatform;
+  readonly project: UnrealProjectDiscoveryResult;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly homeDirectory?: string;
+}
+
+/**
+ * Build a read-only capability report using the conventional engine locations
+ * for the host. The result records the exact number of locations attempted and
+ * preserves discovery warnings instead of implying that an inaccessible path
+ * means no engine is installed.
+ */
+export async function buildDefaultUnrealCapabilityReport(
+  input: BuildDefaultUnrealCapabilityReportInput,
+): Promise<UnrealCapabilityReport> {
+  const discovery = await discoverDefaultUnrealEngineInstallations({
+    platform: input.hostPlatform,
+    environment: input.environment,
+    homeDirectory: input.homeDirectory,
+  });
+  return buildUnrealCapabilityReport({
+    hostPlatform: input.hostPlatform,
+    project: input.project,
+    engineDiscovery: discovery,
+    scannedLocationCount: discovery.scannedLocationCount,
+  });
 }
