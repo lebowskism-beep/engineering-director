@@ -12,7 +12,7 @@ INSERT INTO app.unreal_bridge_devices (
   '92000000-0000-4000-8000-000000000010',
   '91000000-0000-4000-8000-000000000010',
   'unreal-bridge-test-user',
-  '-----BEGIN PUBLIC KEY----- test-ed25519-public-key -----END PUBLIC KEY-----'
+  '-----BEGIN PUBLIC KEY----- test-ed25519-public-key-material-abcdefghijklmnopqrstuvwxyz0123456789 -----END PUBLIC KEY-----'
 );
 
 INSERT INTO app.unreal_bridge_projects (
