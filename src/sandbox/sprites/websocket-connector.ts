@@ -473,6 +473,8 @@ export function createSpritesWebSocketConnector(
       writeUrl.searchParams.set("workingDir", request.workingDirectory!);
       writeUrl.searchParams.set("mode", "0644");
       writeUrl.searchParams.set("mkdirParents", "false");
+      const scriptBody = new ArrayBuffer(scriptBytes.byteLength);
+      new Uint8Array(scriptBody).set(scriptBytes);
       let writeResponse: Response;
       try {
         writeResponse = await fetcher(writeUrl, {
@@ -482,7 +484,7 @@ export function createSpritesWebSocketConnector(
             "sprites-api-version": API_VERSION,
             "content-type": "application/octet-stream",
           },
-          body: scriptBytes,
+          body: scriptBody,
           signal: connectedRequest.signal,
           redirect: "error",
         });
