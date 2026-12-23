@@ -1,0 +1,150 @@
+# Unreal Local Bridge: Security and Integration Design
+
+Status: design proposal for the next implementation phase. This document does not claim that a bridge host, pairing flow, transport, or Unreal Editor automation exists.
+
+## Scope
+
+The next Unreal milestone is a local companion process that can safely expose narrowly scoped Unreal project operations to Engineering Director. The first release remains read-only: report capabilities, enumerate a user-approved project, inspect the project descriptor, and return a bounded inventory. Later releases may add explicit build/test and Editor operations behind separate capability grants.
+
+The bridge is not a general-purpose remote shell, file server, or arbitrary process launcher.
+
+## Security objectives
+
+1. A client cannot access a project until a person explicitly approves that project root.
+2. Every request is authenticated, authorized for one registered project, versioned, bounded, and auditable.
+3. The host never accepts arbitrary paths, shell text, executable names, environment variables, or unrestricted arguments.
+4. A compromised web page or unrelated local process cannot silently take control of the companion.
+5. Network loss, malformed messages, expired credentials, unknown commands, and unavailable Unreal installations fail closed.
+6. The user can revoke a client pairing or project grant without deleting project data.
+7. The bridge reports the difference between detected, available, authorized, and verified capabilities.
+
+## Threat model
+
+Assume an attacker may control a browser tab, submit malformed requests, replay old messages, guess pairing codes, race filesystem changes, create symlinks/junctions, or attempt to use the bridge as a route to arbitrary command execution. Do not assume that loopback networking is private: web pages can attempt requests to local services, and local processes may bind or connect to loopback ports.
+
+The companion process and the user's OS account are trusted computing-base components. A fully compromised OS account is outside the protection boundary. The bridge must not claim to defend against an administrator or malware already running with the user's privileges.
+
+## Recommended connection model
+
+Prefer a signed desktop companion with an outbound, authenticated TLS connection to the Engineering Director service. The companion initiates the connection; do not expose a LAN listener or unauthenticated localhost HTTP API. This avoids relying on browser-origin checks as the primary security boundary and avoids inbound firewall configuration.
+
+The companion should:
+- establish TLS with normal certificate validation;
+- authenticate using a device identity created during explicit pairing;
+- maintain a reconnectable outbound channel with bounded message sizes and heartbeat timeouts;
+- accept only server-authorized request envelopes;
+- bind each request to a paired user, workspace, device, registered project ID, and capability grant;
+- reject requests whose expiry, nonce, protocol version, or authorization scope is invalid;
+- never accept a raw shell command or arbitrary executable path.
+
+A direct local IPC transport may be used when a native desktop client is present. Use OS named pipes on Windows and Unix domain sockets on macOS/Linux, with restrictive permissions and peer-identity checks where supported. Do not make a browser-accessible localhost HTTP server the security foundation.
+
+## Pairing and device identity
+
+Pairing must be an explicit, user-visible action:
+1. The user starts pairing from the local companion.
+2. The companion creates a cryptographically random, single-use pairing secret with at least 128 bits of entropy and a short expiry (recommended: five minutes).
+3. The user enters or scans the pairing code in an already authenticated Engineering Director session.
+4. The service binds the resulting device identity to the authenticated user and workspace and returns a short-lived enrollment response.
+5. The companion stores its long-lived device credential in the OS credential store, not in project files or plaintext configuration.
+6. Pairing secrets are single-use, rate-limited, never logged, and invalidated after success, expiry, or repeated failed attempts.
+
+Use a public/private device key pair when the platform can store the private key securely. Otherwise, use a high-entropy random credential protected by the OS keychain and support rotation and revocation. Do not treat a user-entered short numeric PIN as a bearer credential.
+
+## Project registration and authorization
+
+A project is registered locally only after the user selects its root through a native file picker or an equivalent trusted OS UI. The companion stores:
+- an opaque project ID;
+- the canonical root path;
+- filesystem identity metadata where available;
+- registration timestamp and owning device identity;
+- the set of explicitly granted capabilities.
+
+Do not accept a root path supplied by the remote client as a registration action. The remote client may select only from projects already registered locally. A grant is scoped to one project and one device/workspace pairing. Revoking a grant immediately blocks subsequent requests.
+
+The current `readLocalUnrealProject` utility remains defense in depth. It is not an OS sandbox and must not be represented as one. For stronger race resistance, use OS primitives that resolve paths relative to an already-open project-root handle where available, and re-check file identity at each boundary. Never follow symlinks or junctions outside the registered root. Avoid recursive traversal of generated directories and apply explicit depth, entry-count, byte, and time budgets.
+
+## Request authorization envelope
+
+Every future bridge request should include:
+- protocol version;
+- unique request ID;
+- monotonic or server-validated expiry;
+- one-time nonce;
+- paired device identity;
+- registered project ID;
+- exact allowlisted operation;
+- operation-specific typed arguments;
+- authorization grant identifier.
+
+The server-to-companion channel must authenticate the sender. The companion must independently validate the envelope and current grant rather than trusting that the cloud service performed all checks. Request IDs and nonces must be tracked for the lifetime of the credential window to reject replay. Unknown fields and unknown commands are rejected.
+
+The existing `bridge-protocol.ts` parser validates a small local JSON request envelope only. It is not authentication, authorization, transport security, replay protection, or process isolation. Do not extend it by adding a generic `commandText`, `args`, `env`, or `executable` escape hatch.
+
+## Capability model
+
+Represent capabilities as explicit, independently granted operations rather than one broad "Unreal access" permission.
+
+| Capability | Initial policy | Later policy |
+|---|---|---|
+| Report bridge capabilities | Allowed after pairing | Allowed |
+| Discover registered project | Read-only grant | Allowed |
+| Read bounded project metadata | Read-only grant | Allowed |
+| Read selected source/config files | Not initially exposed | Per-project read grant with size and path limits |
+| Write project source/config | Denied | Explicit per-task write grant, diff preview, backup and rollback |
+| Invoke Unreal build/test | Denied | Allowlisted engine executable and argument schema, explicit approval |
+| Launch or control Editor | Denied | Dedicated Editor integration and explicit approval |
+| Create or modify Blueprint/assets | Denied | Unreal Editor API operations, transactional save and rollback |
+| Arbitrary shell/process execution | Never supported by bridge protocol | Never supported |
+
+Capability responses must distinguish:
+- detected: the host found the relevant installation or project feature;
+- available: the host can technically perform the operation;
+- authorized: the user granted the operation;
+- verified: a real test confirmed it works on this host/version.
+
+## Process and Editor operations
+
+When build/test support is introduced, resolve the Unreal installation from trusted local installation metadata and validate its expected directory structure. Do not accept executable paths from remote requests. Use fixed operation IDs and typed parameters, such as target name, build configuration, platform, and project ID. Validate every value against the local project and detected engine version.
+
+Do not use a shell. Spawn only a known executable with a fixed argument vector, a sanitized environment, a controlled working directory, resource/time limits, and captured bounded output. Record the operation, parameters, start/end time, exit status, and log references. A build is a side effect and must have its own approval capability.
+
+Blueprints and many Unreal assets are binary `.uasset` files. Do not attempt to edit them as ordinary text. Asset creation/modification must go through a version-compatible Unreal Editor integration, with an operation plan, preview where possible, transactional save, and recoverable backup.
+
+## Audit and privacy
+
+Audit security-relevant events: pairing, revocation, project registration, grant changes, accepted/rejected operations, build/editor invocations, timeouts, and failures. Logs must not contain pairing secrets, device credentials, access tokens, private keys, or full environment variables. Project paths and source excerpts may be sensitive; minimize collection and provide clear retention controls.
+
+## Reliability and resource limits
+
+- Enforce message-size limits before parsing.
+- Enforce request deadlines and cancellation.
+- Bound queue length, concurrent operations, CPU time, memory, and returned output.
+- Make read operations idempotent.
+- Give every mutating operation an idempotency key and transaction/rollback strategy.
+- On disconnect, cancel only operations that are safe to cancel; report durable operation state for builds or Editor tasks that continue.
+- Never silently switch from a local operation to a hosted shell or another execution provider.
+
+## Implementation sequence
+
+1. Define typed bridge envelopes, capability declarations, error codes, and replay-protection tests.
+2. Build a companion process with device identity, pairing, revocation, secure credential storage, and outbound authenticated transport.
+3. Add native project registration and project-scoped read-only discovery using the existing reader.
+4. Add host/engine detection and version compatibility reporting.
+5. Add an allowlisted Unreal C++ build/test operation with explicit approval, timeouts, and bounded logs.
+6. Add Editor integration for Blueprint and asset operations, with transactional save and rollback.
+7. Build and test a benchmark game from an empty project, recording which steps are automated and which require human validation.
+
+## Verification gates
+
+Do not call the bridge production-ready until tests demonstrate:
+- pairing expiry, single use, rate limiting, rotation, and revocation;
+- authentication failure and replay rejection;
+- cross-user, cross-workspace, cross-device, and cross-project denial;
+- path traversal, symlink/junction, and filesystem-race resistance;
+- strict command allowlisting and rejection of arbitrary process inputs;
+- bounded payloads, timeouts, cancellation, and output truncation;
+- auditable operation outcomes without secret leakage;
+- Windows, macOS, and Linux packaging and installation behavior.
+
+The first milestone is complete only when a real companion process can be paired, registered to one local project, and perform read-only discovery through the authenticated channel. Unit tests for the parser and filesystem reader alone do not satisfy that gate.
