@@ -14,6 +14,7 @@ describe("Neon Managed Better Auth verification", () => {
   let expiredToken: string;
   let wrongIssuerToken: string;
   let wrongAudienceToken: string;
+  let fullPathIssuerToken: string;
 
   beforeAll(async () => {
     vi.stubEnv("NEON_AUTH_BASE_URL", authBaseUrl);
@@ -57,6 +58,15 @@ describe("Neon Managed Better Auth verification", () => {
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(privateKey);
+
+    fullPathIssuerToken = await new SignJWT({})
+      .setProtectedHeader({ alg: "EdDSA", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience(authBaseUrl)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(privateKey);
   });
 
   afterAll(() => {
@@ -68,6 +78,7 @@ describe("Neon Managed Better Auth verification", () => {
     await expect(verifyNeonAccessToken(expiredToken, jwks, issuer)).rejects.toThrow();
     await expect(verifyNeonAccessToken(wrongIssuerToken, jwks, issuer)).rejects.toThrow();
     await expect(verifyNeonAccessToken(wrongAudienceToken, jwks, issuer)).rejects.toThrow();
+    await expect(verifyNeonAccessToken(fullPathIssuerToken, jwks, issuer)).rejects.toThrow();
   });
 
   it("maps a verified identity to a tenant-scoped Eve user principal", async () => {
