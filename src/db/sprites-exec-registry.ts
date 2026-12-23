@@ -467,5 +467,14 @@ export async function finishSpritesExec(
     [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, input.expectedVersion, input.outcome, exitCode, errorCode],
   );
   if (result.rowCount === 1) return mapUpdated(result);
+  const current = await findSpritesExec(client, input);
+  if (!current) return { status: "not_found" };
+  if (
+    current.state === input.outcome &&
+    current.exitCode === exitCode &&
+    current.errorCode === errorCode
+  ) {
+    return { status: "updated", record: current };
+  }
   return { status: "conflict" };
 }
