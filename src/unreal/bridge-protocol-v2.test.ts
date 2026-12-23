@@ -29,10 +29,11 @@ describe("Unreal bridge protocol v2", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
       command: "register-project",
+      tenantId: "10000000-0000-4000-8000-000000000001",
       displayName: "My Unreal Game",
     }), now)).toMatchObject({
       ok: true,
-      request: { command: "register-project", displayName: "My Unreal Game" },
+      request: { command: "register-project", tenantId: "10000000-0000-4000-8000-000000000001", displayName: "My Unreal Game" },
     });
     for (const displayName of ["", " leading", "trailing ", "bad\\nname", "x".repeat(161)]) {
       expect(parseUnrealBridgeV2Request(JSON.stringify({
@@ -44,6 +45,7 @@ describe("Unreal bridge protocol v2", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
       command: "register-project",
+      tenantId: "10000000-0000-4000-8000-000000000001",
       displayName: "My Unreal Game",
       projectPath: "C:/Users/user/Game/Game.uproject",
     }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
