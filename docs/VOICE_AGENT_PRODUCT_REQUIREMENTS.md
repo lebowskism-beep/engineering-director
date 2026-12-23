@@ -1,6 +1,6 @@
 # Voice-first agent and capability parity requirements
 
-Status: Product requirement accepted; implementation not yet started.
+Status: Product requirement accepted. A first Android live-speech transport prototype is implemented; full product acceptance remains incomplete.
 
 ## Product outcome
 
@@ -140,4 +140,6 @@ The first end-to-end voice path uses GPT-Live 1.2 over WebRTC as the speech inte
 - Existing native approval and question interactions remain authoritative. Spoken agreement cannot bypass a required approval; the user must complete the approval in the workspace UI.
 - Live voice is disabled unless `ENGINEERING_DIRECTOR_VOICE_ENABLED=true` and a server-side `OPENAI_API_KEY` are configured. No provider session is created by default.
 
-Remaining before enabling the feature for customers: verify the native build and microphone/speaker behavior on physical Android devices; test interruption, network loss, session cleanup, long-running tasks and approval handoff; add tenant/user usage limits and active-session expiry; and complete the selectable voice catalogue and accessibility review.
+Current implementation also bounds the rolling transcript, serializes a small number of in-flight/queued delegations as operational backpressure, stops microphone capture when the app backgrounds, and exposes a visible microphone/usage notice. Unexpected channel/peer failure is surfaced instead of being presented as a successful reconnect.
+
+Remaining before enabling the feature for customers: complete CI verification of the current Android native build; verify microphone/speaker behavior and permission lifecycle on physical Android devices; implement true reconnect/resume and explicit interruption semantics; test network loss, session cleanup, long-running tasks and approval handoff; add tenant/user usage limits and active-session expiry; and complete the selectable voice catalogue and accessibility review.

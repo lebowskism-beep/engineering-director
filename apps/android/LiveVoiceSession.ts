@@ -96,18 +96,27 @@ export class LiveVoiceSession implements LiveVoiceController {
       };
       channel.onerror = () => this.options.onError("The voice event channel encountered an error.");
       channel.onclose = () => {
-        if (!this.stopping) this.options.onStatus("reconnecting");
+        if (this.stopping) return;
+        this.stopping = true;
+        this.options.onStatus("error");
+        this.options.onError("The voice event channel closed unexpectedly. The agent workspace remains available.");
+        this.rejectStarted?.(new Error("The voice event channel closed unexpectedly."));
+        void this.releaseResources();
       };
 
       peer.onconnectionstatechange = () => {
         if (peer.connectionState === "connected") this.options.onStatus("listening");
         else if (peer.connectionState === "disconnected") this.options.onStatus("reconnecting");
         else if (peer.connectionState === "failed") {
+          this.stopping = true;
           this.options.onStatus("error");
-          this.options.onError("The secure voice connection failed.");
+          this.options.onError("The secure voice connection failed. The agent workspace remains available.");
+          this.rejectStarted?.(new Error("The secure voice connection failed."));
           void this.releaseResources();
         } else if (peer.connectionState === "closed" && !this.stopping) {
+          this.stopping = true;
           this.options.onStatus("idle");
+          this.rejectStarted?.(new Error("The live voice session closed unexpectedly."));
           void this.releaseResources();
         }
       };
@@ -226,7 +235,9 @@ export class LiveVoiceSession implements LiveVoiceController {
     if (event.type === "session.closed") {
       this.resolveClosed?.();
       if (!this.stopping) {
+        this.stopping = true;
         this.options.onStatus("idle");
+        this.rejectStarted?.(new Error("The live voice session closed before it became ready."));
         void this.releaseResources();
       }
       return;
@@ -258,6 +269,10 @@ export class LiveVoiceSession implements LiveVoiceController {
       this.seenDelegations.has(delegationId)
     ) return;
     this.seenDelegations.add(delegationId);
+    if (this.seenDelegations.size > 512) {
+      const oldest = this.seenDelegations.values().next().value;
+      if (oldest) this.seenDelegations.delete(oldest);
+    }
 
     if (this.queuedDelegations >= LiveVoiceSession.MAX_QUEUED_DELEGATIONS) {
       this.sendCommentary(
