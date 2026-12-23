@@ -4,6 +4,10 @@ import {
   DEFAULT_AGENT_MODEL,
   isSupportedAgentModel,
 } from "../src/ai/model-catalog.js";
+import {
+  createDirectAgentModelSelection,
+  isDirectModelRoutingEnabled,
+} from "./lib/direct-models.js";
 
 export default defineAgent({
   model: defineDynamic((ctx) => {
@@ -14,9 +18,12 @@ export default defineAgent({
       };
     }
     const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
-    return isSupportedAgentModel(selectedModel)
+    const modelId = isSupportedAgentModel(selectedModel)
       ? selectedModel
       : DEFAULT_AGENT_MODEL;
+    return isDirectModelRoutingEnabled()
+      ? createDirectAgentModelSelection(modelId)
+      : modelId;
   }),
   experimental: {
     workflow: {
