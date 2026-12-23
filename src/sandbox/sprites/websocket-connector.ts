@@ -208,12 +208,12 @@ function validateRequest(request: SpritesExecSocketRequest): void {
       typeof request.workingDirectory !== "string" ||
       !request.workingDirectory.startsWith("/") ||
       request.workingDirectory.length > 4096 ||
-      /[\\u0000-\\u001f]/.test(request.workingDirectory) ||
+      /[\u0000-\u001f]/.test(request.workingDirectory) ||
       request.workingDirectory === "/tmp" ||
       request.workingDirectory.startsWith("/tmp/") ||
       request.workingDirectory === "/var/tmp" ||
       request.workingDirectory.startsWith("/var/tmp/") ||
-      request.command.includes("\\u0000")
+      request.command.includes("\u0000")
     ) {
       throw new SpritesExecConnectError("rejected", "Sprites exec command request is invalid.");
     }
