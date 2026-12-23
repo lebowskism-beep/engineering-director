@@ -25,6 +25,11 @@ const spritesExecTerminationOutboxMigration = readFileSync(
   "utf8",
 );
 
+const unrealBridgeSecurityMigration = readFileSync(
+  new URL("../../db/migrations/0010_unreal_bridge_security.sql", import.meta.url),
+  "utf8",
+);
+
 describe("application foundation migration contract", () => {
   it("keeps provider-owned Neon auth tables outside the application migration", () => {
     expect(migration).toContain("CREATE SCHEMA IF NOT EXISTS app");
@@ -141,5 +146,30 @@ describe("Sprites durable termination outbox migration contract", () => {
     expect(spritesExecTerminationOutboxMigration).toContain(
       "WHERE status = 'leased'",
     );
+  });
+});
+
+describe("Unreal bridge security migration contract", () => {
+  it("stores only device public keys and binds devices to active tenant identities", () => {
+    expect(unrealBridgeSecurityMigration).toContain("CREATE TABLE app.unreal_bridge_devices");
+    expect(unrealBridgeSecurityMigration).toContain("public_key_pem text NOT NULL");
+    expect(unrealBridgeSecurityMigration).toContain("FOREIGN KEY (tenant_id, user_subject)");
+    expect(unrealBridgeSecurityMigration).not.toContain("private_key_pem");
+  });
+
+  it("scopes project registrations and grants to the same tenant and device", () => {
+    expect(unrealBridgeSecurityMigration).toContain("CREATE TABLE app.unreal_bridge_projects");
+    expect(unrealBridgeSecurityMigration).toContain("FOREIGN KEY (tenant_id, device_id)");
+    expect(unrealBridgeSecurityMigration).toContain("CREATE TABLE app.unreal_bridge_project_grants");
+    expect(unrealBridgeSecurityMigration).toContain("FOREIGN KEY (tenant_id, project_id, device_id)");
+    expect(unrealBridgeSecurityMigration).toContain("'project:discover'");
+    expect(unrealBridgeSecurityMigration).toContain("'unreal:editor'");
+  });
+
+  it("enforces durable device-scoped nonce uniqueness", () => {
+    expect(unrealBridgeSecurityMigration).toContain("CREATE TABLE app.unreal_bridge_request_nonces");
+    expect(unrealBridgeSecurityMigration).toContain("PRIMARY KEY (device_id, nonce)");
+    expect(unrealBridgeSecurityMigration).toContain("VALUES ('0010_unreal_bridge_security')");
+    expect(unrealBridgeSecurityMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 });

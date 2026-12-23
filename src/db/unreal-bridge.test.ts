@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  consumeUnrealBridgeNonce,
+  findActiveUnrealBridgeDevicePublicKey,
+  hasActiveUnrealBridgeProjectDiscoveryGrant,
+} from "./unreal-bridge.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const deviceId = "20000000-0000-4000-8000-000000000002";
+const projectId = "30000000-0000-4000-8000-000000000003";
+const grantId = "40000000-0000-4000-8000-000000000004";
+const nonce = "abcdefghijklmnopqrstuvwxyz0123456789_-";
+const publicKeyPem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----";
+
+function createClient(rows: unknown[] = [], rowCount = rows.length) {
+  const query = vi.fn(async () => ({ rows, rowCount }));
+  return {
+    query,
+    asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient,
+  };
+}
+
+describe("Unreal bridge database authorization", () => {
+  it("loads only an active device public key under active tenant membership", async () => {
+    const client = createClient([{ publicKeyPem }]);
+    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, tenantId, deviceId))
+      .resolves.toBe(publicKeyPem);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("tenant.status = 'active'");
+    expect(sql).toContain("membership.status = 'active'");
+    expect(sql).toContain("FOR SHARE OF device, tenant, membership");
+    expect(values).toEqual([tenantId, deviceId]);
+  });
+
+  it("returns null for a revoked or missing device and rejects malformed stored keys", async () => {
+    const missing = createClient([]);
+    await expect(findActiveUnrealBridgeDevicePublicKey(missing.asClient, tenantId, deviceId)).resolves.toBeNull();
+    const malformed = createClient([{ publicKeyPem: "not a public key" }]);
+    await expect(findActiveUnrealBridgeDevicePublicKey(malformed.asClient, tenantId, deviceId)).rejects.toThrow("malformed");
+  });
+
+  it("rejects invalid device scope before querying", async () => {
+    const client = createClient([]);
+    await expect(findActiveUnrealBridgeDevicePublicKey(client.asClient, "bad", deviceId)).rejects.toThrow("valid tenant");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it("atomically claims a nonce using the device/nonce unique key", async () => {
+    const client = createClient([{ device_id: deviceId }], 1);
+    await expect(consumeUnrealBridgeNonce(client.asClient, {
+      deviceId, nonce, expiresAt: Date.now() + 60_000,
+    })).resolves.toBe(true);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("ON CONFLICT (device_id, nonce) DO NOTHING");
+    expect(sql).toContain("RETURNING device_id");
+    expect(values).toEqual([deviceId, nonce, expect.any(Number)]);
+  });
+
+  it("reports a duplicate nonce as replay", async () => {
+    const client = createClient([], 0);
+    await expect(consumeUnrealBridgeNonce(client.asClient, {
+      deviceId, nonce, expiresAt: Date.now() + 60_000,
+    })).resolves.toBe(false);
+  });
+
+  it("rejects malformed or expired nonce claims before querying", async () => {
+    const client = createClient([]);
+    await expect(consumeUnrealBridgeNonce(client.asClient, {
+      deviceId: "bad", nonce, expiresAt: Date.now() + 60_000,
+    })).rejects.toThrow("invalid or expired");
+    await expect(consumeUnrealBridgeNonce(client.asClient, {
+      deviceId, nonce: "short", expiresAt: Date.now() + 60_000,
+    })).rejects.toThrow("invalid or expired");
+    await expect(consumeUnrealBridgeNonce(client.asClient, {
+      deviceId, nonce, expiresAt: Date.now() - 1,
+    })).rejects.toThrow("invalid or expired");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it("authorizes only the exact active project grant and tenant/device tuple", async () => {
+    const client = createClient([{ id: grantId }], 1);
+    await expect(hasActiveUnrealBridgeProjectDiscoveryGrant(client.asClient, {
+      tenantId, deviceId, projectId, grantId,
+    })).resolves.toBe(true);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
+    expect(sql).toContain("grant_record.capability = 'project:discover'");
+    expect(sql).toContain("grant_record.status = 'active'");
+    expect(sql).toContain("project.status = 'active'");
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("membership.status = 'active'");
+    expect(values).toEqual([tenantId, deviceId, projectId, grantId]);
+  });
+
+  it("denies missing or revoked grants", async () => {
+    const client = createClient([], 0);
+    await expect(hasActiveUnrealBridgeProjectDiscoveryGrant(client.asClient, {
+      tenantId, deviceId, projectId, grantId,
+    })).resolves.toBe(false);
+  });
+
+  it("rejects malformed authorization IDs before querying", async () => {
+    const client = createClient([]);
+    await expect(hasActiveUnrealBridgeProjectDiscoveryGrant(client.asClient, {
+      tenantId, deviceId: "bad", projectId, grantId,
+    })).rejects.toThrow("valid scoped IDs");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
