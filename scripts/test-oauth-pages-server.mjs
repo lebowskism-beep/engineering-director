@@ -47,5 +47,8 @@ try {
   if (missing.status !== 404) throw new Error(`Unknown route returned HTTP ${missing.status}, expected 404`);
   process.stdout.write("OAuth pages server passed route and security-header checks.\n");
 } finally {
-  child.kill("SIGTERM");
+  if (child.exitCode === null) {
+    child.kill("SIGTERM");
+    await new Promise((resolve) => child.once("exit", resolve));
+  }
 }
