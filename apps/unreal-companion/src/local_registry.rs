@@ -61,7 +61,7 @@ pub fn register_project(
         .to_path_buf();
     let root_metadata =
         fs::metadata(&root).context("Could not inspect the selected project root.")?;
-    let root_identity = platform_file_identity(&root_metadata);
+    let root_identity = platform_file_identity(&root, &root_metadata)?;
     let descriptor_relative_path = descriptor
         .file_name()
         .context("The selected project descriptor has no filename.")?
@@ -163,7 +163,7 @@ fn verify_project_root(record: &RegisteredLocalProject) -> Result<()> {
         bail!("The registered project root changed. Re-register it locally.");
     }
     let root_metadata = fs::metadata(&canonical_root)?;
-    if record.root_identity != platform_file_identity(&root_metadata) {
+    if record.root_identity != platform_file_identity(&canonical_root, &root_metadata)? {
         bail!("The registered project root identity changed. Re-register it locally.");
     }
     let descriptor = record.canonical_root.join(&record.descriptor_relative_path);
@@ -340,15 +340,59 @@ fn set_private_file_permissions(_path: &Path) -> Result<()> {
 }
 
 #[cfg(unix)]
-fn platform_file_identity(metadata: &fs::Metadata) -> Option<String> {
+#[cfg(unix)]
+fn platform_file_identity(
+    _path: &Path,
+    metadata: &fs::Metadata,
+) -> Result<Option<String>> {
     use std::os::unix::fs::MetadataExt;
-    Some(format!("{}:{}", metadata.dev(), metadata.ino()))
+    Ok(Some(format!("{}:{}", metadata.dev(), metadata.ino())))
 }
 
-#[cfg(not(unix))]
-fn platform_file_identity(_metadata: &fs::Metadata) -> Option<String> {
-    // Windows file-index identity is not yet implemented; canonical-path revalidation remains active.
-    None
+#[cfg(windows)]
+fn platform_file_identity(
+    path: &Path,
+    _metadata: &fs::Metadata,
+) -> Result<Option<String>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY,
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .context("Could not open the registered project root without following reparse points.")?;
+    let mut information: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    let succeeded = unsafe {
+        GetFileInformationByHandle(file.as_raw_handle() as _, &mut information)
+    };
+    if succeeded == 0 {
+        return Err(std::io::Error::last_os_error())
+            .context("Could not read the registered project root file identity.");
+    }
+    if information.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0
+    {
+        bail!("The registered project root must remain a real directory, not a reparse point.");
+    }
+    let file_index = ((information.nFileIndexHigh as u64) << 32)
+        | information.nFileIndexLow as u64;
+    Ok(Some(format!(
+        "{:08x}:{:016x}",
+        information.dwVolumeSerialNumber, file_index
+    )))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn platform_file_identity(
+    _path: &Path,
+    _metadata: &fs::Metadata,
+) -> Result<Option<String>> {
+    Ok(None)
 }
 
 fn now_unix_ms() -> Result<u64> {
@@ -399,7 +443,7 @@ mod tests {
                 .canonical_root,
             fs::canonicalize(&root).expect("canonical root")
         );
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             let moved = root.with_extension("moved");
             fs::rename(&root, &moved).expect("move original root");
