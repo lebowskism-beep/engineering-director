@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS app.sprites_exec_processes (
     OR
     (lifecycle_state IN ('exited', 'cancelled', 'lost', 'failed') AND completed_at IS NOT NULL)
   ),
+  CHECK (lifecycle_state NOT IN ('running', 'exited') OR exec_session_id IS NOT NULL),
   CHECK (
     (lifecycle_state = 'exited' AND exit_code IS NOT NULL)
     OR
