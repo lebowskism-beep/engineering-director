@@ -148,8 +148,8 @@ pub fn load_device_tenant_id(device_id: &str) -> Result<String> {
 
 /// Require a locally requested tenant to match the tenant bound to the paired device.
 pub fn validate_tenant_binding(requested_tenant_id: &str, paired_tenant_id: &str) -> Result<()> {
-    let requested = Uuid::parse_str(requested_tenant_id)
-        .context("The requested tenant ID is invalid.")?;
+    let requested =
+        Uuid::parse_str(requested_tenant_id).context("The requested tenant ID is invalid.")?;
     let paired = Uuid::parse_str(paired_tenant_id)
         .context("The paired device tenant binding is invalid.")?;
     if requested != paired {
@@ -199,11 +199,7 @@ mod tests {
     fn requested_local_link_tenant_must_match_the_paired_device() {
         let paired = "10000000-0000-4000-8000-000000000001";
         assert!(validate_tenant_binding(paired, paired).is_ok());
-        assert!(validate_tenant_binding(
-            "10000000-0000-4000-8000-000000000002",
-            paired
-        )
-        .is_err());
+        assert!(validate_tenant_binding("10000000-0000-4000-8000-000000000002", paired).is_err());
         assert!(validate_tenant_binding("invalid", paired).is_err());
     }
 }
