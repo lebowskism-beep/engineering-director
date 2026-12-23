@@ -211,3 +211,51 @@ export async function completeUnrealBridgePairingSession(
   const row = result.rows[0] as Record<string, unknown> | undefined;
   return result.rowCount === 1 && typeof row?.id === "string" ? row.id : null;
 }
+
+
+const DEFAULT_PAIRING_CLEANUP_BATCH_SIZE = 1_000;
+const MAX_PAIRING_CLEANUP_BATCH_SIZE = 5_000;
+
+/**
+ * Bounded maintenance cleanup for expired/locked sessions and old consumed sessions.
+ * Invoke only from a trusted server-side maintenance worker, never a user-facing API.
+ */
+export async function pruneExpiredUnrealBridgePairingSessions(
+  client: DatabaseTransactionClient,
+  batchSize = DEFAULT_PAIRING_CLEANUP_BATCH_SIZE,
+  now = Date.now(),
+): Promise<number> {
+  if (
+    !Number.isInteger(batchSize) ||
+    batchSize < 1 ||
+    batchSize > MAX_PAIRING_CLEANUP_BATCH_SIZE ||
+    !Number.isSafeInteger(now) ||
+    now < 0
+  ) {
+    throw new Error("Unreal bridge pairing cleanup options are invalid.");
+  }
+
+  const result = await client.query(
+    `WITH candidates AS (
+       SELECT id
+       FROM app.unreal_bridge_pairing_sessions
+       WHERE (
+         status IN ('pending', 'locked', 'expired')
+         AND expires_at <= to_timestamp($2::double precision / 1000.0)
+       ) OR (
+         status = 'consumed'
+         AND consumed_at <= to_timestamp($2::double precision / 1000.0) - interval '7 days'
+       )
+       ORDER BY expires_at ASC, id
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED
+     )
+     DELETE FROM app.unreal_bridge_pairing_sessions AS session
+     USING candidates
+     WHERE session.id = candidates.id
+     RETURNING session.id`,
+    [batchSize, now],
+  );
+
+  return result.rowCount ?? result.rows.length;
+}
