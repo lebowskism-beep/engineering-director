@@ -16,7 +16,7 @@ const identity = {
   externalGroupId: "engineering-director:test",
 };
 
-function registryFixture() {
+function registryFixture(existing = false) {
   const state: Record<string, unknown> = {
     ...identity,
     execSessionId: null,
@@ -32,6 +32,11 @@ function registryFixture() {
   const query = vi.fn(async (sql: string, values: unknown[] = []) => {
     queries.push(sql);
     if (sql.includes("INSERT INTO app.sprites_exec_processes")) {
+      return existing
+        ? { rows: [], rowCount: 0 }
+        : { rows: [{ ...state }], rowCount: 1 };
+    }
+    if (sql.includes("SELECT") && sql.includes("FROM app.sprites_exec_processes")) {
       return { rows: [{ ...state }], rowCount: 1 };
     }
     if (sql.includes("SET exec_session_id")) {
@@ -198,18 +203,7 @@ describe("Sprites exec process adapter", () => {
   });
 
   it("does not spawn a provider process twice for the same idempotency key", async () => {
-    const db = registryFixture();
-    const original = db.withTransaction;
-    db.withTransaction = async (work) => {
-      // Simulate an already-existing starting row returned by the registry.
-      const client = {
-        query: async (sql: string) => sql.includes("INSERT INTO app.sprites_exec_processes")
-          ? { rows: [], rowCount: 0 }
-          : { rows: [{ ...db.state }], rowCount: 1 },
-        release: vi.fn(),
-      } as unknown as DatabaseTransactionClient;
-      return work(client);
-    };
+    const db = registryFixture(true);
     const connector = {
       connect: vi.fn(async () => socket([sessionInfo()])),
       kill: vi.fn(async () => undefined),
@@ -226,6 +220,5 @@ describe("Sprites exec process adapter", () => {
       workingDirectory: "/workspace",
     })).rejects.toMatchObject({ code: "already_exists" });
     expect(connector.connect).not.toHaveBeenCalled();
-    db.withTransaction = original;
   });
 });
