@@ -65,3 +65,5 @@ The Rust companion provides these local commands:
 - `unlink-project`: remove only the local mapping. It does not delete server metadata or revoke server-side grants.
 
 The local registry uses schema version 1, a 4 MiB document limit, a 1,000-project limit, a five-second inter-process lock wait, and atomic file replacement. It refuses to overwrite malformed or unsupported registry data. The current implementation does not eliminate filesystem time-of-check/time-of-use races and is not an OS sandbox. Windows ACL and file-ID hardening remain outstanding.
+
+The native Rust descriptor validator rejects a symlink at the selected project root and at the `.uproject` descriptor itself. It permits symlinked ancestor components in the user-supplied path, then canonicalizes the descriptor and stores its canonical parent as the project root. Do not describe this as rejecting every symlink path component. The canonicalization and subsequent file open are separate filesystem operations, so this is not race-free against concurrent local filesystem replacement.
