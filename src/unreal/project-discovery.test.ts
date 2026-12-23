@@ -65,7 +65,7 @@ describe("read-only Unreal project discovery", () => {
     expect(result).toMatchObject({
       ok: true,
       project: { name: "Starter", kind: "blueprint", modules: [], plugins: [] },
-      inventory: { sourceFiles: [], buildFiles: [], contentRoots: ["Content/Maps", "Content/Blueprints"] },
+      inventory: { sourceFiles: [], buildFiles: [], contentRoots: ["Content/Blueprints", "Content/Maps"] },
     });
   });
 
