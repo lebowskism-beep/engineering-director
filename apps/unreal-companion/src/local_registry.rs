@@ -341,19 +341,13 @@ fn set_private_file_permissions(_path: &Path) -> Result<()> {
 
 #[cfg(unix)]
 #[cfg(unix)]
-fn platform_file_identity(
-    _path: &Path,
-    metadata: &fs::Metadata,
-) -> Result<Option<String>> {
+fn platform_file_identity(_path: &Path, metadata: &fs::Metadata) -> Result<Option<String>> {
     use std::os::unix::fs::MetadataExt;
     Ok(Some(format!("{}:{}", metadata.dev(), metadata.ino())))
 }
 
 #[cfg(windows)]
-fn platform_file_identity(
-    path: &Path,
-    _metadata: &fs::Metadata,
-) -> Result<Option<String>> {
+fn platform_file_identity(path: &Path, _metadata: &fs::Metadata) -> Result<Option<String>> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
