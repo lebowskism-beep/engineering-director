@@ -265,3 +265,12 @@ The local CLI uses the server's exact domain-separated proof format, stores the 
 Added `pruneExpiredUnrealBridgePairingSessions` as a trusted server-side maintenance helper. It deletes expired pending/locked sessions and consumed sessions older than seven days in bounded batches (default 1,000, maximum 5,000) using `FOR UPDATE SKIP LOCKED` for concurrent workers. PostgreSQL regression coverage verifies that expired and old consumed rows are removed while active sessions and recently consumed records are retained.
 
 The helper is not exposed through an API and is not yet connected to a scheduled maintenance runner. Production retention therefore still requires a separately reviewed trusted server-side schedule. No production migration or cleanup has been run.
+
+
+## Pairing-session issuance limits
+
+- Pairing start serializes creation by tenant and initiating user with a transaction-scoped PostgreSQL advisory lock.
+- At most five unexpired, still-pending pairing sessions may exist for one tenant user at a time.
+- The count excludes expired and locked sessions; consumed sessions no longer occupy the pending quota.
+- A sixth concurrent or subsequent request is rejected with HTTP 429 before a session is inserted or its one-time secret is returned.
+- The limit is enforced inside the database transaction, not only in the browser or API process, so parallel requests cannot race past it.
