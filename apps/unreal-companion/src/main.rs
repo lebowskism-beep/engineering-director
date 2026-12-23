@@ -327,12 +327,8 @@ async fn discover_project(
         );
     }
 
-    let response_bytes = read_bounded_response(
-        response,
-        4 * 1024,
-        "The project discovery response",
-    )
-    .await?;
+    let response_bytes =
+        read_bounded_response(response, 4 * 1024, "The project discovery response").await?;
     let discovered: ProjectDiscoveryResponse = serde_json::from_slice(&response_bytes)
         .context("The project discovery response was invalid.")?;
     if !discovered.discovered
