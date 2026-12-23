@@ -47,6 +47,7 @@ export interface SpritesExecSocketRequest {
   env?: Record<string, string>;
   sessionId?: string;
   outputOffset?: number;
+  connectTimeoutMs?: number;
   signal?: AbortSignal;
 }
 
