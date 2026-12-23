@@ -87,3 +87,15 @@
 - The production Next.js OAuth routes and security headers now pass CI run #51205906326 on commit `d0e8196`. The preceding static-file harness failed because the app is a server-rendered Next.js app with a same-origin auth route; that harness was removed and replaced with a production Next.js server test.
 
 - The native Expo app scaffold now exists under `apps/android`. Expo SDK compatibility, TypeScript, and Metro bundling passed lockfile bootstrap run `51212191443`. A generated debug APK and physical-device sign-in test are still pending. No production OAuth client, API resource, backend host, or signing key is configured.
+
+## Native Android Preview status update (2026-12-22)
+
+This section supersedes earlier statements in this file that the Gradle APK build or APK artifact upload were still pending.
+
+- Android debug APK build and artifact upload are now verified. Android CI run #51213048749 passed on commit `4ae5b1453f33a5427ed814cb3c04e453c46eb238`; artifact `engineering-director-android-debug` is 48,884,530 bytes and expires 2027-01-06.
+- Main platform CI run #51213048863 passed on the same commit, including PostgreSQL migrations, typecheck, unit tests, production builds, OAuth-page server test, self-hosted Eve health and internal Workflow-route checks, durable Workflow execution, and forced-process-restart recovery.
+- The APK has not been installed or exercised on a physical Android device. Real Preview browser authorization, callback handoff, secure persistence on-device, refresh/rotation against Neon, tenant/workspace selection, and live Eve interaction remain release gates.
+- The current app is an authentication and workspace-selection scaffold with an authenticated Eve health check. It does not yet provide the complete mobile agent workspace: streamed chat events, approvals, cancellation, reconnect, and session recovery still need implementation and device-level verification.
+- The custom `engineeringdirector://oauth/callback` scheme is for controlled Preview testing only. Public release requires a verified Android App Link and the actual release certificate fingerprint.
+- The OAuth resource and public client are Preview-only test configuration. They must not be reused in a production build. No release signing key, production OAuth client/resource, production API host, or production deployment is configured.
+- Vercel exit remains incomplete until the Vercel Sandbox execution provider and AI Gateway routing are replaced and the remaining Vercel runtime dependencies are removed. The self-hosted Next.js/Eve CI proof does not itself complete the migration.
