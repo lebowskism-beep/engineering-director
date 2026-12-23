@@ -91,6 +91,11 @@ function identityFor(identity: ManagedSpriteIdentity): { name: string; externalG
   };
 }
 
+function isOwnedManagedSprite(sprite: ManagedSprite): boolean {
+  const match = /^engineering-director:([a-f0-9]{64})$/.exec(sprite.externalGroupId);
+  return Boolean(match && sprite.name === `ed-${match[1]!.slice(0, 40)}`);
+}
+
 export function createSecureSpriteControlPlane(
   options: SpritesControlPlaneOptions,
 ): SecureSpriteControlPlane {
@@ -217,7 +222,11 @@ export function createSecureSpriteControlPlane(
         // Never repair a potentially unrestricted running resource in place.
         if (sprite.status === "running" || sprite.status === "warm") {
           await stopInternal(sprite.name, signal);
-          sprite = { ...sprite, status: "cold" };
+          const stopped = await getSprite(sprite.name, signal);
+          if (!stopped || stopped.status === "running" || stopped.status === "warm") {
+            throw new Error("Sprite did not stop before egress policy repair; execution remains blocked.");
+          }
+          sprite = stopped;
         }
         await setDenyAll(sprite.name, signal);
         policy = await getPolicy(sprite.name, signal);
@@ -248,8 +257,8 @@ export function createSecureSpriteControlPlane(
       if (!/^ed-[a-f0-9]{40}$/.test(name)) throw new Error("Invalid managed Sprite name.");
       const sprite = await getSprite(name, signal);
       if (!sprite) return;
-      if (!sprite.externalGroupId.startsWith("engineering-director:")) {
-        throw new Error("Refusing to stop a Sprite not owned by Engineering Director.");
+      if (!isOwnedManagedSprite(sprite)) {
+        throw new Error("Refusing to stop a Sprite not owned by this Engineering Director namespace.");
       }
       if (sprite.status === "running" || sprite.status === "warm") await stopInternal(name, signal);
     },
@@ -258,8 +267,8 @@ export function createSecureSpriteControlPlane(
       if (!/^ed-[a-f0-9]{40}$/.test(name)) throw new Error("Invalid managed Sprite name.");
       const sprite = await getSprite(name, signal);
       if (!sprite) return;
-      if (!sprite.externalGroupId.startsWith("engineering-director:")) {
-        throw new Error("Refusing to delete a Sprite not owned by Engineering Director.");
+      if (!isOwnedManagedSprite(sprite)) {
+        throw new Error("Refusing to delete a Sprite not owned by this Engineering Director namespace.");
       }
       const response = await request(`/sprites/${encodeURIComponent(name)}`, {
         method: "DELETE",
