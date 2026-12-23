@@ -31,13 +31,14 @@ INSERT INTO app.unreal_bridge_project_grants (
 );
 
 INSERT INTO app.unreal_bridge_commands (
-  id, tenant_id, device_id, project_id, grant_id, operation, expires_at
+  id, tenant_id, device_id, project_id, grant_id, requested_by_subject, operation, expires_at
 ) VALUES (
   '95000000-0000-4000-8000-000000000014',
   '91000000-0000-4000-8000-000000000014',
   '92000000-0000-4000-8000-000000000014',
   '93000000-0000-4000-8000-000000000014',
   '94000000-0000-4000-8000-000000000014',
+  'unreal-command-test-user',
   'project:discover',
   now() + interval '5 minutes'
 );
@@ -46,13 +47,14 @@ DO $$
 BEGIN
   BEGIN
     INSERT INTO app.unreal_bridge_commands (
-      id, tenant_id, device_id, project_id, grant_id, operation, expires_at
+      id, tenant_id, device_id, project_id, grant_id, requested_by_subject, operation, expires_at
     ) VALUES (
       '96000000-0000-4000-8000-000000000014',
       '91000000-0000-4000-8000-000000000014',
       '92000000-0000-4000-8000-000000000014',
       '93000000-0000-4000-8000-000000000014',
       '94000000-0000-4000-8000-000000000014',
+      'unreal-command-test-user',
       'shell:execute',
       now() + interval '5 minutes'
     );
@@ -63,13 +65,14 @@ BEGIN
 
   BEGIN
     INSERT INTO app.unreal_bridge_commands (
-      id, tenant_id, device_id, project_id, grant_id, operation, expires_at
+      id, tenant_id, device_id, project_id, grant_id, requested_by_subject, operation, expires_at
     ) VALUES (
       '97000000-0000-4000-8000-000000000014',
       '91000000-0000-4000-8000-000000000014',
       '92000000-0000-4000-8000-000000000014',
       '93000000-0000-4000-8000-000000000014',
       '94000000-0000-4000-8000-000000000014',
+      'unreal-command-test-user',
       'project:discover',
       now() - interval '1 minute'
     );
@@ -87,7 +90,23 @@ UPDATE app.unreal_bridge_commands
 SET state = 'completed', lease_expires_at = NULL, finished_at = now(), result = '{"projectName":"Queue test project"}'::jsonb
 WHERE id = '95000000-0000-4000-8000-000000000014';
 
-DO $$
+INSERT INTO app.unreal_bridge_commands (
+  id, tenant_id, device_id, project_id, grant_id, requested_by_subject, operation, expires_at
+) VALUES (
+  '98000000-0000-4000-8000-000000000014',
+  '91000000-0000-4000-8000-000000000014',
+  '92000000-0000-4000-8000-000000000014',
+  '93000000-0000-4000-8000-000000000014',
+  '94000000-0000-4000-8000-000000000014',
+  'unreal-command-test-user',
+  'project:discover',
+  now() + interval '5 minutes'
+);
+UPDATE app.unreal_bridge_commands
+SET state = 'cancelled', finished_at = now(), cancelled_by_subject = 'unreal-command-test-user'
+WHERE id = '98000000-0000-4000-8000-000000000014';
+
+DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM app.unreal_bridge_commands
@@ -97,6 +116,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'valid completed command result was not retained';
   END IF;
-END $$;
+  IF NOT EXISTS (
+    SELECT 1 FROM app.unreal_bridge_commands
+    WHERE id = '98000000-0000-4000-8000-000000000014'
+      AND state = 'cancelled'
+      AND cancelled_by_subject = 'unreal-command-test-user'
+  ) THEN
+    RAISE EXCEPTION 'cancelled command audit actor was not retained';
+  END IF;
+END $;
 
 ROLLBACK;
