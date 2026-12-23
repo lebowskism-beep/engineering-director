@@ -420,7 +420,8 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     ) {
       const caller = resolveCaller(ctx);
       if (state) validateState(state, ctx, caller);
-      await controlPlane.stop(managedIdentity(ctx, caller), options.signal);
+      // Fence durable process records before stopping remote compute. If the
+      // provider call is delayed or fails, no worker can claim new work.
       if (state) {
         await finishSessionProcesses({
           tenantId: state.tenantId,
@@ -432,6 +433,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
           errorCode: "sandbox_idle_stopped",
         });
       }
+      await controlPlane.stop(managedIdentity(ctx, caller), options.signal);
     },
 
     async onSessionEnd(
@@ -441,7 +443,8 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     ) {
       const caller = resolveCaller(ctx);
       if (state) validateState(state, ctx, caller);
-      await controlPlane.delete(managedIdentity(ctx, caller), options.signal);
+      // Fence durable process records before deleting remote compute. This
+      // makes teardown safe even if provider deletion is delayed or retried.
       if (state) {
         await finishSessionProcesses({
           tenantId: state.tenantId,
@@ -453,6 +456,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
           errorCode: "sandbox_session_ended",
         });
       }
+      await controlPlane.delete(managedIdentity(ctx, caller), options.signal);
     },
   };
 }
