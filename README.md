@@ -62,7 +62,7 @@ Implementation and verification boundaries remain explicit:
 
 - The companion uses periodic authenticated HTTPS polling and signed result submission. Persistent push/IPC, real-host installation validation, and physical-device end-to-end testing remain outstanding. The legacy authorization endpoint still does not itself execute project operations.
 - The first discovery grant permits only bounded validation of the registered local `.uproject` descriptor and a metadata-only result. It is not a general file-read, write, build, shell, or Editor permission. Those capabilities remain unavailable.
-- OS-level race-free filesystem isolation, Windows native file-ID verification, and explicit Windows registry ACL verification remain outstanding.
+- OS-level race-free filesystem isolation and explicit Windows registry ACL verification remain outstanding. The native companion now captures and rechecks the Windows project-root volume serial/file index; this is identity validation, not a sandbox.
 - Unreal Editor automation, Blueprint and `.uasset` authoring, C++ compilation, automated play-testing, profiling, and packaging are not implemented.
 - Linux source-build installation discovery outside the Epic Launcher journal is not implemented.
 - No arbitrary shell or general project-build command is exposed.
