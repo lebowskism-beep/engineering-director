@@ -49,8 +49,9 @@ impl PairingPayload {
     pub fn validate(&self, now_ms: u64) -> Result<(), String> {
         Uuid::parse_str(&self.session_id)
             .map_err(|_| "The pairing session ID is invalid.".to_owned())?;
-        decode_canonical_32(&self.pairing_secret)
+        let mut secret = decode_canonical_32(&self.pairing_secret)
             .ok_or_else(|| "The pairing secret is invalid.".to_owned())?;
+        secret.zeroize();
         decode_canonical_32(&self.challenge)
             .ok_or_else(|| "The pairing challenge is invalid.".to_owned())?;
         if self.expires_at <= now_ms
