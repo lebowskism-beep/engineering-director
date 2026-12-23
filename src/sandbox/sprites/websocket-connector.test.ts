@@ -77,7 +77,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     expect(fake.socket.binaryType).toBe("arraybuffer");
   });
 
-  it("refuses to put environment values in the URL unless explicitly enabled", async () => {
+  it("rejects environment forwarding until a dedicated secret-delivery contract exists", async () => {
     const fake = fakeSocket();
     const webSocketFactory = vi.fn((_url: string, _options: { headers: Record<string, string> }) => ({ socket: fake.socket, opened: Promise.resolve() }));
     const connector = createSpritesWebSocketConnector({
