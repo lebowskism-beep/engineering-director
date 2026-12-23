@@ -15,7 +15,7 @@ import {
 const MAX_BODY_BYTES = 12 * 1024;
 
 type CompletionResult =
-  | { readonly ok: true; readonly deviceId: string }
+  | { readonly ok: true; readonly deviceId: string; readonly tenantId: string }
   | { readonly ok: false; readonly reason: "forbidden" | "invalid_or_expired" | "storage_unavailable" };
 
 function response(body: Record<string, unknown>, status = 200): Response {
@@ -129,16 +129,20 @@ export async function POST(request: Request): Promise<Response> {
         return { ok: false, reason: "invalid_or_expired" };
       }
 
-      const registeredDeviceId = await completeUnrealBridgePairingSession(client, {
+      const registeredDevice = await completeUnrealBridgePairingSession(client, {
         sessionId: session.sessionId,
         deviceId,
         publicKeyPem,
       });
-      if (!registeredDeviceId) return { ok: false, reason: "invalid_or_expired" };
-      return { ok: true, deviceId: registeredDeviceId };
+      if (!registeredDevice) return { ok: false, reason: "invalid_or_expired" };
+      return { ok: true, ...registeredDevice };
     });
 
-    if (result.ok) return response({ paired: true, deviceId: result.deviceId }, 201);
+    if (result.ok) return response({
+      paired: true,
+      deviceId: result.deviceId,
+      tenantId: result.tenantId,
+    }, 201);
     if (result.reason === "forbidden") {
       return response({ error: "Only tenant owners and admins can pair devices." }, 403);
     }
