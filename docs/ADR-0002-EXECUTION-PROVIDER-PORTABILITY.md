@@ -16,7 +16,7 @@ The first portability increment introduces `ExecutionProvider` in `src/sandbox/e
 1. Keep Vercel for the current application, preview hosting, and Eve orchestration while it remains operationally useful.
 2. Keep Neon Postgres as the application-owned source of truth for tenants, memberships, workspaces, approvals, operations, audit, and durable references.
 3. Treat all execution infrastructure as replaceable behind `ExecutionProvider`. Provider-specific SDKs and credentials must not leak into agent tools or policy code.
-4. Evaluate Daytona as the first alternate execution adapter. Do not provision an account, create billable resources, or add its SDK until the security and operational evaluation is complete and the user explicitly authorizes any external account/credential setup.
+4. Evaluate Fly Sprites 2 and Daytona as alternate execution adapters. Do not provision an account, create billable resources, or add its SDK until the security and operational evaluation is complete and the user explicitly authorizes any external account/credential setup.
 5. Keep Fly Machines as a self-managed alternative if provider economics, isolation requirements, or portability favor operating our own execution control plane.
 6. Keep E2B as a comparison candidate for pause/resume and sandbox lifecycle behavior, not as a selected provider.
 
@@ -118,7 +118,7 @@ The current Daytona documentation sharpens the earlier open questions and change
 
 **Decision update:** Daytona remains a technical candidate, not an approved implementation target. Do not add its SDK or create resources until the user explicitly approves an account and any required financial commitment, and a controlled test proves the exact Firecracker VM mode, externally enforced deny-all egress, command cancellation, bounded resources, snapshot lifecycle, deletion, and auditability.
 
-The next no-cost engineering step is to compare a self-managed Firecracker execution control plane with Fly Machines and other providers, focusing on whether network denial can be enforced outside the guest without requiring an expensive tier. Do not substitute guest-controlled firewall rules for a host/provider-enforced boundary.
+The next no-cost engineering step is to finish the Fly Sprites 2 adapter design and compare its limitations with a self-managed Firecracker control plane. The Sprites 2 proof remains gated on explicit account/token authorization; no resources are provisioned. Do not substitute guest-controlled firewall rules for a host/provider-enforced boundary.
 
 Current documentation reviewed:
 - https://www.daytona.io/docs/typescript-sdk/
@@ -157,7 +157,7 @@ Fly Sprites 2 is now the strongest candidate for a controlled no-cost technical 
 - Sprites 2 is documented as a persistent hardware-isolated Linux VM backed by a dedicated microVM, with a durable root disk, sleep/wake, checkpoints, forks, and per-second usage billing.
 - Its egress policy is enforced on the host outside the Sprite. A single `{"domain":"*","action":"deny"}` rule blocks outbound internet access, and the documentation explicitly states that guest code cannot bypass the host-enforced policy. This is a much closer match to the required deny-all boundary than relying on guest firewall rules.
 - Sprites 2 currently runs only in Virginia (`iad`). The documentation states it is not yet covered by Fly's SOC 2 report or EU data-processing terms. This is a production compliance and data-residency gate that must be revisited before customer source code is placed there.
-- Free plan limits are three Spr sprites total and one organization user. The account page advertises a $1 welcome credit without a card; the recurring $5 monthly Free-plan usage requires a card. Developer is listed at $0/month plus usage and allows 100 running Sprites. Usage is metered: CPU $0.0385/CPU-hour, memory $0.021875/GB-hour, hot storage $0.50/GiB-month while awake, cold storage $0.02/GiB-month. No budget, account, card, or API token has been created or authorized.
+- Free plan limits are three Sprites total and one organization user. The account page advertises a $1 welcome credit without a card; the recurring $5 monthly Free-plan usage requires a card. Developer is listed at $0/month plus usage and allows 100 running Sprites. Usage is metered: CPU $0.0385/CPU-hour, memory $0.021875/GB-hour, hot storage $0.50/GiB-month while awake, cold storage $0.02/GiB-month. No budget, account, card, or API token has been created or authorized.
 - Sprites 2's JavaScript SDK supports create/manage, command execution, file writes, and network policies. Several file API methods (read/list/move/copy/delete/metadata) currently return 409; the docs recommend using command execution for these operations. This creates adapter work and must be tested for safe path handling, bounded streaming, and cancellation before selection.
 - The Sprites 2 API requires the `Sprites-Api-Version: 2026-12-01` header. Its SDK supports API version 2 with JavaScript SDK 0.3.0 or newer. The free tier's three-Sprite cap is sufficient for a tiny isolated proof, not multi-user staging or production capacity.
 
