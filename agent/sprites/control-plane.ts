@@ -27,8 +27,8 @@ export interface ManagedSprite {
 
 export interface SecureSpriteControlPlane {
   ensureReady(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<ManagedSprite>;
-  stop(name: string, signal?: AbortSignal): Promise<void>;
-  delete(name: string, signal?: AbortSignal): Promise<void>;
+  stop(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<void>;
+  delete(identity: ManagedSpriteIdentity, signal?: AbortSignal): Promise<void>;
 }
 
 const DENY_ALL_POLICY = Object.freeze({
@@ -253,24 +253,24 @@ export function createSecureSpriteControlPlane(
       return ready;
     },
 
-    async stop(name, signal) {
-      if (!/^ed-[a-f0-9]{40}$/.test(name)) throw new Error("Invalid managed Sprite name.");
-      const sprite = await getSprite(name, signal);
+    async stop(identity, signal) {
+      const expected = identityFor(identity);
+      const sprite = await getSprite(expected.name, signal);
       if (!sprite) return;
-      if (!isOwnedManagedSprite(sprite)) {
-        throw new Error("Refusing to stop a Sprite not owned by this Engineering Director namespace.");
+      if (sprite.externalGroupId !== expected.externalGroupId) {
+        throw new Error("Refusing to stop a Sprite outside this exact session identity.");
       }
-      if (sprite.status === "running" || sprite.status === "warm") await stopInternal(name, signal);
+      if (sprite.status === "running" || sprite.status === "warm") await stopInternal(expected.name, signal);
     },
 
-    async delete(name, signal) {
-      if (!/^ed-[a-f0-9]{40}$/.test(name)) throw new Error("Invalid managed Sprite name.");
-      const sprite = await getSprite(name, signal);
+    async delete(identity, signal) {
+      const expected = identityFor(identity);
+      const sprite = await getSprite(expected.name, signal);
       if (!sprite) return;
-      if (!isOwnedManagedSprite(sprite)) {
-        throw new Error("Refusing to delete a Sprite not owned by this Engineering Director namespace.");
+      if (sprite.externalGroupId !== expected.externalGroupId) {
+        throw new Error("Refusing to delete a Sprite outside this exact session identity.");
       }
-      const response = await request(`/sprites/${encodeURIComponent(name)}`, {
+      const response = await request(`/sprites/${encodeURIComponent(expected.name)}`, {
         method: "DELETE",
         signal,
       });
