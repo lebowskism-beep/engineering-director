@@ -122,16 +122,16 @@ export default defineTool({
     if (!isDurableCommandSandbox(sandbox)) {
       throw new Error("The active sandbox does not expose the durable Sprites command extension.");
     }
-    const process = await sandbox.runDurable({
+    const execProcess = await sandbox.runDurable({
       callId: ctx.callId,
       command: input.command,
       workingDirectory,
       signal: ctx.abortSignal,
     });
     const [stdout, stderr, result] = await Promise.all([
-      readBoundedText(process.stdout),
-      readBoundedText(process.stderr),
-      process.wait(),
+      readBoundedText(execProcess.stdout),
+      readBoundedText(execProcess.stderr),
+      execProcess.wait(),
     ]);
     return {
       status: "completed" as const,
