@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23: Sprites durable exec registry groundwork
+- Added a tenant-scoped metadata migration for remote Sprites exec process identity, lifecycle, output offsets, versioning, and expiring attach leases.
+- Added the registry transaction contract covering fenced claims, atomic offset advancement, terminal transitions, and the provider's bounded recovery window.
+- No command text, environment values, process output, credentials, or customer files are stored in the registry.
+- Migration is committed but not applied; no Fly resources were provisioned and the Eve provider is not wired.
+
 ## 2026-12-23: Polished ceramic spacecraft finish
 - Extended the polished material treatment to native Android cards, selection states, chat messages, and approval controls using subtle elevation, cool silver borders, and softer rounded surfaces.
 - Refined the existing white-and-silver theme with pearl-white surface gradients, subtle specular highlights, soft inset bevels, and low-contrast graphite shadows.
