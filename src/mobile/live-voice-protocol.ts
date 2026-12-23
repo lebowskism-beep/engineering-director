@@ -48,6 +48,30 @@ export function parseStoredVoiceTranscript(value: string | null): LiveTranscript
   return boundTranscript(valid);
 }
 
+export const LIVE_VOICE_TASK_CONTEXT_PREFIX = "Agent task status context (last known, not a live guarantee): ";
+
+export function appendLiveVoiceTaskContext(
+  current: LiveTranscriptDelta[],
+  content: string,
+): LiveTranscriptDelta[] {
+  const normalized = Array.from(content.trim()).slice(-1_000).join("");
+  if (!normalized) return current;
+  const withoutPreviousStatus = current.filter(
+    (fragment) => !fragment.text.startsWith(LIVE_VOICE_TASK_CONTEXT_PREFIX),
+  );
+  const last = withoutPreviousStatus[withoutPreviousStatus.length - 1];
+  const offset = Math.max(0, last?.endMs ?? 0) + 1;
+  return boundTranscript([
+    ...withoutPreviousStatus,
+    {
+      role: "assistant",
+      text: LIVE_VOICE_TASK_CONTEXT_PREFIX + normalized,
+      startMs: offset,
+      endMs: offset,
+    },
+  ]);
+}
+
 export function formatLiveVoiceTranscriptContext(
   fragments: readonly LiveTranscriptDelta[],
 ): string {
@@ -55,7 +79,9 @@ export function formatLiveVoiceTranscriptContext(
   if (bounded.length === 0) return "";
   return [
     "Recent voice conversation transcript (context only; transcription may contain errors):",
-    ...bounded.map((fragment) => (fragment.role === "user" ? "User: " : "Assistant: ") + fragment.text),
+    ...bounded.map((fragment) => fragment.text.startsWith(LIVE_VOICE_TASK_CONTEXT_PREFIX)
+      ? fragment.text
+      : (fragment.role === "user" ? "User: " : "Assistant: ") + fragment.text),
   ].join("\n");
 }
 

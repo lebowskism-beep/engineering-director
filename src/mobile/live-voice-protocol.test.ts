@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendTranscriptFragment,
+  appendLiveVoiceTaskContext,
   createLiveContextAppend,
   createLiveSessionHistory,
   formatLiveVoiceTranscriptContext,
@@ -246,5 +247,33 @@ describe("persisted live voice transcript", () => {
     expect(context).toContain("User: Check the Android crash.");
     expect(context).toContain("Assistant: I will inspect the crash log.");
     expect(formatLiveVoiceTranscriptContext([])).toBe("");
+  });
+});
+
+
+describe("persisted live voice task context", () => {
+  it("keeps only the latest bounded task update alongside the transcript", () => {
+    const transcript = [
+      { role: "user" as const, text: "Run the Android tests.", startMs: 100, endMs: 300 },
+      { role: "assistant" as const, text: "I will run them.", startMs: 310, endMs: 500 },
+    ];
+    const withProgress = appendLiveVoiceTaskContext(transcript, "Running typecheck.");
+    const withLatestProgress = appendLiveVoiceTaskContext(withProgress, "Typecheck passed; building APK.");
+    expect(withLatestProgress).toHaveLength(3);
+    expect(withLatestProgress[0]).toEqual(transcript[0]);
+    expect(withLatestProgress[1]).toEqual(transcript[1]);
+    expect(withLatestProgress[2]?.text).toContain("last known");
+    expect(withLatestProgress[2]?.text).toContain("Typecheck passed; building APK.");
+    expect(withLatestProgress[2]?.text).not.toContain("Running typecheck.");
+    expect(formatLiveVoiceTranscriptContext(withLatestProgress)).toContain(
+      "Agent task status context (last known, not a live guarantee): Typecheck passed; building APK.",
+    );
+  });
+
+  it("bounds persisted task context and ignores empty updates", () => {
+    const transcript = [{ role: "user" as const, text: "Keep working.", startMs: 0, endMs: 1 }];
+    expect(appendLiveVoiceTaskContext(transcript, "  ")).toBe(transcript);
+    const updated = appendLiveVoiceTaskContext(transcript, "x".repeat(2_000));
+    expect(Array.from(updated.at(-1)!.text).length).toBeLessThanOrEqual(1_100);
   });
 });

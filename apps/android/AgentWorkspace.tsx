@@ -25,9 +25,11 @@ import {
 } from "../../src/mobile/interaction-lifecycle";
 import { NativeInteractionQueue } from "./NativeInteractionQueue";
 import { LiveVoiceControls } from "./LiveVoiceControls";
+import { handleLiveVoiceTask } from "./voice-task-handler";
 import type { LiveVoiceController } from "./LiveVoiceSession";
 import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
+  appendLiveVoiceTaskContext,
   appendTranscriptFragment,
   parseStoredVoiceTranscript,
   type LiveTranscriptDelta,
@@ -167,6 +169,7 @@ export function AgentWorkspace(props: Props) {
   const lifecycleRef = useRef(createInteractionLifecycle());
   const busyRef = useRef(false);
   const voiceControllerRef = useRef<LiveVoiceController | null>(null);
+  const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -189,6 +192,10 @@ export function AgentWorkspace(props: Props) {
 
   const handleVoiceTranscript = useCallback((fragment: LiveTranscriptDelta) => {
     setVoiceTranscript((current) => appendTranscriptFragment(current, fragment));
+  }, []);
+
+  const appendVoiceTaskContext = useCallback((content: string) => {
+    setVoiceTranscript((current) => appendLiveVoiceTaskContext(current, content));
   }, []);
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
@@ -393,38 +400,25 @@ export function AgentWorkspace(props: Props) {
     }
   }, [busy, draft, sendMessage, submittingInteractionId]);
 
-  const handleVoiceTask = useCallback(async (
+  const handleVoiceTask = useCallback((
     message: string,
     delegationId: string,
     onProgress: (message: string) => void,
-  ) => {
-    if (openInteractions(viewRef.current).length > 0) {
-      pendingVoiceDelegationRef.current = delegationId;
-      return {
-        text: "The agent needs a response or approval on screen. Please review that request before continuing.",
-      };
-    }
-    const result = await sendMessage(message, delegationId, onProgress);
-    if (result.interactionRequired) {
-      return {
-        text: "The agent needs a response or approval. Please review the request on screen and choose an option.",
-      };
-    }
-    if (result.turnSettled && result.replyText) {
-      return { text: result.replyText };
-    }
-    if (result.turnSettled) {
-      return { text: "The agent finished its turn but returned no summary. Check the workspace for the result." };
-    }
-    return {
-      text: "The agent has not confirmed completion yet. Check the workspace for its current status.",
-    };
-  }, [sendMessage]);
+  ) => handleLiveVoiceTask({
+    message,
+    delegationId,
+    onProgress,
+    hasOpenInteractions: openInteractions(viewRef.current).length > 0,
+    pendingVoiceDelegationRef,
+    pendingVoiceControllerRef,
+    voiceController: voiceControllerRef.current,
+    appendVoiceTaskContext,
+    sendMessage,
+  }), [appendVoiceTaskContext, sendMessage]);
 
   const setVoiceController = useCallback((controller: LiveVoiceController | null) => {
     voiceControllerRef.current = controller;
     setVoiceActive(controller !== null);
-    if (!controller) pendingVoiceDelegationRef.current = null;
   }, []);
 
   const answerInteraction = useCallback(async (answer: Answer) => {
@@ -437,26 +431,39 @@ export function AgentWorkspace(props: Props) {
       const delivery = await session.respond([answer]);
       setStatus("Response submitted. Waiting for authoritative confirmation…");
       const pendingDelegationId = pendingVoiceDelegationRef.current;
+      const pendingVoiceController = pendingVoiceControllerRef.current;
       const result = await consume(
         delivery,
         pendingDelegationId
-          ? (progress) => voiceControllerRef.current?.sendProgress(pendingDelegationId, progress)
+          ? (progress) => {
+              appendVoiceTaskContext("Progress after approval: " + progress);
+              pendingVoiceController?.sendProgress(pendingDelegationId, progress);
+            }
           : undefined,
       );
-      if (result.interactionSettled && pendingDelegationId) {
-        voiceControllerRef.current?.sendCommentary(
+      if (pendingDelegationId && result.interactionSettled) {
+        pendingVoiceController?.sendCommentary(
           pendingDelegationId,
           result.replyText || "Your response was recorded. The agent is continuing.",
         );
-        if (result.turnSettled) pendingVoiceDelegationRef.current = null;
+      }
+      if (pendingDelegationId && result.turnSettled) {
+        appendVoiceTaskContext("Task completed after approval: " + (result.replyText || "The agent confirmed its turn is complete."));
+        pendingVoiceDelegationRef.current = null;
+        pendingVoiceControllerRef.current = null;
+      } else if (pendingDelegationId && result.interactionSettled) {
+        appendVoiceTaskContext("The agent accepted the approval response and is continuing work.");
       }
     } catch (caught) {
+      if (pendingVoiceDelegationRef.current) {
+        appendVoiceTaskContext("Approval response processing was interrupted. The current task state is uncertain; check the workspace.");
+      }
       setError(caught instanceof Error ? caught.message : "Your response could not be submitted.");
       setStatus("The request remains pending unless the agent service confirms otherwise.");
     } finally {
       setSubmittingInteractionId(null);
     }
-  }, [busy, client, consume, sessionId, submittingInteractionId]);
+  }, [appendVoiceTaskContext, busy, client, consume, sessionId, submittingInteractionId]);
 
   const cancel = useCallback(async () => {
     if (!sessionId || !busy) return;
@@ -478,6 +485,7 @@ export function AgentWorkspace(props: Props) {
       await props.storage.deleteItemAsync(voiceTranscriptStorageKey(props.tenantId, oldScope));
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
       pendingVoiceDelegationRef.current = null;
+      pendingVoiceControllerRef.current = null;
       viewRef.current = emptySessionView();
       lifecycleRef.current = createInteractionLifecycle();
       setAwaitingSettlementIds([]);
