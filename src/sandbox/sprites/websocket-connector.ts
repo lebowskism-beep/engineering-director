@@ -28,6 +28,7 @@ interface SpritesWebSocketErrorEvent {
 /** Minimal surface implemented by Node WebSocket clients that support custom headers. */
 export interface SpritesWebSocketLike {
   readonly readyState: number;
+  readonly bufferedAmount?: number;
   binaryType: string;
   addEventListener(
     type: "open",
@@ -49,7 +50,7 @@ export interface SpritesWebSocketLike {
     options?: { once?: boolean },
   ): void;
   send(data: Uint8Array): void;
-  close(): void;
+  close(code?: number, reason?: string): void;
 }
 
 export interface SpritesWebSocketFactoryOptions {
@@ -123,22 +124,68 @@ function closeReason(value: string | Uint8Array | undefined): string {
   return "";
 }
 
-function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<SpritesExecSocketEventOrClose> {
-  const queue: SpritesExecSocketEventOrClose[] = [];
-  const waiters: Array<(value: IteratorResult<SpritesExecSocketEventOrClose>) => void> = [];
-  let ended = false;
+const MAX_QUEUED_OUTPUT_BYTES = 1024 * 1024;
+const MAX_SINGLE_OUTPUT_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_STDIN_FRAME_BYTES = 256 * 1024;
+const MAX_BUFFERED_STDIN_BYTES = 512 * 1024;
 
-  function push(event: SpritesExecSocketEventOrClose): void {
-    if (ended) return;
-    const waiter = waiters.shift();
-    if (waiter) waiter({ done: false, value: event });
-    else queue.push(event);
-  }
+function socketEventSize(event: SpritesExecSocketEventOrClose): number {
+  if (event.type !== "message") return 0;
+  if (typeof event.data === "string") return new TextEncoder().encode(event.data).byteLength;
+  if (event.data instanceof ArrayBuffer) return event.data.byteLength;
+  return event.data.byteLength;
+}
+
+function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<SpritesExecSocketEventOrClose> {
+  const queue: Array<{ event: SpritesExecSocketEventOrClose; size: number }> = [];
+  const waiters: Array<(value: IteratorResult<SpritesExecSocketEventOrClose>) => void> = [];
+  let queuedBytes = 0;
+  let ended = false;
 
   function end(): void {
     ended = true;
     while (waiters.length > 0 && queue.length === 0) {
       waiters.shift()!({ done: true, value: undefined });
+    }
+  }
+
+  function terminate(code: number, reason: string): void {
+    if (ended) return;
+    const closeEvent: SpritesExecSocketClose = { type: "close", code, reason };
+    const waiter = waiters.shift();
+    if (waiter) waiter({ done: false, value: closeEvent });
+    else queue.push({ event: closeEvent, size: 0 });
+    end();
+    try {
+      socket.close(code, reason);
+    } catch {
+      // The socket may already have closed.
+    }
+  }
+
+  function push(event: SpritesExecSocketEventOrClose): void {
+    if (ended) return;
+    const waiter = waiters.shift();
+    if (waiter) {
+      waiter({ done: false, value: event });
+      return;
+    }
+    const size = socketEventSize(event);
+    if (size > MAX_SINGLE_OUTPUT_FRAME_BYTES) {
+      terminate(1011, "Sprites output frame exceeded the client limit.");
+      return;
+    }
+    if (queue.length > 0 && queuedBytes + size > MAX_QUEUED_OUTPUT_BYTES) {
+      // Drop this uncommitted frame and reconnect from the durable byte offset.
+      // Sprites will replay it, avoiding unbounded memory growth or data loss.
+      terminate(1013, "client_backpressure");
+      return;
+    }
+    queue.push({ event, size });
+    queuedBytes += size;
+    if (queuedBytes > MAX_QUEUED_OUTPUT_BYTES) {
+      // Permit one large frame, then reconnect immediately after it is consumed.
+      terminate(1013, "client_backpressure");
     }
   }
 
@@ -150,24 +197,12 @@ function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<Sprites
     ) {
       push({ type: "message", data: event.data });
     } else {
-      push({
-        type: "close",
-        code: 1011,
-        reason: "Sprites WebSocket returned an unsupported message type.",
-      });
-      end();
-      socket.close();
+      terminate(1011, "Sprites WebSocket returned an unsupported message type.");
     }
   });
 
-  socket.addEventListener("error", (event) => {
-    push({
-      type: "close",
-      code: 1013,
-      reason: "Sprites WebSocket transport error.",
-    });
-    end();
-    socket.close();
+  socket.addEventListener("error", () => {
+    terminate(1013, "Sprites WebSocket transport error.");
   });
 
   socket.addEventListener("close", (event) => {
@@ -180,7 +215,9 @@ function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<Sprites
       return {
         async next(): Promise<IteratorResult<SpritesExecSocketEventOrClose>> {
           if (queue.length > 0) {
-            return { done: false, value: queue.shift()! };
+            const item = queue.shift()!;
+            queuedBytes = Math.max(0, queuedBytes - item.size);
+            return { done: false, value: item.event };
           }
           if (ended) return { done: true, value: undefined };
           return new Promise((resolve) => waiters.push(resolve));
@@ -188,6 +225,48 @@ function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<Sprites
       };
     },
   };
+}
+
+async function waitForSocketDrain(
+  socket: SpritesWebSocketLike,
+  signal?: AbortSignal,
+): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while ((socket.bufferedAmount ?? 0) > MAX_BUFFERED_STDIN_BYTES) {
+    if (signal?.aborted) throw signal.reason ?? new Error("Operation aborted.");
+    if (socket.readyState !== 1) {
+      throw new SpritesExecConnectError("transient", "Sprites WebSocket closed while sending stdin.");
+    }
+    if (Date.now() >= deadline) {
+      throw new SpritesExecConnectError("transient", "Sprites stdin backpressure deadline expired.");
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  }
+  if (signal?.aborted) throw signal.reason ?? new Error("Operation aborted.");
+  if (socket.readyState !== 1) {
+    throw new SpritesExecConnectError("transient", "Sprites WebSocket is not open.");
+  }
+}
+
+async function sendSpritesStdin(
+  socket: SpritesWebSocketLike,
+  data: Uint8Array,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (data.byteLength === 0) return;
+  if (data[0] !== 0 || data.byteLength === 1) {
+    await waitForSocketDrain(socket, signal);
+    socket.send(data);
+    return;
+  }
+  for (let offset = 1; offset < data.byteLength; offset += MAX_STDIN_FRAME_BYTES) {
+    await waitForSocketDrain(socket, signal);
+    const payload = data.subarray(offset, Math.min(offset + MAX_STDIN_FRAME_BYTES, data.byteLength));
+    const frame = new Uint8Array(payload.byteLength + 1);
+    frame[0] = 0;
+    frame.set(payload, 1);
+    socket.send(frame);
+  }
 }
 
 function validateRequest(request: SpritesExecSocketRequest): void {
