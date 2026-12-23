@@ -228,7 +228,7 @@ describe("Sprites exec process adapter", () => {
     expect(connector.connect).not.toHaveBeenCalled();
   });
 
-  it("signals the remote process when the consumer cancels an output stream", async () => {
+  it("signals remote termination on abort without reusing the aborted signal", async () => {
     const db = registryFixture();
     let releaseClose!: (event: SpritesExecSocketEventOrClose) => void;
     const closeEvent = new Promise<SpritesExecSocketEventOrClose>((resolve) => {
@@ -256,18 +256,57 @@ describe("Sprites exec process adapter", () => {
       workerId: "worker-a",
     });
 
+    const controller = new AbortController();
     const process = await adapter.spawn({
       identity,
       command: "sleep 60",
       workingDirectory: "/workspace",
+      signal: controller.signal,
     });
-    await process.stdout.cancel();
+    controller.abort();
     await expect(process.wait()).rejects.toThrow("reconnect stopped by test");
-    expect(connector.kill).toHaveBeenCalledWith(expect.objectContaining({
+    expect(connector.kill).toHaveBeenCalledWith({
       spriteName: identity.spriteName,
       sessionId: "remote-exec-1",
-    }));
+    });
     expect(db.state.state).toBe("cancelled");
+  });
+
+
+  it("renews the attachment lease while output backpressure blocks the socket pump", async () => {
+    const db = registryFixture();
+    const outputFrame = new Uint8Array(1_200_001);
+    outputFrame[0] = 1;
+    outputFrame.fill(65, 1);
+    const connection = socket([
+      sessionInfo(),
+      { type: "message", data: outputFrame },
+      binary([3, 0]),
+    ]);
+    const connector = {
+      connect: vi.fn(async () => connection),
+      kill: vi.fn(async () => undefined),
+    };
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction: db.withTransaction,
+      workerId: "worker-a",
+      heartbeatIntervalMs: 250,
+      leaseDurationMs: 2_000,
+    });
+
+    const process = await adapter.spawn({
+      identity,
+      command: "printf large-output",
+      workingDirectory: "/workspace",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(db.queries.some((sql) => sql.includes("SET attach_lease_expires_at"))).toBe(true);
+
+    const stdout = await readBytes(process.stdout);
+    await expect(process.wait()).resolves.toEqual({ exitCode: 0 });
+    expect(stdout.byteLength).toBe(1_200_000);
+    expect(db.state.outputOffset).toBe("1200000");
   });
 
   it("rejects environment payloads beyond Sprites provider limits before connecting", async () => {
