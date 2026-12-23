@@ -6,20 +6,28 @@ export interface VoiceModeEnvironment {
   OPENAI_API_KEY?: string;
 }
 
+function getProcessVoiceEnvironment(): VoiceModeEnvironment {
+  return {
+    ENGINEERING_DIRECTOR_VOICE_MODE: process.env.ENGINEERING_DIRECTOR_VOICE_MODE,
+    ENGINEERING_DIRECTOR_VOICE_ENABLED: process.env.ENGINEERING_DIRECTOR_VOICE_ENABLED,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  };
+}
+
 /**
  * Voice is off unless an operator explicitly selects a mode.
  * The local mode is reserved for the future on-device/local-model pipeline;
  * it must never be treated as permission to use a hosted provider.
  */
 export function resolveVoiceExecutionMode(
-  environment: VoiceModeEnvironment = process.env,
+  environment: VoiceModeEnvironment = getProcessVoiceEnvironment(),
 ): VoiceExecutionMode {
   const value = environment.ENGINEERING_DIRECTOR_VOICE_MODE;
   return value === "local" || value === "hosted" ? value : "off";
 }
 
 export function isHostedVoiceAvailable(
-  environment: VoiceModeEnvironment = process.env,
+  environment: VoiceModeEnvironment = getProcessVoiceEnvironment(),
 ): boolean {
   return (
     resolveVoiceExecutionMode(environment) === "hosted" &&
