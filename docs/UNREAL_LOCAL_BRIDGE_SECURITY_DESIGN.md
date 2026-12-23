@@ -284,3 +284,23 @@ The helper is not exposed through an API and is not yet connected to a scheduled
 - Project insertion rechecks that the paired device, tenant, and membership remain active in the same transaction.
 - Only the project display name is sent to the server. Local filesystem paths, source files, shell commands, and arbitrary project contents are not accepted by this endpoint.
 - The new API does not yet create a local project registry entry, grant capabilities, or establish a persistent companion connection. Those are separate remaining milestones.
+
+
+## Native companion local project registry
+
+The Rust companion now persists server project IDs and explicitly selected local project roots in a versioned per-user JSON registry. The registry uses an inter-process lock, bounded reads and project counts, atomic replacement, and restrictive Unix permissions. Windows currently relies on inherited LocalAppData profile ACLs; explicit ACL verification and native file-ID identity checks remain outstanding. The registry is local-only: canonical paths are not sent to the server.
+
+The CLI supports linking a server-registered project, listing local registrations, inspecting/revalidating a registration, and unlinking a local mapping. Unlinking does not revoke server grants. The registration flow checks the paired device's stored tenant binding before linking. Project-root and descriptor validation rejects a symlink at the selected root/descriptor, but symlinked ancestor components are canonicalized and allowed; this is not a race-free OS sandbox.
+
+## Owner-managed read-only discovery grant
+
+The owner/admin project inventory now exposes a single initial capability control: `project:discover`. A tenant owner/admin can grant or revoke it for one registered project/device. The server:
+
+- Revalidates active owner/admin membership inside the database transaction.
+- Locks the active project, device, tenant, and membership rows before granting.
+- Stores the grantor subject and returns an opaque grant ID.
+- Uses a partial unique index to prevent duplicate active grants for the same project/device/capability; the migration reconciles any prior duplicate active rows before creating the index.
+- Allows revocation only for the exact active discovery grant in the selected tenant.
+- Returns the active discovery grant ID in the bounded project inventory so the UI can reflect and revoke it.
+
+This grant currently authorizes only the server-side signed-request authorization check for `discover-registered-project`. There is still no live companion transport or dispatch, so granting it does not yet cause the companion to read or return project data. Write, build, and Editor grants are deliberately not exposed until their operation-specific approval, execution, cancellation, and rollback boundaries are implemented.
