@@ -82,6 +82,24 @@ The companion signs the request with the paired device key held in the OS creden
 
 This is a signed HTTPS metadata-discovery operation, not a persistent live connection. It does not read or transfer project files, execute commands, create assets, control Unreal Editor, build the project, or package a game.
 
+## Queued read-only discovery
+
+A tenant owner/admin can grant `project:discover` for a registered project, then use **Queue discovery** in the Engineering Director project inventory. The queued command is bound to the selected tenant, device, project, and grant, and expires after two minutes.
+
+On the paired device, start the companion poller:
+
+```sh
+ed-unreal-companion poll \
+  --server-url https://your-engineering-director-origin \
+  --device-id <paired-device-id>
+```
+
+The default poll interval is five seconds and can be set from 1 to 60 seconds with `--interval-seconds`. Transient failures use bounded backoff up to 60 seconds. Press Ctrl+C to stop. For a single poll cycle, use `run-pending-once` instead of `poll`.
+
+The companion sends an Ed25519-signed, tenant-bound poll request over outbound HTTPS. The server claims at most one active command for the paired device. The companion accepts only `project:discover`, revalidates the locally registered project root and `.uproject` descriptor, and returns a signed result. The result contains only the project display name and validation status. It does not contain the local absolute path, source files, or descriptor contents.
+
+The server consumes a fresh nonce and checks the device, tenant, project, exact discovery grant, command lease, and expiry before recording the result. Revoked grants, cancelled commands, expired leases, or mismatched command scope fail closed. Polling is periodic outbound HTTPS, not a persistent push connection.
+
 ## Recovery
 
 The private key is written to the OS credential store before the network request. If the network outcome is unknown, the pending key is retained rather than silently discarded.
@@ -103,11 +121,11 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release
 ```
 
-The repository CI workflow builds and tests the package on Ubuntu, Windows, and macOS. macOS remains provisional until the latest three-platform run passes.
+The repository CI workflow builds and tests the package on Ubuntu, Windows, and macOS. The latest Ubuntu and Windows formatting, test, Clippy, release-build, and artifact-upload jobs passed. macOS remains queued and is not yet verified.
 
 ## Current limitations
 
-This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, dispatch discovery requests to the local project registry, read project files, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require authenticated outbound transport, a strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file and persist its local mapping in the per-user registry described above.
+The companion now has an authenticated periodic HTTPS polling loop and a signed result path for one read-only operation: validating an explicitly registered local project root and .uproject descriptor. It does not enumerate arbitrary folders, read or transfer source files, execute shell commands, build games, control Unreal Editor, create Blueprints/assets, run play-tests, profile, or package games. Those capabilities require separate operation-specific grants, approval, execution, cancellation, rollback, and Unreal Editor integration. Physical-device and real-service end-to-end testing remain outstanding.
 
 
 ## CI binaries
