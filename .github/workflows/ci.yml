@@ -133,3 +133,13 @@ jobs:
         run: pnpm test:postgres-restart
         env:
           EVE_MOCK_MODEL: "1"
+      - name: Live Neon Preview OAuth token contract (one-off)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[run-neon-oauth-contract]')
+        env:
+          NEON_AUTH_BASE_URL: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+          NEON_AUTH_JWKS_URL: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
+          NEON_OAUTH_CLIENT_ID: PGGPiPtEboeZsDcQhYbfSSsbEIvSEfkL
+          NEON_OAUTH_RESOURCE: https://api.engineering-director.test
+          NEON_OAUTH_REDIRECT_URI: https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback
+          NEON_OAUTH_PAGE_ORIGIN: https://engineering-director-oauth-preview-xgbj.onrender.com
+        run: node scripts/test-neon-oauth-contract.mjs
