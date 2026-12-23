@@ -219,7 +219,7 @@ The following foundations are implemented in this repository:
 The following capabilities are **not** implemented or verified:
 
 - A real-host end-to-end run of pairing, local project registration, owner grant, polling, local metadata inspection, result reporting, revocation, retries, and process restart against an actual deployed service and representative Unreal projects.
-- Explicit Windows registry directory/file ACL verification and native file-ID identity checks. The local registry currently relies on inherited LocalAppData profile ACLs on Windows. The local filesystem checks are not a race-free OS sandbox.
+- Explicit Windows registry directory/file ACL verification remains outstanding. The local registry currently relies on inherited LocalAppData profile ACLs on Windows. The native companion now captures and rechecks the project-root volume serial and file index using a handle opened with reparse-point following disabled. This is identity validation, not a race-free OS sandbox.
 - Persistent push transport. The current companion transport is periodic outbound HTTPS polling.
 - Unreal Editor integration or automation.
 - Blueprint graph or `.uasset` creation/modification and post-save/reload verification.
