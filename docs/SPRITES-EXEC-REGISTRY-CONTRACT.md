@@ -1,6 +1,6 @@
 # Sprites exec registry transaction contract
 
-Status: repository implemented, provider adapter not connected. Migration `0004_sprites_exec_registry.sql` defines the metadata table, and `src/db/sprites-exec-registry.ts` implements the scoped SQL operations. Unit tests use a mocked database client; they do not yet prove real PostgreSQL concurrency or migration behavior. No Sprites process adapter is connected. Do not treat this as end-to-end process recovery.
+Status: tenant-scoped SQL repository and an injected Sprites exec process adapter are implemented. Migration `0004_sprites_exec_registry.sql` defines the metadata table; `src/db/sprites-exec-registry.ts` implements the scoped SQL operations; `src/sandbox/sprites/exec-process-adapter.ts` coordinates spawn, session persistence, leases, byte streams, offset replay, and reconnects through an injected socket connector. Mocked repository and fake-socket tests are being validated in CI. CI applies the migration and runs PostgreSQL constraint tests, but it does not yet prove concurrent worker behavior against a live shared database. The adapter is not wired to an authenticated production WebSocket connector or Eve provider. Do not treat this as end-to-end sandbox execution.
 
 ## Scope and invariants
 
@@ -47,13 +47,13 @@ Implement these as short SQL transactions or single conditional statements. All 
 
 - Keep the WebSocket attached for the command's lifetime whenever possible.
 - On transient socket loss, claim/retain the process record and reattach immediately using the saved remote session ID and last committed output offset.
-- The offset is advanced only after output delivery is committed. Replaying from the last committed offset may redeliver bytes if the downstream transport accepted data but the offset transaction failed. The consumer-facing stream therefore needs an explicit replay/deduplication contract before the adapter can promise exactly-once delivery.
+- The adapter advances the combined stdout/stderr byte offset after enqueueing each raw frame to the consumer-facing stream. A crash after enqueue but before the SQL offset commit can replay that frame after reattachment. This is an at-least-once boundary, not exactly-once delivery; Eve's current byte-stream interface has no acknowledgement hook with which to atomically commit consumer receipt. Never claim exactly-once semantics until a downstream offset/deduplication contract exists.
 - Never advance the offset before output is delivered. That would create unrecoverable gaps.
 - A process worker crash must not cause a second worker to attach concurrently while a valid lease exists.
 - A stale worker must be fenced out by owner + version + lease checks even if its old socket later emits frames.
 - If the provider's 30-second reattach window expires, preserve the fact that execution was lost. Do not report success, infer an exit code, or automatically repeat the command.
 
-## Required tests before adapter integration
+## Required tests before Eve provider integration
 
 - Two workers race to claim one running process; exactly one claim succeeds.
 - A stale owner cannot renew, advance output, release another worker's lease, or set terminal state.
