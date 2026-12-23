@@ -266,3 +266,11 @@ The Eve connection adapter must therefore:
 - Use the WebSocket framed protocol for exact byte streams; the HTTP exec endpoint replaces invalid UTF-8 unless base64 output encoding is explicitly selected, and its command timeout is capped at 10 minutes.
 
 This creates a required recovery-window test before Sprites can be accepted as Eve's durable session sandbox.
+
+## Vercel OIDC removal decision (2026-12-23)
+
+The exact locked Eve 1.24.0 Next.js adapter supports the self-hosted architecture used here: Next.js rewrites the public Eve route to the separately running local Eve service namespace. The application channel already authenticates caller Bearer tokens with Neon Managed Auth, and the self-hosted path forwards the original Authorization header. `agent/channels/eve.ts` adds `vercelOidc()` only when `VERCEL === "1"`, as a compatibility path for the legacy Vercel output-service caller.
+
+**Decision:** Do not introduce a second service-authentication scheme for self-hosting. Once the Vercel runtime/output-service route is removed, delete the conditional `vercelOidc()` branch and import. Keep Neon Managed Auth as the user/client authentication boundary and keep the separately gated CI restart bearer test-only. Do not remove the compatibility branch while any Vercel runtime still serves the agent.
+
+The remaining Vercel-specific pieces are therefore deployment/runtime compatibility, not a missing auth protocol: remove the Vercel runtime, then remove its conditional OIDC verifier in the same verified cutover.
