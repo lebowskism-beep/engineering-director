@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  authenticateNeonUser: vi.fn(),
   findActiveTenantMembership: vi.fn(),
-  isValidTenantId: vi.fn(),
   withDatabaseTransaction: vi.fn(),
   completeUnrealBridgePairingSession: vi.fn(),
   lockPendingUnrealBridgePairingSession: vi.fn(),
@@ -13,12 +11,8 @@ const mocks = vi.hoisted(() => ({
   verifyUnrealBridgePairingProof: vi.fn(),
 }));
 
-vi.mock("../../../../../../src/auth/neon-managed-auth", () => ({
-  authenticateNeonUser: mocks.authenticateNeonUser,
-}));
 vi.mock("../../../../../../src/db/tenant-memberships", () => ({
   findActiveTenantMembership: mocks.findActiveTenantMembership,
-  isValidTenantId: mocks.isValidTenantId,
 }));
 vi.mock("../../../../../../src/db/transaction", () => ({
   withDatabaseTransaction: mocks.withDatabaseTransaction,
@@ -51,9 +45,7 @@ function request(body = JSON.stringify(payload), headers: Record<string, string>
   return new Request("https://app.example.test/api/unreal/bridge/pairing/complete", {
     method: "POST",
     headers: {
-      authorization: "Bearer user-access-token",
-      "content-type": "application/json",
-      "x-engineering-director-tenant": tenantId,
+        "content-type": "application/json",
       ...headers,
     },
     body,
@@ -63,8 +55,6 @@ function request(body = JSON.stringify(payload), headers: Record<string, string>
 describe("POST /api/unreal/bridge/pairing/complete", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
-    mocks.isValidTenantId.mockReturnValue(true);
     mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
       work({ query: vi.fn(), release: vi.fn() }),
     );
@@ -88,6 +78,7 @@ describe("POST /api/unreal/bridge/pairing/complete", () => {
     expect(res.status).toBe(201);
     await expect(res.json()).resolves.toEqual({ paired: true, deviceId });
     expect(mocks.lockPendingUnrealBridgePairingSession).toHaveBeenCalledWith(expect.anything(), sessionId);
+    expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(expect.anything(), tenantId, "user-subject-1");
     expect(mocks.matchesUnrealBridgePairingSecret).toHaveBeenCalledWith(
       payload.pairingSecret, expect.any(Buffer),
     );
@@ -121,23 +112,21 @@ describe("POST /api/unreal/bridge/pairing/complete", () => {
       tenantId, userSubject: "user-subject-1", role: "member",
     });
     expect((await POST(request())).status).toBe(403);
-    expect(mocks.lockPendingUnrealBridgePairingSession).not.toHaveBeenCalled();
+    expect(mocks.lockPendingUnrealBridgePairingSession).toHaveBeenCalledWith(expect.anything(), sessionId);
   });
 
-  it("rejects unauthenticated and cross-origin requests before database access", async () => {
-    mocks.authenticateNeonUser.mockResolvedValue(null);
-    expect((await POST(request())).status).toBe(401);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  it("allows a native companion to claim without a user token or tenant header", async () => {
+    const res = await POST(request(JSON.stringify(payload), { "content-type": "application/json" }));
+    expect(res.status).toBe(201);
+    expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(expect.anything(), tenantId, "user-subject-1");
+  });
 
-    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
+  it("rejects cross-origin browser requests before database access", async () => {
     expect((await POST(request(undefined, { origin: "https://attacker.test" }))).status).toBe(403);
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid tenant, oversized body, and malformed payload", async () => {
-    mocks.isValidTenantId.mockReturnValue(false);
-    expect((await POST(request())).status).toBe(400);
-    mocks.isValidTenantId.mockReturnValue(true);
+  it("rejects oversized body and malformed payload", async () => {
     expect((await POST(request(" ".repeat(12 * 1024 + 1)))).status).toBe(413);
     expect((await POST(request("{"))).status).toBe(400);
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
