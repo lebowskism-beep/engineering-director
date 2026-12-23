@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverUnrealEngineInstallations } from "./engine-installation-discovery.js";
+import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories } from "./engine-installation-discovery.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -35,6 +35,24 @@ afterEach(async () => {
 });
 
 describe("discoverUnrealEngineInstallations", () => {
+
+  it("returns conventional Epic Launcher manifest locations for Windows and macOS", () => {
+    expect(getDefaultUnrealEngineManifestDirectories(
+      "win32",
+      { ProgramData: "C:\\ProgramData" },
+      "C:\\Users\\Tester",
+    )).toEqual(["C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests"]);
+    expect(getDefaultUnrealEngineManifestDirectories(
+      "darwin",
+      {},
+      "/Users/tester",
+    )).toEqual([
+      "/Users/tester/Library/Application Support/Epic/EpicGamesLauncher/Data/Manifests",
+    ]);
+    expect(getDefaultUnrealEngineManifestDirectories("linux", {}, "/home/tester")).toEqual([]);
+    expect(getDefaultUnrealEngineManifestDirectories("win32", { ProgramData: "relative" })).toEqual([]);
+  });
+
   it("discovers a valid launcher installation without executing it", async () => {
     const f = await fixture();
     const result = await discoverUnrealEngineInstallations({

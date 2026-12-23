@@ -1,4 +1,5 @@
 import { constants } from "node:fs";
+import { homedir } from "node:os";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -44,6 +45,29 @@ export interface UnrealEngineDiscoveryOptions {
   readonly manifestDirectories: readonly string[];
   readonly platform?: UnrealHostPlatform;
   readonly maxManifestFiles?: number;
+}
+
+
+/**
+ * Return the conventional Epic Games Launcher manifest directory for the
+ * current platform. Linux is intentionally omitted: source-built Unreal
+ * installations are not registered in a single stable launcher manifest
+ * location, and guessing one would produce unreliable discovery.
+ */
+export function getDefaultUnrealEngineManifestDirectories(
+  platform: UnrealHostPlatform = process.platform as UnrealHostPlatform,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  homeDirectory = homedir(),
+): readonly string[] {
+  if (platform === "win32") {
+    const programData = environment.ProgramData ?? "C:\\ProgramData";
+    if (!path.win32.isAbsolute(programData)) return [];
+    return [path.win32.join(programData, "Epic", "EpicGamesLauncher", "Data", "Manifests")];
+  }
+  if (platform === "darwin") {
+    return [path.join(homeDirectory, "Library", "Application Support", "Epic", "EpicGamesLauncher", "Data", "Manifests")];
+  }
+  return [];
 }
 
 interface EpicInstallManifest {
