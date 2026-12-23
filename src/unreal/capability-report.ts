@@ -34,7 +34,7 @@ export interface UnrealCapabilityReport {
       };
   readonly engineDiscovery: {
     readonly status: "found" | "none_found_in_scanned_locations";
-    readonly scannedManifestDirectoryCount: number;
+    readonly scannedLocationCount: number;
     readonly installations: UnrealEngineDiscoveryResult["installations"];
     readonly warnings: UnrealEngineDiscoveryResult["warnings"];
   };

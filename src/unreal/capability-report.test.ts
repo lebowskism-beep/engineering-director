@@ -42,7 +42,7 @@ function input(overrides: Partial<UnrealCapabilityReportInput> = {}): UnrealCapa
     hostPlatform: "linux",
     project: projectResult(),
     engineDiscovery: { installations: [engine], warnings: [] },
-    scannedManifestDirectoryCount: 1,
+    scannedLocationCount: 1,
     ...overrides,
   };
 }

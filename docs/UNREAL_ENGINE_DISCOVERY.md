@@ -25,6 +25,7 @@ import {
 
 const result = await discoverUnrealEngineInstallations({
   manifestDirectories: getDefaultUnrealEngineManifestDirectories(),
+  installationJournalFiles: getDefaultUnrealEngineInstallationJournalFiles(),
 });
 
 for (const engine of result.installations) {
@@ -44,8 +45,9 @@ For each manifest, discovery:
 2. Validates the Epic `AppName` version and absolute install location.
 3. Rejects symlinked install roots and checks canonical paths.
 4. Reads bounded `Engine/Build/Build.version` metadata and requires the major/minor version to agree with the launcher manifest.
-5. Checks the platform-specific Unreal Editor executable is a regular file inside the canonical engine root.
-6. Deduplicates installations by canonical root and sorts versions numerically.
+5. For v2 journal records, replays the bounded JSONL journal in file order, retaining the latest complete record per installation ID and honoring deletion events. Incomplete updates do not hide a previous complete install.
+6. Checks the platform-specific Unreal Editor executable is a regular file inside the canonical engine root.
+7. Deduplicates installations by canonical root and sorts versions numerically.
 
 The scanner caps manifest count and file sizes, skips symlinked manifest entries, and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
 
@@ -61,6 +63,8 @@ The scanner caps manifest count and file sizes, skips symlinked manifest entries
 ## Next verification gate
 
 Before an installation can be marked runnable or verified, the local companion must invoke only the discovered, allowlisted editor executable with a typed, fixed argument schema, bounded execution time and logs, explicit user-granted capability, and no shell interpolation. A subsequent validation step must test the actual engine process and a controlled project build. Those gates remain future work.
+
+Each result includes `sourcePath` and `sourceKind` so a v1 manifest and a v2 journal record are not mislabeled as the same source.
 
 ## Project EngineAssociation lookup
 

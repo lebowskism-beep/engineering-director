@@ -20,7 +20,8 @@ export interface UnrealEngineInstallation {
   readonly patchVersion: number;
   readonly changelist: number | null;
   readonly appName: string;
-  readonly manifestPath: string;
+  readonly sourcePath: string;
+  readonly sourceKind: "legacy_manifest" | "v2_installation_journal";
 }
 
 export type UnrealEngineDiscoveryWarningCode =
@@ -178,7 +179,8 @@ async function readBoundedRegularFile(
 
 async function inspectInstallationRecord(
   manifest: EpicInstallManifest,
-  manifestPath: string,
+  sourcePath: string,
+  sourceKind: UnrealEngineInstallation["sourceKind"],
   platform: UnrealHostPlatform,
 ): Promise<
   | { readonly ok: true; readonly installation: UnrealEngineInstallation }
@@ -190,7 +192,7 @@ async function inspectInstallationRecord(
     typeof manifest.InstallLocation !== "string" ||
     !path.isAbsolute(manifest.InstallLocation)
   ) {
-    return { ok: false, warning: { code: "install_location_invalid", path: manifestPath } };
+    return { ok: false, warning: { code: "install_location_invalid", path: sourcePath } };
   }
 
   let root: string;
@@ -278,7 +280,8 @@ async function inspectInstallationRecord(
       patchVersion: patch as number,
       changelist: typeof changelist === "number" ? changelist : null,
       appName: manifest.AppName,
-      manifestPath,
+      sourcePath,
+      sourceKind,
     },
   };
 }
@@ -303,7 +306,7 @@ async function inspectInstallation(
   if (!isRecord(parsedManifest)) {
     return { ok: false, warning: { code: "manifest_invalid", path: manifestPath } };
   }
-  return inspectInstallationRecord(parsedManifest as EpicInstallManifest, manifestPath, platform);
+  return inspectInstallationRecord(parsedManifest as EpicInstallManifest, manifestPath, "legacy_manifest", platform);
 }
 
 interface EpicInstallationJournalRecord {
@@ -416,7 +419,7 @@ async function inspectInstallationJournal(
     const inspected = await inspectInstallationRecord({
       AppName: record.artifactId,
       InstallLocation: record.dir,
-    }, journalPath, platform);
+    }, journalPath, "v2_installation_journal", platform);
     if (!inspected.ok) {
       warnings.push(inspected.warning);
       continue;

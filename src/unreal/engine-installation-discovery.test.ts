@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories, resolveUnrealEngineAssociation, type UnrealEngineInstallation } from "./engine-installation-discovery.js";
+import { discoverUnrealEngineInstallations, getDefaultUnrealEngineManifestDirectories, getDefaultUnrealEngineInstallationJournalFiles, resolveUnrealEngineAssociation, type UnrealEngineInstallation } from "./engine-installation-discovery.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -42,17 +42,17 @@ describe("discoverUnrealEngineInstallations", () => {
       {
         root: "/engines/5.5.2", editorExecutable: "/engines/5.5.2/UnrealEditor",
         version: "5.5.2", majorVersion: 5, minorVersion: 5, patchVersion: 2,
-        changelist: null, appName: "UE_5.5", manifestPath: "/manifests/a.item",
+        changelist: null, appName: "UE_5.5", sourcePath: "/manifests/a.item", sourceKind: "legacy_manifest",
       },
       {
         root: "/engines/5.5.3", editorExecutable: "/engines/5.5.3/UnrealEditor",
         version: "5.5.3", majorVersion: 5, minorVersion: 5, patchVersion: 3,
-        changelist: null, appName: "UE_5.5", manifestPath: "/manifests/b.item",
+        changelist: null, appName: "UE_5.5", sourcePath: "/manifests/b.item", sourceKind: "legacy_manifest",
       },
       {
         root: "/engines/5.6.0", editorExecutable: "/engines/5.6.0/UnrealEditor",
         version: "5.6.0", majorVersion: 5, minorVersion: 6, patchVersion: 0,
-        changelist: null, appName: "UE_5.6", manifestPath: "/manifests/c.item",
+        changelist: null, appName: "UE_5.6", sourcePath: "/manifests/c.item", sourceKind: "legacy_manifest",
       },
     ];
 
@@ -289,7 +289,8 @@ describe("discoverUnrealEngineInstallations", () => {
       root: f.install,
       version: "5.5.2",
       appName: "UE_5.5",
-      manifestPath: journalPath,
+      sourcePath: journalPath,
+      sourceKind: "v2_installation_journal",
     });
     expect(result.warnings).toEqual([]);
   });
