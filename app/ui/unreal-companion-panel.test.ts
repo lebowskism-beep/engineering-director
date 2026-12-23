@@ -17,7 +17,9 @@ describe("UnrealCompanionPanel", () => {
     expect(html).toContain("Loading registered projects…");
     expect(html).toContain("Loading registered projects…");
     expect(html).toContain("Loading registered devices…");
-    expect(html).toContain("live connection and Unreal Editor integration are still under development");
+    expect(html).toContain("continuous Editor automation is still under development");
+    expect(html).toContain("Queue discovery");
+    expect(html).toContain("Commands expire after two minutes");
   });
 
   it("renders nothing for a tenant member without device-management privileges", () => {
