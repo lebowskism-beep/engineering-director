@@ -1,0 +1,40 @@
+name: Neon Preview OAuth contract
+
+on:
+  push:
+    branches: ["feat/android-native-client"]
+
+permissions:
+  contents: read
+
+jobs:
+  oauth-contract:
+    if: contains(github.event.head_commit.message, '[run-neon-oauth-contract]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify live Neon Preview OAuth token contract
+        env:
+          NEON_AUTH_BASE_URL: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+          NEON_AUTH_JWKS_URL: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
+          NEON_OAUTH_CLIENT_ID: PGGPiPtEboeZsDcQhYbfSSsbEIvSEfkL
+          NEON_OAUTH_RESOURCE: https://api.engineering-director.test
+          NEON_OAUTH_REDIRECT_URI: https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback
+          NEON_OAUTH_PAGE_ORIGIN: https://engineering-director-oauth-preview-xgbj.onrender.com
+        run: node scripts/test-neon-oauth-contract.mjs
