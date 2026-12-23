@@ -50,13 +50,13 @@ Unreal Engine is a first-class planned development target. The current implement
 
 - Parse `.uproject` descriptors and classify C++ versus Blueprint projects from a bounded project inventory.
 - Read an explicitly approved local project root through a bounded filesystem reader with canonical-path checks and symlink handling.
-- Validate a small, versioned bridge request protocol for read-only capability and project-discovery requests.
+- Validate signed protocol-v2 bridge requests and authorize active paired-device identities and exact tenant/project discovery grants through a server-side gate. This gate returns an authorization result only; no local companion transport or request dispatch exists.
 - Discover Epic Games Launcher engine installations from legacy `.item` manifests and the newer v2 JSONL journal on Windows, macOS, and Linux, validate `Build.version`, verify the platform editor binary is present, and resolve version-style project `EngineAssociation` values. Detection and association lookup are not proof that the editor launches or that a project builds. Compose a read-only capability report that summarizes project inventory, scanned installation locations, association matches, and outstanding implementation states without claiming authorization or runtime verification.
 - Maintain a security design for a future authenticated local companion, project pairing, capability grants, and allowlisted editor operations.
 
 Implementation and verification boundaries are explicit:
 
-- The authenticated local companion, device pairing, secure transport, durable replay protection, and OS-backed credential storage are not implemented.
+- Device enrollment/pairing, user approval UI, the local companion, secure outbound transport, server-to-companion dispatch, project registration/revocation UI, and OS-backed credential storage are not implemented. The server-side Ed25519 and durable nonce authorization foundation is a prototype, not a complete bridge.
 - Unreal Editor automation, Blueprint and `.uasset` authoring, C++ compilation, automated play-testing, profiling, and packaging are not implemented.
 - Linux source-build installation discovery is not implemented; no default Linux launcher manifest path is guessed.
 - No arbitrary shell or general project-build command is exposed.

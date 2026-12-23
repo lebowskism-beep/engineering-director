@@ -2,6 +2,28 @@
 
 Status: design proposal for the next implementation phase. This document does not claim that a bridge host, pairing flow, transport, or Unreal Editor automation exists.
 
+## Implemented authorization foundation and remaining boundary
+
+The repository now contains a **server-side authorization gate prototype**, not a working local companion:
+
+- Protocol-v2 request validation with bounded payloads, short expiry windows, UUID-scoped device/project/grant identifiers, and strict command allowlisting.
+- Ed25519 device request signing and signature verification.
+- Durable database nonce claims to reject replay across process restarts and concurrent workers.
+- Tenant-scoped checks for an active device, active tenant membership, active registered project, and the exact active `project:discover` grant.
+- A same-origin-when-present, authenticated `POST /api/unreal/bridge/authorize` endpoint with bounded request-body parsing and non-cacheable responses.
+
+The authorization endpoint returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data.
+
+Not implemented:
+- Device enrollment/pairing and user-visible approval UI.
+- Device or project revocation APIs and project registration UI.
+- Desktop companion executable, OS credential-store integration, or outbound authenticated TLS/IPC transport.
+- Server-to-companion message delivery, reconnect, request dispatch, or local capability response.
+- Unreal Editor integration, build/test execution, Blueprint/asset authoring, profiling, or packaging.
+
+Migration `0010_unreal_bridge_security` and its database tests are part of the feature branch and CI. The migration has **not** been applied to a production database. The authorization prototype must not be described as a complete bridge or as an operational pairing system.
+
+
 ## Scope
 
 The next Unreal milestone is a local companion process that can safely expose narrowly scoped Unreal project operations to Engineering Director. The first release remains read-only: report capabilities, enumerate a user-approved project, inspect the project descriptor, and return a bounded inventory. Later releases may add explicit build/test and Editor operations behind separate capability grants.
