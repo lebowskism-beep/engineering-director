@@ -28,6 +28,16 @@ export type UnrealBridgeV2Request =
       readonly protocolVersion: typeof UNREAL_BRIDGE_V2;
       readonly requestId: string;
       readonly deviceId: string;
+      readonly issuedAt: number;
+      readonly expiresAt: number;
+      readonly nonce: string;
+      readonly command: "register-project";
+      readonly displayName: string;
+    }
+  | {
+      readonly protocolVersion: typeof UNREAL_BRIDGE_V2;
+      readonly requestId: string;
+      readonly deviceId: string;
       readonly projectId: string;
       readonly grantId: string;
       readonly issuedAt: number;
@@ -135,6 +145,37 @@ export function parseUnrealBridgeV2Request(
         expiresAt: value.expiresAt as number,
         nonce: value.nonce,
         command: "capabilities",
+      },
+    };
+  }
+
+  if (value.command === "register-project") {
+    if (!exactKeys(value, [
+      "protocolVersion", "requestId", "deviceId", "issuedAt", "expiresAt",
+      "nonce", "command", "displayName",
+    ])) {
+      return { ok: false, reason: "invalid_request", message: "The project registration request contains unsupported fields." };
+    }
+    if (
+      typeof value.displayName !== "string" ||
+      value.displayName.trim() !== value.displayName ||
+      value.displayName.length < 1 ||
+      value.displayName.length > 160 ||
+      /[\\u0000-\\u001f\\u007f]/.test(value.displayName)
+    ) {
+      return { ok: false, reason: "invalid_request", message: "The project display name is invalid." };
+    }
+    return {
+      ok: true,
+      request: {
+        protocolVersion: UNREAL_BRIDGE_V2,
+        requestId: value.requestId,
+        deviceId: value.deviceId,
+        issuedAt: value.issuedAt as number,
+        expiresAt: value.expiresAt as number,
+        nonce: value.nonce,
+        command: "register-project",
+        displayName: value.displayName,
       },
     };
   }
