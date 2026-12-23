@@ -1,3 +1,10 @@
+## Sprites durable exec registry repository (2026-12-23)
+
+- Added `src/db/sprites-exec-registry.ts`, a tenant/session/process-scoped SQL repository for idempotent process creation, remote session persistence, attachment leases, version fencing, monotonic output offsets, and terminal transitions.
+- Added explicit handling for failures/cancellation before the remote exec session is established and idempotent replay of identical terminal events.
+- Added mocked repository tests covering identity binding, CAS transitions, attachment claim races, stale-worker fencing, output offset progression, and terminal behavior. Live PostgreSQL concurrency and migration tests remain outstanding.
+- The repository is not connected to Eve or a live Sprites resource. Migration `0004_sprites_exec_registry` remains unapplied to Neon; no Fly account, token, Sprite, or workload has been created.
+
 # Changelog
 
 ## 2026-12-23: Sprites durable exec registry groundwork
