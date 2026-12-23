@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   consumeUnrealBridgeNonce,
+  findActiveUnrealBridgeDeviceIdentity,
   findActiveUnrealBridgeDevicePublicKey,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
   listActiveUnrealBridgeDevices,
   pruneExpiredUnrealBridgeNonces,
+  registerUnrealBridgeProject,
   revokeUnrealBridgeDevice,
 } from "./unreal-bridge.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -35,6 +37,24 @@ describe("Unreal bridge database authorization", () => {
     expect(sql).toContain("membership.status = 'active'");
     expect(sql).toContain("FOR SHARE OF device, tenant, membership");
     expect(values).toEqual([tenantId, deviceId, "bridge-owner"]);
+  });
+
+  it("resolves a device identity from its active tenant membership without a browser subject", async () => {
+    const client = createClient([{ publicKeyPem, userSubject: "bridge-owner" }]);
+    await expect(findActiveUnrealBridgeDeviceIdentity(client.asClient, tenantId, deviceId))
+      .resolves.toEqual({ publicKeyPem, userSubject: "bridge-owner" });
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, string[]];
+    expect(sql).toContain("membership.status = 'active'");
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("FOR SHARE OF device, tenant, membership");
+    expect(values).toEqual([tenantId, deviceId]);
+  });
+
+  it("rejects missing or malformed device-only identity rows", async () => {
+    const missing = createClient([]);
+    await expect(findActiveUnrealBridgeDeviceIdentity(missing.asClient, tenantId, deviceId)).resolves.toBeNull();
+    const malformed = createClient([{ publicKeyPem, userSubject: "bad\\nsubject" }]);
+    await expect(findActiveUnrealBridgeDeviceIdentity(malformed.asClient, tenantId, deviceId)).rejects.toThrow("identity is malformed");
   });
 
   it("returns null for a revoked or missing device and rejects malformed stored keys", async () => {
@@ -166,6 +186,42 @@ describe("Unreal bridge device revocation", () => {
   });
 });
 
+
+describe("Unreal bridge local project registration", () => {
+  it("stores only tenant-scoped project metadata for an active device", async () => {
+    const client = createClient([{ projectId, displayName: "My Unreal Game" }], 1);
+    await expect(registerUnrealBridgeProject(client.asClient, {
+      tenantId, deviceId, projectId, displayName: "My Unreal Game",
+    })).resolves.toEqual({ projectId, displayName: "My Unreal Game" });
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("INSERT INTO app.unreal_bridge_projects");
+    expect(sql).toContain("device.status = 'active'");
+    expect(sql).toContain("tenant.status = 'active'");
+    expect(sql).toContain("membership.status = 'active'");
+    expect(sql).not.toContain("project_path");
+    expect(values).toEqual([projectId, tenantId, deviceId, "My Unreal Game"]);
+  });
+
+  it("returns null when the device is no longer active", async () => {
+    const client = createClient([], 0);
+    await expect(registerUnrealBridgeProject(client.asClient, {
+      tenantId, deviceId, projectId, displayName: "My Unreal Game",
+    })).resolves.toBeNull();
+  });
+
+  it("rejects invalid IDs and display names before querying", async () => {
+    const client = createClient([]);
+    for (const displayName of ["", " leading", "trailing ", "bad\\nname", "x".repeat(161)]) {
+      await expect(registerUnrealBridgeProject(client.asClient, {
+        tenantId, deviceId, projectId, displayName,
+      })).rejects.toThrow("registration input is invalid");
+    }
+    await expect(registerUnrealBridgeProject(client.asClient, {
+      tenantId, deviceId: "bad", projectId, displayName: "My Unreal Game",
+    })).rejects.toThrow("registration input is invalid");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
 
 describe("Unreal bridge device inventory", () => {
   it("returns bounded active device summaries without exposing public keys", async () => {
