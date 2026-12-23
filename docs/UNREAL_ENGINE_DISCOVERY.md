@@ -44,7 +44,7 @@ For each launcher installation source, discovery:
 6. Checks the platform-specific Unreal Editor executable is a regular file inside the canonical engine root.
 7. Deduplicates installations by canonical root and sorts versions numerically.
 
-The scanner caps manifest count, journal line count, and file sizes; skips symlinked source files; and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
+The scanner caps manifest count at 500, directory entries at 2,000 per directory, discovery locations at 32 per source type, journal records at 10,000 lines, manifest files at 256 KiB, `Build.version` at 64 KiB, and the journal at 8 MiB. Metadata reads are chunked and compare file identity and size before/after reading. It skips symlinked source files and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
 
 ## Security and limits
 
