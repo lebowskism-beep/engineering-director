@@ -152,6 +152,7 @@ describe("authenticated Unreal bridge v2 requests", () => {
       signed, keys.publicKeyPem, async () => true, now,
     )).resolves.toEqual({ ok: true, request });
 
+    if (request.outcome.status !== "completed") throw new Error("Expected completed report outcome.");
     const tampered = {
       ...signed,
       request: {
