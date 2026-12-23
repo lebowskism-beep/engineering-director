@@ -135,6 +135,16 @@ describe("native Neon OAuth PKCE client", () => {
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
+  it("rejects a registered native callback URI with a port", () => {
+    const context = createOptions({
+      appCallbackUri: "engineeringdirector://oauth:444/callback",
+    });
+
+    expect(() => createNeonMobileAuthClient(context.options)).toThrow(
+      "must use engineeringdirector://oauth/callback",
+    );
+  });
+
   it("rejects a callback with an unexpected port or userinfo", async () => {
     const context = createOptions({
       openAuthorizationSession: vi.fn(async () => ({
