@@ -75,7 +75,10 @@ describe("workspace API cache policy", () => {
       work({ query: mocks.query }),
     );
     mocks.createWorkspaceForUser.mockResolvedValue({
-      workspace: { workspaceId, repositoryUrl: "https://github.com/example/project" },
+      tenantId,
+      workspaceId,
+      repositoryUrl: "https://github.com/example/project",
+      status: "active",
       created: true,
     });
   });
