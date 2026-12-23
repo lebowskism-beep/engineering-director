@@ -748,14 +748,19 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         return process;
       } catch (error) {
         closeQuietly(socket);
+        const definitelyRejected = error instanceof SpritesExecConnectError &&
+          (error.kind === "not_found" || error.kind === "unauthorized" || error.kind === "rejected");
         await options.withTransaction((client) =>
           finishStartingSpritesExec(client, {
             tenantId: record.tenantId,
             eveSessionId: record.eveSessionId,
             providerProcessId: record.providerProcessId,
             expectedVersion: record.version,
-            outcome: "failed",
-            errorCode: "spawn_failed",
+            // Once a WebSocket start was attempted but session_info was not
+            // durably recorded, the remote outcome is uncertain. Never label
+            // it as a clean failure and never retry the command automatically.
+            outcome: definitelyRejected ? "failed" : "lost",
+            errorCode: definitelyRejected ? "spawn_rejected" : "spawn_outcome_unknown",
           }),
         ).catch(() => undefined);
         throw error;
