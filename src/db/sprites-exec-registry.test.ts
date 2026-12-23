@@ -1,0 +1,186 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  advanceSpritesExecOutputOffset,
+  claimSpritesExecAttachment,
+  createStartingSpritesExec,
+  finishSpritesExec,
+  recordSpritesExecSession,
+  releaseSpritesExecAttachment,
+} from "./sprites-exec-registry.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const eveSessionId = "eve-session-abc";
+const providerProcessId = "20000000-0000-4000-8000-000000000002";
+const id = "30000000-0000-4000-8000-000000000003";
+const spriteId = "sprite-abc";
+const spriteName = `ed-${"a".repeat(40)}`;
+const externalGroupId = "workspace-group";
+const scope = { tenantId, eveSessionId, providerProcessId };
+const identity = {
+  ...scope, id, spriteId, spriteName, externalGroupId,
+};
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    tenantId,
+    eveSessionId,
+    providerProcessId,
+    spriteId,
+    spriteName,
+    externalGroupId,
+    execSessionId: "remote-exec-1",
+    state: "running",
+    outputOffset: "0",
+    version: "2",
+    attachOwner: "worker-a",
+    attachLeaseExpiresAt: "2026-12-23T12:00:00.000Z",
+    exitCode: null,
+    errorCode: null,
+    ...overrides,
+  };
+}
+
+function createClient(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
+  const queue = [...responses];
+  const query = vi.fn(async (sql: string, values?: unknown[]) => {
+    const next = queue.shift();
+    if (!next) throw new Error(`Unexpected query: ${sql}`);
+    return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
+  });
+  return {
+    query,
+    asClient: { query, release: vi.fn() } as unknown as DatabaseTransactionClient,
+  };
+}
+
+describe("Sprites exec durable registry", () => {
+  it("creates a starting record before provider spawn", async () => {
+    const client = createClient([{ rows: [row({
+      state: "starting",
+      execSessionId: null,
+      attachOwner: null,
+      attachLeaseExpiresAt: null,
+      version: "0",
+    })], rowCount: 1 }]);
+    const result = await createStartingSpritesExec(client.asClient, identity);
+    expect(result.created).toBe(true);
+    expect(result.record.state).toBe("starting");
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("ON CONFLICT (tenant_id, eve_session_id, provider_process_id) DO NOTHING"),
+      [id, tenantId, eveSessionId, providerProcessId, spriteId, spriteName, externalGroupId],
+    );
+  });
+
+  it("uses the full immutable identity when an idempotency key already exists", async () => {
+    const client = createClient([
+      { rows: [], rowCount: 0 },
+      { rows: [row()], rowCount: 1 },
+    ]);
+    const result = await createStartingSpritesExec(client.asClient, identity);
+    expect(result.created).toBe(false);
+    expect(result.record.id).toBe(id);
+    expect(client.query.mock.calls[1]?.[0]).toContain("AND tenant_id = $1::uuid");
+    expect(client.query.mock.calls[1]?.[0]).toContain("AND eve_session_id = $2");
+    expect(client.query.mock.calls[1]?.[0]).toContain("AND provider_process_id = $3::uuid");
+  });
+
+  it("rejects invalid tenant and Sprite identity before database access", async () => {
+    const client = createClient([]);
+    await expect(createStartingSpritesExec(client.asClient, {
+      ...identity,
+      spriteName: "ed-untrusted-prefix",
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it("persists remote session_info with a compare-and-swap transition", async () => {
+    const client = createClient([{ rows: [row({ version: "3" })], rowCount: 1 }]);
+    const result = await recordSpritesExecSession(client.asClient, {
+      ...scope,
+      execSessionId: "remote-exec-1",
+      expectedVersion: 2,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query.mock.calls[0]?.[0]).toContain("lifecycle_state = 'starting'");
+    expect(client.query.mock.calls[0]?.[0]).toContain("exec_session_id IS NULL");
+    expect(client.query.mock.calls[0]?.[0]).toContain("version = $5::bigint");
+  });
+
+  it("allows only one worker to claim a running process lease", async () => {
+    const winner = createClient([{ rows: [row({ version: "3" })], rowCount: 1 }]);
+    const result = await claimSpritesExecAttachment(winner.asClient, {
+      ...scope, owner: "worker-b", expectedVersion: 2,
+    });
+    expect(result.status).toBe("updated");
+    expect(winner.query.mock.calls[0]?.[0]).toContain("attach_lease_expires_at IS NULL OR attach_lease_expires_at <= now()");
+
+    const loser = createClient([{ rows: [], rowCount: 0 }]);
+    await expect(claimSpritesExecAttachment(loser.asClient, {
+      ...scope, owner: "worker-c", expectedVersion: 2,
+    })).resolves.toEqual({ status: "conflict" });
+  });
+
+  it("fences lease release to the current owner and version", async () => {
+    const client = createClient([{ rows: [], rowCount: 0 }]);
+    await expect(releaseSpritesExecAttachment(client.asClient, {
+      ...scope, owner: "stale-worker", expectedVersion: 1,
+    })).resolves.toEqual({ status: "conflict" });
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = $4");
+    expect(client.query.mock.calls[0]?.[0]).toContain("version = $5::bigint");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_lease_expires_at > now()");
+  });
+
+  it("advances output only from the exact previous offset under a live lease", async () => {
+    const client = createClient([{ rows: [row({ outputOffset: "128", version: "3" })], rowCount: 1 }]);
+    const result = await advanceSpritesExecOutputOffset(client.asClient, {
+      ...scope,
+      owner: "worker-a",
+      expectedVersion: 2,
+      expectedOffset: 0,
+      nextOffset: 128,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query.mock.calls[0]?.[0]).toContain("output_offset = $7::bigint");
+    expect(client.query.mock.calls[0]?.[0]).toContain("$6::bigint > output_offset");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_lease_expires_at > now()");
+  });
+
+  it("rejects offset rewind, no-op offsets, and unsafe counters", async () => {
+    const client = createClient([]);
+    await expect(advanceSpritesExecOutputOffset(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 2, expectedOffset: 20, nextOffset: 19,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(advanceSpritesExecOutputOffset(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 2, expectedOffset: 20, nextOffset: 20,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it("requires the current owner and version to set a terminal state", async () => {
+    const client = createClient([{ rows: [row({
+      state: "exited",
+      exitCode: 0,
+      attachOwner: null,
+      attachLeaseExpiresAt: null,
+      version: "3",
+    })], rowCount: 1 }]);
+    const result = await finishSpritesExec(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 2, outcome: "exited", exitCode: 0,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query.mock.calls[0]?.[0]).toContain("lifecycle_state = 'running'");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = $4");
+    expect(client.query.mock.calls[0]?.[0]).toContain("version = $5::bigint");
+    expect(client.query.mock.calls[0]?.[0]).toContain("completed_at = now()");
+  });
+
+  it("rejects exit codes on non-exit terminal outcomes", async () => {
+    const client = createClient([]);
+    await expect(finishSpritesExec(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 2, outcome: "cancelled", exitCode: 0,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
