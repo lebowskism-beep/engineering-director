@@ -179,7 +179,7 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
     <View style={styles.panel}>
       <Text style={styles.title}>Local speech, on this device</Text>
       <Text style={styles.caption}>
-        This test panel uses Android on-device recognition and installed offline TTS voices. It does not call a hosted voice provider. Agent reasoning is a separate server-side setting.
+        Speech recognition and synthesis stay on this device. Recognized text is sent through your authenticated Engineering Director workspace to the server-configured local reasoning model. Local mode does not use hosted speech or reasoning inference.
       </Text>
       <View style={styles.capabilities}>
         <Text style={styles.capability}>
