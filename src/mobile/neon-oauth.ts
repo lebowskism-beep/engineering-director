@@ -213,9 +213,7 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
   async function clearSession(generation: number): Promise<void> {
     if (generation !== authGeneration) return;
     cachedSession = null;
-    await enqueueSecureStore(async () => {
-      if (generation === authGeneration) await options.secureStore.deleteItemAsync(TOKEN_STORE_KEY);
-    });
+    await enqueueSecureStore(() => options.secureStore.deleteItemAsync(TOKEN_STORE_KEY));
   }
 
   async function requestTokens(
