@@ -306,10 +306,10 @@ export function parseUnrealBridgeV2Request(
              !/[\u0000-\u001f\u007f]/.test(value.outcome.report.engineAssociation))) ||
           !Array.isArray(value.outcome.report.moduleNames) ||
           !Array.isArray(value.outcome.report.pluginNames) ||
-          value.outcome.report.moduleNames.length > 128 ||
-          value.outcome.report.pluginNames.length > 128 ||
+          value.outcome.report.moduleNames.length > 64 ||
+          value.outcome.report.pluginNames.length > 64 ||
           [...value.outcome.report.moduleNames, ...value.outcome.report.pluginNames].some((name) =>
-            typeof name !== "string" || name.length < 1 || name.length > 128 ||
+            typeof name !== "string" || name.length < 1 || name.length > 80 ||
             !/^[A-Za-z0-9_.-]+$/.test(name)
           ) ||
           value.outcome.report.localProjectLinked !== true ||
