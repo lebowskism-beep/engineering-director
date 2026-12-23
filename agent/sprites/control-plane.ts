@@ -91,11 +91,6 @@ function identityFor(identity: ManagedSpriteIdentity): { name: string; externalG
   };
 }
 
-function isOwnedManagedSprite(sprite: ManagedSprite): boolean {
-  const match = /^engineering-director:([a-f0-9]{64})$/.exec(sprite.externalGroupId);
-  return Boolean(match && sprite.name === `ed-${match[1]!.slice(0, 40)}`);
-}
-
 export function createSecureSpriteControlPlane(
   options: SpritesControlPlaneOptions,
 ): SecureSpriteControlPlane {
