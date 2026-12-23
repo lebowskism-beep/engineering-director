@@ -6,6 +6,8 @@ import path from "node:path";
 const MAX_MANIFEST_FILES = 500;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_BUILD_VERSION_BYTES = 64 * 1024;
+const MAX_INSTALLATION_JOURNAL_BYTES = 8 * 1024 * 1024;
+const MAX_INSTALLATION_JOURNAL_LINES = 10_000;
 
 export type UnrealHostPlatform = "win32" | "darwin" | "linux";
 
@@ -29,7 +31,10 @@ export type UnrealEngineDiscoveryWarningCode =
   | "install_location_invalid"
   | "engine_root_unavailable"
   | "build_version_invalid"
-  | "editor_executable_missing";
+  | "editor_executable_missing"
+  | "installation_journal_unavailable"
+  | "installation_journal_invalid"
+  | "installation_journal_limit_reached";
 
 export interface UnrealEngineDiscoveryWarning {
   readonly code: UnrealEngineDiscoveryWarningCode;
@@ -45,6 +50,8 @@ export interface UnrealEngineDiscoveryOptions {
   readonly manifestDirectories: readonly string[];
   readonly platform?: UnrealHostPlatform;
   readonly maxManifestFiles?: number;
+  readonly installationJournalFiles?: readonly string[];
+  readonly maxJournalLines?: number;
 }
 
 
@@ -66,6 +73,33 @@ export function getDefaultUnrealEngineManifestDirectories(
   }
   if (platform === "darwin") {
     return [path.join(homeDirectory, "Library", "Application Support", "Epic", "EpicGamesLauncher", "Data", "Manifests")];
+  }
+  return [];
+}
+
+
+/**
+ * Return the conventional Epic Launcher v2 installation journal path. The
+ * launcher writes append-only JSONL records here; callers may also supply
+ * custom paths for portable or source-managed installations.
+ */
+export function getDefaultUnrealEngineInstallationJournalFiles(
+  platform: UnrealHostPlatform = process.platform as UnrealHostPlatform,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  homeDirectory = homedir(),
+): readonly string[] {
+  if (platform === "win32") {
+    const localAppData = environment.LOCALAPPDATA;
+    if (!localAppData || !path.win32.isAbsolute(localAppData)) return [];
+    return [path.win32.join(localAppData, "com.epicgames.eglv2", "installations.jsonl")];
+  }
+  if (platform === "darwin") {
+    if (!path.isAbsolute(homeDirectory)) return [];
+    return [path.join(homeDirectory, "Library", "Application Support", "com.epicgames.eglv2", "installations.jsonl")];
+  }
+  if (platform === "linux") {
+    if (!path.isAbsolute(homeDirectory)) return [];
+    return [path.join(homeDirectory, ".local", "share", "com.epicgames.eglv2", "installations.jsonl")];
   }
   return [];
 }
@@ -141,32 +175,18 @@ async function readBoundedRegularFile(
   }
 }
 
-async function inspectInstallation(
+
+async function inspectInstallationRecord(
+  manifest: EpicInstallManifest,
   manifestPath: string,
   platform: UnrealHostPlatform,
 ): Promise<
   | { readonly ok: true; readonly installation: UnrealEngineInstallation }
   | { readonly ok: false; readonly warning: UnrealEngineDiscoveryWarning }
 > {
-  const manifestText = await readBoundedRegularFile(manifestPath, MAX_MANIFEST_BYTES);
-  if (manifestText === null) {
-    return { ok: false, warning: { code: "manifest_unreadable", path: manifestPath } };
-  }
-
-  let parsedManifest: unknown;
-  try {
-    parsedManifest = JSON.parse(manifestText);
-  } catch {
-    return { ok: false, warning: { code: "manifest_invalid", path: manifestPath } };
-  }
-  if (!isRecord(parsedManifest)) {
-    return { ok: false, warning: { code: "manifest_invalid", path: manifestPath } };
-  }
-
-  const manifest = parsedManifest as EpicInstallManifest;
   if (
     typeof manifest.AppName !== "string" ||
-    !/^UE_[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(manifest.AppName) ||
+    !/^UE_[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$/.test(manifest.AppName) ||
     typeof manifest.InstallLocation !== "string" ||
     !path.isAbsolute(manifest.InstallLocation)
   ) {
@@ -219,7 +239,7 @@ async function inspectInstallation(
   const minor = buildValue.MinorVersion;
   const patch = buildValue.PatchVersion;
   const changelist = buildValue.Changelist;
-  const appVersion = /^UE_([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$/.exec(manifest.AppName);
+  const appVersion = /^UE_([0-9]+)\\.([0-9]+)(?:\\.[0-9]+)?$/.exec(manifest.AppName);
   if (
     !Number.isSafeInteger(major) || (major as number) < 1 ||
     !Number.isSafeInteger(minor) || (minor as number) < 0 ||
@@ -261,6 +281,150 @@ async function inspectInstallation(
       manifestPath,
     },
   };
+}
+
+async function inspectInstallation(
+  manifestPath: string,
+  platform: UnrealHostPlatform,
+): Promise<
+  | { readonly ok: true; readonly installation: UnrealEngineInstallation }
+  | { readonly ok: false; readonly warning: UnrealEngineDiscoveryWarning }
+> {
+  const manifestText = await readBoundedRegularFile(manifestPath, MAX_MANIFEST_BYTES);
+  if (manifestText === null) {
+    return { ok: false, warning: { code: "manifest_unreadable", path: manifestPath } };
+  }
+  let parsedManifest: unknown;
+  try {
+    parsedManifest = JSON.parse(manifestText);
+  } catch {
+    return { ok: false, warning: { code: "manifest_invalid", path: manifestPath } };
+  }
+  if (!isRecord(parsedManifest)) {
+    return { ok: false, warning: { code: "manifest_invalid", path: manifestPath } };
+  }
+  return inspectInstallationRecord(parsedManifest as EpicInstallManifest, manifestPath, platform);
+}
+
+interface EpicInstallationJournalRecord {
+  readonly installationId?: unknown;
+  readonly complete?: unknown;
+  readonly deleted?: unknown;
+  readonly dir?: unknown;
+  readonly artifactId?: unknown;
+  readonly platform?: unknown;
+}
+
+function journalPlatformMatches(value: unknown, platform: UnrealHostPlatform): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== "string") return false;
+  const normalized = value.toLowerCase();
+  const accepted = platform === "win32"
+    ? ["windows", "win32"]
+    : platform === "darwin"
+      ? ["mac", "macos", "darwin"]
+      : ["linux"];
+  return accepted.includes(normalized);
+}
+
+async function inspectInstallationJournal(
+  journalPath: string,
+  platform: UnrealHostPlatform,
+  maxLines: number,
+): Promise<{
+  readonly installations: readonly UnrealEngineInstallation[];
+  readonly warnings: readonly UnrealEngineDiscoveryWarning[];
+}> {
+  const journalText = await readBoundedRegularFile(journalPath, MAX_INSTALLATION_JOURNAL_BYTES);
+  if (journalText === null) {
+    return {
+      installations: [],
+      warnings: [{ code: "installation_journal_unavailable", path: journalPath }],
+    };
+  }
+
+  const lines = journalText.split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+  if (lines.length > maxLines) {
+    return {
+      installations: [],
+      warnings: [{ code: "installation_journal_limit_reached", path: journalPath }],
+    };
+  }
+  if (lines.length === 0) {
+    return {
+      installations: [],
+      warnings: [{ code: "installation_journal_invalid", path: journalPath }],
+    };
+  }
+
+  let header: unknown;
+  try {
+    header = JSON.parse(lines[0].replace(/^\\uFEFF/, ""));
+  } catch {
+    return {
+      installations: [],
+      warnings: [{ code: "installation_journal_invalid", path: journalPath }],
+    };
+  }
+  if (!isRecord(header) || header.version !== 1) {
+    return {
+      installations: [],
+      warnings: [{ code: "installation_journal_invalid", path: journalPath }],
+    };
+  }
+
+  const latestComplete = new Map<string, EpicInstallationJournalRecord>();
+  const warnings: UnrealEngineDiscoveryWarning[] = [];
+  for (const line of lines.slice(1)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      warnings.push({ code: "installation_journal_invalid", path: journalPath });
+      continue;
+    }
+    if (!isRecord(parsed)) {
+      warnings.push({ code: "installation_journal_invalid", path: journalPath });
+      continue;
+    }
+    const record = parsed as EpicInstallationJournalRecord;
+    if (typeof record.installationId !== "string" || !/^[A-Fa-f0-9]{32}$/.test(record.installationId)) {
+      warnings.push({ code: "installation_journal_invalid", path: journalPath });
+      continue;
+    }
+    if (record.deleted === true) {
+      latestComplete.delete(record.installationId);
+    } else if (record.complete === true) {
+      latestComplete.set(record.installationId, record);
+    }
+    // An incomplete update does not remove an earlier complete install. An
+    // incomplete install after a deletion remains absent until completed.
+  }
+
+  const installations: UnrealEngineInstallation[] = [];
+  for (const record of latestComplete.values()) {
+    if (
+      typeof record.artifactId !== "string" ||
+      !/^UE_[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$/.test(record.artifactId) ||
+      typeof record.dir !== "string" ||
+      !path.isAbsolute(record.dir) ||
+      !journalPlatformMatches(record.platform, platform)
+    ) {
+      warnings.push({ code: "installation_journal_invalid", path: journalPath });
+      continue;
+    }
+    const inspected = await inspectInstallationRecord({
+      AppName: record.artifactId,
+      InstallLocation: record.dir,
+    }, journalPath, platform);
+    if (!inspected.ok) {
+      warnings.push(inspected.warning);
+      continue;
+    }
+    installations.push(inspected.installation);
+  }
+
+  return { installations, warnings };
 }
 
 
@@ -323,6 +487,10 @@ export async function discoverUnrealEngineInstallations(
   if (!Number.isSafeInteger(maxManifestFiles) || maxManifestFiles < 1 || maxManifestFiles > MAX_MANIFEST_FILES) {
     throw new RangeError(`maxManifestFiles must be between 1 and ${MAX_MANIFEST_FILES}.`);
   }
+  const maxJournalLines = options.maxJournalLines ?? MAX_INSTALLATION_JOURNAL_LINES;
+  if (!Number.isSafeInteger(maxJournalLines) || maxJournalLines < 1 || maxJournalLines > MAX_INSTALLATION_JOURNAL_LINES) {
+    throw new RangeError(`maxJournalLines must be between 1 and ${MAX_INSTALLATION_JOURNAL_LINES}.`);
+  }
 
   const installations = new Map<string, UnrealEngineInstallation>();
   const warnings: UnrealEngineDiscoveryWarning[] = [];
@@ -365,6 +533,14 @@ export async function discoverUnrealEngineInstallations(
       }
     } catch {
       warnings.push({ code: "manifest_directory_unavailable", path: directory });
+    }
+  }
+
+  for (const journalPath of options.installationJournalFiles ?? []) {
+    const journal = await inspectInstallationJournal(journalPath, platform, maxJournalLines);
+    warnings.push(...journal.warnings);
+    for (const installation of journal.installations) {
+      installations.set(installation.root, installation);
     }
   }
 
