@@ -202,3 +202,7 @@ A local/self-hosted voice mode is a product requirement. It must not silently ca
 - Verify raw microphone audio remains on device and only bounded transcript text reaches the authenticated agent backend.
 - Verify agent tools, tenant boundaries, approval requirements, progress, and durable task behavior are identical to text mode.
 - Verify the UI distinguishes local mode from hosted, provider-metered mode and does not describe infrastructure as cost-free.
+
+### Local model preflight status
+
+The Ollama capability preflight in `src/ai/local-model-runtime.ts` is groundwork only. It must not be treated as an enabled local model provider until an Eve-compatible provider adapter, runtime tool-call tests, streaming/cancellation tests, and authenticated integration tests exist.
