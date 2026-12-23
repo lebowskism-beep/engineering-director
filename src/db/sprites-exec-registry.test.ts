@@ -4,6 +4,7 @@ import {
   claimSpritesExecAttachment,
   createStartingSpritesExec,
   finishSpritesExec,
+  finishStartingSpritesExec,
   recordSpritesExecSession,
   releaseSpritesExecAttachment,
 } from "./sprites-exec-registry.js";
@@ -174,6 +175,44 @@ describe("Sprites exec durable registry", () => {
     expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = $4");
     expect(client.query.mock.calls[0]?.[0]).toContain("version = $5::bigint");
     expect(client.query.mock.calls[0]?.[0]).toContain("completed_at = now()");
+  });
+
+
+  it("marks a spawn failure before session_info without inventing an exec session", async () => {
+    const client = createClient([{ rows: [row({
+      state: "failed",
+      execSessionId: null,
+      attachOwner: null,
+      attachLeaseExpiresAt: null,
+      errorCode: "provider_spawn_failed",
+      version: "1",
+    })], rowCount: 1 }]);
+    const result = await finishStartingSpritesExec(client.asClient, {
+      ...scope, expectedVersion: 0, outcome: "failed", errorCode: "provider_spawn_failed",
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query.mock.calls[0]?.[0]).toContain("lifecycle_state = 'starting'");
+    expect(client.query.mock.calls[0]?.[0]).not.toContain("exec_session_id =");
+  });
+
+  it("treats a duplicate identical terminal event as idempotent", async () => {
+    const terminal = row({
+      state: "exited",
+      exitCode: 0,
+      attachOwner: null,
+      attachLeaseExpiresAt: null,
+      version: "3",
+    });
+    const client = createClient([
+      { rows: [], rowCount: 0 },
+      { rows: [terminal], rowCount: 1 },
+    ]);
+    const result = await finishSpritesExec(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 2, outcome: "exited", exitCode: 0,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query).toHaveBeenCalledTimes(2);
+    expect(client.query.mock.calls[1]?.[0]).toContain("AND provider_process_id = $3::uuid");
   });
 
   it("rejects exit codes on non-exit terminal outcomes", async () => {
