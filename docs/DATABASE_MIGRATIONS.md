@@ -48,6 +48,12 @@ Neon's Vercel integration documentation says Production uses the branch selected
 
 Composite foreign keys bind workspace, session, approval, operation, and membership references to the same tenant. This is a database integrity boundary, not a replacement for authenticated request authorization. Every runtime query must still include a tenant predicate derived from verified identity.
 
+## Sprites exec recovery registry
+
+Migration `0004_sprites_exec_registry.sql` defines tenant-scoped metadata for remote Sprites exec processes. It records the Eve session mapping, exact Sprite ownership identity, remote exec session ID, lifecycle state, monotonic output offset, version, and short-lived attach lease. It deliberately does not store command text, environment values, stdout/stderr payloads, credentials, or customer files. The migration is committed but has not been applied to Neon.
+
+The schema alone does not implement atomic claims or offset advancement. A repository adapter must use version-checked SQL updates/transactions and must bind every lookup to the verified tenant and Eve session. Do not use this table as a reason to claim process recovery is complete.
+
 ## Not yet production-ready
 
 The initial migration does not itself provide:
