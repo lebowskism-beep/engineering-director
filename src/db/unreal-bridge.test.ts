@@ -53,7 +53,7 @@ describe("Unreal bridge database authorization", () => {
   it("rejects missing or malformed device-only identity rows", async () => {
     const missing = createClient([]);
     await expect(findActiveUnrealBridgeDeviceIdentity(missing.asClient, tenantId, deviceId)).resolves.toBeNull();
-    const malformed = createClient([{ publicKeyPem, userSubject: "bad\\nsubject" }]);
+    const malformed = createClient([{ publicKeyPem, userSubject: "bad\nsubject" }]);
     await expect(findActiveUnrealBridgeDeviceIdentity(malformed.asClient, tenantId, deviceId)).rejects.toThrow("identity is malformed");
   });
 
