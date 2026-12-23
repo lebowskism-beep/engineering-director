@@ -169,3 +169,36 @@ The first end-to-end voice path uses GPT-Live 1.2 over WebRTC as the speech inte
 Current implementation also bounds the rolling transcript, serializes a small number of in-flight/queued delegations as operational backpressure, stops microphone capture when the app backgrounds, and exposes a visible microphone/usage notice. Unexpected channel/peer failure is surfaced instead of being presented as a successful reconnect.
 
 Remaining before enabling the feature for customers: complete CI verification of the current Android native build; verify microphone/speaker behavior and permission lifecycle on physical Android devices; implement true reconnect/resume and explicit interruption semantics; test network loss, session cleanup, long-running tasks and approval handoff; add tenant/user usage limits and active-session expiry; add voice previews and accessibility review.
+
+## 7. Zero-metered-cost voice mode
+
+A local/self-hosted voice mode is a product requirement. It must not silently call a metered speech, realtime voice, or reasoning API.
+
+### Cost contract
+
+- Provide distinct modes: `local` (no metered third-party inference), `hosted` (explicitly selected provider-backed service), and `off`.
+- `local` mode must never fall back to a hosted provider when a local component is unavailable. Fail closed with a clear explanation and preserve the transcript/task state.
+- Do not create a hosted realtime session, call cloud speech recognition, cloud speech synthesis, or invoke a metered hosted reasoning model in local mode.
+- Show the selected mode and explain that local mode avoids third-party inference charges but still consumes the user's device/server compute, electricity, network, and any separately operated infrastructure.
+- Hosted mode must be opt-in and show the provider and applicable usage basis before the session begins. A server feature flag alone is not user consent to incur per-session charges.
+- Tests must prove local mode does not call hosted provider adapters, including on missing models, timeouts, unsupported audio formats, and provider failures.
+
+### Local-mode architecture target
+
+- Android speech recognition uses an OS on-device recognizer only when the OS confirms on-device availability. Do not silently substitute a network-backed recognizer.
+- Android speech synthesis uses an installed local TTS voice only when the engine reports that the selected voice does not require network connectivity. Otherwise report that local speech output is unavailable.
+- Audio is processed on the device and is not uploaded to a speech vendor. Only recognized text is sent to the configured Engineering Director agent endpoint.
+- Reasoning and tool selection use a user-operated local model runtime, initially targeting an Ollama-compatible endpoint on a user-controlled computer or server. The backend must verify tool-calling/streaming support for the selected model before advertising agent capability parity.
+- The local model endpoint is server configuration, never a URL supplied by an untrusted client. Do not expose an unauthenticated model server to the public internet; require a trusted private network or authenticated gateway.
+- The existing authenticated Eve session, tenant/workspace authorization, tool policy, approval gates, durable tasks, and progress reporting remain the execution path. Local inference must not create a privileged alternate agent.
+- The initial local voice experience may use turn-based on-device speech recognition and synthesis. Do not claim Muse-equivalent full-duplex latency or interruption until measured and tested. Speech output must be interruptible, and interrupting speech must not cancel an agent task.
+- If local ASR, TTS, or reasoning is unavailable, offer text interaction or explain the missing local component. Never silently route to OpenAI, Anthropic, Meta, or another metered provider.
+
+### Local-mode acceptance tests
+
+- With local mode selected, intercept outbound requests and prove no requests are made to hosted speech, realtime, or reasoning APIs.
+- Remove or stop the local model runtime and verify the app reports unavailability without hosted fallback.
+- Verify on-device recognition and synthesis availability before starting; reject network-required engines in local mode.
+- Verify raw microphone audio remains on device and only bounded transcript text reaches the authenticated agent backend.
+- Verify agent tools, tenant boundaries, approval requirements, progress, and durable task behavior are identical to text mode.
+- Verify the UI distinguishes local mode from hosted, provider-metered mode and does not describe infrastructure as cost-free.
