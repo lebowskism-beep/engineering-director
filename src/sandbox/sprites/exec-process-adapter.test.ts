@@ -556,7 +556,7 @@ describe("Sprites exec process adapter", () => {
     };
     const withTransaction: SpritesExecTransactionRunner = async (work) =>
       db.withTransaction(async (client) => work({
-        query: async (sql, values) => {
+        query: async (sql: string, values?: unknown[]) => {
           if (sql.includes("SET output_offset")) {
             throw new SpritesExecRegistryError("output_limit_exceeded", "output quota reached");
           }
