@@ -5,10 +5,11 @@
     "noEmit": true
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "App.tsx",
     "expo-env.d.ts",
-    "../../src/mobile/**/*.ts"
+    "../../src/mobile/api-client.ts",
+    "../../src/mobile/eve-client.ts",
+    "../../src/mobile/neon-oauth.ts"
   ],
   "exclude": [
     "node_modules",
