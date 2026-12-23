@@ -226,7 +226,7 @@ export function createSpritesWebSocketConnector(
       if (env.length > 64 || env.some(([key, value]) =>
         !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
         typeof value !== "string" ||
-        value.includes("\\u0000")
+        value.includes("\u0000")
       )) {
         throw new SpritesExecConnectError("rejected", "Sprites process environment is invalid.");
       }
