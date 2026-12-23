@@ -36,7 +36,7 @@ export type SpritesExecSocketEventOrClose =
 
 export interface SpritesExecSocket {
   readonly events: AsyncIterable<SpritesExecSocketEventOrClose>;
-  send(data: Uint8Array): void;
+  send(data: Uint8Array): void | Promise<void>;
   close(): void;
 }
 
@@ -966,7 +966,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
 
       // The original worker's stdin stream cannot survive a worker restart.
       // EOF prevents the recovered process from waiting forever on an orphaned pipe.
-      socket.send(encodeSpritesExecStdinEof());
+      await socket.send(encodeSpritesExecStdinEof());
       const attachedSocket = socket;
       const attachedIterator = iterator!;
       const wrappedSocket: SpritesExecSocket = {
