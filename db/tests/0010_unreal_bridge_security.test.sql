@@ -87,4 +87,50 @@ BEGIN
   END;
 END $$;
 
+
+-- Expired replay records can be removed in bounded, concurrent-safe batches.
+INSERT INTO app.unreal_bridge_request_nonces (device_id, nonce, expires_at)
+VALUES
+  (
+    '92000000-0000-4000-8000-000000000010',
+    'expired_nonce_abcdefghijklmnopqrstuvwxyz',
+    now() - interval '1 second'
+  ),
+  (
+    '92000000-0000-4000-8000-000000000010',
+    'valid_nonce_abcdefghijklmnopqrstuvwxyz',
+    now() + interval '1 minute'
+  );
+
+DO $
+DECLARE
+  v_deleted integer;
+  v_remaining integer;
+BEGIN
+  WITH expired AS (
+    SELECT device_id, nonce
+    FROM app.unreal_bridge_request_nonces
+    WHERE expires_at <= now()
+    ORDER BY expires_at ASC
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+  )
+  DELETE FROM app.unreal_bridge_request_nonces AS nonce_record
+  USING expired
+  WHERE nonce_record.device_id = expired.device_id
+    AND nonce_record.nonce = expired.nonce
+  RETURNING nonce_record.device_id INTO v_deleted;
+
+  IF v_deleted IS NULL THEN
+    RAISE EXCEPTION 'bounded expired nonce cleanup did not delete an expired row';
+  END IF;
+
+  SELECT count(*) INTO v_remaining
+  FROM app.unreal_bridge_request_nonces
+  WHERE nonce = 'valid_nonce_abcdefghijklmnopqrstuvwxyz';
+  IF v_remaining <> 1 THEN
+    RAISE EXCEPTION 'nonce cleanup removed an unexpired request record';
+  END IF;
+END $;
+
 ROLLBACK;
