@@ -1,6 +1,6 @@
 # Unreal Local Bridge: Security and Integration Design
 
-Status: implementation in progress. Server-side pairing, device revocation, device inventory, and an owner/admin management panel are implemented on the feature branch. There is still no desktop companion, authenticated live transport, or Unreal Editor automation.
+Status: implementation in progress. Server-side pairing, device revocation, device inventory, an owner/admin management panel, and an initial Rust companion pairing CLI are implemented on the feature branch. Cross-platform CLI CI is pending. There is still no authenticated live transport or Unreal Editor automation.
 
 ## Implemented authorization foundation and remaining boundary
 
@@ -17,12 +17,26 @@ The repository contains server-side authorization and enrollment foundations, pl
 
 The authorization endpoint still returns only an authorization result and request metadata. It does **not** dispatch a request to a local device, discover a project on the user's machine, or return local filesystem data. Pairing registers an identity; it does not establish a live connection.
 
+### Initial Rust companion CLI
+
+The feature branch now includes `apps/unreal-companion`, a Rust CLI with an initial pairing-only scope:
+
+- Reads the one-time pairing JSON through a hidden terminal prompt rather than command-line arguments.
+- Validates canonical session, secret, challenge, expiry, and server URL. HTTPS is required except for loopback development.
+- Generates an Ed25519 key pair locally and creates the same domain-separated proof payload as the server.
+- Uses a redirect-disabled HTTPS client and sends no browser access token.
+- Stores the private key in the platform credential store through the Rust `keyring` crate (Windows Credential Manager, macOS Keychain, and Linux Secret Service).
+- Stores a pending key before the network request and provides a recovery command if the server response or credential promotion is interrupted. Existing pending keys are never overwritten.
+- Attempts to zeroize transient secret buffers and does not log pairing material.
+
+The Rust package and three-platform CI workflow are present, but the first full Rust CI run has not completed yet. The CLI is not yet packaged or installed on a real host. It only performs pairing and local key storage; it does not open a live channel, enumerate projects, or execute Unreal operations.
+
 ### Replay-record retention
 
 The durable nonce table intentionally retains consumed request nonces until their request expiry. A bounded cleanup primitive, `pruneExpiredUnrealBridgeNonces`, now deletes expired rows in batches of at most 5,000 using `FOR UPDATE SKIP LOCKED`, so concurrent maintenance workers do not contend on the same rows. The helper is not called from the authorization request path and is not yet wired to a scheduled maintenance runner. A trusted server-side maintenance task must invoke it periodically before this prototype is suitable for sustained production traffic. Do not expose nonce cleanup as a user-controlled API.
 
 Not implemented:
-- Desktop companion executable and OS credential-store integration.
+- Packaged/released companion installers and physical-device installation verification.
 - Outbound authenticated TLS/IPC transport, server-to-companion message delivery, reconnect, request dispatch, or local capability response.
 - Project registration UI and project-scoped device grant management UI.
 - Server-to-companion message delivery, reconnect, request dispatch, or local capability response.
