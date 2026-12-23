@@ -188,3 +188,15 @@ The feature branch now includes the durable storage foundation for explicit comp
 - PostgreSQL regression coverage and TypeScript unit tests are included in CI.
 
 This is a persistence layer only. The authenticated pairing-start endpoint, secret-protected completion endpoint, proof-verification orchestration, device revocation API, native companion UX, and OS credential storage are not implemented yet. The migration is feature-branch code and must not be applied to production without separate approval. Expired pairing-session retention cleanup also remains to be scheduled as trusted server-side maintenance.
+
+
+## Pairing API milestone
+
+Two authenticated API endpoints now provide the server side of the one-time enrollment ceremony:
+
+- `POST /api/unreal/bridge/pairing/start` requires an active tenant owner/admin, creates a five-minute pairing session, returns the high-entropy secret once, and persists only its SHA-256 hash and independent challenge. The response is private/no-store.
+- `POST /api/unreal/bridge/pairing/complete` requires an active tenant owner/admin, locks the pending session, compares the secret in constant time, validates an Ed25519 SPKI public key, verifies the signed challenge, and counts invalid attempts. The fifth failed attempt locks the session.
+- Successful completion consumes the session and inserts the device in the same database transaction. The raw pairing secret is never persisted. The session cannot be reused after completion.
+- Both endpoints enforce bounded request bodies, strict payload validation, same-origin checks when an Origin header is present, and non-cacheable responses. Tests cover auth, membership/role checks, body limits, secret non-persistence, failed attempts, proof validation routing, and storage failures.
+
+This is server-side API support only. A user-facing pairing approval screen, desktop companion client, OS credential storage, secure companion-to-service transport, device listing/revocation UI, and end-to-end live enrollment test remain outstanding. The API does not yet establish a connected companion transport or permit arbitrary process execution.
