@@ -65,15 +65,16 @@ BEGIN
       AND status = 'pending'
       AND expires_at > now()
       AND failed_attempts < 5
-    RETURNING tenant_id, user_subject
+    RETURNING tenant_id, user_subject, device_name
   )
   INSERT INTO app.unreal_bridge_devices (
-    id, tenant_id, user_subject, public_key_pem
+    id, tenant_id, user_subject, display_name, public_key_pem
   )
   SELECT
     '93000000-0000-4000-8000-000000000011',
     consumed.tenant_id,
     consumed.user_subject,
+    consumed.device_name,
     '-----BEGIN PUBLIC KEY----- test-ed25519-public-key-material-abcdefghijklmnopqrstuvwxyz0123456789 -----END PUBLIC KEY-----'
   FROM consumed;
 
@@ -95,6 +96,14 @@ BEGIN
     RAISE EXCEPTION 'consumed pairing session did not atomically register its device';
   END IF;
 
+  SELECT count(*) INTO v_count
+  FROM app.unreal_bridge_devices
+  WHERE id = '93000000-0000-4000-8000-000000000011'
+    AND display_name = 'Test desktop companion';
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'pairing device display name was not preserved';
+  END IF;
+
   WITH consumed AS (
     UPDATE app.unreal_bridge_pairing_sessions
     SET status = 'consumed', consumed_at = now()
@@ -102,15 +111,16 @@ BEGIN
       AND status = 'pending'
       AND expires_at > now()
       AND failed_attempts < 5
-    RETURNING tenant_id, user_subject
+    RETURNING tenant_id, user_subject, device_name
   )
   INSERT INTO app.unreal_bridge_devices (
-    id, tenant_id, user_subject, public_key_pem
+    id, tenant_id, user_subject, display_name, public_key_pem
   )
   SELECT
     '94000000-0000-4000-8000-000000000011',
     consumed.tenant_id,
     consumed.user_subject,
+    consumed.device_name,
     '-----BEGIN PUBLIC KEY----- test-ed25519-public-key-material-abcdefghijklmnopqrstuvwxyz0123456789 -----END PUBLIC KEY-----'
   FROM consumed;
   GET DIAGNOSTICS v_count = ROW_COUNT;
