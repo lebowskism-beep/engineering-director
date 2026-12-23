@@ -21,17 +21,36 @@ function clientWith(results: Array<{ rows: unknown[]; rowCount: number }>) {
 
 describe("Unreal bridge durable command queue", () => {
   it("enqueues only an active read-only discovery grant within the owner/admin scope", async () => {
-    const db = clientWith([{ rows: [{ id: projectId }], rowCount: 1 }, { rows: [{ id: commandId }], rowCount: 1 }]);
+    const db = clientWith([
+      { rows: [{ id: projectId }], rowCount: 1 },
+      { rows: [{ count: 0 }], rowCount: 1 },
+      { rows: [{ id: commandId }], rowCount: 1 },
+    ]);
     await expect(enqueueUnrealBridgeDiscoveryCommand(db.value, {
       tenantId, deviceId, projectId, grantId, commandId,
       requestedBySubject: "owner-subject",
       expiresAt: Date.now() + 60_000,
     })).resolves.toBe(commandId);
-    expect(db.query).toHaveBeenCalledTimes(2);
+    expect(db.query).toHaveBeenCalledTimes(3);
     expect(db.query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
     expect(db.query.mock.calls[0]?.[0]).toContain("grant_record.capability = 'project:discover'");
     expect(db.query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF project, device, tenant, membership, grant_record");
-    expect(db.query.mock.calls[1]?.[0]).toContain("'project:discover'");
+    expect(db.query.mock.calls[1]?.[0]).toContain("MAX");
+    expect(db.query.mock.calls[2]?.[0]).toContain("requested_by_subject");
+    expect(db.query.mock.calls[2]?.[1]?.[5]).toBe("owner-subject");
+  });
+
+  it("refuses to exceed the per-device active command limit", async () => {
+    const db = clientWith([
+      { rows: [{ id: projectId }], rowCount: 1 },
+      { rows: [{ count: 10 }], rowCount: 1 },
+    ]);
+    await expect(enqueueUnrealBridgeDiscoveryCommand(db.value, {
+      tenantId, deviceId, projectId, grantId, commandId,
+      requestedBySubject: "owner-subject",
+      expiresAt: Date.now() + 60_000,
+    })).resolves.toBeNull();
+    expect(db.query).toHaveBeenCalledTimes(2);
   });
 
   it("does not enqueue when project, device, membership or grant scope is inactive", async () => {
@@ -94,6 +113,8 @@ describe("Unreal bridge durable command queue", () => {
     await expect(cancelUnrealBridgeCommand(db.value, tenantId, commandId, "owner-subject")).resolves.toBe(true);
     expect(db.query.mock.calls[0]?.[0]).toContain("membership.role IN ('owner', 'admin')");
     expect(db.query.mock.calls[0]?.[0]).toContain("state IN ('pending', 'claimed')");
+    expect(db.query.mock.calls[0]?.[0]).toContain("cancelled_by_subject = $3");
+    expect(db.query.mock.calls[0]?.[1]?.[2]).toBe("owner-subject");
   });
 
   it("returns false when cancellation is unauthorized or command is already terminal", async () => {
