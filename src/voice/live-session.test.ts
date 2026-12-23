@@ -34,6 +34,9 @@ describe("createLiveVoiceSession", () => {
       delegation: { type: "client", acknowledgement_delay_ms: 800 },
       audio: { output: { voice: "marin" } },
     });
+    expect(body.session.instructions).toContain(
+      "Application-supplied task status context is last-known factual context",
+    );
     expect(body.transport).toEqual({ type: "webrtc", sdp: OFFER });
   });
 

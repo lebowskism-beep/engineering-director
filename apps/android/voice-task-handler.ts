@@ -11,7 +11,6 @@ type TaskExecutionResult = {
 export async function handleLiveVoiceTask(options: {
   message: string;
   delegationId: string;
-  onProgress: (message: string) => void;
   hasOpenInteractions: boolean;
   pendingVoiceDelegationRef: MutableRef<string | null>;
   pendingVoiceControllerRef: MutableRef<LiveVoiceController | null>;
@@ -26,7 +25,6 @@ export async function handleLiveVoiceTask(options: {
   const {
     message,
     delegationId,
-    onProgress,
     hasOpenInteractions,
     pendingVoiceDelegationRef,
     pendingVoiceControllerRef,
@@ -47,7 +45,6 @@ export async function handleLiveVoiceTask(options: {
   appendVoiceTaskContext("Task accepted: " + message);
   const relayProgress = (progress: string) => {
     appendVoiceTaskContext("Progress: " + progress);
-    onProgress(progress);
   };
 
   try {

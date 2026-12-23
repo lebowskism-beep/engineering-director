@@ -3,6 +3,7 @@ import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   createLiveContextAppend,
+  createLiveSessionContextAppend,
   createLiveSessionHistory,
   formatLiveVoiceTranscriptContext,
   LiveVoiceTranscriptLedger,
@@ -17,6 +18,7 @@ export interface LiveVoiceTaskResult { text: string; }
 export interface LiveVoiceController {
   sendCommentary(delegationId: string, content: string): void;
   sendProgress(delegationId: string, content: string): void;
+  sendSessionContext(content: string): void;
 }
 export interface LiveVoiceSessionOptions {
   baseUrl: string;
@@ -205,6 +207,12 @@ export class LiveVoiceSession implements LiveVoiceController {
     channel.send(JSON.stringify(createLiveContextAppend(
       "session.thinking.append", delegationId, content, this.nextEventId(),
     )));
+  }
+
+  sendSessionContext(content: string): void {
+    const channel = this.channel;
+    if (!channel || channel.readyState !== "open" || !content.trim()) return;
+    channel.send(JSON.stringify(createLiveSessionContextAppend(content, this.nextEventId())));
   }
 
   async stop(): Promise<void> {

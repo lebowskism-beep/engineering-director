@@ -50,12 +50,29 @@ export function parseStoredVoiceTranscript(value: string | null): LiveTranscript
 
 export const LIVE_VOICE_TASK_CONTEXT_PREFIX = "Agent task status context (last known, not a live guarantee): ";
 
+export function formatLiveVoiceTaskContext(content: string): string {
+  const normalized = Array.from(content.trim()).slice(-1_000).join("");
+  return normalized ? LIVE_VOICE_TASK_CONTEXT_PREFIX + normalized : "";
+}
+
+export function createLiveSessionContextAppend(
+  content: string,
+  eventId: string,
+): Record<string, unknown> {
+  return {
+    type: "session.thinking.append",
+    event_id: eventId,
+    delegation_id: null,
+    content: truncateLiveContext(content),
+  };
+}
+
 export function appendLiveVoiceTaskContext(
   current: LiveTranscriptDelta[],
   content: string,
 ): LiveTranscriptDelta[] {
-  const normalized = Array.from(content.trim()).slice(-1_000).join("");
-  if (!normalized) return current;
+  const formatted = formatLiveVoiceTaskContext(content);
+  if (!formatted) return current;
   const withoutPreviousStatus = current.filter(
     (fragment) => !fragment.text.startsWith(LIVE_VOICE_TASK_CONTEXT_PREFIX),
   );
@@ -65,7 +82,7 @@ export function appendLiveVoiceTaskContext(
     ...withoutPreviousStatus,
     {
       role: "assistant",
-      text: LIVE_VOICE_TASK_CONTEXT_PREFIX + normalized,
+      text: formatted,
       startMs: offset,
       endMs: offset,
     },

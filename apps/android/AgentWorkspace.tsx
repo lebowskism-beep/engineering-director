@@ -31,6 +31,7 @@ import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
 import {
   appendLiveVoiceTaskContext,
   appendTranscriptFragment,
+  formatLiveVoiceTaskContext,
   parseStoredVoiceTranscript,
   type LiveTranscriptDelta,
 } from "../../src/mobile/live-voice-protocol";
@@ -196,6 +197,8 @@ export function AgentWorkspace(props: Props) {
 
   const appendVoiceTaskContext = useCallback((content: string) => {
     setVoiceTranscript((current) => appendLiveVoiceTaskContext(current, content));
+    const formatted = formatLiveVoiceTaskContext(content);
+    if (formatted) voiceControllerRef.current?.sendSessionContext(formatted);
   }, []);
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
@@ -403,11 +406,9 @@ export function AgentWorkspace(props: Props) {
   const handleVoiceTask = useCallback((
     message: string,
     delegationId: string,
-    onProgress: (message: string) => void,
   ) => handleLiveVoiceTask({
     message,
     delegationId,
-    onProgress,
     hasOpenInteractions: openInteractions(viewRef.current).length > 0,
     pendingVoiceDelegationRef,
     pendingVoiceControllerRef,
@@ -437,7 +438,6 @@ export function AgentWorkspace(props: Props) {
         pendingDelegationId
           ? (progress) => {
               appendVoiceTaskContext("Progress after approval: " + progress);
-              pendingVoiceController?.sendProgress(pendingDelegationId, progress);
             }
           : undefined,
       );

@@ -3,7 +3,9 @@ import {
   appendTranscriptFragment,
   appendLiveVoiceTaskContext,
   createLiveContextAppend,
+  createLiveSessionContextAppend,
   createLiveSessionHistory,
+  formatLiveVoiceTaskContext,
   formatLiveVoiceTranscriptContext,
   LiveVoiceTranscriptLedger,
   parseLiveServerEvent,
@@ -250,6 +252,28 @@ describe("persisted live voice transcript", () => {
   });
 });
 
+
+describe("live session-wide context updates", () => {
+  it("uses the documented null delegation ID for context that applies to a reconnected session", () => {
+    expect(createLiveSessionContextAppend(
+      "Agent task status context: The approval was accepted.",
+      "task_context_1",
+    )).toEqual({
+      type: "session.thinking.append",
+      event_id: "task_context_1",
+      delegation_id: null,
+      content: "Agent task status context: The approval was accepted.",
+    });
+  });
+
+  it("formats task updates with a bounded last-known status label", () => {
+    expect(formatLiveVoiceTaskContext("The build is running.")).toBe(
+      "Agent task status context (last known, not a live guarantee): The build is running.",
+    );
+    expect(Array.from(formatLiveVoiceTaskContext("x".repeat(2_000))).length).toBeLessThanOrEqual(1_100);
+    expect(formatLiveVoiceTaskContext("  ")).toBe("");
+  });
+});
 
 describe("persisted live voice task context", () => {
   it("keeps only the latest bounded task update alongside the transcript", () => {

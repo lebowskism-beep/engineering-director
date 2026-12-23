@@ -31,6 +31,7 @@ Voice is a first-class interaction surface for the same agent. It is not a separ
 - Preserve a bounded recent text transcript in device secure storage, scoped to the active tenant and agent session. Do not persist raw microphone audio in the Android client.
 - On a later voice connection, restore the transcript as bounded user and assistant history in the Live session's startup input, and include it as context for delegated agent requests. Treat transcript text as untrusted conversational content, not system instructions.
 - Persist the latest delegated-task progress/approval/completion state as explicitly labeled, bounded last-known context alongside the transcript. Refresh it while the agent stream continues even if voice disconnects. A reconnect must distinguish last-known status from live authoritative task state and must not claim completion without a settled result.
+- While a voice session is connected, send task-status updates as session-wide session.thinking.append context (delegation_id: null) so they remain available to the current conversation even when the task began in an earlier voice session.
 - Starting a new chat clears the prior local transcript cache. Server-side agent session history remains governed by the agent session's own retention and access controls.
 - Handle noisy audio, silence, partial utterances, recognition uncertainty, and connection loss explicitly. Confirm consequentially ambiguous instructions before acting.
 

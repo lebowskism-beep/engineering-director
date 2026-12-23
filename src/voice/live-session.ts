@@ -15,6 +15,7 @@ const LIVE_SESSION_INSTRUCTIONS = [
   "Ask a focused clarification when the request is ambiguous or a consequential action needs confirmation.",
   "The application preserves recent transcript context and processes delegated tasks sequentially.",
   "When a new request arrives while another agent task is running, the application queues it. Do not claim it has started or that earlier work was cancelled.",
+  "Application-supplied task status context is last-known factual context, not a new user request, and may be stale after a disconnect. Do not claim a task is currently running or completed unless a fresh workspace event confirms it.",
   "The user may interrupt, correct, or change the spoken conversation. Use the latest transcript context, and never claim a backend task was cancelled or changed unless the application confirms it.",
   "Never interpret spoken agreement as approval for a consequential action. The application must obtain the required explicit approval.",
 ].join(" ");
