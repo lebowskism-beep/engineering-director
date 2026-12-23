@@ -43,3 +43,12 @@ The registration service is not yet connected to the server-side project registr
 ## Verification
 
 The unit tests cover successful selection, picker cancellation, descriptor path escape, symlink rejection, duplicate registration, persistence failure, and malformed picker paths. Full TypeScript/unit/build/CI verification is pending for the implementation commit.
+
+
+## Revalidation before reuse
+
+The service also exports `verifyRegisteredLocalUnrealProject`. Before each local operation, callers should reload a registration from the trusted local store and invoke this verifier rather than treating a prior successful check as a permanent grant.
+
+The verifier checks the canonical root path, directory type, device and inode identity captured at registration, and re-runs the bounded project reader. It rejects a replaced or redirected root and unavailable/invalid project descriptors. This detects common root replacement and symlink changes, but does not eliminate filesystem time-of-check/time-of-use races. A native companion still needs OS-level isolation and should open/use project resources through the constrained reader/provider rather than trusting cached paths.
+
+Additional tests cover successful revalidation and rejection after the registered root is deleted and recreated.
