@@ -151,7 +151,7 @@ describe("native Neon OAuth PKCE client", () => {
     const context = createOptions({
       openAuthorizationSession: vi.fn(async () => ({
         type: "success" as const,
-        url: appCallbackUri + "?code=code&state=random-value-1&iss=https%3A%2F%2Fattacker.example.test",
+        url: appCallbackUri + "?code=code&state=state_" + "s".repeat(43) + "&iss=https%3A%2F%2Fattacker.example.test",
       })),
     });
     const auth = createNeonMobileAuthClient(context.options);
