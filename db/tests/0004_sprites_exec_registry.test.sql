@@ -48,7 +48,7 @@ INSERT INTO app.sprites_exec_processes (
   'starting'
 );
 
-DO $
+DO $$
 DECLARE
   affected integer;
 BEGIN
