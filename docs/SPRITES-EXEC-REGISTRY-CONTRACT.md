@@ -1,6 +1,6 @@
 # Sprites exec registry transaction contract
 
-Status: design contract. Migration `0004_sprites_exec_registry.sql` defines the metadata table, but no runtime repository or Sprites process adapter is connected. Do not treat this document as implemented behavior.
+Status: repository implemented, provider adapter not connected. Migration `0004_sprites_exec_registry.sql` defines the metadata table, and `src/db/sprites-exec-registry.ts` implements the scoped SQL operations. Unit tests use a mocked database client; they do not yet prove real PostgreSQL concurrency or migration behavior. No Sprites process adapter is connected. Do not treat this as end-to-end process recovery.
 
 ## Scope and invariants
 
