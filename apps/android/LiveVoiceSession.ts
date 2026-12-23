@@ -10,7 +10,7 @@ import {
 } from "../../src/mobile/live-voice-protocol";
 
 export type LiveVoiceStatus =
-  | "idle" | "connecting" | "listening" | "reconnecting" | "closing" | "error";
+  | "idle" | "connecting" | "listening" | "speaking" | "reconnecting" | "closing" | "error";
 export interface LiveVoiceTaskResult { text: string; }
 export interface LiveVoiceController {
   sendCommentary(delegationId: string, content: string): void;
@@ -243,6 +243,18 @@ export class LiveVoiceSession implements LiveVoiceController {
     if (event.type === "session.started") {
       this.options.onStatus("listening");
       this.resolveStarted?.();
+      return;
+    }
+    if (event.type === "response.created") {
+      this.options.onStatus("speaking");
+      return;
+    }
+    if (event.type === "response.done") {
+      if (!this.stopping) this.options.onStatus("listening");
+      return;
+    }
+    if (event.type === "input_audio_buffer.speech_started") {
+      this.options.onStatus("listening");
       return;
     }
     if (event.type === "session.closed") {

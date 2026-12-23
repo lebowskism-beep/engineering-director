@@ -25,6 +25,7 @@ const STATUS_LABELS: Record<LiveVoiceStatus, string> = {
   idle: "Voice off",
   connecting: "Connecting to voice…",
   listening: "Listening",
+  speaking: "Speaking",
   reconnecting: "Reconnecting…",
   closing: "Disconnecting…",
   error: "Voice unavailable",
