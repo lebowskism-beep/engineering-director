@@ -191,5 +191,5 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Track submitted responses separately from final interaction settlement so the UI cannot resubmit an answer while Eve is still processing it.
 - [x] Require the authoritative `interaction.settled` event before displaying the final outcome.
 - [x] Latest platform CI run #51256139771 passed, including typecheck, unit tests, application builds, self-hosted runtime checks, durable Workflow execution, and process-restart recovery.
-- [ ] Android CI run #51256688938 is still compiling the debug APK; do not claim the new approval UI is APK-build-verified until artifact upload succeeds. A prior APK from commit `5d9deb90` exists but predates the approval/question UI.
+- [x] Android CI run #51256688938 passed the complete pipeline, including Gradle `assembleDebug` and artifact upload for the native approval/question UI. Artifact `engineering-director-android-debug` is 48,884,533 bytes, SHA-256 `9fff9360ebb32fc3e593d328ce9e95ce18086b51d3ad3882ace07016c2ac9f2b`, and expires 2027-01-06.
 - [ ] Install on a physical Android device and verify real approval, denial, question, free-text, interruption, and app-restart flows.
