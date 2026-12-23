@@ -151,6 +151,18 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
       .resolves.toEqual({ ok: false, reason: "invalid_tenant" });
   });
 
+  it("does not refresh last-seen for an invalid companion signature", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const valid = signUnrealBridgeRequest(pollRequest(), keys.privateKeyPem);
+    const tampered = { ...valid, signature: "A".repeat(86) };
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, tampered, now))
+      .resolves.toEqual({ ok: false, reason: "invalid_signature" });
+    expect(db.query).toHaveBeenCalledTimes(1);
+  });
+
   it("denies inactive or revoked device identities before signature processing", async () => {
     const keys = createUnrealBridgeDeviceKeyPair();
     const signed = signUnrealBridgeRequest(registrationRequest(), keys.privateKeyPem);
