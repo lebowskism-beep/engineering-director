@@ -1,6 +1,6 @@
+use crate::pairing::signing_key_from_bytes;
 use anyhow::{bail, Context, Result};
 use ed25519_dalek::SigningKey;
-use crate::pairing::signing_key_from_bytes;
 use keyring::Entry;
 use uuid::Uuid;
 use zeroize::Zeroize;
