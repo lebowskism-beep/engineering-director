@@ -54,7 +54,7 @@ function createOptions(overrides: Record<string, unknown> = {}) {
       expires_in: 3600,
     }),
   );
-  const openAuthorizationSession = vi.fn(async (url: string) => createAuthorizationResult(url));
+  const openAuthorizationSession = vi.fn(async (url: string, _returnUrl: string) => createAuthorizationResult(url));
   const now = vi.fn(() => 1_800_000_000_000);
   return {
     options: {
