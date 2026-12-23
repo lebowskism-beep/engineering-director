@@ -180,3 +180,15 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Verify compile, Android APK build, and end-to-end live Preview session against the deployed backend. CI runs #51252317558 and #51252317736 are pending/queued.
 - [ ] Add native approval/question decision controls. Until implemented, the app explicitly identifies pending interactions and directs users to the web client rather than implying the decision was made.
 - [ ] Add session history/listing, reconnect UX, structured tool output, and real device testing.
+
+
+## Native Android human-in-the-loop controls (2026-12-23)
+
+- [x] Render native approval and question cards from Eve's durable session projection.
+- [x] Submit approve/deny, structured option, and free-text answers through the pinned Eve Client SDK using the original interaction ID.
+- [x] Rebuild pending interactions from session snapshots after app restoration; keep sign-in interactions on their separate authentication path.
+- [x] Track submitted responses separately from final interaction settlement so the UI cannot resubmit an answer while Eve is still processing it.
+- [x] Require the authoritative `interaction.settled` event before displaying the final outcome.
+- [x] Latest platform CI run #51256139771 passed, including typecheck, unit tests, application builds, self-hosted runtime checks, durable Workflow execution, and process-restart recovery.
+- [ ] Latest Android CI run #51256139828 is still compiling the debug APK; do not claim the new approval UI is APK-build-verified until artifact upload succeeds.
+- [ ] Install on a physical Android device and verify real approval, denial, question, free-text, interruption, and app-restart flows.
