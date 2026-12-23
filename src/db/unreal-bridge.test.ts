@@ -3,6 +3,7 @@ import {
   consumeUnrealBridgeNonce,
   findActiveUnrealBridgeDevicePublicKey,
   hasActiveUnrealBridgeProjectDiscoveryGrant,
+  pruneExpiredUnrealBridgeNonces,
 } from "./unreal-bridge.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
@@ -105,6 +106,33 @@ describe("Unreal bridge database authorization", () => {
     await expect(hasActiveUnrealBridgeProjectDiscoveryGrant(client.asClient, {
       tenantId, deviceId: "bad", projectId, grantId,
     })).rejects.toThrow("valid scoped IDs");
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Unreal bridge nonce retention", () => {
+  it("prunes only a bounded batch of expired nonce rows", async () => {
+    const client = createClient([{ device_id: deviceId }, { device_id: deviceId }], 2);
+    await expect(pruneExpiredUnrealBridgeNonces(client.asClient, 250)).resolves.toBe(2);
+    const [sql, values] = client.query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("expires_at <= now()");
+    expect(sql).toContain("FOR UPDATE SKIP LOCKED");
+    expect(sql).toContain("ORDER BY expires_at ASC");
+    expect(sql).toContain("DELETE FROM app.unreal_bridge_request_nonces");
+    expect(values).toEqual([250]);
+  });
+
+  it("returns zero when no expired nonce rows are available", async () => {
+    const client = createClient([], 0);
+    await expect(pruneExpiredUnrealBridgeNonces(client.asClient)).resolves.toBe(0);
+  });
+
+  it("rejects invalid or excessive cleanup batch sizes before querying", async () => {
+    const client = createClient([]);
+    for (const batchSize of [0, -1, 1.5, Number.NaN, 5_001]) {
+      await expect(pruneExpiredUnrealBridgeNonces(client.asClient, batchSize)).rejects.toThrow(RangeError);
+    }
     expect(client.query).not.toHaveBeenCalled();
   });
 });
