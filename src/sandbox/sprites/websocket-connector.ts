@@ -115,6 +115,7 @@ function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<Sprites
   let ended = false;
 
   function push(event: SpritesExecSocketEventOrClose): void {
+    if (ended) return;
     const waiter = waiters.shift();
     if (waiter) waiter({ done: false, value: event });
     else queue.push(event);
@@ -148,8 +149,8 @@ function createSocketEvents(socket: SpritesWebSocketLike): AsyncIterable<Sprites
   socket.addEventListener("error", (event) => {
     push({
       type: "close",
-      code: 1011,
-      reason: event.message || "Sprites WebSocket transport error.",
+      code: 1013,
+      reason: "Sprites WebSocket transport error.",
     });
     end();
     socket.close();
@@ -217,6 +218,10 @@ export function createSpritesWebSocketConnector(
       ? `sprites/${encodeURIComponent(request.spriteName)}/exec`
       : `sprites/${encodeURIComponent(request.spriteName)}/exec/${encodeURIComponent(request.sessionId)}`;
     const url = new URL(path, `${API_BASE_URL}/`);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("stdin", "true");
+    url.searchParams.set("detachable", "true");
+    url.searchParams.set("tty", "false");
     if (request.sessionId === undefined) {
       const env = Object.entries(request.env ?? {});
       if (env.length > 0 && !options.allowEnvironmentInQuery) {
@@ -234,11 +239,11 @@ export function createSpritesWebSocketConnector(
       }
       // Eve supplies a Bash script. Pass it as one argument rather than
       // interpolating user-controlled values into the transport URL structure.
+      url.searchParams.set("path", "/bin/bash");
       url.searchParams.append("cmd", "/bin/bash");
       url.searchParams.append("cmd", "-lc");
       url.searchParams.append("cmd", request.command!);
       url.searchParams.set("dir", request.workingDirectory!);
-      url.searchParams.set("tty", "false");
       for (const [key, value] of env) {
         url.searchParams.append("env", `${key}=${value}`);
       }
