@@ -115,6 +115,12 @@ describe("read-only Unreal project discovery", () => {
       descriptorText: "{}",
       files: Array.from({ length: 100_001 }, (_, index) => `Content/${index}.uasset`),
     })).toMatchObject({ ok: false, reason: "input_too_large" });
+
+    expect(discoverUnrealProject({
+      projectPath: "Game.uproject",
+      descriptorText: "{}",
+      files: ["x".repeat(16 * 1024 * 1024 + 1)],
+    })).toMatchObject({ ok: false, reason: "input_too_large" });
   });
 
   it("rejects malformed JSON and non-object descriptors", () => {
