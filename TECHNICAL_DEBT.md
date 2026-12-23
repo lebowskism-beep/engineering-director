@@ -29,7 +29,7 @@ This register reflects the implementation on feat/product-app as of 2026-12-22. 
 
 | ID | Resolution | Evidence |
 |---|---|---|
-| TD-011 | Application schema migrations 0001, 0002, and 0003 are applied and checksum-verified on the isolated Neon Preview branch. Production remains unchanged. | Neon branch migration and catalog verification recorded in ARCHITECTURE.md and CHANGELOG.md |
+| TD-011 | Application schema migrations are **not applied** to the isolated Neon Preview branch. The latest live read-only inspection found no `app` schema, migration ledger, or application tables. Production remains unchanged. | Live Neon catalog inspection on 2026-12-23; apply reviewed migrations only after confirming the isolated Preview target and recovery boundary |
 | TD-012 | The customer-facing Next.js application shell, Neon Managed Better Auth client/proxy, tenant/workspace APIs, repository picker, model preferences, and Eve chat/session UI are implemented. | Current feature-branch source and CI run #1941; live authenticated browser flow remains a release gate |
 
 ## Operational boundaries
