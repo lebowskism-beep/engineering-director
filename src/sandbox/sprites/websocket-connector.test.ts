@@ -26,16 +26,17 @@ function fakeFetch() {
 
 function fakeSocket() {
   const listeners = new Map<string, (event?: unknown) => void>();
+  const sent: Uint8Array[] = [];
   const socket = {
     readyState: 1,
     binaryType: "blob",
     addEventListener: vi.fn((type: string, listener: (event?: unknown) => void) => {
       listeners.set(type, listener);
     }),
-    send: vi.fn(),
+    send: vi.fn((data: Uint8Array) => sent.push(new Uint8Array(data))),
     close: vi.fn(),
   } as unknown as SpritesWebSocketLike;
-  return { socket, listeners };
+  return { socket, listeners, sent };
 }
 
 describe("Sprites authenticated WebSocket connector", () => {
@@ -307,9 +308,7 @@ describe("Sprites authenticated WebSocket connector", () => {
     setTimeout(() => { bufferedAmount = 0; }, 10);
     await sending;
 
-    const frames = (fake.socket.send as ReturnType<typeof vi.fn>).mock.calls.map(
-      ([frame]) => frame as Uint8Array,
-    );
+    const frames = fake.sent;
     expect(frames).toHaveLength(2);
     expect(frames[0]?.byteLength).toBe(256 * 1024 + 1);
     expect(frames[1]?.byteLength).toBe(44 * 1024 + 1);
