@@ -249,4 +249,72 @@ describe("Sprites authenticated WebSocket connector", () => {
     await expect(handle.opened).resolves.toBeUndefined();
   });
 
+
+  it("bounds queued output and requests a replayable reconnect under backpressure", async () => {
+    const fake = fakeSocket();
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => ({ socket: fake.socket, opened: Promise.resolve() })),
+      fetch: fakeFetch(),
+    });
+    const connected = await connector.connect({
+      spriteName: `ed-${"f".repeat(40)}`,
+      command: "true",
+      workingDirectory: "/workspace",
+    });
+    const first = new Uint8Array(700 * 1024);
+    first[0] = 1;
+    const second = new Uint8Array(700 * 1024);
+    second[0] = 1;
+    fake.listeners.get("message")?.({ data: first });
+    fake.listeners.get("message")?.({ data: second });
+
+    const iterator = connected.events[Symbol.asyncIterator]();
+    const queued = await iterator.next();
+    const reconnect = await iterator.next();
+    expect(queued.value).toMatchObject({ type: "message" });
+    expect(reconnect.value).toMatchObject({
+      type: "close",
+      code: 1013,
+      reason: "client_backpressure",
+    });
+    expect(fake.socket.close).toHaveBeenCalledWith(1013, "client_backpressure");
+  });
+
+  it("splits large stdin writes into bounded frames and waits for socket drain", async () => {
+    const fake = fakeSocket();
+    let bufferedAmount = 600 * 1024;
+    Object.defineProperty(fake.socket, "bufferedAmount", {
+      get: () => bufferedAmount,
+    });
+    const connector = createSpritesWebSocketConnector({
+      token: "server-secret",
+      webSocketFactory: vi.fn(() => ({ socket: fake.socket, opened: Promise.resolve() })),
+      fetch: fakeFetch(),
+    });
+    const connected = await connector.connect({
+      spriteName: `ed-${"9".repeat(40)}`,
+      command: "true",
+      workingDirectory: "/workspace",
+    });
+    const payload = new Uint8Array(300 * 1024);
+    payload.fill(7);
+    const encoded = new Uint8Array(payload.byteLength + 1);
+    encoded[0] = 0;
+    encoded.set(payload, 1);
+    const sending = connected.send(encoded);
+    setTimeout(() => { bufferedAmount = 0; }, 10);
+    await sending;
+
+    const frames = (fake.socket.send as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([frame]) => frame as Uint8Array,
+    );
+    expect(frames).toHaveLength(2);
+    expect(frames[0]?.byteLength).toBe(256 * 1024 + 1);
+    expect(frames[1]?.byteLength).toBe(44 * 1024 + 1);
+    expect(frames.every((frame) => frame[0] === 0)).toBe(true);
+    const actual = Buffer.concat(frames.map((frame) => Buffer.from(frame.subarray(1))));
+    expect(actual).toEqual(Buffer.from(payload));
+  });
+
 });
