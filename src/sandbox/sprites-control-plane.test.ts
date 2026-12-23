@@ -22,28 +22,21 @@ function sprite(name: string, status: string = "cold") {
 
 describe("Sprites stopped-create and deny-all gate", () => {
   it("creates stopped, applies and reads back deny-all before starting", async () => {
-    let createdName = "";
-    const calls: string[] = [];
-    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
-      const url = new URL(String(input));
-      const path = url.pathname;
+    let name = "";
+    let externalGroupId = "";
+    const api = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
       const method = init?.method ?? "GET";
-      calls.push(`${method} ${path}`);
-
       if (method === "POST" && path === "/v1/sprites") {
         const body = JSON.parse(String(init?.body));
-        createdName = body.name;
+        name = body.name;
+        externalGroupId = body.external_group_id;
         expect(body.start).toBe(false);
-        return response(201, {
-          ...sprite(body.name),
-          external_group_id: body.external_group_id,
-        });
+        expect(body.labels).toContain("engineering-director-managed");
+        return response(201, { ...sprite(name), external_group_id: externalGroupId });
       }
-      if (method === "GET" && path === `/v1/sprites/${createdName}`) {
-        return response(200, {
-          ...sprite(createdName, "running"),
-          external_group_id: "engineering-director:" + "x".repeat(64),
-        });
+      if (method === "GET" && path === `/v1/sprites/${name}`) {
+        return response(200, { ...sprite(name, "running"), external_group_id: externalGroupId });
       }
       if (method === "POST" && path.endsWith("/policy/network")) {
         expect(JSON.parse(String(init?.body))).toEqual({ rules: [{ domain: "*", action: "deny" }] });
@@ -56,55 +49,17 @@ describe("Sprites stopped-create and deny-all gate", () => {
       return response(500, { error: "unexpected request" });
     });
 
-    // The fake create response supplies the exact external ID the deterministic name encodes.
-    const originalFetch = fetcher;
-    const wrapped = vi.fn<typeof fetch>(async (input, init) => {
-      const result = await originalFetch(input, init);
-      if (String(input).endsWith("/v1/sprites") && result.status === 201) {
-        const body = await result.json() as Record<string, unknown>;
-        return response(201, body);
-      }
-      return result;
-    });
-
-    // Use a stateful API fixture with the deterministic ownership ID copied from the create request.
-    let externalGroupId = "";
-    const api = vi.fn<typeof fetch>(async (input, init) => {
-      const url = new URL(String(input));
-      const path = url.pathname;
-      const method = init?.method ?? "GET";
-      if (method === "POST" && path === "/v1/sprites") {
-        const body = JSON.parse(String(init?.body));
-        createdName = body.name;
-        externalGroupId = body.external_group_id;
-        expect(body.start).toBe(false);
-        return response(201, { ...sprite(createdName), external_group_id: externalGroupId });
-      }
-      if (method === "GET" && path === `/v1/sprites/${createdName}`) {
-        return response(200, { ...sprite(createdName, "running"), external_group_id: externalGroupId });
-      }
-      if (method === "POST" && path.endsWith("/policy/network")) {
-        expect(JSON.parse(String(init?.body))).toEqual({ rules: [{ domain: "*", action: "deny" }] });
-        return response(200, { rules: [{ domain: "*", action: "deny" }] });
-      }
-      if (method === "GET" && path.endsWith("/policy/network")) {
-        return response(200, { rules: [{ domain: "*", action: "deny" }] });
-      }
-      if (method === "POST" && path.endsWith("/start")) return response(200, undefined, "");
-      return response(500);
-    });
-
     const control = createSecureSpriteControlPlane({ token: "test-token", fetch: api });
     const result = await control.ensureReady(identity);
     expect(result.status).toBe("running");
-    const createIndex = api.mock.calls.findIndex(call => String(call[0]).endsWith("/v1/sprites") && call[1]?.method === "POST");
-    const policySetIndex = api.mock.calls.findIndex(call => String(call[0]).endsWith("/policy/network") && call[1]?.method === "POST");
+    const createIndex = api.mock.calls.findIndex(call =>
+      String(call[0]).endsWith("/v1/sprites") && call[1]?.method === "POST");
+    const policySetIndex = api.mock.calls.findIndex(call =>
+      String(call[0]).endsWith("/policy/network") && call[1]?.method === "POST");
     const startIndex = api.mock.calls.findIndex(call => String(call[0]).endsWith("/start"));
-    expect(createIndex).toBeGreaterThanOrEqual(0);
     expect(policySetIndex).toBeGreaterThan(createIndex);
     expect(startIndex).toBeGreaterThan(policySetIndex);
-    expect(calls).toBeDefined();
-    expect(wrapped).toBeDefined();
+    expect(api.mock.calls.every(call => new URL(String(call[0])).protocol === "https:")).toBe(true);
   });
 
   it("does not start when the provider refuses the deny-all policy", async () => {
