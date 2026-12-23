@@ -15,7 +15,7 @@ describe("Neon Managed Better Auth verification", () => {
   let wrongAudienceToken: string;
 
   beforeAll(async () => {
-    vi.stubEnv("NEON_AUTH_BASE_URL", issuer);
+    vi.stubEnv("NEON_AUTH_BASE_URL", authBaseUrl);
     const { publicKey, privateKey } = await generateKeyPair("EdDSA");
     const jwk = await exportJWK(publicKey);
     jwks = createLocalJWKSet({
