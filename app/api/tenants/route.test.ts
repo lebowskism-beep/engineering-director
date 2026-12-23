@@ -114,7 +114,15 @@ describe("tenant API", () => {
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
+  it("rejects an originless organization write without bearer authentication", async () => {
+    const response = await POST(request("POST", { includeOrigin: false }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
   it("allows a native first-tenant bootstrap with a bearer token and no browser Origin", async () => {
+    mocks.client.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
     const response = await POST(request("POST", {
       headers: { authorization: "Bearer native-access-token" },
       includeOrigin: false,
