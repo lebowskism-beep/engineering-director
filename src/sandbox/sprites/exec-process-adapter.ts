@@ -121,7 +121,7 @@ interface ByteChannel {
   error(error: unknown): void;
 }
 
-function createByteChannel(maxQueuedBytes = 1024 * 1024): ByteChannel {
+function createByteChannel(maxQueuedBytes = 1024 * 1024, onCancel?: () => void): ByteChannel {
   const queue: Uint8Array[] = [];
   let queuedBytes = 0;
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -159,6 +159,7 @@ function createByteChannel(maxQueuedBytes = 1024 * 1024): ByteChannel {
       queuedBytes = 0;
       for (const wake of spaceWaiters) wake();
       spaceWaiters = [];
+      onCancel?.();
     },
   }, { highWaterMark: 1 });
 
@@ -166,19 +167,18 @@ function createByteChannel(maxQueuedBytes = 1024 * 1024): ByteChannel {
     stream,
     async push(data) {
       if (closed || failure !== undefined || data.byteLength === 0) return;
-      if (data.byteLength > maxQueuedBytes) {
-        throw new SpritesExecAdapterError(
-          "provider_failed",
-          "A Sprites output frame exceeded the bounded stream buffer.",
-        );
+      // Split large provider frames so the bounded queue never requires one
+      // frame to fit entirely inside its backpressure budget.
+      for (let offset = 0; offset < data.byteLength; offset += 64 * 1024) {
+        const chunk = data.subarray(offset, Math.min(offset + 64 * 1024, data.byteLength));
+        while (!closed && failure === undefined && queuedBytes + chunk.byteLength > maxQueuedBytes) {
+          await new Promise<void>((resolve) => spaceWaiters.push(resolve));
+        }
+        if (closed || failure !== undefined) return;
+        queue.push(chunk.slice());
+        queuedBytes += chunk.byteLength;
+        flush();
       }
-      while (!closed && failure === undefined && queuedBytes + data.byteLength > maxQueuedBytes) {
-        await new Promise<void>((resolve) => spaceWaiters.push(resolve));
-      }
-      if (closed || failure !== undefined) return;
-      queue.push(data.slice());
-      queuedBytes += data.byteLength;
-      flush();
     },
     close() {
       closed = true;
@@ -346,8 +346,8 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     signal?: AbortSignal,
     stdinEnabled = false,
   ): SpritesExecProcess {
-    const stdout = createByteChannel();
-    const stderr = createByteChannel();
+    const stdout = createByteChannel(1024 * 1024, () => { void kill().catch(() => undefined); });
+    const stderr = createByteChannel(1024 * 1024, () => { void kill().catch(() => undefined); });
     let activeSocket: SpritesExecSocket | undefined = socket;
     let currentRecord = record;
     let killed = false;
