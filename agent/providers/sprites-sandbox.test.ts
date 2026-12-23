@@ -3,7 +3,7 @@ import type { SandboxPrepareContext, SandboxSessionContext } from "eve/sandbox/p
 import type { WorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import type { SpritesExecProcess, SpritesExecProcessInput } from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { ManagedSpriteGoneError, type ManagedSprite, type SecureSpriteControlPlane } from "../../src/sandbox/sprites/control-plane.js";
-import { createSpritesSandboxImplementation, SPRITES_WORKSPACE_ROOT } from "./sprites.js";
+import { createSpritesSandboxImplementation, SPRITES_WORKSPACE_ROOT } from "./sprites-sandbox.js";
 
 function stream(bytes = new Uint8Array()): ReadableStream<Uint8Array> {
   return new ReadableStream({ start(controller) { if (bytes.byteLength) controller.enqueue(bytes); controller.close(); } });
