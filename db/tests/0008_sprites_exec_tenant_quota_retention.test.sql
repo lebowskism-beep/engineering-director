@@ -46,15 +46,22 @@ INSERT INTO app.sprites_exec_processes (
   'engineering-director:tenant-quota-test'
 );
 
+-- Seed more than one prune batch, then expire all rows together.
+-- This verifies that the insert trigger drains multiple bounded batches.
 INSERT INTO app.sprites_exec_output_chunks (
   tenant_id, eve_session_id, provider_process_id,
-  chunk_sequence, start_offset, end_offset, channel, chunk_bytes, expires_at
-) VALUES (
+  chunk_sequence, start_offset, end_offset, channel, chunk_bytes
+)
+SELECT
   '91000000-0000-4000-8000-000000000008',
   'sprites-tenant-quota-session',
   '95000000-0000-4000-8000-000000000008',
-  0, 0, 1, 'stdout', decode('41', 'hex'), now() - interval '1 second'
-);
+  sequence, sequence, sequence + 1, 'stdout', decode('41', 'hex')
+FROM generate_series(0, 1000) AS generated(sequence);
+
+UPDATE app.sprites_exec_output_chunks
+SET expires_at = now() - interval '1 second'
+WHERE tenant_id = '91000000-0000-4000-8000-000000000008';
 
 INSERT INTO app.sprites_exec_output_chunks (
   tenant_id, eve_session_id, provider_process_id,
@@ -63,7 +70,7 @@ INSERT INTO app.sprites_exec_output_chunks (
   '91000000-0000-4000-8000-000000000008',
   'sprites-tenant-quota-session',
   '95000000-0000-4000-8000-000000000008',
-  1, 1, 2, 'stderr', decode('42', 'hex')
+  1001, 1001, 1002, 'stderr', decode('42', 'hex')
 );
 
 DO $$

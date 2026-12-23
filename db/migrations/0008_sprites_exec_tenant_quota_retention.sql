@@ -67,8 +67,15 @@ SET search_path = app, pg_temp
 AS $$
 DECLARE
   reserved_bytes bigint;
+  deleted_rows integer;
 BEGIN
-  PERFORM app.prune_expired_sprites_exec_output_chunks(NEW.tenant_id, 1000);
+  -- Drain successive bounded batches. A single batch could leave enough expired
+  -- chunks behind to cause a false quota rejection for this new output.
+  LOOP
+    SELECT app.prune_expired_sprites_exec_output_chunks(NEW.tenant_id, 1000)
+      INTO deleted_rows;
+    EXIT WHEN deleted_rows < 1000;
+  END LOOP;
 
   INSERT INTO app.sprites_exec_output_usage AS usage_row (tenant_id, bytes_used)
   VALUES (NEW.tenant_id, octet_length(NEW.chunk_bytes))
