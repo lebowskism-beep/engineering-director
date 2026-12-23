@@ -1,0 +1,63 @@
+# Unreal Engine Installation Discovery
+
+## Current capability
+
+The local Unreal discovery module can inspect Epic Games Launcher `.item` manifests and report installations whose engine metadata and platform editor binary are present. It is read-only: it does not launch Unreal Editor, compile projects, alter engine files, access project content, or invoke a shell.
+
+The discovery result means **detected**, not runnable, authorized, or verified. A binary's presence does not prove that it starts successfully or that a project can be built with it.
+
+## Default manifest locations
+
+`getDefaultUnrealEngineManifestDirectories()` supplies the conventional Epic Games Launcher manifest directory on:
+
+- Windows: `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`
+- macOS: `~/Library/Application Support/Epic/EpicGamesLauncher/Data/Manifests`
+
+Linux returns no default directory. Linux Unreal installations are commonly built from source and are not represented by one stable Epic Launcher `.item` directory. Linux source-build discovery is not implemented by this module.
+
+Callers can pass an explicitly selected manifest directory:
+
+```ts
+import {
+  discoverUnrealEngineInstallations,
+  getDefaultUnrealEngineManifestDirectories,
+} from "./engine-installation-discovery.js";
+
+const result = await discoverUnrealEngineInstallations({
+  manifestDirectories: getDefaultUnrealEngineManifestDirectories(),
+});
+
+for (const engine of result.installations) {
+  console.log(engine.version, engine.root, engine.editorExecutable);
+}
+
+for (const warning of result.warnings) {
+  console.warn(warning.code, warning.path);
+}
+```
+
+## Validation
+
+For each manifest, discovery:
+
+1. Requires a regular, bounded `.item` file and parses its JSON.
+2. Validates the Epic `AppName` version and absolute install location.
+3. Rejects symlinked install roots and checks canonical paths.
+4. Reads bounded `Engine/Build/Build.version` metadata and requires the major/minor version to agree with the launcher manifest.
+5. Checks the platform-specific Unreal Editor executable is a regular file inside the canonical engine root.
+6. Deduplicates installations by canonical root and sorts versions numerically.
+
+The scanner caps manifest count and file sizes, skips symlinked manifest entries, and returns warnings rather than aborting the entire scan when one installation is malformed or unavailable.
+
+## Security and limits
+
+- Manifest directories are caller-selected or derived from the conventional OS location. They are not an authorization grant to read project files.
+- The module does not execute the discovered editor binary.
+- The module does not prove that the installation can start, that its toolchain is installed, or that a particular project is compatible.
+- File identity checks and no-follow opens reduce symlink and replacement risks, but this utility is not an OS sandbox or a race-free security boundary.
+- Project access remains separately scoped to user-approved project roots through the future authenticated local companion.
+- Build/test execution and Blueprint or `.uasset` editing require separate allowlisted process controls and Unreal Editor integration. They are not implemented by engine discovery.
+
+## Next verification gate
+
+Before an installation can be marked runnable or verified, the local companion must invoke only the discovered, allowlisted editor executable with a typed, fixed argument schema, bounded execution time and logs, explicit user-granted capability, and no shell interpolation. A subsequent validation step must test the actual engine process and a controlled project build. Those gates remain future work.
