@@ -96,7 +96,7 @@ async fn pair(server_url: &str) -> Result<()> {
         "publicKeyPem": public_key,
         "proofSignature": proof,
     });
-    let mut body_bytes =
+    let body_bytes =
         serde_json::to_vec(&request_body).context("Could not encode the pairing request.")?;
     if let Some(secret) = request_body.get_mut("pairingSecret") {
         *secret = serde_json::Value::Null;
@@ -113,19 +113,17 @@ async fn pair(server_url: &str) -> Result<()> {
     let response = match client
         .post(endpoint)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(std::mem::take(&mut body_bytes))
+        .body(body_bytes)
         .send()
         .await
     {
         Ok(response) => response,
         Err(error) => {
-            body_bytes.zeroize();
             bail!(
                 "The pairing request outcome is unknown ({error}). The private key remains protected in the OS credential store under pending session {session_id}. Check the device list before retrying; if the server registered it, use recover --session-id {session_id} --device-id <device-id>."
             );
         }
     };
-    body_bytes.zeroize();
 
     if !response.status().is_success() {
         let status = response.status();
