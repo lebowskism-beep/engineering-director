@@ -13,8 +13,11 @@
 - [x] Implement the tenant/session/process-scoped SQL repository with idempotent process creation, session-info CAS, attachment leases, fencing versions, monotonic output-offset CAS, and terminal transitions.
 - [x] Add mocked repository contract tests for idempotency, lease winner/loser behavior, stale-owner fencing, offset monotonicity, pre-start failure, and duplicate terminal events.
 - [ ] Run concurrency and transaction tests against an isolated PostgreSQL/Neon Preview database; current tests mock the database client and do not prove live SQL concurrency.
-- [ ] Implement the injected Sprites WebSocket process adapter and byte-accurate reconnect tests.
-- [ ] Prove cancellation, output replay, file transfer, and 30-second recovery-window behavior before Eve provider integration.
+- [x] Implement the injected Sprites WebSocket process adapter with raw byte streams, durable session IDs, fenced leases, offset replay, reconnect, and remote cancellation.
+- [x] Add an authenticated Sprites 2 WebSocket connector for versioned exec/attach URLs, bearer headers, typed provider failures, and remote kill requests; the server-side WebSocket transport factory remains injected.
+- [x] Add connector tests for request construction, session attachment offsets, error classification, and missing-session cancellation.
+- [ ] Select and wire a server-side WebSocket transport that supports custom authorization headers; do not use browser WebSocket or put credentials in URL parameters.
+- [ ] Prove live cancellation, output replay, file transfer, and 30-second recovery-window behavior before Eve provider integration.
 - [ ] Apply no migration to Neon and provision no Fly resources until separately authorized.
 
 ## Phase 0: repository baseline
