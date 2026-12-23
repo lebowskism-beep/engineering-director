@@ -143,11 +143,14 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
     setState("sending");
     try {
       const result = await props.onSendTranscript(normalized);
-      const spokenReply = result.replyText.trim() || (
+      const fullReply = result.replyText.trim() || (
         result.interactionRequired
           ? "I need your approval or input. Please review the request on screen."
           : ""
       );
+      const spokenReply = fullReply.length > 1_200
+        ? fullReply.slice(0, 1_200) + ". The spoken response was shortened. See the transcript for the full answer."
+        : fullReply;
       if (spokenReply) {
         setState("speaking");
         await OfflineSpeechModule.speakAsync(spokenReply, localeTag);
@@ -194,9 +197,9 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
-          disabled={!canRecognize || state === "listening" || state === "processing"}
+          disabled={!canRecognize || state !== "idle"}
           onPress={() => void startListening()}
-          style={[styles.button, (!canRecognize || state === "listening" || state === "processing") && styles.disabled]}
+          style={[styles.button, (!canRecognize || state !== "idle") && styles.disabled]}
         >
           <Text style={styles.buttonText}>Start offline dictation</Text>
         </Pressable>
