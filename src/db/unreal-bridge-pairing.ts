@@ -198,12 +198,12 @@ export async function completeUnrealBridgePairingSession(
          AND status = 'pending'
          AND expires_at > to_timestamp($4::double precision / 1000.0)
          AND failed_attempts < $5
-       RETURNING tenant_id, user_subject
+       RETURNING tenant_id, user_subject, device_name
      )
      INSERT INTO app.unreal_bridge_devices (
-       id, tenant_id, user_subject, public_key_pem
+       id, tenant_id, user_subject, display_name, public_key_pem
      )
-     SELECT $2::uuid, consumed.tenant_id, consumed.user_subject, $3
+     SELECT $2::uuid, consumed.tenant_id, consumed.user_subject, consumed.device_name, $3
      FROM consumed
      RETURNING id`,
     [input.sessionId, input.deviceId, publicKeyPem, now, MAX_FAILED_PAIRING_ATTEMPTS],
