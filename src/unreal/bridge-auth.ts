@@ -137,12 +137,21 @@ export async function verifyUnrealBridgeSignedRequest(
     return { ok: false, reason: "invalid_public_key" };
   }
 
-  const valid = verify(
-    null,
-    Buffer.from(canonicalPayload(parsed.request), "utf8"),
-    publicKey,
-    Buffer.from(value.signature, "base64url"),
-  );
+  const signatureBytes = Buffer.from(value.signature, "base64url");
+  if (signatureBytes.byteLength !== 64 || signatureBytes.toString("base64url") !== value.signature) {
+    return { ok: false, reason: "invalid_signature" };
+  }
+  let valid = false;
+  try {
+    valid = verify(
+      null,
+      Buffer.from(canonicalPayload(parsed.request), "utf8"),
+      publicKey,
+      signatureBytes,
+    );
+  } catch {
+    return { ok: false, reason: "invalid_signature" };
+  }
   if (!valid) return { ok: false, reason: "invalid_signature" };
 
   try {
