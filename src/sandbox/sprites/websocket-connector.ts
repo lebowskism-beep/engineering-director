@@ -393,13 +393,16 @@ export function createSpritesWebSocketConnector(
 
     let handle: SpritesWebSocketHandle;
     try {
-      handle = await options.webSocketFactory(url.toString(), {
+      const createdHandle = options.webSocketFactory(url.toString(), {
         headers: {
           authorization: `Bearer ${token}`,
           "sprites-api-version": API_VERSION,
         },
         signal: connectedRequest.signal,
       });
+      // The concrete Node factory returns synchronously. Do not introduce an
+      // await before subscribing, or a fast server can send session_info first.
+      handle = createdHandle instanceof Promise ? await createdHandle : createdHandle;
     } catch (error) {
       throw mapFactoryFailure(error);
     }
