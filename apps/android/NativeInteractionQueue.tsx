@@ -30,6 +30,8 @@ export function NativeInteractionQueue({
       {interactions.map((item) => {
         const request = item.request;
         const isSubmitting = submittingInteractionId === item.interactionId;
+        const answerPending = item.answer !== undefined;
+        const controlsDisabled = submittingInteractionId !== null || answerPending;
         const options = request.options?.length
           ? request.options
           : request.kind === "approval"
@@ -51,12 +53,12 @@ export function NativeInteractionQueue({
             {item.call?.name ? (
               <Text style={styles.subject}>Requested operation: {item.call.name}</Text>
             ) : null}
-            {options.map((option) => (
+            {!answerPending ? options.map((option) => (
               <Pressable
                 key={option.id}
                 accessibilityRole="button"
                 accessibilityLabel={option.label}
-                disabled={submittingInteractionId !== null}
+                disabled={controlsDisabled}
                 onPress={() => void onAnswer({
                   interactionId: item.interactionId,
                   optionId: option.id,
@@ -65,7 +67,7 @@ export function NativeInteractionQueue({
                   styles.option,
                   option.style === "primary" ? styles.primaryOption : null,
                   option.style === "danger" ? styles.dangerOption : null,
-                  submittingInteractionId !== null ? styles.disabled : null,
+                  controlsDisabled ? styles.disabled : null,
                 ]}
               >
                 <Text style={[
@@ -77,12 +79,12 @@ export function NativeInteractionQueue({
                   <Text style={styles.optionDescription}>{option.description}</Text>
                 ) : null}
               </Pressable>
-            ))}
-            {allowText ? (
+            )) : null}
+            {!answerPending && allowText ? (
               <View style={styles.answerRow}>
                 <TextInput
                   accessibilityLabel={`Your answer to ${title}`}
-                  editable={submittingInteractionId === null}
+                  editable={!controlsDisabled}
                   multiline
                   placeholder="Type your answer…"
                   placeholderTextColor="#78879B"
@@ -95,7 +97,7 @@ export function NativeInteractionQueue({
                 />
                 <Pressable
                   accessibilityRole="button"
-                  disabled={submittingInteractionId !== null || !(drafts[item.interactionId] ?? "").trim()}
+                  disabled={controlsDisabled || !(drafts[item.interactionId] ?? "").trim()}
                   onPress={() => {
                     const text = (drafts[item.interactionId] ?? "").trim();
                     if (!text) return;
@@ -105,7 +107,7 @@ export function NativeInteractionQueue({
                   }}
                   style={[
                     styles.submit,
-                    (submittingInteractionId !== null || !(drafts[item.interactionId] ?? "").trim()) && styles.disabled,
+                    (controlsDisabled || !(drafts[item.interactionId] ?? "").trim()) && styles.disabled,
                   ]}
                 >
                   <Text style={styles.submitText}>
@@ -114,7 +116,13 @@ export function NativeInteractionQueue({
                 </Pressable>
               </View>
             ) : null}
-            {isSubmitting ? <Text style={styles.waiting}>Sending response. Waiting for the agent service to confirm it…</Text> : null}
+            {answerPending || isSubmitting ? (
+              <Text style={styles.waiting}>
+                {isSubmitting
+                  ? "Sending response. Waiting for the agent service to confirm it…"
+                  : "Response submitted. Waiting for the agent service to confirm the decision…"}
+              </Text>
+            ) : null}
           </View>
         );
       })}
