@@ -193,3 +193,14 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Latest platform CI run #51256139771 passed, including typecheck, unit tests, application builds, self-hosted runtime checks, durable Workflow execution, and process-restart recovery.
 - [x] Android CI run #51256688938 passed the complete pipeline, including Gradle `assembleDebug` and artifact upload for the native approval/question UI. Artifact `engineering-director-android-debug` is 48,884,533 bytes, SHA-256 `9fff9360ebb32fc3e593d328ce9e95ce18086b51d3ad3882ace07016c2ac9f2b`, and expires 2027-01-06.
 - [ ] Install on a physical Android device and verify real approval, denial, question, free-text, interruption, and app-restart flows.
+
+## Vercel exit: sandbox provider evaluation (2026-12-23)
+
+- [x] Confirm the custom Eve session-sandbox provider API exists in the exact locked Eve 1.24.0 release; no Eve upgrade is required for a custom provider.
+- [x] Review Fly's published Eve adapter and identify its fail-open crash window: it creates a running Sprite before applying deny-all egress and does not re-verify policy on an existing Sprite.
+- [x] Verify the Sprites 2 API supports creating a stopped Sprite with `start: false`; the current JavaScript SDK does not expose that option.
+- [ ] Design a hardened adapter that creates stopped, applies and reads back host-enforced deny-all, and only then permits execution.
+- [ ] Add contract tests for duplicate start races, process interruption between create/policy/start, resume policy verification, cancellation, cleanup, and tenant isolation.
+- [ ] Obtain explicit authorization before creating a Fly account/token or any Sprite. The first proof must use no customer repository or secrets.
+- [ ] Prove deny-all against HTTP, DNS, raw TCP/UDP, IPv4/IPv6, metadata/private ranges, and policy state after stop/resume.
+- [ ] Complete separate migration of the disposable execution adapter, Vercel AI Gateway routing, and Vercel OIDC service-caller path.
