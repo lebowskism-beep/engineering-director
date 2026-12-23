@@ -1,6 +1,12 @@
 name: Android native client CI
 
 on:
+  pull_request:
+    branches: ["feat/**"]
+    paths:
+      - "apps/android/**"
+      - "src/mobile/**"
+      - ".github/workflows/android-ci.yml"
   push:
     branches: ["main"]
     paths:
@@ -24,6 +30,14 @@ jobs:
         with:
           node-version: 24
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.0.0
+
+      - name: Install shared repository dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -32,6 +46,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Install Android 37 platform and build tools
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
       - name: Install locked Android dependencies
         working-directory: apps/android
