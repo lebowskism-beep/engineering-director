@@ -274,6 +274,9 @@ export function createSpritesWebSocketConnector(
       await handle.opened;
     } catch (error) {
       socket.close();
+      if (request.signal?.aborted) {
+        throw request.signal.reason ?? new Error("Operation aborted.");
+      }
       throw mapFactoryFailure(error);
     }
     if (socket.readyState !== 1) {
