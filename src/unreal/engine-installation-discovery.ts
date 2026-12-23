@@ -186,7 +186,7 @@ async function inspectInstallationRecord(
 > {
   if (
     typeof manifest.AppName !== "string" ||
-    !/^UE_[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$/.test(manifest.AppName) ||
+    !/^UE_[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(manifest.AppName) ||
     typeof manifest.InstallLocation !== "string" ||
     !path.isAbsolute(manifest.InstallLocation)
   ) {
@@ -239,7 +239,7 @@ async function inspectInstallationRecord(
   const minor = buildValue.MinorVersion;
   const patch = buildValue.PatchVersion;
   const changelist = buildValue.Changelist;
-  const appVersion = /^UE_([0-9]+)\\.([0-9]+)(?:\\.[0-9]+)?$/.exec(manifest.AppName);
+  const appVersion = /^UE_([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$/.exec(manifest.AppName);
   if (
     !Number.isSafeInteger(major) || (major as number) < 1 ||
     !Number.isSafeInteger(minor) || (minor as number) < 0 ||
@@ -343,7 +343,7 @@ async function inspectInstallationJournal(
     };
   }
 
-  const lines = journalText.split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+  const lines = journalText.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length > maxLines) {
     return {
       installations: [],
@@ -359,7 +359,7 @@ async function inspectInstallationJournal(
 
   let header: unknown;
   try {
-    header = JSON.parse(lines[0].replace(/^\\uFEFF/, ""));
+    header = JSON.parse(lines[0].replace(/^\uFEFF/, ""));
   } catch {
     return {
       installations: [],
@@ -405,7 +405,7 @@ async function inspectInstallationJournal(
   for (const record of latestComplete.values()) {
     if (
       typeof record.artifactId !== "string" ||
-      !/^UE_[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$/.test(record.artifactId) ||
+      !/^UE_[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(record.artifactId) ||
       typeof record.dir !== "string" ||
       !path.isAbsolute(record.dir) ||
       !journalPlatformMatches(record.platform, platform)
