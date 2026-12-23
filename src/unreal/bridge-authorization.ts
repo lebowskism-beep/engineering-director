@@ -71,6 +71,9 @@ export async function authorizeUnrealBridgeRequest(
       return { ok: false, reason: "storage_unavailable" };
     }
 
+    if (verified.request.command === "register-project" && verified.request.tenantId !== tenantId) {
+      return { ok: false, reason: "invalid_tenant" };
+    }
     if (verified.request.command === "capabilities" || verified.request.command === "register-project") {
       return { ok: true, request: verified.request };
     }
@@ -131,6 +134,9 @@ export async function authorizeUnrealBridgeCompanionRequest(
       return { ok: false, reason: "storage_unavailable" };
     }
 
+    if (verified.request.command === "register-project" && verified.request.tenantId !== tenantId) {
+      return { ok: false, reason: "invalid_tenant" };
+    }
     if (verified.request.command === "capabilities" || verified.request.command === "register-project") {
       return { ok: true, request: verified.request };
     }
