@@ -106,7 +106,7 @@ UPDATE app.unreal_bridge_commands
 SET state = 'cancelled', finished_at = now(), cancelled_by_subject = 'unreal-command-test-user'
 WHERE id = '98000000-0000-4000-8000-000000000014';
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM app.unreal_bridge_commands
@@ -124,6 +124,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'cancelled command audit actor was not retained';
   END IF;
-END $;
+END $$;
 
 ROLLBACK;
