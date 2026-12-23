@@ -40,7 +40,8 @@ describe("Unreal bridge protocol v2", () => {
   it("rejects expired requests", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
-      expiresAt: now,
+      issuedAt: now - 60_000,
+      expiresAt: now - 1,
       command: "capabilities",
     }), now)).toMatchObject({ ok: false, reason: "request_expired" });
   });
