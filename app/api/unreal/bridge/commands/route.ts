@@ -142,6 +142,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const commands = await withDatabaseTransaction((client) =>
       listUnrealBridgeCommands(client, auth.tenantId, auth.userSubject, projectId, limit));
+    if (!commands) return reply({ error: "Active owner/admin membership is required." }, 403);
     return reply({ commands });
   } catch {
     return reply({ error: "The discovery command history is unavailable." }, 503);
