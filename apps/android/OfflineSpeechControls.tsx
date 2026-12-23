@@ -132,6 +132,9 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
     }
   }, [localeTag]);
 
+  const canRecognize = capabilities?.onDeviceRecognitionAvailable === true;
+  const canSpeak = capabilities?.localTextToSpeechAvailable === true;
+
   const sendToLocalAgent = useCallback(async () => {
     const normalized = transcript.trim();
     if (!normalized || !localAgentReady) return;
@@ -171,9 +174,6 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
       setError(cause instanceof Error ? cause.message : "Offline speech synthesis failed.");
     }
   }, [localeTag, transcript]);
-
-  const canRecognize = capabilities?.onDeviceRecognitionAvailable === true;
-  const canSpeak = capabilities?.localTextToSpeechAvailable === true;
 
   return (
     <View style={styles.panel}>
