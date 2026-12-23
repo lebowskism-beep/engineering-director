@@ -121,7 +121,12 @@ export async function createVerifiedLocalAgentModelSelection(
   const selection = createLocalAgentModelSelection(environment, fetchImpl);
   const baseUrl = new URL(environment.ED_LOCAL_MODEL_BASE_URL!).origin;
   const model = environment.ED_LOCAL_MODEL_ID!;
-  const readiness = await probeOllamaModel({ baseUrl, model, fetch: fetchImpl });
+  const readiness = await probeOllamaModel({
+    baseUrl,
+    model,
+    apiKey: environment.ED_LOCAL_MODEL_API_KEY,
+    fetch: fetchImpl,
+  });
   if (!readiness.ok) {
     throw new Error(`Local model preflight failed: ${readiness.message}`);
   }
