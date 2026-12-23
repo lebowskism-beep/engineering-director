@@ -38,7 +38,9 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
         .metadata()
         .map_err(|_| "The selected Unreal project descriptor could not be inspected.".to_owned())?;
     if !opened_metadata.is_file() || opened_metadata.len() > MAX_UPROJECT_BYTES {
-        return Err("The selected Unreal project descriptor is not a bounded regular file.".to_owned());
+        return Err(
+            "The selected Unreal project descriptor is not a bounded regular file.".to_owned(),
+        );
     }
 
     let mut bytes = Vec::with_capacity(opened_metadata.len() as usize);
@@ -51,19 +53,25 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
 
     let descriptor: Value = serde_json::from_slice(&bytes)
         .map_err(|_| "The selected .uproject descriptor is not valid JSON.".to_owned())?;
-    let object = descriptor
-        .as_object()
-        .ok_or_else(|| "The selected .uproject descriptor must contain a JSON object.".to_owned())?;
+    let object = descriptor.as_object().ok_or_else(|| {
+        "The selected .uproject descriptor must contain a JSON object.".to_owned()
+    })?;
     if object
         .get("FileVersion")
         .is_some_and(|version| !version.as_u64().is_some_and(|value| value > 0))
     {
         return Err("The .uproject descriptor has an invalid FileVersion.".to_owned());
     }
-    if object.get("Modules").is_some_and(|modules| !modules.is_array()) {
+    if object
+        .get("Modules")
+        .is_some_and(|modules| !modules.is_array())
+    {
         return Err("The .uproject Modules field must be an array.".to_owned());
     }
-    if object.get("Plugins").is_some_and(|plugins| !plugins.is_array()) {
+    if object
+        .get("Plugins")
+        .is_some_and(|plugins| !plugins.is_array())
+    {
         return Err("The .uproject Plugins field must be an array.".to_owned());
     }
 
@@ -106,7 +114,9 @@ fn reject_symlink_components(path: &Path) -> Result<(), String> {
         let metadata = fs::symlink_metadata(&current)
             .map_err(|_| "A selected Unreal project path component is unavailable.".to_owned())?;
         if metadata.file_type().is_symlink() {
-            return Err("The selected Unreal project path must not contain symbolic links.".to_owned());
+            return Err(
+                "The selected Unreal project path must not contain symbolic links.".to_owned(),
+            );
         }
     }
     Ok(())
@@ -128,11 +138,7 @@ mod tests {
     fn inspects_a_valid_project_descriptor_without_returning_its_path() {
         let path = temp_project_path("uproject");
         fs::create_dir_all(path.parent().expect("parent")).expect("directory");
-        fs::write(
-            &path,
-            br#"{"FileVersion":3,"Modules":[],"Plugins":[]}"#,
-        )
-        .expect("descriptor");
+        fs::write(&path, br#"{"FileVersion":3,"Modules":[],"Plugins":[]}"#).expect("descriptor");
 
         let result = inspect_uproject(&path).expect("project metadata");
         assert_eq!(
