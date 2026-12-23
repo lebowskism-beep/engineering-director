@@ -87,6 +87,20 @@ describe("local Unreal project reader", () => {
     }
   });
 
+
+  it("rejects an approved root supplied through a directory symlink", async () => {
+    const root = await makeProject();
+    const linkContainer = await mkdtemp(path.join(os.tmpdir(), "ed-unreal-root-link-"));
+    temporaryRoots.push(linkContainer);
+    const linkedRoot = path.join(linkContainer, "linked-project");
+    await symlink(root, linkedRoot, "dir");
+
+    expect(await readLocalUnrealProject({
+      approvedProjectRoot: linkedRoot,
+      projectPath: "Game.uproject",
+    })).toMatchObject({ ok: false, reason: "invalid_root" });
+  });
+
   it("rejects a missing or non-directory approved root without exposing filesystem details", async () => {
     const result = await readLocalUnrealProject({
       approvedProjectRoot: path.join(os.tmpdir(), "does-not-exist-ed-project"),
