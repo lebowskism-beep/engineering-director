@@ -65,6 +65,39 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
     expect(db.query).toHaveBeenCalledTimes(2);
   });
 
+  it("authorizes a signed command poll only for its paired tenant", async () => {
+    const keys = createUnrealBridgeDeviceKeyPair();
+    const pollRequest: Extract<UnrealBridgeV2Request, { command: "poll-commands" }> = {
+      protocolVersion: 2,
+      requestId: "b31e6c90-4d21-4b76-8c2a-9f10d3e5b7c9",
+      deviceId,
+      tenantId,
+      issuedAt: now,
+      expiresAt: now + 30_000,
+      nonce: "zyxwvutsrqponmlkjihgfedcba9876543210_-",
+      command: "poll-commands",
+    };
+    const signed = signUnrealBridgeRequest(pollRequest, keys.privateKeyPem);
+    const db = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
+      .resolves.toEqual({ ok: true, request: pollRequest });
+    expect(db.query).toHaveBeenCalledTimes(2);
+
+    const wrongTenant = signUnrealBridgeRequest({
+      ...pollRequest,
+      tenantId: "50000000-0000-4000-8000-000000000005",
+    }, keys.privateKeyPem);
+    const mismatch = client([
+      { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
+      { rows: [{ device_id: deviceId }], rowCount: 1 },
+    ]);
+    await expect(authorizeUnrealBridgeCompanionRequest(mismatch.asClient, tenantId, wrongTenant, now))
+      .resolves.toEqual({ ok: false, reason: "invalid_tenant" });
+  });
+
   it("rejects a registration signed for another tenant", async () => {
     const keys = createUnrealBridgeDeviceKeyPair();
     const signed = signUnrealBridgeRequest(
