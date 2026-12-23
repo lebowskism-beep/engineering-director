@@ -103,6 +103,7 @@ export class SpritesExecAdapterError extends Error {
       | "not_found"
       | "lease_conflict"
       | "session_info_invalid"
+      | "session_info_timeout"
       | "session_lost"
       | "token_expired"
       | "provider_failed"
@@ -218,6 +219,42 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
       resolve();
     }
     signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function waitFor<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  message: string,
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new Error("Operation aborted."));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new SpritesExecAdapterError("session_info_timeout", message));
+    }, timeoutMs);
+    const onAbort = () => {
+      cleanup();
+      reject(signal?.reason ?? new Error("Operation aborted."));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      },
+    );
   });
 }
 
@@ -734,7 +771,12 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           signal: input.signal,
         });
         const iterator = socket.events[Symbol.asyncIterator]();
-        const first = await iterator.next();
+        const first = await waitFor(
+          iterator.next(),
+          10_000,
+          input.signal,
+          "Timed out waiting for Sprites session_info after spawn.",
+        );
         if (first.done) throw new SpritesExecAdapterError("session_info_invalid", "Sprites closed before session_info.");
         const sessionId = assertSessionInfo(first.value);
         const persisted = await options.withTransaction((client) =>
@@ -818,7 +860,12 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         throw error;
       }
       const iterator = socket.events[Symbol.asyncIterator]();
-      const first = await iterator.next();
+      const first = await waitFor(
+        iterator.next(),
+        10_000,
+        input.signal,
+        "Timed out waiting for Sprites session_info after attach.",
+      );
       if (first.done || assertSessionInfo(first.value) !== claimed.execSessionId) {
         closeQuietly(socket);
         throw new SpritesExecAdapterError("session_info_invalid", "Attached Sprites exec session did not match the durable registry.");
