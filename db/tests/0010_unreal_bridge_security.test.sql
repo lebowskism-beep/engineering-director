@@ -102,7 +102,7 @@ VALUES
     now() + interval '1 minute'
   );
 
-DO $
+DO $nonce_cleanup$
 DECLARE
   v_deleted uuid;
   v_remaining integer;
@@ -131,6 +131,6 @@ BEGIN
   IF v_remaining <> 1 THEN
     RAISE EXCEPTION 'nonce cleanup removed an unexpired request record';
   END IF;
-END $;
+END $nonce_cleanup$;
 
 ROLLBACK;
