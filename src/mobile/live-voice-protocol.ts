@@ -90,23 +90,12 @@ export class LiveVoiceTranscriptLedger {
     return { delegationId: delegation.id, message, context };
   }
 }
-const MAX_LIVE_CONTEXT_BYTES = 450;
+const MAX_LIVE_CONTEXT_CHARACTERS = 1_600;
 
 function truncateLiveContext(content: string): string {
-  let result = "";
-  let bytes = 0;
-  for (const character of content) {
-    const codePoint = character.codePointAt(0)!;
-    const characterBytes = codePoint <= 0x7f ? 1
-      : codePoint <= 0x7ff ? 2
-        : codePoint <= 0xffff ? 3 : 4;
-    if (bytes + characterBytes > MAX_LIVE_CONTEXT_BYTES - 3) {
-      return result + "…";
-    }
-    result += character;
-    bytes += characterBytes;
-  }
-  return result;
+  const characters = Array.from(content);
+  if (characters.length <= MAX_LIVE_CONTEXT_CHARACTERS) return content;
+  return characters.slice(0, MAX_LIVE_CONTEXT_CHARACTERS - 1).join("") + "…";
 }
 
 export function createLiveContextAppend(

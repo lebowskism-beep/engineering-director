@@ -139,14 +139,14 @@ describe("createLiveContextAppend content limits", () => {
     expect(event.content).toBe("The task is complete.");
   });
 
-  it("bounds UTF-8 content and preserves Unicode boundaries", () => {
+  it("bounds long content by Unicode characters without splitting surrogate pairs", () => {
     const event = createLiveContextAppend(
       "session.thinking.append",
       "delegation-2",
       "完成".repeat(1_000) + " 🎙️".repeat(1_000),
       "event-2",
     );
-    expect(new TextEncoder().encode(event.content).byteLength).toBeLessThanOrEqual(450);
+    expect(Array.from(event.content).length).toBeLessThanOrEqual(1_600);
     expect(event.content.endsWith("…")).toBe(true);
     expect(event.content.includes("�")).toBe(false);
   });
