@@ -7,6 +7,7 @@ const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const PUBLIC_KEY_PATTERN = /^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----\s*$/;
 const MAX_PAIRING_TTL_MS = 5 * 60 * 1000;
 const MAX_FAILED_PAIRING_ATTEMPTS = 5;
+const MAX_PENDING_PAIRING_SESSIONS_PER_USER = 5;
 
 export interface CreateUnrealBridgePairingSessionInput {
   readonly sessionId: string;
@@ -47,7 +48,7 @@ export async function createUnrealBridgePairingSession(
   client: DatabaseTransactionClient,
   input: CreateUnrealBridgePairingSessionInput,
   now = Date.now(),
-): Promise<void> {
+): Promise<boolean> {
   if (
     !validUuid(input.sessionId) ||
     !isValidTenantId(input.tenantId) ||
@@ -63,6 +64,28 @@ export async function createUnrealBridgePairingSession(
   ) {
     throw new Error("Unreal bridge pairing session input is invalid.");
   }
+
+  // Serialize session creation for this tenant/user pair before counting.
+  // This makes the pending-session cap reliable under concurrent requests.
+  await client.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+    [`${input.tenantId}:${input.userSubject}`],
+  );
+  const outstanding = await client.query(
+    `SELECT count(*)::int AS count
+     FROM app.unreal_bridge_pairing_sessions
+     WHERE tenant_id = $1::uuid
+       AND user_subject = $2
+       AND status = 'pending'
+       AND failed_attempts < $3
+       AND expires_at > to_timestamp($4::double precision / 1000.0)`,
+    [input.tenantId, input.userSubject, MAX_FAILED_PAIRING_ATTEMPTS, now],
+  );
+  const count = Number((outstanding.rows[0] as Record<string, unknown> | undefined)?.count ?? 0);
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new Error("Stored Unreal bridge pairing session count is malformed.");
+  }
+  if (count >= MAX_PENDING_PAIRING_SESSIONS_PER_USER) return false;
 
   await client.query(
     `INSERT INTO app.unreal_bridge_pairing_sessions (
@@ -81,6 +104,7 @@ export async function createUnrealBridgePairingSession(
       input.expiresAt,
     ],
   );
+  return true;
 }
 
 /** Lock and read one still-pending session before verifying its secret and key proof. */
