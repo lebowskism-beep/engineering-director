@@ -226,8 +226,7 @@ fn read_registry(registry_path: &Path) -> Result<RegistryDocument> {
         }
         Err(error) => return Err(error).context("Could not inspect the local project registry."),
     }
-    let file = File::open(registry_path)
-        .context("Could not open the local project registry.")?;
+    let file = File::open(registry_path).context("Could not open the local project registry.")?;
     let size = file.metadata()?.len();
     if size > MAX_REGISTRY_BYTES {
         bail!("The local project registry exceeds its size limit; it was not modified.");
@@ -446,8 +445,7 @@ mod tests {
 
         let root = fixture();
         let real_registry = root.join("real-registry.json");
-        fs::write(&real_registry, br#"{"schema_version":1,"projects":[]}"#)
-            .expect("registry file");
+        fs::write(&real_registry, br#"{"schema_version":1,"projects":[]}"#).expect("registry file");
         let alias_registry = root.join("alias-registry.json");
         symlink(&real_registry, &alias_registry).expect("registry symlink");
         assert!(list_projects(&alias_registry).is_err());
