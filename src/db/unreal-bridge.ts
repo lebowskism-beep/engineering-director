@@ -59,6 +59,102 @@ export async function findActiveUnrealBridgeDevicePublicKey(
   return row.publicKeyPem;
 }
 
+
+export interface ActiveUnrealBridgeDeviceIdentity {
+  readonly publicKeyPem: string;
+  readonly userSubject: string;
+}
+
+/** Resolve a paired device identity without requiring a browser user token. */
+export async function findActiveUnrealBridgeDeviceIdentity(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<ActiveUnrealBridgeDeviceIdentity | null> {
+  if (!isValidTenantId(tenantId) || !validUuid(deviceId)) {
+    throw new Error("Unreal bridge device lookup requires valid tenant and device IDs.");
+  }
+  const result = await client.query(
+    `SELECT device.public_key_pem AS "publicKeyPem",
+            device.user_subject AS "userSubject"
+     FROM app.unreal_bridge_devices AS device
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = device.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
+     WHERE device.tenant_id = $1::uuid
+       AND device.id = $2::uuid
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     LIMIT 1
+     FOR SHARE OF device, tenant, membership`,
+    [tenantId, deviceId],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  if (
+    typeof row.publicKeyPem !== "string" ||
+    !PUBLIC_KEY_PATTERN.test(row.publicKeyPem) ||
+    typeof row.userSubject !== "string" ||
+    row.userSubject.length < 1 ||
+    row.userSubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(row.userSubject)
+  ) {
+    throw new Error("Stored Unreal bridge device identity is malformed.");
+  }
+  return { publicKeyPem: row.publicKeyPem, userSubject: row.userSubject };
+}
+
+/** Register opaque project metadata for an active paired device. No local path is accepted. */
+export async function registerUnrealBridgeProject(
+  client: DatabaseTransactionClient,
+  input: {
+    readonly tenantId: string;
+    readonly deviceId: string;
+    readonly projectId: string;
+    readonly displayName: string;
+  },
+): Promise<{ readonly projectId: string; readonly displayName: string } | null> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !validUuid(input.deviceId) ||
+    !validUuid(input.projectId) ||
+    input.displayName.trim() !== input.displayName ||
+    input.displayName.length < 1 ||
+    input.displayName.length > 160 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.displayName)
+  ) {
+    throw new Error("Unreal bridge project registration input is invalid.");
+  }
+  const result = await client.query(
+    `INSERT INTO app.unreal_bridge_projects (
+       id, tenant_id, device_id, display_name
+     )
+     SELECT $1::uuid, device.tenant_id, device.id, $4
+     FROM app.unreal_bridge_devices AS device
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = device.tenant_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = device.tenant_id
+      AND membership.user_subject = device.user_subject
+     WHERE device.tenant_id = $2::uuid
+       AND device.id = $3::uuid
+       AND device.status = 'active'
+       AND tenant.status = 'active'
+       AND membership.status = 'active'
+     RETURNING id AS "projectId", display_name AS "displayName"`,
+    [input.projectId, input.tenantId, input.deviceId, input.displayName],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  return result.rowCount === 1 &&
+    typeof row?.projectId === "string" &&
+    typeof row?.displayName === "string"
+    ? { projectId: row.projectId, displayName: row.displayName }
+    : null;
+}
+
 /**
  * Atomically claims a nonce. The composite primary key is the replay boundary
  * across concurrent workers and process restarts. A false result means replay.
