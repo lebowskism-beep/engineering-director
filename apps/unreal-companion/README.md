@@ -91,7 +91,7 @@ The repository CI workflow builds and tests the package on Ubuntu, Windows, and 
 
 ## Current limitations
 
-This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, grant project capabilities, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require the authenticated outbound transport, local project registry, strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file.
+This is not yet a live companion connection. It does not yet maintain a live connection to Engineering Director, enumerate projects automatically, grant project capabilities, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require authenticated outbound transport, a strict operation dispatcher, and Unreal Editor integration. The current CLI can explicitly register metadata for one locally selected .uproject file and persist its local mapping in the per-user registry described above.
 
 
 ## CI binaries
