@@ -21,13 +21,17 @@ This section supersedes older aspirational and historical checklist entries belo
 
 ## Current verified checkpoint
 
-- Platform CI run `51436375166` passed on code head `7c5d68c7c14d0a57e8b095b6b851e8bee2d94972`. Verified: PostgreSQL Workflow schema bootstrap; application schema and migration checks; concurrent tenant output quota reservation tests; migration dry-run safety; Ollama harness syntax; TypeScript; all unit tests; Eve/Nitro, Next.js, and self-hosted OAuth builds; self-hosted Next.js/Eve smoke test; durable Postgres Workflow evaluation; and Postgres workflow recovery after process restart.
-- Android CI run `51436375117` targets the same code head. Dependency installation, Expo SDK compatibility, Android TypeScript, JavaScript bundle export, and native project generation passed. Gradle `assembleDebug` was still running at the latest status check; no APK artifact is claimed until build and upload complete.
-- Authenticated tenant, workspace, and model-preference API responses now carry `Cache-Control: private, no-store`; Neon Managed Auth and the self-hosted OAuth route set `no-store`/ `no-cache` across all five supported HTTP methods while preserving cookies and response bodies. Regression tests passed in the platform unit-test run.
+- Current PR #29 code head: `c8324cdbeaf4a6ca78314803af43a39090b35146`.
+- Platform CI run [51441575008](https://github.com/lebowskism-beep/engineering-director/actions/runs/51441575008) passed on this head. Verified: PostgreSQL Workflow schema bootstrap; application schema and migration checks; concurrent tenant output quota reservation tests; migration dry-run safety; Ollama harness syntax; TypeScript; all 670 unit tests across 81 test files; Eve/Nitro, Next.js, and self-hosted OAuth builds; application smoke test; durable Postgres Workflow evaluation; and Postgres workflow recovery after process restart.
+- Android CI run [51441574980](https://github.com/lebowskism-beep/engineering-director/actions/runs/51441574980) targets this head. Dependency installation, Expo SDK compatibility, Android TypeScript, JavaScript bundle export, and native project generation passed. The first Gradle attempt failed while resolving the published Foojay toolchain-resolver plugin marker from the Gradle Plugin Portal; this is a dependency-resolution failure, not an application compilation error. A targeted job retry is still in progress at the latest check. No final-head APK artifact is claimed until build and upload complete.
+- An earlier Android artifact from run `51438584343` was verified (archive SHA-256 `40eacfd097374404e826eb0b543e4a74d19fceac4c0b26205af7c21473d67e88`; APK SHA-256 `1090e560aa531e2171e184959862f5b097f000077ba1b4a149e77a8ed372e95f`). It predates the latest OAuth race hardening and is not the final-head APK.
+- Native Neon OAuth now fences stale session loads, token refreshes, and authorization-code exchanges across sign-out. Secure-store reads/writes/deletes are serialized so a delayed stale operation cannot restore or delete a newer session. Regression tests cover refresh/sign-out, delayed reads, and immediate reauthentication; these passed in the 670-test platform run.
+- Authenticated tenant, workspace, and model-preference API responses carry `Cache-Control: private, no-store`; Neon Managed Auth and the self-hosted OAuth route set `no-store`/`no-cache` across all five supported HTTP methods while preserving cookies and response bodies. Regression tests passed in the platform run.
 - The approval-gated durable command tool and its tests are present. Eve `ctx.callId` is propagated to the durable provider operation, but live end-to-end Eve workflow retry/recovery with output replay after a worker crash remains unverified.
 - Sprites teardown atomically fences active processes and persists termination intents. A bounded operator-triggered reconciliation route is implemented and disabled by default. No scheduler is configured or running, and no deployment was performed. Treat Sprites customer execution as blocked until an operator-approved durable scheduler, live multi-worker/provider fault tests, and security/compliance validation exist.
 - No physical Android device test, live Neon concurrency test, live Eve browser workflow, live external-provider compliance test, or independent security review is claimed complete.
 - PR #29 remains draft and unmerged. PR #26 remains its draft parent. PR #30 remains deferred. No deployment, paid provisioning, billing change, or production migration was performed.
+
 ---
 
 # Roadmap
@@ -36,7 +40,7 @@ This section supersedes older aspirational and historical checklist entries belo
 - [x] Apply a predominantly white and cool-gray spacecraft visual system to the web application, including sign-in, dashboard, workspace, chat, approvals, and OAuth surfaces.
 - [x] Apply matching light surfaces and silver trim to the native Android shell, agent workspace, and approval/question controls.
 - [x] Refine the material treatment with pearl-white surfaces, restrained specular highlights, soft inset bevels, and subtle graphite elevation.
-- [ ] Verify the refreshed web and Android builds in CI and publish a new Preview deployment after successful verification.
+- [ ] Verify the refreshed web and Android builds in CI. Preview/staging/production deployment is prohibited by the current project authorization and is not part of this release workflow.
 
 
 ## 2026-12-23: Sprites durable exec recovery groundwork
