@@ -92,8 +92,49 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
     };
   }, [refreshCapabilities]);
 
-  const startListening = useCallback(async () => {
+  const canRecognize = capabilities?.onDeviceRecognitionAvailable === true;
+  const canSpeak = capabilities?.localTextToSpeechAvailable === true;
+
+  const handoffTranscript = useCallback(async (value: string) => {
+    const normalized = value.trim();
+    if (!normalized || !localAgentReady) return;
+    if (!canSpeak) {
+      setError("Install an offline text-to-speech voice before using local voice conversation.");
+      return;
+    }
     setError(null);
+    setState("sending");
+    try {
+      const result = await props.onSendTranscript(normalized);
+      const fullReply = result.replyText.trim() || (
+        result.interactionRequired
+          ? "I need your approval or input. Please review the request on screen."
+          : ""
+      );
+      const spokenReply = fullReply.length > 1_200
+        ? fullReply.slice(0, 1_200) + ". The spoken response was shortened. See the transcript for the full answer."
+        : fullReply;
+      if (spokenReply) {
+        setState("speaking");
+        await OfflineSpeechModule.speakAsync(spokenReply, localeTag);
+      }
+      setState("idle");
+    } catch (cause) {
+      setState("idle");
+      setError(cause instanceof Error ? cause.message : "The local agent request failed.");
+    }
+  }, [canSpeak, localAgentReady, localeTag, props.onSendTranscript]);
+
+  const startListening = useCallback(async (sendToAgent = false) => {
+    setError(null);
+    if (sendToAgent && !localAgentReady) {
+      setError("The server-configured local reasoning model is not ready.");
+      return;
+    }
+    if (sendToAgent && !canSpeak) {
+      setError("Install an offline text-to-speech voice before using local voice conversation.");
+      return;
+    }
     if (Platform.OS !== "android") {
       setError("Offline speech is supported only on Android.");
       return;
@@ -125,45 +166,21 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
       setState("listening");
       const result = await OfflineSpeechModule.startListeningAsync(localeTag);
       setTranscript(result.transcript);
-      setState("idle");
+      if (sendToAgent && result.transcript.trim()) {
+        await handoffTranscript(result.transcript);
+      } else {
+        if (sendToAgent) setError("I didn't catch any speech. Try again.");
+        setState("idle");
+      }
     } catch (cause) {
       setState("idle");
       setError(cause instanceof Error ? cause.message : "Offline speech recognition failed.");
     }
-  }, [localeTag]);
-
-  const canRecognize = capabilities?.onDeviceRecognitionAvailable === true;
-  const canSpeak = capabilities?.localTextToSpeechAvailable === true;
+  }, [canSpeak, handoffTranscript, localeTag, localAgentReady]);
 
   const sendToLocalAgent = useCallback(async () => {
-    const normalized = transcript.trim();
-    if (!normalized || !localAgentReady) return;
-    if (!canSpeak) {
-      setError("Install an offline text-to-speech voice before using local voice conversation.");
-      return;
-    }
-    setError(null);
-    setState("sending");
-    try {
-      const result = await props.onSendTranscript(normalized);
-      const fullReply = result.replyText.trim() || (
-        result.interactionRequired
-          ? "I need your approval or input. Please review the request on screen."
-          : ""
-      );
-      const spokenReply = fullReply.length > 1_200
-        ? fullReply.slice(0, 1_200) + ". The spoken response was shortened. See the transcript for the full answer."
-        : fullReply;
-      if (spokenReply) {
-        setState("speaking");
-        await OfflineSpeechModule.speakAsync(spokenReply, localeTag);
-      }
-      setState("idle");
-    } catch (cause) {
-      setState("idle");
-      setError(cause instanceof Error ? cause.message : "The local agent request failed.");
-    }
-  }, [canSpeak, localAgentReady, localeTag, props.onSendTranscript, transcript]);
+    await handoffTranscript(transcript);
+  }, [handoffTranscript, transcript]);
 
   const speak = useCallback(async () => {
     setError(null);
@@ -197,12 +214,21 @@ export function OfflineSpeechControls(props: OfflineSpeechControlsProps) {
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
+          accessibilityHint="Listens with Android on-device recognition, sends the recognized text through your authenticated workspace to the configured local reasoning model, and speaks the reply with an offline voice."
+          disabled={!canRecognize || !localAgentReady || !canSpeak || state !== "idle"}
+          onPress={() => void startListening(true)}
+          style={[styles.button, (!canRecognize || !localAgentReady || !canSpeak || state !== "idle") && styles.disabled]}
+        >
+          <Text style={styles.buttonText}>Talk to local agent</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           accessibilityHint="Uses the Android on-device speech recognizer. Microphone audio is not sent to a speech service."
           disabled={!canRecognize || state !== "idle"}
           onPress={() => void startListening()}
-          style={[styles.button, (!canRecognize || state !== "idle") && styles.disabled]}
+          style={[styles.secondaryButton, (!canRecognize || state !== "idle") && styles.disabled]}
         >
-          <Text style={styles.buttonText}>Start offline dictation</Text>
+          <Text style={styles.secondaryButtonText}>Start offline dictation</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
