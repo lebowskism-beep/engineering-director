@@ -1,6 +1,6 @@
 # Engineering Director Unreal Companion
 
-This package currently provides the first native companion milestone: one-time device pairing and private-key storage.
+This package provides native device pairing, private-key storage, explicit local project registration, and a persistent per-user project registry. Live companion transport and Unreal Editor integration remain outstanding.
 
 ## Requirements
 
@@ -43,7 +43,28 @@ The signed request sends the tenant/device identity, short-lived request envelop
 
 If the network request fails after it may have reached the server, check the Engineering Director project inventory before retrying. A retry creates a new registration request.
 
-This does not yet grant project capabilities, transfer project files, discover the local project over a live connection, run commands, or control Unreal Editor.
+After successful registration, the server-issued project ID and local canonical project root are stored in a per-user registry. The root path remains local. The registry uses a versioned schema, bounded reads, an inter-process lock, atomic replacement, and restrictive Unix directory/file permissions. On Windows it relies on the inherited LocalAppData profile ACL; explicit ACL verification is not yet implemented. On Unix, device/inode identity is captured and rechecked before project inspection. On Windows, canonical-path and descriptor revalidation are currently used without a native file-ID check.
+
+List and inspect local registrations:
+
+```sh
+ed-unreal-companion list-projects
+ed-unreal-companion inspect-project --project-id <server-project-id> --device-id <paired-device-id>
+```
+
+If server registration succeeded but local persistence failed, recover the local mapping after confirming the server project ID:
+
+```sh
+ed-unreal-companion link-project --project-id <server-project-id> --device-id <paired-device-id> --tenant-id <tenant-id> --project-file "/path/to/MyGame.uproject"
+```
+
+Remove only the local mapping:
+
+```sh
+ed-unreal-companion unlink-project --project-id <server-project-id> --device-id <paired-device-id>
+```
+
+Unlinking does not delete server metadata or revoke project grants. This does not yet grant project capabilities, transfer project files, discover the local project over a live connection, run commands, or control Unreal Editor.
 
 ## Recovery
 
@@ -66,7 +87,7 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release
 ```
 
-The repository CI workflow now builds and tests the package on Ubuntu, Windows, and macOS. The current three-platform run must pass before macOS support is considered verified.
+The repository CI workflow builds and tests the package on Ubuntu, Windows, and macOS. macOS remains provisional until the latest three-platform run passes.
 
 ## Current limitations
 
