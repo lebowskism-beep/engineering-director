@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { UnrealCompanionPanel } from "./unreal-companion-panel";
+import { isCompanionCommandCancellable, UnrealCompanionPanel } from "./unreal-companion-panel";
 
 describe("UnrealCompanionPanel", () => {
   it("renders the owner/admin pairing and device-management controls", () => {
@@ -18,6 +18,15 @@ describe("UnrealCompanionPanel", () => {
     expect(html).toContain("Loading registered devices…");
     expect(html).toContain("continuous Editor automation is still under development");
     expect(html).toContain("Commands expire after two minutes");
+  });
+
+  it("allows cancellation only while a command is pending or claimed", () => {
+    expect(isCompanionCommandCancellable({ state: "pending" })).toBe(true);
+    expect(isCompanionCommandCancellable({ state: "claimed" })).toBe(true);
+    expect(isCompanionCommandCancellable({ state: "completed" })).toBe(false);
+    expect(isCompanionCommandCancellable({ state: "failed" })).toBe(false);
+    expect(isCompanionCommandCancellable({ state: "cancelled" })).toBe(false);
+    expect(isCompanionCommandCancellable({ state: "expired" })).toBe(false);
   });
 
   it("renders nothing for a tenant member without device-management privileges", () => {
