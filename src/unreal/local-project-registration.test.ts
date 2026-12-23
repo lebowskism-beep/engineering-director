@@ -21,7 +21,7 @@ async function makeProject() {
     Modules: [{ Name: "Game", Type: "Runtime" }],
   }));
   await writeFile(path.join(root, "Source", "Game", "Game.cpp"), "fixture");
-  return { root, descriptorPath };
+  return { projectRoot: root, descriptorPath };
 }
 
 function makeStore() {
@@ -54,7 +54,7 @@ describe("trusted local Unreal project registration", () => {
       ok: true,
       registration: {
         schemaVersion: 1,
-        canonicalRoot: project.root,
+        canonicalRoot: project.projectRoot,
         descriptorRelativePath: "Game.uproject",
         registeredAt: "2026-12-23T12:00:00.000Z",
       },
@@ -83,7 +83,7 @@ describe("trusted local Unreal project registration", () => {
     const { store, records } = makeStore();
 
     expect(await registerSelectedLocalUnrealProject(
-      async () => ({ projectRoot: project.root, descriptorPath }),
+      async () => ({ projectRoot: project.projectRoot, descriptorPath }),
       store,
     )).toMatchObject({ ok: false, reason: "descriptor_outside_root" });
     expect(records.size).toBe(0);
@@ -91,12 +91,12 @@ describe("trusted local Unreal project registration", () => {
 
   it("rejects a symlinked descriptor", async () => {
     const project = await makeProject();
-    const linkedDescriptor = path.join(project.root, "Linked.uproject");
+    const linkedDescriptor = path.join(project.projectRoot, "Linked.uproject");
     await symlink(project.descriptorPath, linkedDescriptor);
     const { store, records } = makeStore();
 
     expect(await registerSelectedLocalUnrealProject(
-      async () => ({ projectRoot: project.root, descriptorPath: linkedDescriptor }),
+      async () => ({ projectRoot: project.projectRoot, descriptorPath: linkedDescriptor }),
       store,
     )).toMatchObject({ ok: false, reason: "project_invalid" });
     expect(records.size).toBe(0);
