@@ -36,7 +36,8 @@ describe("Sprites 2 filesystem adapter", () => {
   it("writes binary bytes over bounded stdin and creates files as the sandbox user", async () => {
     const bytes = Uint8Array.of(0, 255, 1, 65);
     const chunks: Uint8Array[] = [];
-    const spawn = vi.fn(async () => processResult(new Uint8Array(), 0, chunks));
+    const spawn = vi.fn(async (_command: string, _options?: { stdin?: boolean; signal?: AbortSignal }) =>
+      processResult(new Uint8Array(), 0, chunks));
     const fs = createSpritesFilesystem({ workspaceRoot: "/workspace", spawn });
 
     await fs.writeFiles([{ path: "/workspace/data.bin", content: bytes }]);
@@ -54,7 +55,8 @@ describe("Sprites 2 filesystem adapter", () => {
   it("reads arbitrary binary bytes without UTF-8 conversion and constrains real paths", async () => {
     const bytes = Uint8Array.of(0, 255, 65, 195, 40);
     const encoded = new TextEncoder().encode(Buffer.from(bytes).toString("base64"));
-    const spawn = vi.fn(async () => processResult(encoded));
+    const spawn = vi.fn(async (_command: string, _options?: { stdin?: boolean; signal?: AbortSignal }) =>
+      processResult(encoded));
     const fs = createSpritesFilesystem({ workspaceRoot: "/workspace", spawn });
 
     const result = await fs.readFile("/workspace/image.bin");
