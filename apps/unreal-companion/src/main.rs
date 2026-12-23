@@ -860,6 +860,7 @@ async fn pair(server_url: &str) -> Result<()> {
 #[cfg(test)]
 mod command_cycle_tests {
     use super::*;
+    use anyhow::{bail, Context, Result};
     use serde_json::Value;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -953,7 +954,8 @@ mod command_cycle_tests {
             let (mut poll_stream, _) = listener.accept().await?;
             let poll_bytes = read_http_request(&mut poll_stream).await?;
             let poll_text = String::from_utf8_lossy(&poll_bytes).to_ascii_lowercase();
-            assert!(poll_text.contains(&format!("x-engineering-director-tenant: {TENANT_ID}")));
+            let tenant_header = format!("x-engineering-director-tenant: {TENANT_ID}");
+            assert!(poll_text.contains(tenant_header.as_str()));
             let poll_json = request_json(&poll_bytes)?;
             assert_eq!(poll_json["request"]["command"], "poll-commands");
             assert_eq!(poll_json["request"]["tenantId"], TENANT_ID);
@@ -977,7 +979,7 @@ mod command_cycle_tests {
             let (mut result_stream, _) = listener.accept().await?;
             let result_bytes = read_http_request(&mut result_stream).await?;
             let result_text = String::from_utf8_lossy(&result_bytes);
-            assert!(!result_text.contains(&local_path_for_assert));
+            assert!(!result_text.contains(local_path_for_assert.as_str()));
             let result_json = request_json(&result_bytes)?;
             assert_eq!(result_json["request"]["command"], "report-command-result");
             assert_eq!(result_json["request"]["commandId"], COMMAND_ID);
