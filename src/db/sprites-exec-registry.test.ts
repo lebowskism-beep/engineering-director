@@ -6,6 +6,7 @@ import {
   finishSpritesExec,
   finishStartingSpritesExec,
   recordSpritesExecSession,
+  renewSpritesExecAttachment,
   releaseSpritesExecAttachment,
 } from "./sprites-exec-registry.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -121,6 +122,38 @@ describe("Sprites exec durable registry", () => {
     await expect(claimSpritesExecAttachment(loser.asClient, {
       ...scope, owner: "worker-c", expectedVersion: 2,
     })).resolves.toEqual({ status: "conflict" });
+  });
+
+
+  it("treats a duplicate identical session_info as idempotent", async () => {
+    const client = createClient([
+      { rows: [], rowCount: 0 },
+      { rows: [row({ version: "3" })], rowCount: 1 },
+    ]);
+    const result = await recordSpritesExecSession(client.asClient, {
+      ...scope, execSessionId: "remote-exec-1", expectedVersion: 1,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("renews only the current worker's unexpired attachment lease", async () => {
+    const client = createClient([{ rows: [row({ version: "4" })], rowCount: 1 }]);
+    const result = await renewSpritesExecAttachment(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 3, leaseDurationMs: 12_000,
+    });
+    expect(result.status).toBe("updated");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_owner = $4");
+    expect(client.query.mock.calls[0]?.[0]).toContain("attach_lease_expires_at > now()");
+    expect(client.query.mock.calls[0]?.[0]).toContain("version = $6::bigint");
+  });
+
+  it("rejects unsafe lease durations before querying", async () => {
+    const client = createClient([]);
+    await expect(renewSpritesExecAttachment(client.asClient, {
+      ...scope, owner: "worker-a", expectedVersion: 3, leaseDurationMs: 60_000,
+    })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(client.query).not.toHaveBeenCalled();
   });
 
   it("fences lease release to the current owner and version", async () => {
