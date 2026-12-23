@@ -288,3 +288,18 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Document the unavoidable at-least-once output boundary between a ReadableStream enqueue and SQL offset commit. The Eve byte-stream API has no acknowledgement hook for exactly-once delivery.
 - [ ] Await CI validation of adapter unit tests and complete Android debug APK build.
 - [ ] Add a concrete authenticated WebSocket connector, cancellation fault injection, file transfer, and Eve provider lifecycle.
+
+
+## Sprites 2 transport and filesystem progress (2026-12-23)
+
+- [x] Add a concrete authenticated Undici WebSocket connector with the pinned Sprites API version, preflight access checks, non-TTY mode, detachable stdin, output-offset attachment, close-code mapping, and remote process termination.
+- [x] Bound access and WebSocket handshake waits. Preserve early WebSocket frames while the handshake-open promise resolves.
+- [x] Keep model-authored command text out of WebSocket URLs by staging a uniquely named temporary script through the HTTPS file-write request body. The script self-removes on execution; the working directory must be writable by the sandbox user.
+- [x] Reject environment forwarding until a separate secret-delivery contract exists. Do not pass credentials in query strings.
+- [x] Implement workspace-scoped read/write/remove operations with binary preservation, size limits, lexical path checks, remote realpath/symlink checks, and explicit recursive-delete semantics.
+- [x] Write workspace files through exec stdin as the sandbox user using a temporary file and atomic rename. Do not use the Sprites 2 HTTP file-write endpoint for ordinary workspace files because it creates root-owned files.
+- [ ] Add bounded WebSocket output buffering and stdin backpressure, plus fault-injection for cancellation and worker failure between stream delivery and offset commit.
+- [ ] Complete shared-database concurrency tests, token-refresh recovery tests, and process-tree termination tests.
+- [ ] Wire the tested transport/filesystem adapters into the full Eve provider lifecycle; no runtime integration is claimed yet.
+- [ ] Await CI for the latest connector/filesystem changes. No Neon migration or live Sprite resource has been created.
+- Contract: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
