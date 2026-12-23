@@ -485,14 +485,28 @@ async fn run_pending_command_once(server_url: &str, device_id: &str) -> Result<(
 
     let outcome =
         match inspect_registered_project(&default_registry_path()?, &project_id, &device_id) {
-            Ok(project) if project.tenant_id == tenant_id => CommandResultOutcome::Completed {
-                report: ProjectDiscoveryReport {
-                    display_name: project.display_name,
-                    local_project_linked: true,
-                    descriptor_validated: true,
-                    metadata_only: true,
-                },
-            },
+            Ok(project) if project.tenant_id == tenant_id => {
+                let descriptor = project.canonical_root.join(&project.descriptor_relative_path);
+                match inspect_uproject(&descriptor) {
+                    Ok(metadata) if metadata.display_name == project.display_name => {
+                        CommandResultOutcome::Completed {
+                            report: ProjectDiscoveryReport {
+                                display_name: metadata.display_name,
+                                file_version: metadata.file_version,
+                                engine_association: metadata.engine_association,
+                                module_names: metadata.module_names,
+                                plugin_names: metadata.plugin_names,
+                                local_project_linked: true,
+                                descriptor_validated: true,
+                                metadata_only: true,
+                            },
+                        }
+                    }
+                    _ => CommandResultOutcome::Failed {
+                        failure_code: "local_descriptor_invalid".to_owned(),
+                    },
+                }
+            }
             Ok(_) => CommandResultOutcome::Failed {
                 failure_code: "tenant_binding_mismatch".to_owned(),
             },
