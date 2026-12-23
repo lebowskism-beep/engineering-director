@@ -141,10 +141,25 @@ try {
   authorizeUrl.searchParams.set("code_challenge_method", "S256");
   authorizeUrl.searchParams.set("resource", resource);
 
-  const authorizeResponse = await fetch(authorizeUrl, { redirect: "manual" });
-  const authorizeLocation = authorizeResponse.headers.get("location");
-  if (authorizeResponse.status < 300 || authorizeResponse.status >= 400 || !authorizeLocation) {
-    throw new Error(`OAuth authorize endpoint returned HTTP ${authorizeResponse.status} without a redirect.`);
+  const authorizeResponse = await fetch(authorizeUrl, {
+    redirect: "manual",
+    headers: {
+      accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    },
+  });
+  let authorizeLocation = authorizeResponse.headers.get("location");
+  if (!authorizeLocation) {
+    const contentType = authorizeResponse.headers.get("content-type") ?? "unknown";
+    const responseText = await authorizeResponse.text();
+    let responseBody;
+    try { responseBody = JSON.parse(responseText); } catch {}
+    authorizeLocation = responseBody?.url ?? responseBody?.redirectUrl ?? null;
+    if (!authorizeLocation) {
+      const bodyKeys = responseBody && typeof responseBody === "object" ? Object.keys(responseBody).join(",") : "not-json";
+      throw new Error(`OAuth authorize endpoint returned HTTP ${authorizeResponse.status} without a redirect (content-type: ${contentType}; body keys: ${bodyKeys}; bytes: ${responseText.length}).`);
+    }
+  } else if (authorizeResponse.status < 300 || authorizeResponse.status >= 400) {
+    throw new Error(`OAuth authorize endpoint returned unexpected HTTP ${authorizeResponse.status} with a Location header.`);
   }
 
   const loginPageUrl = new URL(authorizeLocation, authBaseUrl);
