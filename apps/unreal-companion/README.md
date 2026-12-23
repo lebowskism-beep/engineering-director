@@ -52,3 +52,8 @@ The repository CI workflow builds and tests the package on Ubuntu and Windows. m
 ## Current limitations
 
 This is not yet a live companion connection. It does not connect to Engineering Director after pairing, enumerate local Unreal projects, register projects, run commands, control Unreal Editor, create Blueprints/assets, build games, or package games. Those capabilities require the authenticated outbound transport, local project registry, strict operation dispatcher, and Unreal Editor integration.
+
+
+## CI binaries
+
+The Ubuntu and Windows release binaries are uploaded as GitHub Actions artifacts for 14 days. Open the successful "Unreal companion" workflow run and download the artifact matching your operating system. These are unsigned development binaries, not installers or production releases. Verify the source commit and artifact workflow result before running them.
