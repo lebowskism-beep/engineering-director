@@ -72,6 +72,18 @@ function canonicalPayload(request: UnrealBridgeV2Request): string {
       request.command,
     ]);
   }
+  if (request.command === "poll-commands") {
+    return JSON.stringify([
+      request.protocolVersion,
+      request.requestId,
+      request.deviceId,
+      request.tenantId,
+      request.issuedAt,
+      request.expiresAt,
+      request.nonce,
+      request.command,
+    ]);
+  }
   if (request.command === "register-project") {
     return JSON.stringify([
       request.protocolVersion,
