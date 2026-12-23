@@ -83,9 +83,13 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
     let engine_association = match object.get("EngineAssociation") {
         None | Some(Value::Null) => None,
         Some(Value::String(value)) if value.trim().is_empty() => None,
-        Some(Value::String(value)) if value.trim() == value
-            && value.len() <= 128
-            && !value.chars().any(char::is_control) => Some(value.clone()),
+        Some(Value::String(value))
+            if value.trim() == value
+                && value.len() <= 128
+                && !value.chars().any(char::is_control) =>
+        {
+            Some(value.clone())
+        }
         Some(_) => return Err("The .uproject EngineAssociation field is invalid.".to_owned()),
     };
     let module_names = parse_descriptor_names(object.get("Modules"), "module")?;
@@ -114,18 +118,32 @@ pub fn inspect_uproject(path: &Path) -> Result<LocalUnrealProjectMetadata, Strin
 }
 
 fn parse_descriptor_names(value: Option<&Value>, label: &str) -> Result<Vec<String>, String> {
-    let Some(value) = value else { return Ok(Vec::new()) };
-    let entries = value.as_array().ok_or_else(|| format!("The .uproject {label} list is invalid."))?;
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let entries = value
+        .as_array()
+        .ok_or_else(|| format!("The .uproject {label} list is invalid."))?;
     if entries.len() > 64 {
-        return Err(format!("The .uproject {label} list exceeds its entry limit."));
+        return Err(format!(
+            "The .uproject {label} list exceeds its entry limit."
+        ));
     }
     let mut names = Vec::with_capacity(entries.len());
     for entry in entries {
-        let object = entry.as_object().ok_or_else(|| format!("A .uproject {label} entry is invalid."))?;
-        let name = object.get("Name").and_then(Value::as_str)
+        let object = entry
+            .as_object()
+            .ok_or_else(|| format!("A .uproject {label} entry is invalid."))?;
+        let name = object
+            .get("Name")
+            .and_then(Value::as_str)
             .ok_or_else(|| format!("A .uproject {label} entry has no valid name."))?;
-        if name.trim() != name || name.is_empty() || name.len() > 80
-            || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        if name.trim() != name
+            || name.is_empty()
+            || name.len() > 80
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
         {
             return Err(format!("A .uproject {label} name is invalid."));
         }
