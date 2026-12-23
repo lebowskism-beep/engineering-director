@@ -355,13 +355,14 @@ describe("native Neon OAuth PKCE client", () => {
     const auth = createNeonMobileAuthClient(context.options);
 
     const pendingSession = auth.hasSession();
-    await auth.signOut();
+    const pendingSignOut = auth.signOut();
     resolveRead(JSON.stringify({
       version: 1,
       accessToken: "stale-access-token",
       refreshToken: "stale-refresh-token",
       expiresAt: 1_800_003_600_000,
     }));
+    await pendingSignOut;
 
     await expect(pendingSession).resolves.toBe(false);
     await expect(auth.hasSession()).resolves.toBe(false);
