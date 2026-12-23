@@ -80,7 +80,7 @@ function getAuthBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
   ) {
     throw new Error("Neon Managed Better Auth base URL must be a clean HTTPS URL.");
   }
-  return url.href.replace(/\\/+$/, "");
+  return url.href.replace(/\/+$/, "");
 }
 
 export interface NeonOAuthVerificationConfig {
@@ -123,7 +123,7 @@ function getOAuthVerificationConfig(
     throw new Error("No approved Neon OAuth client IDs are configured.");
   }
 
-  return { issuer, resource: resourceUrl.href.replace(/\\/+$/, ""), clientIds };
+  return { issuer, resource: resourceUrl.href.replace(/\/+$/, ""), clientIds };
 }
 
 function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
