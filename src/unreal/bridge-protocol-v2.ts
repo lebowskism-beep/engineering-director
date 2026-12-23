@@ -1,9 +1,9 @@
 /**
  * Protocol v2 uses registered project IDs rather than remote filesystem paths.
  *
- * This parser validates an authorization envelope's shape and time bounds only.
- * It does NOT authenticate the sender, verify a signature, check grants, or
- * provide replay protection. Those checks belong to the future bridge host.
+ * This parser validates request shape and time bounds only. Signature
+ * verification, device/tenant binding, grant checks, and nonce replay
+ * protection are performed by the transactional bridge authorization layer.
  */
 export const UNREAL_BRIDGE_V2 = 2 as const;
 export const MAX_UNREAL_BRIDGE_V2_REQUEST_BYTES = 16 * 1024;
