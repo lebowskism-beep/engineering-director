@@ -187,10 +187,18 @@ mod tests {
             .parent()
             .expect("ancestor")
             .join(format!("ed-unreal-ancestor-alias-{}", Uuid::new_v4()));
-        symlink(real.parent().expect("parent").parent().expect("ancestor"), &ancestor_alias)
-            .expect("ancestor symlink");
+        symlink(
+            real.parent().expect("parent").parent().expect("ancestor"),
+            &ancestor_alias,
+        )
+        .expect("ancestor symlink");
         let ancestor_path = ancestor_alias
-            .join(real.parent().expect("parent").file_name().expect("root name"))
+            .join(
+                real.parent()
+                    .expect("parent")
+                    .file_name()
+                    .expect("root name"),
+            )
             .join("SampleGame.uproject");
         assert!(inspect_uproject(&ancestor_path).is_ok());
 
