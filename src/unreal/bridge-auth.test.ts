@@ -143,6 +143,9 @@ describe("authenticated Unreal bridge v2 requests", () => {
 
   it("signs the exact command, project, grant, and metadata-only result", async () => {
     const request = commandResultRequest();
+    if (request.outcome.status !== "completed") {
+      throw new Error("Expected a completed command result fixture.");
+    }
     const keys = createUnrealBridgeDeviceKeyPair();
     const signed = signUnrealBridgeRequest(request, keys.privateKeyPem);
     await expect(verifyUnrealBridgeSignedRequest(
