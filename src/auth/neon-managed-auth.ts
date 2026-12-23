@@ -202,7 +202,7 @@ export async function verifyNeonOAuthAccessToken(
     algorithms: ["EdDSA"],
     issuer: config.issuer,
     audience: config.resource,
-    requiredClaims: ["iss", "aud", "sub", "exp", "client_id"],
+    requiredClaims: ["iss", "aud", "sub", "exp", "iat", "jti", "client_id"],
   });
 
   if (
