@@ -1,3 +1,11 @@
+## Sprites Node WebSocket transport (2026-12-23)
+
+- Added Undici as a direct runtime dependency and implemented a Node-only WebSocket factory that sends the required Bearer and API-version handshake headers.
+- Subscribes to socket events before the upgrade promise resolves so the initial `session_info` frame cannot be missed.
+- Added preflight checks for Sprite access and remote exec-session existence before opening or reattaching a socket.
+- Added tests for the Node factory, upgrade ordering, preflight, URL construction, error classification, and cancellation behavior.
+- No live Sprites resource or customer workload has been created; Eve provider integration and live verification remain outstanding.
+
 ## Sprites authenticated WebSocket connector (2026-12-23)
 
 - Added a versioned Sprites 2 WebSocket connector for new exec sessions and reattachment by durable session ID/output offset.
