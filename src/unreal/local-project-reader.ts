@@ -170,11 +170,14 @@ export async function readLocalUnrealProject(
 
   let root: string;
   try {
-    root = await realpath(path.resolve(input.approvedProjectRoot));
-    const rootStat = await lstat(root);
-    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    // Inspect the caller-supplied path before canonicalization. Calling realpath
+    // first would erase evidence that the selected root itself was a symlink.
+    const suppliedRoot = path.resolve(input.approvedProjectRoot);
+    const suppliedRootStat = await lstat(suppliedRoot);
+    if (!suppliedRootStat.isDirectory() || suppliedRootStat.isSymbolicLink()) {
       return { ok: false, reason: "invalid_root", message: "The approved project root must be a real directory." };
     }
+    root = await realpath(suppliedRoot);
   } catch {
     return { ok: false, reason: "invalid_root", message: "The approved project root is unavailable." };
   }
