@@ -92,7 +92,7 @@ The implemented server-side pairing ceremony currently works as follows:
 5. The server locks the pending session, revalidates the initiating user's active owner/admin membership, verifies the secret in constant time and the Ed25519 proof, and registers the device while consuming the session atomically.
 6. Invalid attempts are counted and the session locks after five failures. Expired, consumed, locked, and invalid sessions fail closed.
 
-Still required: a desktop companion that securely stores its private key in the OS credential store, a user-facing start-pairing flow that hands the one-time material to that companion, and device-credential rotation/revocation in the companion itself.
+Still required: a validated and packaged companion release, authenticated outbound live transport, device credential rotation/revocation within the companion, and physical-host verification of OS credential-store behavior. The dashboard now starts pairing and hands the one-time payload to the local CLI.
 
 Use a public/private device key pair when the platform can store the private key securely. Otherwise, use a high-entropy random credential protected by the OS keychain and support rotation and revocation. Do not treat a user-entered short numeric PIN as a bearer credential.
 
@@ -248,6 +248,13 @@ This is API and persistence support only. A visible device-management screen, lo
 - The panel shows only the API's bounded metadata: device name, registration time, last-seen time, and active project count.
 - Device revocation requires an explicit browser confirmation and then calls the tenant-scoped revocation endpoint. The UI removes the device only after the server confirms success.
 - The panel clears stale device data when the selected tenant changes and does not request device inventory for non-admin roles.
-- The UI states plainly that the desktop companion and live authenticated connection are not yet available.
+- The UI states plainly that the live authenticated connection and Unreal Editor integration are not yet available.
 
 This is device management UI only. It does not provide a desktop companion, OS key storage, QR/pairing workflow, authenticated outbound transport, or Unreal Editor automation.
+
+
+## Dashboard pairing handoff milestone
+
+The tenant owner/admin panel now starts a five-minute pairing session and exposes the one-time pairing payload in a read-only field. The user explicitly copies the compact JSON payload into the native companion's hidden terminal prompt. The UI does not persist the secret to local storage, and clears the visible payload when the active tenant changes or the user dismisses it. It also displays the device UUID in the inventory so a user can recover a pending local key if the pairing response was lost.
+
+The local CLI uses the server's exact domain-separated proof format, stores the private key in the OS credential store, and supports pending-key recovery. Cross-platform build/test verification is still pending. Pairing registration does not establish a live connection.
