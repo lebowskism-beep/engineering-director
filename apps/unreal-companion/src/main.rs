@@ -16,7 +16,7 @@ use reqwest::{redirect::Policy, Client, StatusCode};
 use rpassword::prompt_password;
 use serde::Deserialize;
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -91,7 +91,7 @@ struct ProjectRegistrationResponse {
     display_name: String,
 }
 
-async fn register_project(server_url: &str, device_id: &str, project_file: &PathBuf) -> Result<()> {
+async fn register_project(server_url: &str, device_id: &str, project_file: &Path) -> Result<()> {
     Uuid::parse_str(device_id).context("The paired device ID is invalid.")?;
     let metadata = inspect_uproject(project_file).map_err(anyhow::Error::msg)?;
     let endpoint = validate_project_registration_url(server_url).map_err(anyhow::Error::msg)?;
