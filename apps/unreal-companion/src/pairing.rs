@@ -15,6 +15,7 @@ const PAIRING_SECRET_BYTES: usize = 32;
 const MAX_PAIRING_TTL_MS: u64 = 5 * 60 * 1000;
 const COMPLETE_PATH: &str = "/api/unreal/bridge/pairing/complete";
 const REGISTER_PROJECT_PATH: &str = "/api/unreal/bridge/projects/register";
+const DISCOVER_PROJECT_PATH: &str = "/api/unreal/bridge/projects/discover";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,6 +123,10 @@ pub fn validate_server_url(value: &str) -> Result<Url, String> {
 
 pub fn validate_project_registration_url(value: &str) -> Result<Url, String> {
     validate_server_url_for_path(value, REGISTER_PROJECT_PATH)
+}
+
+pub fn validate_project_discovery_url(value: &str) -> Result<Url, String> {
+    validate_server_url_for_path(value, DISCOVER_PROJECT_PATH)
 }
 
 fn validate_server_url_for_path(value: &str, endpoint_path: &str) -> Result<Url, String> {
@@ -255,6 +260,18 @@ mod tests {
         );
         assert!(validate_project_registration_url("https://example.test/other").is_err());
         assert!(validate_project_registration_url("http://example.test").is_err());
+    }
+
+    #[test]
+    fn validates_the_project_discovery_endpoint_without_accepting_paths() {
+        assert_eq!(
+            validate_project_discovery_url("https://engineering.example.test")
+                .expect("discovery URL")
+                .path(),
+            DISCOVER_PROJECT_PATH,
+        );
+        assert!(validate_project_discovery_url("https://example.test/other").is_err());
+        assert!(validate_project_discovery_url("http://example.test").is_err());
     }
 
     #[test]
