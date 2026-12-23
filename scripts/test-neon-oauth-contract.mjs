@@ -211,6 +211,7 @@ try {
 
   const tokenBody = new URLSearchParams({
     grant_type: "authorization_code",
+    client_id: clientId,
     code,
     code_verifier: verifier,
     redirect_uri: redirectUri,
