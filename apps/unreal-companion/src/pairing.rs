@@ -1,4 +1,7 @@
-use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine as _};
+use base64::{
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    Engine as _,
+};
 use ed25519_dalek::{Signer, SigningKey};
 use rand_core::OsRng;
 use serde::Deserialize;
@@ -50,7 +53,9 @@ impl PairingPayload {
             .ok_or_else(|| "The pairing secret is invalid.".to_owned())?;
         decode_canonical_32(&self.challenge)
             .ok_or_else(|| "The pairing challenge is invalid.".to_owned())?;
-        if self.expires_at <= now_ms || self.expires_at > now_ms.saturating_add(MAX_PAIRING_TTL_MS + 30_000) {
+        if self.expires_at <= now_ms
+            || self.expires_at > now_ms.saturating_add(MAX_PAIRING_TTL_MS + 30_000)
+        {
             return Err("The pairing payload is expired or has an invalid expiry.".to_owned());
         }
         Ok(())
@@ -89,24 +94,37 @@ pub fn public_key_pem(signing_key: &SigningKey) -> String {
     format!("-----BEGIN PUBLIC KEY-----\n{wrapped}\n-----END PUBLIC KEY-----")
 }
 
-pub fn proof_signature(payload: &PairingPayload, signing_key: &SigningKey) -> Result<String, String> {
+pub fn proof_signature(
+    payload: &PairingPayload,
+    signing_key: &SigningKey,
+) -> Result<String, String> {
     let proof_payload = serde_json::to_vec(&(
         PAIRING_LABEL,
         1u8,
         payload.session_id.as_str(),
         payload.challenge.as_str(),
-    )).map_err(|_| "Could not encode the pairing proof.".to_owned())?;
+    ))
+    .map_err(|_| "Could not encode the pairing proof.".to_owned())?;
     Ok(URL_SAFE_NO_PAD.encode(signing_key.sign(&proof_payload).to_bytes()))
 }
 
 pub fn validate_server_url(value: &str) -> Result<Url, String> {
     let mut url = Url::parse(value).map_err(|_| "The server URL is invalid.".to_owned())?;
-    if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
-        return Err("The server URL must not contain credentials, a query, or a fragment.".to_owned());
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(
+            "The server URL must not contain credentials, a query, or a fragment.".to_owned(),
+        );
     }
     let is_loopback_http = url.scheme() == "http" && url.host_str().is_some_and(is_loopback_host);
     if url.scheme() != "https" && !is_loopback_http {
-        return Err("The companion requires HTTPS; plain HTTP is allowed only for localhost development.".to_owned());
+        return Err(
+            "The companion requires HTTPS; plain HTTP is allowed only for localhost development."
+                .to_owned(),
+        );
     }
     if url.path() != "/" && !url.path().is_empty() {
         return Err("The server URL must be an origin without a path.".to_owned());
@@ -116,8 +134,10 @@ pub fn validate_server_url(value: &str) -> Result<Url, String> {
 }
 
 fn is_loopback_host(host: &str) -> bool {
-    host.eq_ignore_ascii_case("localhost") ||
-        host.parse::<std::net::IpAddr>().is_ok_and(|address| address.is_loopback())
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 pub fn now_unix_ms() -> Result<u64, String> {
@@ -177,21 +197,28 @@ mod tests {
         assert!(pem.starts_with("-----BEGIN PUBLIC KEY-----\n"));
         assert!(pem.ends_with("\n-----END PUBLIC KEY-----"));
         let signature = proof_signature(&material, &key).expect("proof");
-        let decoded = URL_SAFE_NO_PAD.decode(signature).expect("base64url signature");
+        let decoded = URL_SAFE_NO_PAD
+            .decode(signature)
+            .expect("base64url signature");
         let signature = ed25519_dalek::Signature::from_slice(&decoded).expect("signature bytes");
         let proof_payload = serde_json::to_vec(&(
             PAIRING_LABEL,
             1u8,
             material.session_id.as_str(),
             material.challenge.as_str(),
-        )).expect("payload");
-        key.verifying_key().verify(&proof_payload, &signature).expect("valid signature");
+        ))
+        .expect("payload");
+        key.verifying_key()
+            .verify(&proof_payload, &signature)
+            .expect("valid signature");
     }
 
     #[test]
     fn accepts_https_and_loopback_http_but_rejects_plain_remote_http() {
         assert_eq!(
-            validate_server_url("https://engineering.example.test").expect("https").path(),
+            validate_server_url("https://engineering.example.test")
+                .expect("https")
+                .path(),
             COMPLETE_PATH,
         );
         assert!(validate_server_url("http://localhost:3000").is_ok());
