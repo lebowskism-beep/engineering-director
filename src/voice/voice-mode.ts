@@ -1,0 +1,30 @@
+export type VoiceExecutionMode = "off" | "local" | "hosted";
+
+export interface VoiceModeEnvironment {
+  ENGINEERING_DIRECTOR_VOICE_MODE?: string;
+  ENGINEERING_DIRECTOR_VOICE_ENABLED?: string;
+  OPENAI_API_KEY?: string;
+}
+
+/**
+ * Voice is off unless an operator explicitly selects a mode.
+ * The local mode is reserved for the future on-device/local-model pipeline;
+ * it must never be treated as permission to use a hosted provider.
+ */
+export function resolveVoiceExecutionMode(
+  environment: VoiceModeEnvironment = process.env,
+): VoiceExecutionMode {
+  const value = environment.ENGINEERING_DIRECTOR_VOICE_MODE;
+  return value === "local" || value === "hosted" ? value : "off";
+}
+
+export function isHostedVoiceAvailable(
+  environment: VoiceModeEnvironment = process.env,
+): boolean {
+  return (
+    resolveVoiceExecutionMode(environment) === "hosted" &&
+    environment.ENGINEERING_DIRECTOR_VOICE_ENABLED === "true" &&
+    typeof environment.OPENAI_API_KEY === "string" &&
+    environment.OPENAI_API_KEY.trim().length > 0
+  );
+}
