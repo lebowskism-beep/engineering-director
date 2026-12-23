@@ -15,6 +15,23 @@ const base = {
 };
 
 describe("Unreal bridge protocol v2", () => {
+  it("accepts a tenant-bound signed command polling envelope", () => {
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base,
+      command: "poll-commands",
+      tenantId: "10000000-0000-4000-8000-000000000001",
+    }), now)).toMatchObject({
+      ok: true,
+      request: { protocolVersion: 2, command: "poll-commands", tenantId: "10000000-0000-4000-8000-000000000001" },
+    });
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base, command: "poll-commands", tenantId: "bad",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_identity" });
+    expect(parseUnrealBridgeV2Request(JSON.stringify({
+      ...base, command: "poll-commands", tenantId: "10000000-0000-4000-8000-000000000001", projectPath: "C:/private/Game",
+    }), now)).toMatchObject({ ok: false, reason: "invalid_request" });
+  });
+
   it("accepts a short-lived capabilities envelope", () => {
     expect(parseUnrealBridgeV2Request(JSON.stringify({
       ...base,
