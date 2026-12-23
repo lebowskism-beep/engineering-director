@@ -21,7 +21,8 @@ export interface SpritesFilesystem {
 
 function validatePath(path: string): void {
   if (typeof path !== "string" || path.length < 2 || path.length > 4096 ||
-      !path.startsWith("/") || /[\u0000-\u001f\u007f]/.test(path)) {
+      !path.startsWith("/") || /[\u0000-\u001f\u007f]/.test(path) ||
+      path.split("/").some((segment) => segment === "." || segment === "..")) {
     throw new Error("Sprites filesystem path is invalid.");
   }
 }
@@ -154,7 +155,7 @@ export function createSpritesFilesystem(options: SpritesFilesystemOptions): Spri
       if (path === "/" || path === "/workspace") throw new Error("Sprites root paths are protected from deletion.");
       const target = quote(path);
       const command = input.recursive
-        ? "rm -rf -- " + target
+        ? "rm " + (input.force ? "-rf" : "-r") + " -- " + target
         : "if [ -d " + target + " ] && [ ! -L " + target + " ]; then rmdir -- " + target +
           "; else rm " + (input.force ? "-f" : "") + " -- " + target + "; fi";
       const process = await options.spawn(command, input.signal);
