@@ -73,12 +73,12 @@ async fn pair(server_url: &str) -> Result<()> {
         .validate(now_unix_ms().map_err(anyhow::Error::msg)?)
         .map_err(anyhow::Error::msg)?;
 
-    let mut signing_key = create_device_key();
+    let signing_key = create_device_key();
     let session_id = payload.session_id.clone();
     let public_key = public_key_pem(&signing_key);
     let proof = proof_signature(&payload, &signing_key).map_err(anyhow::Error::msg)?;
     let mut private_key = signing_key_bytes(&signing_key);
-    signing_key.zeroize();
+    drop(signing_key);
 
     // Save the private key before the network request. If the response is lost,
     // the recover command can promote this pending key after the device ID is known.
