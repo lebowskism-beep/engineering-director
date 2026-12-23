@@ -5,6 +5,7 @@ import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { authClient } from "../../lib/auth/client";
+import { UnrealCompanionPanel } from "./unreal-companion-panel";
 import {
   AGENT_MODELS,
   DEFAULT_AGENT_MODEL,
@@ -469,6 +470,10 @@ function WorkspaceDashboard({ email }: { email: string }) {
             </aside>
           </section>
         )}
+        <UnrealCompanionPanel
+          tenantId={tenantId}
+          canManage={selectedTenant?.role === "owner" || selectedTenant?.role === "admin"}
+        />
       </section>
     </main>
   );
