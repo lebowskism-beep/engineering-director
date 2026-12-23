@@ -57,7 +57,6 @@ export interface SpritesExecConnector {
   kill(input: {
     spriteName: string;
     sessionId: string;
-    signal?: AbortSignal;
   }): Promise<void>;
 }
 
@@ -405,10 +404,11 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         settleError(new SpritesExecAdapterError("provider_failed", "Sprites command was cancelled before it started."));
         return;
       }
+      // A user AbortSignal is already aborted here. Remote termination must
+      // use its own bounded request rather than inheriting that cancelled signal.
       await options.connector.kill({
         spriteName: currentRecord.spriteName,
         sessionId: currentRecord.execSessionId,
-        signal,
       });
     }
 
@@ -420,6 +420,28 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       rejectWait(error);
       closeQuietly(activeSocket);
       activeSocket = undefined;
+    }
+
+    async function pushWithHeartbeat(channel: ByteChannel, data: Uint8Array): Promise<void> {
+      const pending = channel.push(data);
+      while (true) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let result: { kind: "pushed" } | { kind: "heartbeat" };
+        try {
+          result = await Promise.race([
+            pending.then(() => ({ kind: "pushed" as const })),
+            new Promise<{ kind: "heartbeat" }>((resolve) => {
+              timer = setTimeout(() => resolve({ kind: "heartbeat" }), heartbeatIntervalMs);
+            }),
+          ]);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        if (result.kind === "pushed") return;
+        // Output backpressure can pause the socket pump. Keep the attachment
+        // lease alive while the consumer catches up.
+        currentRecord = await renew(scope, currentRecord.version);
+      }
     }
 
     async function handleSocketEvent(event: SpritesExecSocketEventOrClose): Promise<void> {
@@ -458,8 +480,8 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       }
       // Enqueue before committing the offset. A crash in this narrow window
       // can replay a chunk, but committing first could permanently lose it.
-      if (frame.type === "stdout") await stdout.push(frame.data);
-      else await stderr.push(frame.data);
+      if (frame.type === "stdout") await pushWithHeartbeat(stdout, frame.data);
+      else await pushWithHeartbeat(stderr, frame.data);
       const advanced = await options.withTransaction((client) =>
         advanceSpritesExecOutputOffset(client, {
           ...scope,
