@@ -77,6 +77,7 @@ function canonicalPayload(request: UnrealBridgeV2Request): string {
       request.protocolVersion,
       request.requestId,
       request.deviceId,
+      request.tenantId,
       request.issuedAt,
       request.expiresAt,
       request.nonce,
