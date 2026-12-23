@@ -345,7 +345,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     socket: SpritesExecSocket,
     signal?: AbortSignal,
     stdinEnabled = false,
-  ): SpritesExecProcess & { ready: Promise<void> } {
+  ): SpritesExecProcess {
     const stdout = createByteChannel();
     const stderr = createByteChannel();
     let activeSocket: SpritesExecSocket | undefined = socket;
@@ -358,13 +358,6 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       resolveWait = resolve;
       rejectWait = reject;
     });
-    let resolveReady!: () => void;
-    let rejectReady!: (error: unknown) => void;
-    const ready = new Promise<void>((resolve, reject) => {
-      resolveReady = resolve;
-      rejectReady = reject;
-    });
-
     const scope: SpritesExecScope = {
       tenantId: record.tenantId,
       eveSessionId: record.eveSessionId,
@@ -404,13 +397,8 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       rejectWait(error);
       closeQuietly(activeSocket);
       activeSocket = undefined;
-      if (!readySettled) {
-        readySettled = true;
-        rejectReady(error);
-      }
     }
 
-    let readySettled = false;
     async function handleSocketEvent(event: SpritesExecSocketEventOrClose): Promise<void> {
       if (event.type !== "message" || typeof event.data === "string") {
         throw new SpritesExecAdapterError(
@@ -618,8 +606,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
       ...(stdin ? { stdin } : {}),
       wait: () => wait,
       kill,
-      ready,
-    };
+        };
   }
 
   return {
@@ -679,8 +666,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
           })(),
         };
         const process = createProcess(claimed, wrappedSocket, input.signal, input.stdin ?? false);
-        const { ready: _ready, ...publicProcess } = process;
-        return publicProcess;
+        return process;
       } catch (error) {
         closeQuietly(socket);
         await options.withTransaction((client) =>
