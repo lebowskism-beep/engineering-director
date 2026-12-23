@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use keyring::Entry;
 use uuid::Uuid;
 use zeroize::Zeroize;
