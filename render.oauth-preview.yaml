@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: engineering-director-oauth-preview
+    runtime: node
+    plan: free
+    region: ohio
+    branch: feat/android-native-client
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build:oauth-pages
+    startCommand: pnpm exec next start apps/oauth-pages --hostname 0.0.0.0
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_NEON_AUTH_URL
+        value: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+      - key: NEON_AUTH_BASE_URL
+        value: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+      - key: NEON_AUTH_COOKIE_SECRET
+        generateValue: true
