@@ -11,7 +11,7 @@ UPDATE app.user_preferences
 SET model_id = 'openai/gpt-5.5', updated_at = now()
 WHERE user_subject = 'model-preference-user-a';
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM app.schema_migrations
