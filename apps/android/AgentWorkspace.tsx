@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,7 +9,17 @@ import {
   View,
 } from "react-native";
 import type { SessionStreamEvent } from "eve/client";
+import {
+  emptySessionView,
+  foldEvents,
+  openInteractions,
+  type Answer,
+  type Interaction,
+  type ReceivedEvent,
+  type SessionView,
+} from "eve/events";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
+import { NativeInteractionQueue } from "./NativeInteractionQueue";
 
 const SESSION_STORAGE_KEY = "engineering-director.android.active-session.v1";
 
@@ -43,6 +53,24 @@ function dataRecord(event: SessionStreamEvent): Record<string, unknown> {
     : {};
 }
 
+function eventPosition(event: SessionStreamEvent): string {
+  const meta = eventRecord(event).meta;
+  if (typeof meta === "object" && meta !== null) {
+    const position = (meta as Record<string, unknown>).position;
+    if (typeof position === "object" && position !== null) {
+      const value = position as Record<string, unknown>;
+      if (typeof value.line === "number" && typeof value.index === "number") {
+        return `${value.line}:${value.index}`;
+      }
+    }
+  }
+  return `${event.type}:${Math.random().toString(36).slice(2)}`;
+}
+
+function projectPendingInteractions(view: SessionView): Interaction[] {
+  return openInteractions(view).filter((item) => item.request.kind !== "sign-in");
+}
+
 function activityFor(event: SessionStreamEvent): string | null {
   const data = dataRecord(event);
   switch (event.type) {
@@ -54,8 +82,18 @@ function activityFor(event: SessionStreamEvent): string | null {
       return "Tool finished.";
     case "task.started":
       return "Agent task started.";
-    case "interaction.opened":
-      return "The agent needs your approval or input. Approval controls are not yet available in this mobile preview.";
+    case "interaction.opened": {
+      const request = typeof data.request === "object" && data.request !== null
+        ? data.request as Record<string, unknown>
+        : {};
+      return request.kind === "sign-in"
+        ? "The agent needs you to sign in. Complete this connection in the web client."
+        : "The agent needs your approval or input.";
+    }
+    case "interaction.settled":
+      return typeof data.outcome === "string"
+        ? `Your response was recorded: ${data.outcome}.`
+        : "The agent request was settled.";
     case "turn.settled":
       return "Turn finished.";
     case "session.ended":
@@ -89,7 +127,7 @@ function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
 
   const activity = activityFor(event);
   if (!activity) return lines;
-  return [...lines, { id: `activity:${event.meta.position}`, role: "activity", text: activity }];
+  return [...lines, { id: `activity:${eventPosition(event)}`, role: "activity", text: activity }];
 }
 
 export function AgentWorkspace(props: Props) {
@@ -99,6 +137,9 @@ export function AgentWorkspace(props: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Your conversation is stored by the agent service.");
   const [error, setError] = useState<string | null>(null);
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
+  const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
+  const viewRef = useRef<SessionView>(emptySessionView());
 
   const client = useMemo(() => createEngineeringDirectorMobileClient({
     baseUrl: props.baseUrl,
@@ -119,6 +160,8 @@ export function AgentWorkspace(props: Props) {
         const session = client.sessions.attach(savedId);
         const snapshot = await session.snapshot();
         if (!active) return;
+        viewRef.current = foldEvents(emptySessionView(), snapshot.events as unknown as ReceivedEvent[]);
+        setInteractions(projectPendingInteractions(viewRef.current));
         setSessionId(savedId);
         setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
         setStatus("Restored your saved agent session.");
@@ -136,17 +179,34 @@ export function AgentWorkspace(props: Props) {
     response: { stream(): AsyncIterable<SessionStreamEvent> },
   ) => {
     for await (const event of response.stream()) {
+      viewRef.current = foldEvents(viewRef.current, [event as unknown as ReceivedEvent]);
+      setInteractions(projectPendingInteractions(viewRef.current));
       setLines((current) => applyEvent(current, event));
       if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
       if (event.type === "interaction.opened") {
-        setStatus("Waiting for a human decision. Use the web client to review this request until mobile approvals are implemented.");
+        const request = dataRecord(event).request;
+        const kind = typeof request === "object" && request !== null
+          ? (request as Record<string, unknown>).kind
+          : undefined;
+        setStatus(kind === "sign-in"
+          ? "Sign-in required. Complete this connection in the web client."
+          : "Waiting for your decision.");
+      }
+      if (event.type === "response.submitted") {
+        setStatus("Response sent. Waiting for the agent service to confirm it.");
+      }
+      if (event.type === "interaction.settled") {
+        const outcome = dataRecord(event).outcome;
+        setStatus(typeof outcome === "string"
+          ? `Agent request settled: ${outcome}.`
+          : "Agent request settled.");
       }
     }
   }, []);
 
   const send = useCallback(async () => {
     const message = draft.trim();
-    if (!message || busy) return;
+    if (!message || busy || submittingInteractionId !== null) return;
     setBusy(true);
     setError(null);
     setDraft("");
@@ -166,6 +226,8 @@ export function AgentWorkspace(props: Props) {
         const created = await client.sessions.create({ message });
         session = created.session;
         response = created.delivery;
+        viewRef.current = emptySessionView();
+        setInteractions([]);
         setSessionId(session.id);
         await props.storage.setItemAsync(SESSION_STORAGE_KEY, session.id);
       }
@@ -177,7 +239,25 @@ export function AgentWorkspace(props: Props) {
     } finally {
       setBusy(false);
     }
-  }, [busy, client, consume, draft, props.storage, sessionId]);
+  }, [busy, client, consume, draft, props.storage, sessionId, submittingInteractionId]);
+
+  const answerInteraction = useCallback(async (answer: Answer) => {
+    if (!sessionId || submittingInteractionId !== null || busy) return;
+    setSubmittingInteractionId(answer.interactionId);
+    setError(null);
+    setStatus("Sending your response…");
+    try {
+      const session = client.sessions.attach(sessionId);
+      const delivery = await session.respond([answer]);
+      setStatus("Response submitted. Waiting for authoritative confirmation…");
+      await consume(delivery);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Your response could not be submitted.");
+      setStatus("The request remains pending unless the agent service confirms otherwise.");
+    } finally {
+      setSubmittingInteractionId(null);
+    }
+  }, [busy, client, consume, sessionId, submittingInteractionId]);
 
   const cancel = useCallback(async () => {
     if (!sessionId || !busy) return;
@@ -192,9 +272,11 @@ export function AgentWorkspace(props: Props) {
   }, [busy, client, sessionId]);
 
   const newSession = useCallback(async () => {
-    if (busy) return;
+    if (busy || submittingInteractionId !== null) return;
     try {
       await props.storage.deleteItemAsync(SESSION_STORAGE_KEY);
+      viewRef.current = emptySessionView();
+      setInteractions([]);
       setSessionId(null);
       setLines([]);
       setError(null);
@@ -202,7 +284,7 @@ export function AgentWorkspace(props: Props) {
     } catch {
       setError("Could not clear the saved session pointer.");
     }
-  }, [busy, props.storage]);
+  }, [busy, props.storage, submittingInteractionId]);
 
   return (
     <View style={styles.panel}>
@@ -211,7 +293,7 @@ export function AgentWorkspace(props: Props) {
           <Text style={styles.title}>Agent workspace</Text>
           <Text style={styles.caption}>Authenticated to the selected workspace</Text>
         </View>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void newSession()} style={styles.smallButton}>
+        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void newSession()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>New chat</Text>
         </Pressable>
       </View>
@@ -233,11 +315,16 @@ export function AgentWorkspace(props: Props) {
         ))}
       </ScrollView>
 
+      <NativeInteractionQueue
+        interactions={interactions}
+        submittingInteractionId={submittingInteractionId}
+        onAnswer={answerInteraction}
+      />
       <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       <TextInput
         accessibilityLabel="Message the engineering agent"
-        editable={!busy}
+        editable={!busy && submittingInteractionId === null}
         multiline
         placeholder="Tell the agent what to do…"
         placeholderTextColor="#78879B"
@@ -246,7 +333,7 @@ export function AgentWorkspace(props: Props) {
         style={styles.input}
       />
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" disabled={busy || !draft.trim()} onPress={() => void send()} style={[styles.sendButton, (busy || !draft.trim()) && styles.disabled]}>
+        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !draft.trim()} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || !draft.trim()) && styles.disabled]}>
           <Text style={styles.sendText}>{busy ? "Working…" : "Send instruction"}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={!busy || !sessionId} onPress={() => void cancel()} style={[styles.cancelButton, (!busy || !sessionId) && styles.disabled]}>
