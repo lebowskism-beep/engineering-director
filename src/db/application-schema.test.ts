@@ -20,6 +20,11 @@ const workspaceSnapshotsMigration = readFileSync(
   "utf8",
 );
 
+const spritesExecTerminationOutboxMigration = readFileSync(
+  new URL("../../db/migrations/0009_sprites_exec_termination_outbox.sql", import.meta.url),
+  "utf8",
+);
+
 describe("application foundation migration contract", () => {
   it("keeps provider-owned Neon auth tables outside the application migration", () => {
     expect(migration).toContain("CREATE SCHEMA IF NOT EXISTS app");
@@ -104,5 +109,37 @@ describe("application foundation migration contract", () => {
     expect(migration.indexOf("BEGIN;")).toBeLessThan(migration.indexOf("CREATE SCHEMA IF NOT EXISTS app;"));
     expect(migration).toContain("VALUES ('0001_application_foundation')");
     expect(migration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+});
+
+
+describe("Sprites durable termination outbox migration contract", () => {
+  it("binds termination intents to the exact tenant, session, and process identity", () => {
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "UNIQUE (tenant_id, process_id)",
+    );
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "FOREIGN KEY (tenant_id, process_id)",
+    );
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "FOREIGN KEY (tenant_id, eve_session_id, provider_process_id)",
+    );
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "FOREIGN KEY (tenant_id, exec_session_id)",
+    );
+  });
+
+  it("requires fenced leases and a resolved timestamp for completed intents", () => {
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "CHECK (status IN ('pending', 'leased', 'resolved'))",
+    );
+    expect(spritesExecTerminationOutboxMigration).toContain("lease_token uuid");
+    expect(spritesExecTerminationOutboxMigration).toContain("lease_expires_at timestamptz");
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "CHECK ((status = 'resolved') = (resolved_at IS NOT NULL))",
+    );
+    expect(spritesExecTerminationOutboxMigration).toContain(
+      "WHERE status = 'leased'",
+    );
   });
 });

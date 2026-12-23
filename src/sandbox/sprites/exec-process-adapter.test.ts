@@ -34,8 +34,60 @@ function registryFixture(existing = false) {
   };
   const queries: string[] = [];
   const chunks: Array<{ sequence: string; startOffset: string; endOffset: string; channel: string; bytes: Uint8Array }> = [];
+  let termination: Record<string, unknown> | null = null;
   const query = vi.fn(async (sql: string, values: unknown[] = []) => {
     queries.push(sql);
+    if (sql.includes("INSERT INTO app.sprites_exec_termination_outbox")) {
+      if (termination) return { rows: [], rowCount: 0 };
+      termination = {
+        id: "40000000-0000-4000-8000-000000000004",
+        tenantId: identity.tenantId,
+        processId: identity.id,
+        spriteName: identity.spriteName,
+        execSessionId: state.execSessionId,
+        status: "pending",
+        attempts: 0,
+        leaseToken: null,
+        leaseOwner: null,
+      };
+      return { rows: [{ id: termination.id }], rowCount: 1 };
+    }
+    if (sql.includes("WITH candidate AS") && sql.includes("sprites_exec_termination_outbox")) {
+      if (!termination || termination.status === "resolved" || termination.status === "leased") {
+        return { rows: [], rowCount: 0 };
+      }
+      termination.status = "leased";
+      termination.attempts = Number(termination.attempts) + 1;
+      termination.leaseOwner = values[0];
+      termination.leaseToken = "50000000-0000-4000-8000-000000000005";
+      return {
+        rows: [{
+          id: termination.id,
+          tenantId: termination.tenantId,
+          processId: termination.processId,
+          spriteName: termination.spriteName,
+          execSessionId: termination.execSessionId,
+          attempts: termination.attempts,
+          leaseOwner: termination.leaseOwner,
+          leaseToken: termination.leaseToken,
+        }],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes("UPDATE app.sprites_exec_termination_outbox") && sql.includes("SET status = 'resolved'")) {
+      if (!termination || termination.leaseToken !== values[2]) return { rows: [], rowCount: 0 };
+      termination.status = "resolved";
+      termination.leaseToken = null;
+      termination.leaseOwner = null;
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE app.sprites_exec_termination_outbox") && sql.includes("SET status = 'pending'")) {
+      if (!termination || termination.leaseToken !== values[2]) return { rows: [], rowCount: 0 };
+      termination.status = "pending";
+      termination.leaseToken = null;
+      termination.leaseOwner = null;
+      return { rows: [], rowCount: 1 };
+    }
     if (sql.includes("INSERT INTO app.sprites_exec_processes")) {
       return existing
         ? { rows: [], rowCount: 0 }
@@ -120,14 +172,17 @@ function registryFixture(existing = false) {
     state,
     queries,
     chunks,
+    get termination() { return termination; },
     withTransaction: async <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => {
       const stateBefore = { ...state };
       const chunksBefore = chunks.map((chunk) => ({ ...chunk, bytes: chunk.bytes.slice() }));
+      const terminationBefore = termination ? { ...termination } : null;
       try {
         return await work(client);
       } catch (error) {
         Object.assign(state, stateBefore);
         chunks.splice(0, chunks.length, ...chunksBefore);
+        termination = terminationBefore;
         throw error;
       }
     },
@@ -591,6 +646,46 @@ describe("Sprites exec process adapter", () => {
     expect(db.state.outputOffset).toBe("0");
     expect(db.chunks).toHaveLength(0);
     expect(connector.kill).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a durable termination intent after the provider kill request fails", async () => {
+    const db = registryFixture();
+    const connector = {
+      connect: vi.fn(async () => socket([sessionInfo(), binary([1, 65])])),
+      kill: vi.fn()
+        .mockRejectedValueOnce(new Error("temporary provider failure"))
+        .mockResolvedValue(undefined),
+    };
+    const withTransaction: SpritesExecTransactionRunner = async (work) =>
+      db.withTransaction((client) => work({
+        query: async (sql: string, values?: unknown[]) => {
+          if (sql.includes("INSERT INTO app.sprites_exec_output_chunks")) {
+            throw new SpritesExecRegistryError("tenant_quota_exceeded", "tenant quota reached");
+          }
+          return client.query(sql, values);
+        },
+        release: vi.fn(),
+      } as unknown as DatabaseTransactionClient));
+    const adapter = createSpritesExecProcessAdapter({
+      connector,
+      withTransaction,
+      workerId: "worker-termination-retry",
+    });
+    const process = await adapter.spawn({
+      identity,
+      command: "printf x",
+      workingDirectory: "/workspace",
+    });
+
+    await expect(process.wait()).rejects.toMatchObject({ code: "tenant_quota_exceeded" });
+    expect(db.state.state).toBe("failed");
+    expect(db.termination).toMatchObject({ status: "pending", attempts: 1 });
+    expect(connector.kill).toHaveBeenCalledTimes(1);
+
+    const result = await adapter.reconcileTerminations({ limit: 1 });
+    expect(result).toEqual({ attempted: 1, resolved: 1, deferred: 0 });
+    expect(db.termination).toMatchObject({ status: "resolved", attempts: 2 });
+    expect(connector.kill).toHaveBeenCalledTimes(2);
   });
 
   it("fails the process with a durable quota error when output exceeds the per-process limit", async () => {

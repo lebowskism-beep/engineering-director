@@ -71,3 +71,24 @@ Implement these as short SQL transactions or single conditional statements. All 
 ## Gate
 
 Do not enable Sprites for customer workloads until SQL-backed concurrency tests, durable output-ledger repository tests, adapter recovery tests, cancellation tests, file-transfer tests, provider contract tests, output quotas/retention, and a no-customer-data live proof have passed. No migration has been applied to Neon and no Fly resource has been provisioned.
+
+
+## Durable remote termination
+
+A local terminal transition that requires remote cleanup records a tenant-scoped
+termination intent in `app.sprites_exec_termination_outbox` in the same database
+transaction. The outbox stores only process identity and provider session
+metadata, not command contents, environment values, credentials, or output.
+
+Workers claim pending intents with `FOR UPDATE SKIP LOCKED` and a bounded lease.
+Each claim receives a fresh fencing token. Only the current owner and token may
+resolve or reschedule the intent. Expired leases can be reclaimed by another
+worker. Provider `404` responses are treated as already terminated. Other
+provider failures are retained with a bounded error string and retried using
+bounded exponential backoff.
+
+The adapter exposes `reconcileTerminations({ limit, scope })` as an idempotent
+reconciliation entry point and opportunistically runs a bounded pass during
+subsequent spawn/resume activity. This does not guarantee retries while the
+service is idle: a scheduled worker remains necessary before Sprites execution
+can be considered production-ready. Sprites remains opt-in.

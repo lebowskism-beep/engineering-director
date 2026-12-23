@@ -37,6 +37,17 @@ export interface SpritesExecRecord extends SpritesExecIdentity {
   errorCode: string | null;
 }
 
+export interface SpritesExecTerminationLease {
+  id: string;
+  tenantId: string;
+  processId: string;
+  spriteName: string;
+  execSessionId: string;
+  attempts: number;
+  leaseOwner: string;
+  leaseToken: string;
+}
+
 export type SpritesExecMutation =
   | { status: "updated"; record: SpritesExecRecord }
   | { status: "conflict" }
@@ -446,6 +457,182 @@ export async function advanceSpritesExecOutputOffset(
 }
 
 /** Terminal transitions require the current attachment lease and fencing version. */
+/**
+ * Persist a remote termination intent. Callers must run this in the same
+ * transaction as the local lifecycle transition when one is being committed.
+ */
+export async function enqueueSpritesExecTermination(
+  client: DatabaseTransactionClient,
+  scope: SpritesExecScope,
+): Promise<boolean> {
+  validateScope(scope);
+  const result = await client.query(
+    `INSERT INTO app.sprites_exec_termination_outbox (
+       tenant_id, process_id, eve_session_id, provider_process_id,
+       sprite_name, exec_session_id
+     )
+     SELECT tenant_id, id, eve_session_id, provider_process_id,
+            sprite_name, exec_session_id
+     FROM app.sprites_exec_processes
+     WHERE tenant_id = $1::uuid
+       AND eve_session_id = $2
+       AND provider_process_id = $3::uuid
+       AND exec_session_id IS NOT NULL
+     ON CONFLICT (tenant_id, process_id) DO NOTHING
+     RETURNING id`,
+    [scope.tenantId, scope.eveSessionId, scope.providerProcessId],
+  );
+  return result.rowCount === 1;
+}
+
+export async function claimSpritesExecTermination(
+  client: DatabaseTransactionClient,
+  input: {
+    owner: string;
+    leaseDurationMs: number;
+    scope?: SpritesExecScope;
+  },
+): Promise<SpritesExecTerminationLease | null> {
+  if (
+    !validText(input.owner, 255) ||
+    !Number.isSafeInteger(input.leaseDurationMs) ||
+    input.leaseDurationMs < 1_000 ||
+    input.leaseDurationMs > 60_000
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites termination lease is invalid.");
+  }
+  if (input.scope) validateScope(input.scope);
+  const result = await client.query(
+    `WITH candidate AS (
+       SELECT id
+       FROM app.sprites_exec_termination_outbox
+       WHERE (
+         (status = 'pending' AND next_attempt_at <= now())
+         OR (status = 'leased' AND lease_expires_at <= now())
+       )
+       AND ($2::uuid IS NULL OR tenant_id = $2::uuid)
+       AND ($3::text IS NULL OR eve_session_id = $3)
+       AND ($4::uuid IS NULL OR provider_process_id = $4::uuid)
+       ORDER BY next_attempt_at, created_at
+       LIMIT 1
+       FOR UPDATE SKIP LOCKED
+     )
+     UPDATE app.sprites_exec_termination_outbox AS outbox
+     SET status = 'leased',
+         lease_owner = $1,
+         lease_token = gen_random_uuid(),
+         lease_expires_at = now() + ($5::bigint * interval '1 millisecond'),
+         attempts = attempts + 1,
+         updated_at = now()
+     FROM candidate
+     WHERE outbox.id = candidate.id
+     RETURNING outbox.id::text AS id,
+       outbox.tenant_id::text AS "tenantId",
+       outbox.process_id::text AS "processId",
+       outbox.sprite_name AS "spriteName",
+       outbox.exec_session_id AS "execSessionId",
+       outbox.attempts,
+       outbox.lease_owner AS "leaseOwner",
+       outbox.lease_token::text AS "leaseToken"`,
+    [
+      input.owner,
+      input.scope?.tenantId ?? null,
+      input.scope?.eveSessionId ?? null,
+      input.scope?.providerProcessId ?? null,
+      input.leaseDurationMs,
+    ],
+  );
+  if (result.rowCount !== 1 || !result.rows[0]) return null;
+  const row = result.rows[0] as Record<string, unknown>;
+  const attempts = Number(row.attempts);
+  if (
+    typeof row.id !== "string" ||
+    !UUID_PATTERN.test(row.id) ||
+    typeof row.tenantId !== "string" ||
+    !isValidTenantId(row.tenantId) ||
+    typeof row.processId !== "string" ||
+    !UUID_PATTERN.test(row.processId) ||
+    typeof row.spriteName !== "string" ||
+    !SPRITE_NAME_PATTERN.test(row.spriteName) ||
+    typeof row.execSessionId !== "string" ||
+    !validText(row.execSessionId, 255) ||
+    !Number.isSafeInteger(attempts) ||
+    attempts < 1 ||
+    row.leaseOwner !== input.owner ||
+    typeof row.leaseToken !== "string" ||
+    !UUID_PATTERN.test(row.leaseToken)
+  ) {
+    throw new SpritesExecRegistryError("storage_invariant", "Sprites termination lease is invalid.");
+  }
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    processId: row.processId,
+    spriteName: row.spriteName,
+    execSessionId: row.execSessionId,
+    attempts,
+    leaseOwner: input.owner,
+    leaseToken: row.leaseToken,
+  };
+}
+
+export async function resolveSpritesExecTermination(
+  client: DatabaseTransactionClient,
+  input: Pick<SpritesExecTerminationLease, "id" | "leaseOwner" | "leaseToken">,
+): Promise<boolean> {
+  const result = await client.query(
+    `UPDATE app.sprites_exec_termination_outbox
+     SET status = 'resolved',
+         lease_owner = NULL,
+         lease_token = NULL,
+         lease_expires_at = NULL,
+         last_error = NULL,
+         resolved_at = now(),
+         updated_at = now()
+     WHERE id = $1::uuid
+       AND status = 'leased'
+       AND lease_owner = $2
+       AND lease_token = $3::uuid
+       AND lease_expires_at > now()`,
+    [input.id, input.leaseOwner, input.leaseToken],
+  );
+  return result.rowCount === 1;
+}
+
+export async function retrySpritesExecTermination(
+  client: DatabaseTransactionClient,
+  input: Pick<SpritesExecTerminationLease, "id" | "leaseOwner" | "leaseToken"> & {
+    delayMs: number;
+    error: string;
+  },
+): Promise<boolean> {
+  if (
+    !Number.isSafeInteger(input.delayMs) ||
+    input.delayMs < 1_000 ||
+    input.delayMs > 300_000 ||
+    typeof input.error !== "string"
+  ) {
+    throw new SpritesExecRegistryError("invalid_input", "Sprites termination retry is invalid.");
+  }
+  const result = await client.query(
+    `UPDATE app.sprites_exec_termination_outbox
+     SET status = 'pending',
+         lease_owner = NULL,
+         lease_token = NULL,
+         lease_expires_at = NULL,
+         next_attempt_at = now() + ($4::bigint * interval '1 millisecond'),
+         last_error = $5,
+         updated_at = now()
+     WHERE id = $1::uuid
+       AND status = 'leased'
+       AND lease_owner = $2
+       AND lease_token = $3::uuid
+       AND lease_expires_at > now()`,
+    [input.id, input.leaseOwner, input.leaseToken, input.delayMs, input.error.slice(0, 1000)],
+  );
+  return result.rowCount === 1;
+}
+
 export async function finishSpritesExec(
   client: DatabaseTransactionClient,
   input: SpritesExecScope & {
@@ -488,7 +675,13 @@ export async function finishSpritesExec(
      RETURNING ${RETURNING_COLUMNS}`,
     [input.tenantId, input.eveSessionId, input.providerProcessId, input.owner, input.expectedVersion, input.outcome, exitCode, errorCode],
   );
-  if (result.rowCount === 1) return mapUpdated(result);
+  if (result.rowCount === 1) {
+    const mutation = mapUpdated(result);
+    if (mutation.status === "updated" && input.outcome !== "exited") {
+      await enqueueSpritesExecTermination(client, input);
+    }
+    return mutation;
+  }
   const current = await findSpritesExec(client, input);
   if (!current) return { status: "not_found" };
   if (
@@ -496,6 +689,9 @@ export async function finishSpritesExec(
     current.exitCode === exitCode &&
     current.errorCode === errorCode
   ) {
+    if (input.outcome !== "exited") {
+      await enqueueSpritesExecTermination(client, input);
+    }
     return { status: "updated", record: current };
   }
   return { status: "conflict" };

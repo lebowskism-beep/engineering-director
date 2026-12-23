@@ -3,11 +3,15 @@ import {
   advanceSpritesExecOutputOffset,
   appendSpritesExecOutputChunk,
   claimSpritesExecAttachment,
+  claimSpritesExecTermination,
+  enqueueSpritesExecTermination,
   createStartingSpritesExec,
   finishActiveSpritesExecsForSession,
   finishSpritesExec,
   finishStartingSpritesExec,
   listSpritesExecOutputChunks,
+  resolveSpritesExecTermination,
+  retrySpritesExecTermination,
   MAX_SPRITES_EXEC_OUTPUT_BYTES,
   MAX_SPRITES_EXEC_OUTPUT_BYTES_PER_TENANT,
   recordSpritesExecSession,
@@ -382,6 +386,79 @@ describe("Sprites exec durable registry", () => {
     const client = createClient([{ rows: [], rowCount: 0 }]);
     await expect(listSpritesExecOutputChunks(client.asClient, scope)).resolves.toEqual([]);
     expect(client.query.mock.calls[0]?.[0]).toContain("expires_at > now()");
+  });
+
+  it("claims termination work with a fencing token and rejects stale settlement", async () => {
+    const leaseToken = "50000000-0000-4000-8000-000000000005";
+    const query = vi.fn()
+      .mockResolvedValueOnce({
+        rows: [{
+          id: "40000000-0000-4000-8000-000000000004",
+          tenantId,
+          processId: id,
+          spriteName,
+          execSessionId: "remote-exec-1",
+          attempts: 2,
+          leaseOwner: "worker-a",
+          leaseToken,
+        }],
+        rowCount: 1,
+      })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+
+    const lease = await claimSpritesExecTermination(client, {
+      owner: "worker-a",
+      leaseDurationMs: 20_000,
+      scope,
+    });
+    expect(lease).toMatchObject({
+      tenantId,
+      processId: id,
+      spriteName,
+      execSessionId: "remote-exec-1",
+      attempts: 2,
+      leaseOwner: "worker-a",
+      leaseToken,
+    });
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+
+    const resolved = await resolveSpritesExecTermination(client, {
+      id: lease!.id,
+      leaseOwner: "worker-a",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
+    });
+    expect(resolved).toBe(false);
+    expect(query.mock.calls[1]?.[0]).toContain("lease_token = $3::uuid");
+  });
+
+  it("schedules bounded termination retries using the current lease token", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], rowCount: 1 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const updated = await retrySpritesExecTermination(client, {
+      id: "40000000-0000-4000-8000-000000000004",
+      leaseOwner: "worker-a",
+      leaseToken: "50000000-0000-4000-8000-000000000005",
+      delayMs: 8_000,
+      error: "temporary provider failure",
+    });
+    expect(updated).toBe(true);
+    expect(query.mock.calls[0]?.[0]).toContain("next_attempt_at = now()");
+    expect(query.mock.calls[0]?.[0]).toContain("lease_expires_at > now()");
+  });
+
+  it("inserts termination intents idempotently from the scoped process record", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+
+    await expect(enqueueSpritesExecTermination(client, scope)).resolves.toBe(true);
+    await expect(enqueueSpritesExecTermination(client, scope)).resolves.toBe(false);
+    expect(query.mock.calls[0]?.[0]).toContain("INSERT INTO app.sprites_exec_termination_outbox");
+    expect(query.mock.calls[0]?.[0]).toContain("FROM app.sprites_exec_processes");
+    expect(query.mock.calls[0]?.[0]).toContain("ON CONFLICT (tenant_id, process_id) DO NOTHING");
+    expect(query.mock.calls[0]?.[1]).toEqual([tenantId, scope.eveSessionId, scope.providerProcessId]);
   });
 
 });

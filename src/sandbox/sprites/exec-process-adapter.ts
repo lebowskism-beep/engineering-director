@@ -2,6 +2,8 @@ import {
   appendSpritesExecOutputChunk,
   SpritesExecRegistryError,
   claimSpritesExecAttachment,
+  claimSpritesExecTermination,
+  enqueueSpritesExecTermination,
   createStartingSpritesExec,
   finishSpritesExec,
   finishStartingSpritesExec,
@@ -9,6 +11,8 @@ import {
   recordSpritesExecSession,
   renewSpritesExecAttachment,
   listSpritesExecOutputChunks,
+  resolveSpritesExecTermination,
+  retrySpritesExecTermination,
   type SpritesExecIdentity,
   type SpritesExecMutation,
   type SpritesExecRecord,
@@ -409,6 +413,60 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     return result.status === "updated" ? result.record : null;
   }
 
+  async function reconcileTerminations(input: {
+    limit?: number;
+    scope?: SpritesExecScope;
+  } = {}): Promise<{ attempted: number; resolved: number; deferred: number }> {
+    const limit = input.limit ?? 10;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new RangeError("Sprites termination reconciliation limit is invalid.");
+    }
+    let attempted = 0;
+    let resolved = 0;
+    let deferred = 0;
+    while (attempted < limit) {
+      const lease = await options.withTransaction((client) =>
+        claimSpritesExecTermination(client, {
+          owner: options.workerId,
+          leaseDurationMs: 20_000,
+          ...(input.scope ? { scope: input.scope } : {}),
+        }),
+      );
+      if (!lease) break;
+      attempted += 1;
+      try {
+        await options.connector.kill({
+          spriteName: lease.spriteName,
+          sessionId: lease.execSessionId,
+        });
+        const completed = await options.withTransaction((client) =>
+          resolveSpritesExecTermination(client, lease),
+        );
+        if (completed) resolved += 1;
+        else deferred += 1;
+      } catch (error) {
+        const message = (error instanceof Error ? error.message : String(error))
+          .replace(/[\u0000-\u001f\u007f]/g, " ")
+          .slice(0, 1000) || "provider_termination_failed";
+        const delayMs = Math.min(300_000, 1_000 * 2 ** Math.min(lease.attempts, 8));
+        const deferredToRetry = await options.withTransaction((client) =>
+          retrySpritesExecTermination(client, {
+            ...lease,
+            delayMs,
+            error: message,
+          }),
+        );
+        if (deferredToRetry) deferred += 1;
+        else deferred += 1;
+      }
+    }
+    return { attempted, resolved, deferred };
+  }
+
+  function kickTerminationReconciliation(): void {
+    void reconcileTerminations({ limit: 10 }).catch(() => undefined);
+  }
+
   function createCompletedProcess(record: SpritesExecRecord): SpritesExecProcess {
     if (record.exitCode === null) {
       throw new SpritesExecAdapterError("provider_failed", "Completed Sprites process has no persisted exit code.");
@@ -519,12 +577,18 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         settleError(new SpritesExecAdapterError("provider_failed", "Sprites command was cancelled before it started."));
         return;
       }
-      // A user AbortSignal is already aborted here. Remote termination must
-      // use its own bounded request rather than inheriting that cancelled signal.
-      await options.connector.kill({
-        spriteName: currentRecord.spriteName,
-        sessionId: currentRecord.execSessionId,
-      });
+      // Commit the intent before making the provider request. If the worker
+      // dies or the provider is unavailable, another worker can retry it.
+      await options.withTransaction((client) =>
+        enqueueSpritesExecTermination(client, scope),
+      );
+      const reconciliation = await reconcileTerminations({ limit: 1, scope });
+      if (reconciliation.deferred > 0) {
+        throw new SpritesExecAdapterError(
+          "provider_failed",
+          "Remote termination is durably queued for retry.",
+        );
+      }
     }
 
     function settleError(error: unknown): void {
@@ -833,12 +897,13 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
         } catch {
           // Preserve the transport failure; a later reconciler can inspect the lease.
         }
-        if (outcome === "failed") {
-          // A terminal local failure must not leave the remote command running.
+        if (outcome !== null) {
+          // The terminal transition inserted an outbox intent transactionally.
+          // Make one immediate attempt; durable retries remain available if it fails.
           try {
-            await kill();
+            await reconcileTerminations({ limit: 1, scope });
           } catch {
-            // Preserve the original failure; reconciliation can inspect the remote process.
+            // Preserve the original execution error; the outbox remains pending.
           }
         }
         settleError(error);
@@ -880,7 +945,9 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
   }
 
   return {
+    reconcileTerminations,
     async spawn(input: SpritesExecProcessInput): Promise<SpritesExecProcess> {
+      kickTerminationReconciliation();
       validateProcessInput(input);
       if (input.signal?.aborted) throw input.signal.reason ?? new Error("Operation aborted.");
       const { record, created } = await options.withTransaction((client) =>
@@ -964,6 +1031,7 @@ export function createSpritesExecProcessAdapter(options: SpritesExecAdapterOptio
     },
 
     async resume(input: SpritesExecResumeInput): Promise<SpritesExecProcess> {
+      kickTerminationReconciliation();
       if (input.signal?.aborted) throw input.signal.reason ?? new Error("Operation aborted.");
       let record = await readRecord(input.scope);
       if (!record) throw new SpritesExecAdapterError("not_found", "No durable Sprites exec process exists for this session.");
