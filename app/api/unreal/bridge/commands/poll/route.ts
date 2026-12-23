@@ -49,7 +49,7 @@ async function readBoundedJson(request: Request): Promise<unknown | null> {
 }
 
 /**
- * Authenticated companion poll. The signed capabilities request proves device
+ * Authenticated companion poll. The signed poll-commands request proves device
  * possession; the transaction consumes its nonce and claims at most one
  * currently authorized command for that exact tenant/device.
  *
@@ -69,7 +69,7 @@ export async function POST(request: Request): Promise<Response> {
     const result = await withDatabaseTransaction(async (client) => {
       const authorization = await authorizeUnrealBridgeCompanionRequest(client, tenantId, body);
       if (!authorization.ok) return { ok: false as const, reason: authorization.reason };
-      if (authorization.request.command !== "capabilities") {
+      if (authorization.request.command !== "poll-commands") {
         return { ok: false as const, reason: "invalid_envelope" as const };
       }
       const command = await claimUnrealBridgeCommand(
