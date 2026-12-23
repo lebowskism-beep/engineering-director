@@ -37,6 +37,34 @@ describe("Ollama local model capability preflight", () => {
     expect(init?.cache).toBe("no-store");
   });
 
+  it("sends an optional gateway bearer credential without exposing it in the result", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      response({ capabilities: ["completion", "tools"] }),
+    );
+
+    await expect(probeOllamaModel({
+      baseUrl: "https://ollama.internal.example",
+      model: "qwen3.5:9b",
+      apiKey: "server-only-secret",
+      fetch,
+    })).resolves.toMatchObject({ ok: true });
+
+    const init = fetch.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer server-only-secret");
+  });
+
+  it("rejects malformed gateway credentials without contacting the runtime", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+
+    await expect(probeOllamaModel({
+      baseUrl: "https://ollama.internal.example",
+      model: "qwen3.5:9b",
+      apiKey: "bad\\ncredential",
+      fetch,
+    })).resolves.toMatchObject({ ok: false, reason: "invalid_configuration" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("rejects models that do not advertise tools", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       response({ capabilities: ["completion", "thinking"] }),
