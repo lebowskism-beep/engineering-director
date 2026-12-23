@@ -1,13 +1,14 @@
 # Sprites exec registry transaction contract
 
-Status: tenant-scoped SQL repository, injected Sprites exec process adapter, and authenticated WebSocket connector are implemented as separate components. Migration `0004_sprites_exec_registry.sql` defines the metadata table; `src/db/sprites-exec-registry.ts` implements scoped SQL operations; `src/sandbox/sprites/exec-process-adapter.ts` coordinates spawn, session persistence, leases, byte streams, offset replay, and reconnects; `src/sandbox/sprites/websocket-connector.ts` constructs authenticated versioned exec/attach requests and remote kill calls through an injected server-side WebSocket factory. Connector tests cover request construction, attachment offsets, error mapping, and idempotent missing-session cancellation. Environment values are blocked from URL query strings unless explicitly opted in. CI applies the migration and runs PostgreSQL constraint tests, but it does not yet prove concurrent worker behavior against a live shared database. The WebSocket factory is backed by Undici for Node runtime handshake headers, but the connector is not yet wired to Eve's provider lifecycle. Do not treat this as end-to-end sandbox execution.
+Status: tenant-scoped SQL repository, metadata registry, binary output-ledger schema, injected Sprites exec process adapter, and authenticated WebSocket connector are implemented as separate components. Migration `0004_sprites_exec_registry.sql` defines process metadata; migration `0005_sprites_exec_output_ledger.sql` defines binary-safe stdout/stderr chunk storage. `src/db/sprites-exec-registry.ts` implements scoped metadata operations; `src/sandbox/sprites/exec-process-adapter.ts` coordinates spawn, session persistence, leases, byte streams, offset replay, and reconnects; `src/sandbox/sprites/websocket-connector.ts` constructs authenticated versioned exec/attach requests and remote kill calls through an injected server-side WebSocket factory. Connector tests cover request construction, attachment offsets, error mapping, and idempotent missing-session cancellation. Environment values are blocked from URL query strings unless explicitly opted in. CI applies both migrations and runs PostgreSQL constraint tests, but it does not yet prove concurrent worker behavior against a live shared database. The output ledger schema is not yet wired into the adapter: output bytes currently flow through bounded in-memory channels, and the metadata offset is not a durable replayable byte ledger. The WebSocket factory is backed by Undici for Node runtime handshake headers, but the connector is not yet wired to Eve's provider lifecycle. Do not treat this as end-to-end sandbox execution.
 
 ## Scope and invariants
 
-The registry coordinates one remote Sprites exec process with one Eve session. It stores metadata only. It must never store command source, environment variables, stdin, stdout/stderr bytes, credentials, repository contents, or customer files.
+The process metadata registry coordinates one remote Sprites exec process with one Eve session. It must never store command source, environment variables, stdin, credentials, repository contents, or customer files.
+
+The separate output ledger stores only binary stdout/stderr chunks and their ordering metadata. It is scoped by the same complete identity and must never be used to store command input or secrets.
 
 Every read and write is scoped by all of:
-
 - verified application tenant ID;
 - Eve session ID;
 - provider process ID.
@@ -19,7 +20,6 @@ Sprite identity is immutable after creation: provider Sprite ID, deterministic n
 ## State transitions
 
 Allowed lifecycle transitions:
-
 - `starting -> running`: the remote WebSocket supplied a valid `session_info` and the returned exec session ID was persisted.
 - `starting -> failed`: spawn failed before a usable remote session was established.
 - `starting -> cancelled`: cancellation won before the process was confirmed running.
@@ -39,20 +39,20 @@ Implement these as short SQL transactions or single conditional statements. All 
 2. **Record remote session**: update only where the scoped row is `starting`, `exec_session_id IS NULL`, and `version` equals the caller's expected version. Set the remote session ID, state to `running`, attach timestamp, and increment version. A duplicate identical session-info message is idempotent; a different remote ID is a conflict.
 3. **Claim attachment**: atomically set a unique worker owner and short expiry only when state is `running` and the current lease is absent or expired. Include tenant/session/process key and expected version in the predicate. Return the new version and lease expiry. A live lease held by another worker prevents attachment.
 4. **Renew/release attachment**: renew only when the owner matches and the lease has not expired. Release only when owner matches. A worker that lost its lease cannot write output offsets or process state.
-5. **Advance output offset**: update only when tenant/session/process, current owner, unexpired lease, `lifecycle_state='running'`, expected version, and expected prior offset all match. The next offset must be greater than or equal to the previous offset. Persist the provider-defined output byte offset only after the corresponding bytes have been accepted by the consumer-facing stream. Increment version in the same update.
+5. **Append output chunk**: in one transaction, verify the active attachment owner, unexpired lease, expected metadata version, expected prior output offset, and next sequence. Insert the binary chunk into `app.sprites_exec_output_chunks`, then advance `app.sprites_exec_processes.output_offset` and its version. Both writes must commit or roll back together. Chunk sequence and combined byte offsets are monotonic; `end_offset - start_offset` must equal the exact binary payload length. A duplicate identical append may be treated as idempotent only after comparing all identity, sequence, offset, channel, and byte fields. A conflicting replay must fail closed.
 6. **Set terminal state**: update only from the expected active state, with matching owner/version where applicable. Persist exit code only for `exited`; set `completed_at`; clear attachment owner/lease; increment version. Duplicate identical terminal events are idempotent, conflicting terminal events fail closed.
 7. **Reconcile stale records**: list only tenant-scoped active records whose lease expired or whose age exceeds a bounded recovery threshold. Reconciliation must inspect the exact Sprite and remote exec session. It may reattach only within the provider's documented 30-second window. If that window has expired, mark `lost`, do not replay or restart the command.
 
 ## Stream and crash semantics
 
 - Keep the WebSocket attached for the command's lifetime whenever possible.
-- Renew the attachment lease both while waiting for socket events and while a consumer's backpressure pauses output delivery; the lease must not expire simply because a downstream reader is slow.
+- Persist each output chunk before exposing it to the consumer-facing stream. The append and process offset update must be one database transaction.
 - On transient socket loss, claim/retain the process record and reattach immediately using the saved remote session ID and last committed output offset.
-- The adapter advances the combined stdout/stderr byte offset after enqueueing each raw frame to the consumer-facing stream. A crash after enqueue but before the SQL offset commit can replay that frame after reattachment. This is an at-least-once boundary, not exactly-once delivery; Eve's current byte-stream interface has no acknowledgement hook with which to atomically commit consumer receipt. Never claim exactly-once semantics until a downstream offset/deduplication contract exists.
-- Never advance the offset before output is delivered. That would create unrecoverable gaps.
+- Once the durable ledger is integrated, replay chunks by monotonically increasing sequence and byte offset. Consumers must be able to resume without depending on an in-memory stream buffer.
 - A process worker crash must not cause a second worker to attach concurrently while a valid lease exists.
 - A stale worker must be fenced out by owner + version + lease checks even if its old socket later emits frames.
 - If the provider's 30-second reattach window expires, preserve the fact that execution was lost. Do not report success, infer an exit code, or automatically repeat the command.
+- The existing adapter has not yet implemented durable output persistence or consumer acknowledgements. Until that work is complete, do not claim crash-safe output replay or exactly-once delivery.
 
 ## Required tests before Eve provider integration
 
@@ -65,8 +65,9 @@ Implement these as short SQL transactions or single conditional statements. All 
 - A stale lease can be reclaimed, while a live lease cannot.
 - Recovery inside the provider window attaches to the same exec session and resumes from the persisted offset.
 - Recovery after the provider window marks the process lost and never starts a replacement command.
-- Worker crash between receiving bytes, delivering bytes, and persisting offset demonstrates the documented at-least-once/replay boundary without silent data loss.
+- Worker crash between receiving bytes, persisting bytes, and replaying bytes demonstrates the durable replay boundary without silent data loss.
+- Ledger retention and per-process byte quotas are enforced before the feature is enabled for customers.
 
 ## Gate
 
-Do not wire this repository into Eve or enable Sprites until SQL-backed concurrency tests, the injected WebSocket process adapter, cancellation tests, file-transfer tests, provider contract tests, and a no-customer-data live proof have passed. No migration has been applied to Neon and no Fly resource has been provisioned.
+Do not wire this repository into Eve or enable Sprites until SQL-backed concurrency tests, durable output-ledger repository tests, the injected WebSocket process adapter, cancellation tests, file-transfer tests, provider contract tests, and a no-customer-data live proof have passed. No migration has been applied to Neon and no Fly resource has been provisioned.
