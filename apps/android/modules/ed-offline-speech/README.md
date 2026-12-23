@@ -25,3 +25,6 @@ The Android app requests RECORD_AUDIO permission before starting recognition. Th
 
 - Android 12/API 31 or newer with an available on-device speech recognition service and the requested offline language pack for recognition.
 - An installed local TTS voice for the selected language.
+
+
+Native Kotlin compilation and runtime behavior are verified by Android CI and physical-device testing respectively; a JavaScript bundle export alone does not validate the native APIs.
