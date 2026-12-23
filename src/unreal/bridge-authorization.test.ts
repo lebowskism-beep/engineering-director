@@ -72,10 +72,11 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
     const db = client([
       { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
       { rows: [{ device_id: deviceId }], rowCount: 1 },
+      { rows: [{ id: deviceId }], rowCount: 1 },
     ]);
     await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
       .resolves.toEqual({ ok: true, request: signed.request });
-    expect(db.query).toHaveBeenCalledTimes(2);
+    expect(db.query).toHaveBeenCalledTimes(3);
   });
 
   it("authorizes a signed command poll only for its paired tenant", async () => {
@@ -94,10 +95,11 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
     const db = client([
       { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
       { rows: [{ device_id: deviceId }], rowCount: 1 },
+      { rows: [{ id: deviceId }], rowCount: 1 },
     ]);
     await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
       .resolves.toEqual({ ok: true, request: pollRequest });
-    expect(db.query).toHaveBeenCalledTimes(2);
+    expect(db.query).toHaveBeenCalledTimes(3);
 
     const wrongTenant = signUnrealBridgeRequest({
       ...pollRequest,
@@ -131,10 +133,11 @@ describe("authorizeUnrealBridgeCompanionRequest", () => {
     const db = client([
       { rows: [{ publicKeyPem: keys.publicKeyPem, userSubject: "user-subject-1" }], rowCount: 1 },
       { rows: [{ device_id: deviceId }], rowCount: 1 },
+      { rows: [{ id: deviceId }], rowCount: 1 },
     ]);
     await expect(authorizeUnrealBridgeCompanionRequest(db.asClient, tenantId, signed, now))
       .resolves.toEqual({ ok: true, request: signed.request });
-    expect(db.query).toHaveBeenCalledTimes(2);
+    expect(db.query).toHaveBeenCalledTimes(3);
   });
 
   it("rejects a command poll signed for another tenant", async () => {
