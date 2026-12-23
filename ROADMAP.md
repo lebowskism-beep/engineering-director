@@ -335,7 +335,8 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [ ] Add fault-injection for worker failure between stream delivery and offset commit.
 - [ ] Complete shared-database concurrency tests, token-refresh recovery tests, and process-tree termination tests.
 - [x] Wire the tested transport/filesystem adapters into the Eve session provider behind `ENGINEERING_DIRECTOR_SANDBOX_PROVIDER=sprites`.
-- [ ] Implement a first-party durable command tool keyed by Eve `ctx.callId`; `SandboxConnection.spawn()` handles remain in worker memory and cannot currently be restored after a worker crash.
+- [x] Implement a first-party approval-gated durable command tool keyed by Eve `ctx.callId`, with deterministic provider process identity and payload-hash conflict protection; retries can attach to the same durable process instead of silently launching a different command.
+- [ ] Prove Eve workflow retry/recovery replays the same call ID and restores output delivery after a worker crash; the provider can reattach, but the complete live Eve orchestration path remains unverified.
 - [ ] Await CI for the latest connector/filesystem changes. No Neon migration or live Sprite resource has been created.
 - Contract: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
 
@@ -348,4 +349,5 @@ Latest verification is on the open draft PR #29. The debug artifact is a test bu
 - [x] Reject command working directories outside the workspace and reject environment forwarding until a secret-safe transport exists.
 - [ ] Latest CI and Android APK verification must pass before considering this checkpoint validated.
 - [ ] No live Sprite, Fly account, token, or paid resource has been provisioned. Sprites 2 compliance/data-residency limitations must be resolved before production use.
-- [ ] Provider resume restores the sandbox session, not an in-flight Eve process handle. A durable command service and output-chunk ledger are still required for worker-crash-safe execution.
+- [x] A first-party approval-gated durable command service uses Eve `ctx.callId` and a payload hash to identify the remote process; the output-chunk ledger and adapter support process reattachment.
+- [ ] Verify live Eve workflow replay after worker loss, including call-ID stability, output replay, and tool-result completion. The end-to-end recovery contract is not yet proven.
