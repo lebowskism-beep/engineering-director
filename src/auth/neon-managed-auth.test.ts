@@ -28,6 +28,7 @@ describe("Neon Managed Better Auth verification", () => {
   let wrongAudienceToken: string;
   let fullPathIssuerToken: string;
   let validOAuthToken: string;
+  let expiredOAuthToken: string;
   let wrongOAuthIssuerToken: string;
   let wrongOAuthAudienceToken: string;
   let wrongOAuthClientToken: string;
@@ -97,7 +98,18 @@ describe("Neon Managed Better Auth verification", () => {
       .setAudience(oauthAudiences)
       .setSubject(userSubject)
       .setIssuedAt()
+      .setJti("oauth-token-contract-valid")
       .setExpirationTime("1h")
+      .sign(privateKey);
+
+    expiredOAuthToken = await new SignJWT(oauthClaims)
+      .setProtectedHeader({ alg: "EdDSA", typ: "at+jwt", kid: "engineering-director-test" })
+      .setIssuer(authBaseUrl)
+      .setAudience(oauthAudiences)
+      .setSubject(userSubject)
+      .setIssuedAt()
+      .setJti("oauth-token-contract-expired")
+      .setExpirationTime("0s")
       .sign(privateKey);
 
     wrongOAuthIssuerToken = await new SignJWT(oauthClaims)
@@ -159,6 +171,7 @@ describe("Neon Managed Better Auth verification", () => {
     await expect(verifyNeonOAuthAccessToken(wrongOAuthAudienceToken, jwks, oauthConfig)).rejects.toThrow();
     await expect(verifyNeonOAuthAccessToken(wrongOAuthClientToken, jwks, oauthConfig)).rejects.toThrow();
     await expect(verifyNeonOAuthAccessToken(wrongOAuthTypeToken, jwks, oauthConfig)).rejects.toThrow();
+    await expect(verifyNeonOAuthAccessToken(expiredOAuthToken, jwks, oauthConfig)).rejects.toThrow();
 
     // The two Neon token classes must never be interchangeable.
     await expect(verifyNeonOAuthAccessToken(validToken, jwks, oauthConfig)).rejects.toThrow();
