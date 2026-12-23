@@ -11,13 +11,43 @@ export const AGENT_MODELS = [
     id: "openai/gpt-5.5",
     label: "GPT-5.5",
     provider: "OpenAI",
-    description: "Higher-capability model for complex, long-running engineering tasks.",
+    description: "Previous-generation higher-capability model for complex engineering tasks.",
+  },
+  {
+    id: "openai/gpt-6.3-astra",
+    label: "GPT-6.3 Astra",
+    provider: "OpenAI",
+    description: "Flagship model for complex coding, visual design, and demanding engineering work.",
+  },
+  {
+    id: "openai/gpt-6.2-sol",
+    label: "GPT-6.2 Sol",
+    provider: "OpenAI",
+    description: "Everyday coding and agent workflows with strong reasoning.",
+  },
+  {
+    id: "openai/gpt-6.1-terra",
+    label: "GPT-6.1 Terra",
+    provider: "OpenAI",
+    description: "Fast model for visual reasoning, computer use, and technical writing.",
+  },
+  {
+    id: "openai/gpt-6-luna",
+    label: "GPT-6 Luna",
+    provider: "OpenAI",
+    description: "Efficient model for focused, high-volume tasks.",
   },
   {
     id: "anthropic/claude-sonnet-5.5",
     label: "Claude Sonnet 5.5",
     provider: "Anthropic",
-    description: "Anthropic alternative for coding and professional engineering work.",
+    description: "Previous-generation Anthropic model for coding and professional engineering work.",
+  },
+  {
+    id: "anthropic/claude-sonnet-5.6",
+    label: "Claude Sonnet 5.6",
+    provider: "Anthropic",
+    description: "Latest Sonnet model for coding, tool use, and long-horizon agent work.",
   },
 ] as const;
 
