@@ -274,3 +274,13 @@ The helper is not exposed through an API and is not yet connected to a scheduled
 - The count excludes expired and locked sessions; consumed sessions no longer occupy the pending quota.
 - A sixth concurrent or subsequent request is rejected with HTTP 429 before a session is inserted or its one-time secret is returned.
 - The limit is enforced inside the database transaction, not only in the browser or API process, so parallel requests cannot race past it.
+
+
+## Device-authenticated local project registration
+
+- The companion can register an opaque project record using an Ed25519-signed protocol-v2 `register-project` request.
+- The signed request includes the tenant ID, device ID, bounded display name, request ID, short validity window, and one-time nonce. The tenant ID and display name are covered by the signature.
+- The native endpoint does not require a browser bearer token. It resolves the paired device's public key and active tenant membership from the device record, verifies the signature, and atomically consumes the nonce.
+- Project insertion rechecks that the paired device, tenant, and membership remain active in the same transaction.
+- Only the project display name is sent to the server. Local filesystem paths, source files, shell commands, and arbitrary project contents are not accepted by this endpoint.
+- The new API does not yet create a local project registry entry, grant capabilities, or establish a persistent companion connection. Those are separate remaining milestones.
