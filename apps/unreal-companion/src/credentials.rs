@@ -17,7 +17,16 @@ fn device_entry(device_id: &str) -> Result<Entry> {
 
 /// Store a newly generated device key before making the network claim.
 pub fn store_pending_key(session_id: &str, key: &[u8; 32]) -> Result<()> {
-    pending_entry(session_id)?.set_secret(key)?;
+    let entry = pending_entry(session_id)?;
+    match entry.get_secret() {
+        Ok(mut existing) => {
+            existing.zeroize();
+            bail!("A pending key already exists for this session. Use the recover command; do not overwrite it.");
+        }
+        Err(keyring::Error::NoEntry) => {}
+        Err(error) => return Err(error.into()),
+    }
+    entry.set_secret(key)?;
     Ok(())
 }
 
