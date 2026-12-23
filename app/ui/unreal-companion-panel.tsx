@@ -11,6 +11,15 @@ type CompanionDevice = {
   activeProjectCount: number;
 };
 
+type CompanionProject = {
+  projectId: string;
+  deviceId: string;
+  deviceName: string;
+  displayName: string;
+  registeredAt: number;
+  activeGrantCount: number;
+};
+
 type PairingMaterial = {
   sessionId: string;
   tenantId: string;
@@ -54,6 +63,7 @@ export function UnrealCompanionPanel({
   canManage: boolean;
 }) {
   const [devices, setDevices] = useState<CompanionDevice[]>([]);
+  const [projects, setProjects] = useState<CompanionProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingDeviceId, setPendingDeviceId] = useState("");
@@ -74,11 +84,14 @@ export function UnrealCompanionPanel({
     else setLoading(true);
     setError("");
     try {
-      const result = await requestDeviceApi<{ devices: CompanionDevice[] }>(
-        "/api/unreal/bridge/devices",
-        tenantId,
-      );
-      if (tenantRef.current === tenantId) setDevices(result.devices);
+      const [deviceResult, projectResult] = await Promise.all([
+        requestDeviceApi<{ devices: CompanionDevice[] }>("/api/unreal/bridge/devices", tenantId),
+        requestDeviceApi<{ projects: CompanionProject[] }>("/api/unreal/bridge/projects", tenantId),
+      ]);
+      if (tenantRef.current === tenantId) {
+        setDevices(deviceResult.devices);
+        setProjects(projectResult.projects);
+      }
     } catch (reason) {
       if (tenantRef.current === tenantId) {
         setError(reason instanceof Error ? reason.message : "Device inventory could not be loaded.");
@@ -93,12 +106,14 @@ export function UnrealCompanionPanel({
     let active = true;
     if (!canManage || !tenantId) {
       setDevices([]);
+      setProjects([]);
       setPairingMaterial(null);
       setPairingTenantId("");
       setLoading(false);
       return () => { active = false; };
     }
     setDevices([]);
+    setProjects([]);
     setPairingMaterial(null);
     setPairingTenantId("");
     setNotice("");
@@ -106,11 +121,14 @@ export function UnrealCompanionPanel({
       setLoading(true);
       setError("");
       try {
-        const result = await requestDeviceApi<{ devices: CompanionDevice[] }>(
-          "/api/unreal/bridge/devices",
-          tenantId,
-        );
-        if (active) setDevices(result.devices);
+        const [deviceResult, projectResult] = await Promise.all([
+          requestDeviceApi<{ devices: CompanionDevice[] }>("/api/unreal/bridge/devices", tenantId),
+          requestDeviceApi<{ projects: CompanionProject[] }>("/api/unreal/bridge/projects", tenantId),
+        ]);
+        if (active) {
+          setDevices(deviceResult.devices);
+          setProjects(projectResult.projects);
+        }
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : "Device inventory could not be loaded.");
       } finally {
@@ -183,6 +201,7 @@ export function UnrealCompanionPanel({
       );
       if (tenantRef.current === tenantId) {
         setDevices((current) => current.filter((item) => item.deviceId !== device.deviceId));
+        setProjects((current) => current.filter((item) => item.deviceId !== device.deviceId));
         setNotice(`"${device.displayName}" has been revoked.`);
       }
     } catch (reason) {
@@ -276,6 +295,37 @@ export function UnrealCompanionPanel({
           ))}
         </ul>
       )}
+      <div className="companion-project-section">
+        <div className="section-title">
+          <div>
+            <p className="eyebrow">PROJECT INVENTORY</p>
+            <h3>Registered Unreal projects</h3>
+          </div>
+        </div>
+        <p className="muted companion-description">
+          Registration stores project metadata only. A project has no execution or Editor permissions until an owner explicitly grants capabilities.
+        </p>
+        {loading ? <p className="muted">Loading registered projects…</p> : projects.length === 0 ? (
+          <div className="companion-empty">
+            <strong>No registered Unreal projects</strong>
+            <p className="muted">Use the local companion's register-project command to add a selected .uproject.</p>
+          </div>
+        ) : (
+          <ul className="companion-device-list">
+            {projects.map((project) => (
+              <li className="companion-device" key={project.projectId}>
+                <div className="companion-device-copy">
+                  <strong>{project.displayName}</strong>
+                  <span>Project ID: {project.projectId}</span>
+                  <span>Device: {project.deviceName} ({project.deviceId})</span>
+                  <span>Registered {formatDate(project.registeredAt)}</span>
+                  <span>{project.activeGrantCount === 0 ? "No capabilities granted" : `${project.activeGrantCount} active capability grant${project.activeGrantCount === 1 ? "" : "s"}`}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
