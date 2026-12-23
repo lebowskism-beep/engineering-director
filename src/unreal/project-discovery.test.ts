@@ -88,6 +88,35 @@ describe("read-only Unreal project discovery", () => {
     })).toMatchObject({ ok: false, reason: "invalid_file_inventory" });
   });
 
+  it.each([
+    "\\\\\\\\server\\share\\Project.uproject",
+    "Content\\\\..\\\\Secrets\\\\key.txt",
+    "Content\\\\Map.umap:stream",
+    "Content\\\\CON\\\\Asset.uasset",
+    "Content\\\\Bad.\\\\Asset.uasset",
+    "Content//Map.umap",
+  ])("rejects Windows-specific unsafe inventory path %s", (path) => {
+    expect(discoverUnrealProject({
+      projectPath: "Game.uproject",
+      descriptorText: "{}",
+      files: [path],
+    })).toMatchObject({ ok: false, reason: "invalid_file_inventory" });
+  });
+
+  it("bounds descriptor size and inventory entry count", () => {
+    expect(discoverUnrealProject({
+      projectPath: "Game.uproject",
+      descriptorText: " ".repeat(1024 * 1024 + 1),
+      files: [],
+    })).toMatchObject({ ok: false, reason: "invalid_file_inventory" });
+
+    expect(discoverUnrealProject({
+      projectPath: "Game.uproject",
+      descriptorText: "{}",
+      files: Array.from({ length: 100_001 }, (_, index) => `Content/${index}.uasset`),
+    })).toMatchObject({ ok: false, reason: "invalid_file_inventory" });
+  });
+
   it("rejects malformed JSON and non-object descriptors", () => {
     for (const descriptorText of ["{", "[]", "null", '"text"']) {
       expect(discoverUnrealProject({
