@@ -276,6 +276,7 @@ export async function finishUnrealBridgeCommand(
        AND command.id = $3::uuid
        AND command.state = 'claimed'
        AND command.lease_expires_at > now()
+       AND command.expires_at > now()
        AND project.tenant_id = command.tenant_id
        AND project.id = command.project_id
        AND device.id = command.device_id
