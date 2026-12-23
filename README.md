@@ -61,7 +61,7 @@ Implementation and verification boundaries are explicit:
 - Linux source-build installation discovery is not implemented; no default Linux launcher manifest path is guessed.
 - No arbitrary shell or general project-build command is exposed.
 
-See [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md) for scope, implementation boundaries, and next verification gates.
+A trusted local project-registration service boundary is also implemented: it accepts only a project selected by an injected native picker, validates the canonical root and descriptor, checks the project through the bounded reader, and requires atomic duplicate-safe registry insertion. The picker UI and durable local registry adapter are not implemented. See [local project registration](docs/UNREAL_LOCAL_PROJECT_REGISTRATION.md).\n\nSee [Unreal Engine development target](docs/UNREAL_ENGINE_DEVELOPMENT_TARGET.md), [installation discovery](docs/UNREAL_ENGINE_DISCOVERY.md), and [local bridge security design](docs/UNREAL_LOCAL_BRIDGE_SECURITY_DESIGN.md) for scope, implementation boundaries, and next verification gates.
 
 ## Identity and database status
 
