@@ -4,7 +4,7 @@ import {
   defineSandboxProvider,
   SandboxSessionGoneError,
   type SandboxPrepareContext,
-  type SandboxPreparedArtifact,
+  type SandboxJson,
   type SandboxSessionContext,
 } from "eve/sandbox/provider";
 import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/tenant-caller.js";
@@ -32,7 +32,7 @@ import { createSpritesFilesystem } from "../../src/sandbox/sprites/filesystem.js
 export const SPRITES_WORKSPACE_ROOT = "/home/sprite/workspace";
 const SPRITES_BOOTSTRAP_DIRECTORY = "/home/sprite";
 
-interface SpritesArtifact extends Record<string, SandboxPreparedArtifact> {
+interface SpritesArtifact extends Record<string, SandboxJson> {
   protocolVersion: 1;
   templateKey: string;
 }
