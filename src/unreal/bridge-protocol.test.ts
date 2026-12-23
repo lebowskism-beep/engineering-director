@@ -91,6 +91,10 @@ describe("versioned Unreal local bridge request protocol", () => {
     "Games//Project.uproject",
     "Games/Project.txt",
     "Games/Project.uproject\n",
+    "Games/Project.uproject:stream",
+    "CON/Project.uproject",
+    "Games/Bad./Project.uproject",
+    "Games/Bad /Project.uproject",
   ])("rejects unsafe project path %s", (projectPath) => {
     expect(parseUnrealBridgeRequest(JSON.stringify({
       protocolVersion: 1,
