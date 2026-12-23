@@ -306,7 +306,7 @@ export function createSpritesWebSocketConnector(
           authorization: `Bearer ${token}`,
           "sprites-api-version": API_VERSION,
         },
-        signal,
+        ...(request.signal ? { signal: request.signal } : {}),
         redirect: "error",
       });
     } catch (error) {
@@ -398,7 +398,7 @@ export function createSpritesWebSocketConnector(
           authorization: `Bearer ${token}`,
           "sprites-api-version": API_VERSION,
         },
-        ...(request.signal ? { signal: request.signal } : {}),
+        signal: connectedRequest.signal,
       });
     } catch (error) {
       throw mapFactoryFailure(error);
