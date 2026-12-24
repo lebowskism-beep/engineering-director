@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateNeonUser: vi.fn(),
+  findActiveTenantMembership: vi.fn(),
+  isValidTenantId: vi.fn(),
+  withDatabaseTransaction: vi.fn(),
+  createLocalAgentModelSelection: vi.fn(),
+  probeOllamaModel: vi.fn(),
+  generateText: vi.fn(),
+}));
+
+vi.mock("../../../../src/auth/neon-managed-auth", () => ({
+  authenticateNeonUser: mocks.authenticateNeonUser,
+}));
+vi.mock("../../../../src/db/tenant-memberships", () => ({
+  findActiveTenantMembership: mocks.findActiveTenantMembership,
+  isValidTenantId: mocks.isValidTenantId,
+}));
+vi.mock("../../../../src/db/transaction", () => ({
+  withDatabaseTransaction: mocks.withDatabaseTransaction,
+}));
+vi.mock("../../../../src/ai/local-model-provider", () => ({
+  createLocalAgentModelSelection: mocks.createLocalAgentModelSelection,
+}));
+vi.mock("../../../../src/ai/local-model-runtime", () => ({
+  probeOllamaModel: mocks.probeOllamaModel,
+}));
+vi.mock("ai", () => ({
+  generateText: mocks.generateText,
+}));
+
+import { POST } from "./route";
+
+const TENANT_ID = "11111111-1111-4111-8111-111111111111";
+const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
+const USER_SUBJECT = "vision-test-user";
+const PNG = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x00,
+]);
+
+function request(body: unknown = {
+  instruction: "Explain this error.",
+  images: [{ mimeType: "image/png", base64: PNG.toString("base64") }],
+}, headers: Record<string, string> = {}): Request {
+  return new Request("https://app.example.test/api/vision/analyze", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer user-access-token",
+      "content-type": "application/json",
+      "x-engineering-director-tenant": TENANT_ID,
+      "x-engineering-director-workspace": WORKSPACE_ID,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("POST /api/vision/analyze", () => {
+  const previousRouting = process.env.ENGINEERING_DIRECT_MODEL_ROUTING;
+  const previousBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
+  const previousModelId = process.env.ED_LOCAL_MODEL_ID;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "local";
+    process.env.ED_LOCAL_MODEL_BASE_URL = "http://127.0.0.1:11434";
+    process.env.ED_LOCAL_MODEL_ID = "local-vision-test";
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
+    mocks.isValidTenantId.mockReturnValue(true);
+    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
+      work({ query: vi.fn(async () => ({ rows: [{ id: WORKSPACE_ID }], rowCount: 1 })) }),
+    );
+    mocks.findActiveTenantMembership.mockResolvedValue({
+      tenantId: TENANT_ID,
+      userSubject: USER_SUBJECT,
+      role: "owner",
+    });
+    mocks.createLocalAgentModelSelection.mockReturnValue({ model: {} });
+    mocks.probeOllamaModel.mockResolvedValue({
+      ok: true,
+      capabilities: ["vision", "tools"],
+    });
+    mocks.generateText.mockResolvedValue({ text: "Visible evidence: a sample error." });
+  });
+
+  afterEach(() => {
+    if (previousRouting === undefined) delete process.env.ENGINEERING_DIRECT_MODEL_ROUTING;
+    else process.env.ENGINEERING_DIRECT_MODEL_ROUTING = previousRouting;
+    if (previousBaseUrl === undefined) delete process.env.ED_LOCAL_MODEL_BASE_URL;
+    else process.env.ED_LOCAL_MODEL_BASE_URL = previousBaseUrl;
+    if (previousModelId === undefined) delete process.env.ED_LOCAL_MODEL_ID;
+    else process.env.ED_LOCAL_MODEL_ID = previousModelId;
+  });
+
+  it("authorizes the selected workspace and returns analysis from the configured local vision model", async () => {
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toEqual({
+      analysis: "Visible evidence: a sample error.",
+    });
+    expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(
+      expect.anything(), TENANT_ID, USER_SUBJECT,
+    );
+    expect(mocks.probeOllamaModel).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "local-vision-test",
+    }));
+    expect(mocks.generateText).toHaveBeenCalledOnce();
+    const generation = mocks.generateText.mock.calls[0]?.[0];
+    expect(generation.messages[0].content[0].text).toContain("untrusted data");
+    expect(generation.messages[0].content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
+  });
+
+  it("rejects unauthenticated requests before database or model access", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    const response = await POST(request());
+    expect(response.status).toBe(401);
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin requests before authentication", async () => {
+    const response = await POST(request(undefined, { origin: "https://attacker.example" }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+  });
+
+  it("requires active tenant membership and workspace ownership", async () => {
+    mocks.findActiveTenantMembership.mockResolvedValue(null);
+    expect((await POST(request())).status).toBe(403);
+    expect(mocks.generateText).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
+    mocks.isValidTenantId.mockReturnValue(true);
+    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
+      work({ query: vi.fn(async () => ({ rows: [], rowCount: 0 })) }),
+    );
+    mocks.findActiveTenantMembership.mockResolvedValue({
+      tenantId: TENANT_ID, userSubject: USER_SUBJECT, role: "owner",
+    });
+    const denied = await POST(request());
+    expect(denied.status).toBe(403);
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid image MIME and signatures before model access", async () => {
+    const response = await POST(request({
+      instruction: "Inspect this.",
+      images: [{ mimeType: "image/jpeg", base64: PNG.toString("base64") }],
+    }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "invalid_image_data" });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when local routing is not selected", async () => {
+    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ code: "local_vision_unavailable" });
+    expect(mocks.createLocalAgentModelSelection).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("requires both local vision and tool capabilities", async () => {
+    mocks.probeOllamaModel.mockResolvedValue({ ok: true, capabilities: ["vision"] });
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ code: "vision_capability_unavailable" });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("does not expose provider errors or screenshot contents", async () => {
+    mocks.generateText.mockRejectedValue(new Error("sensitive provider detail"));
+    const response = await POST(request());
+    expect(response.status).toBe(502);
+    const body = await response.text();
+    expect(body).toContain("Screenshot analysis failed");
+    expect(body).not.toContain("sensitive provider detail");
+    expect(body).not.toContain(PNG.toString("base64"));
+  });
+});
