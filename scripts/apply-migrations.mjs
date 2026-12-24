@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { Pool } from "@neondatabase/serverless";
-import { applySqlMigrations } from "../src/db/migration-runner.ts";
+import { applySqlMigrations, resolveMigrationConnectionString } from "../src/db/migration-runner.ts";
 
 const migrationDirectory = new URL("../db/migrations/", import.meta.url);
 
@@ -24,7 +24,7 @@ async function loadMigrations() {
 
 async function main() {
   const target = process.env.MIGRATION_TARGET ?? "";
-  const connectionString = process.env.POSTGRES_URL_NON_POOLING ?? "";
+  const connectionString = resolveMigrationConnectionString(process.env);
   const migrations = await loadMigrations();
   const applyRequested = process.env.APPLY_MIGRATIONS === "true";
   const acknowledgement =

@@ -13,7 +13,7 @@
 
 A separate migration runner is available as `pnpm db:migrate`. It is intentionally not part of application startup or deployment.
 
-- It requires `POSTGRES_URL_NON_POOLING`; pooled endpoints are rejected.
+- It accepts `POSTGRES_URL_NON_POOLING` or the Vercel/Neon integration's `DATABASE_URL_UNPOOLED` direct connection variable, preferring the explicit migration variable when both are present; pooled endpoints are rejected.
 - It requires an explicit `MIGRATION_TARGET=development` or `MIGRATION_TARGET=preview`. Production is rejected by the runner.
 - Without `APPLY_MIGRATIONS=true`, it reports a dry-run plan and does not open a database connection.
 - Applying also requires `MIGRATION_ACK=I_HAVE_VERIFIED_THE_NEON_BRANCH`. Set this only after independently confirming the Neon project, branch, and Vercel environment mapping.

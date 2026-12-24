@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   applySqlMigrations,
+  resolveMigrationConnectionString,
   type MigrationClient,
   type MigrationPool,
   type SqlMigration,
@@ -36,6 +37,17 @@ function createHarness(
 }
 
 describe("guarded SQL migration runner", () => {
+  it("prefers the explicit migration URL and falls back to the Neon integration direct URL", () => {
+    expect(resolveMigrationConnectionString({
+      POSTGRES_URL_NON_POOLING: "postgresql://explicit:secret@db.example/neondb",
+      DATABASE_URL_UNPOOLED: "postgresql://integration:secret@db.example/neondb",
+    })).toBe("postgresql://explicit:secret@db.example/neondb");
+    expect(resolveMigrationConnectionString({
+      DATABASE_URL_UNPOOLED: " postgresql://integration:secret@db.example/neondb ",
+    })).toBe("postgresql://integration:secret@db.example/neondb");
+    expect(resolveMigrationConnectionString({})).toBe("");
+  });
+
   it("refuses production before opening a database connection", async () => {
     const { poolFactory } = createHarness();
     await expect(

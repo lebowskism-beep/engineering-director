@@ -13,6 +13,13 @@ export interface MigrationPool {
 
 export type MigrationPoolFactory = (connectionString: string) => MigrationPool;
 
+/** Resolve the direct PostgreSQL URL exposed by supported Vercel/Neon integrations. */
+export function resolveMigrationConnectionString(
+  env: Record<string, string | undefined>,
+): string {
+  return env.POSTGRES_URL_NON_POOLING?.trim() || env.DATABASE_URL_UNPOOLED?.trim() || "";
+}
+
 export interface SqlMigration {
   id: string;
   checksum: string;
@@ -41,7 +48,7 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     throw new Error("Database migrations are restricted to explicitly selected development or preview targets.");
   }
   if (!input.connectionString) {
-    throw new Error("POSTGRES_URL_NON_POOLING is required for database migrations.");
+    throw new Error("POSTGRES_URL_NON_POOLING or DATABASE_URL_UNPOOLED is required for database migrations.");
   }
 
   let parsed: URL;
