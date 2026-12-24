@@ -55,8 +55,8 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 
 ## Current continuation checkpoint (2026-12-24)
 
-- Current branch/PR head: `696b88444ce406943f1c232973e2285d1ae3ff46` (documentation-only follow-up). The latest application-code head is `aef3923e78a38e1bf250c52b50b8f374750d9c3a`.
-- PR #31 is open and draft. Its head matches the branch. It remains unmerged.
+- The current continuation branch and PR #31 head are synchronized; use the PR's live head SHA and checks as the authoritative current revision rather than maintaining a commit hash in this roadmap.
+- PR #31 is open and draft. It remains unmerged.
 - Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on the latest application-code head.
 - Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on the latest application-code head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
 - CI for the current documentation-only branch head is queued; do not mark that head verified until those runs complete.
