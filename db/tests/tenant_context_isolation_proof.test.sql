@@ -138,6 +138,7 @@ BEGIN
   END IF;
 
   IF jsonb_typeof(context_claims) IS DISTINCT FROM 'object'
+     OR context_claims->>'kind' IS DISTINCT FROM 'tenant'
      OR context_claims->>'v' IS DISTINCT FROM '1'
      OR context_claims->>'aud' IS DISTINCT FROM 'engineering-director-db'
      OR context_claims->>'sub' IS NULL
@@ -288,6 +289,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -323,6 +325,80 @@ END;
 $assert_valid_context$;
 RESET ROLE;
 
+-- A valid signature is not enough: subject-only and bootstrap contexts
+-- must never authorize tenant-row access, even if they carry tenant claims.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'kid', 'active',
+    'kind', 'subject',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_subject_context_denied$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'subject-only context exposed tenant rows';
+  END IF;
+END;
+$assert_subject_context_denied$;
+RESET ROLE;
+
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'kid', 'active',
+    'kind', 'bootstrap',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_bootstrap_context_denied$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'bootstrap context exposed tenant rows';
+  END IF;
+END;
+$assert_bootstrap_context_denied$;
+RESET ROLE;
+
 -- Change the tenant claim but retain tenant A's signature. A caller-set GUC
 -- must not become authority: the altered envelope is rejected.
 SELECT set_config(
@@ -330,6 +406,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-b',
     'tenant', '20000000-0000-4000-8000-000000000002',
@@ -361,6 +438,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'previous',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -449,6 +527,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'different-service',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -485,6 +564,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -556,6 +636,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001'
@@ -616,6 +697,7 @@ SELECT set_config(
   json_build_object(
     'v', '1',
     'kid', 'active',
+    'kind', 'tenant',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
