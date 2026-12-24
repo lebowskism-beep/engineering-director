@@ -159,10 +159,7 @@ export default function App() {
   const getMobileAccessToken = useCallback(async () => authClient?.getAccessToken() ?? null, []);
 
   const loadTenants = useCallback(async () => {
-    if (!apiClient) {
-      setNotice("Sign-in is configured, but the application API URL is not. Add EXPO_PUBLIC_API_BASE_URL to this build.");
-      return;
-    }
+    if (!apiClient) return;
     const requestId = ++tenantRequestRef.current;
     ++workspaceRequestRef.current;
     const result = await apiClient.listTenants();
@@ -471,7 +468,9 @@ export default function App() {
           <Text style={styles.eyebrow}>NATIVE ANDROID PREVIEW</Text>
           <Text style={styles.title}>Build with an agent that does the engineering work.</Text>
           <Text style={styles.body}>
-            Connect your account, choose an organization and workspace, then verify the secure agent connection.
+            {apiClient
+              ? "Connect your account, choose an organization and workspace, then verify the secure agent connection."
+              : "Sign in to verify secure account access. Organization, workspace, and agent features will be enabled when a verified application API is configured."}
           </Text>
         </View>
 
@@ -577,7 +576,7 @@ export default function App() {
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
         <Text style={styles.footer}>
-          Preview client only. No production OAuth client, API resource, or signing key is embedded in this build.
+          Preview client only. This build uses Preview authentication settings and contains no production credentials or signing keys.
         </Text>
       </ScrollView>
     </SafeAreaView>
