@@ -86,13 +86,15 @@ try {
   const workspaces = workspaceResult.payload?.workspaces;
   const workspaceId = requestedWorkspace || (Array.isArray(workspaces) ? workspaces[0]?.workspaceId : "");
   const workspacesOk = workspaceResult.response.status === 200 && Array.isArray(workspaces) &&
-    workspaces.every((item) => typeof item.workspaceId === "string");
+    workspaces.every((item) => typeof item.workspaceId === "string" && item.tenantId === tenantId);
   record(
     "Tenant-scoped workspace listing",
     workspacesOk ? "PASS" : "FAIL",
     `HTTP ${workspaceResult.response.status}; ${Array.isArray(workspaces) ? workspaces.length : "no"} workspace records`,
   );
-  if (!workspacesOk) throw new Error("Workspace listing failed; later scoped checks were skipped.");
+  if (!workspacesOk) throw new Error("Workspace listing failed or returned a workspace outside the selected tenant; later scoped checks were skipped.");
+  record("Workspace response is private/no-store", isPrivateNoStore(workspaceResult.response) ? "PASS" : "FAIL",
+    workspaceResult.response.headers.get("cache-control") ?? "Cache-Control missing");
   if (requestedWorkspace && !workspaces.some((item) => item.workspaceId === requestedWorkspace)) {
     throw new Error("ED_WORKSPACE_ID is not in the selected tenant's workspace list.");
   }
