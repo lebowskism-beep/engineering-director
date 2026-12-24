@@ -24,6 +24,7 @@ describe("agent model catalog", () => {
       "anthropic/claude-sonnet-5.6",
     ]);
     expect(AGENT_MODELS.every((model) => model.id.includes("/"))).toBe(true);
+    expect(AGENT_MODELS.every((model) => model.billing === "paid-api")).toBe(true);
   });
 
   it("rejects unknown and malformed model IDs", () => {
