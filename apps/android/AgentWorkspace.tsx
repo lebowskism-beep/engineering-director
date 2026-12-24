@@ -679,8 +679,9 @@ export function AgentWorkspace(props: Props) {
         <TextInput
           accessibilityLabel="Message the engineering agent"
           editable={!busy && submittingInteractionId === null}
-          multiline
-          placeholder="Tell the agent what to do…"
+          returnKeyType="send"
+          onSubmitEditing={() => void send()}
+          placeholder="› Enter command or instruction…"
           placeholderTextColor="#78879B"
           value={draft}
           onChangeText={setDraft}
@@ -797,7 +798,7 @@ const styles = StyleSheet.create({
   error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },
-  input: { flex: 1, minHeight: 44, maxHeight: 96, color: "#E1EAF0", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 8, paddingVertical: 8, textAlignVertical: "center", fontSize: 13, lineHeight: 19, fontFamily: "monospace" },
+  input: { flex: 1, minHeight: 44, color: "#E1EAF0", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 8, paddingVertical: 8, fontSize: 13, fontFamily: "monospace" },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
   sendButton: { minWidth: 72, backgroundColor: "#245B46", borderColor: "#34775D", borderWidth: 1, minHeight: 42, borderRadius: 5, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   sendText: { color: "#E9FFF4", fontSize: 11, fontWeight: "900" },
