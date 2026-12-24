@@ -182,7 +182,7 @@ async function testStreaming(endpoints) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\\r?\\n/);
+    const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() ?? "";
     for (const line of lines) consumeLine(line);
   }
@@ -199,6 +199,30 @@ async function testStreaming(endpoints) {
   console.log("PASS: streamed assistant text");
 }
 
+async function testVision(endpoints) {
+  // A deterministic 32x32 image split into solid red (left) and blue (right) halves.
+  // This checks actual image input, not only the model's advertised capability flag.
+  const image = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAK0lEQVR4nO3NsQkAAAzDsPz/dHpDpi4CjwalydS4d90BAAAAAAAAAADAG3A2h/wuHtDxTwAAAABJRU5ErkJggg==";
+  const response = await post(endpoints.chat, {
+    model,
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: "The image has two solid vertical halves. Identify the color on the left and the color on the right." },
+        { type: "image_url", image_url: { url: \`data:image/png;base64,\${image}\` } },
+      ],
+    }],
+    stream: false,
+    max_tokens: 128,
+  });
+  const payload = await response.json();
+  const answer = payload?.choices?.[0]?.message?.content;
+  if (typeof answer !== "string" || !/red/i.test(answer) || !/blue/i.test(answer)) {
+    throw new Error("The model did not correctly identify both colors in the test image.");
+  }
+  console.log("PASS: image input and visual color identification");
+}
+
 async function main() {
   if (!model || model.length > 200 || /[\r\n\0]/.test(model)) {
     throw new Error("Set ED_LOCAL_MODEL_ID to an installed Ollama model identifier.");
@@ -207,12 +231,17 @@ async function main() {
 
   const show = await post(endpoints.show, { model, verbose: false });
   const metadata = await show.json();
-  if (!Array.isArray(metadata?.capabilities) || !metadata.capabilities.includes("tools")) {
-    throw new Error("Ollama does not report the selected model's tools capability.");
+  if (
+    !Array.isArray(metadata?.capabilities) ||
+    !metadata.capabilities.includes("tools") ||
+    !metadata.capabilities.includes("vision")
+  ) {
+    throw new Error("Ollama must report both tools and vision capabilities for screenshot support.");
   }
-  console.log(`PASS: model installed and advertises tools (${model})`);
+  console.log(`PASS: model installed and advertises tools + vision (${model})`);
 
   await testToolRoundTrip(endpoints);
+  await testVision(endpoints);
   await testStreaming(endpoints);
   console.log("PASS: local Ollama compatibility smoke test complete");
 }
