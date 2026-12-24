@@ -216,13 +216,17 @@ integration("durable orchestration PostgreSQL integration", () => {
       event_type: "task.created", actor_kind: "system",
     });
     expect(leaseActivity.rows[1]).toMatchObject({
+      event_type: "task.status_changed", actor_kind: "system",
+      from_status: "queued", to_status: "ready",
+    });
+    expect(leaseActivity.rows[2]).toMatchObject({
       event_type: "task.status_changed", actor_kind: "worker",
       from_status: "ready", to_status: "running",
     });
-    expect(leaseActivity.rows[2]).toMatchObject({
+    expect(leaseActivity.rows[3]).toMatchObject({
       from_status: "running", to_status: "timed-out",
     });
-    expect(leaseActivity.rows[6]).toMatchObject({
+    expect(leaseActivity.rows[7]).toMatchObject({
       from_status: "running", to_status: "succeeded",
     });
     expect(leaseActivity.rows.every((event) =>
