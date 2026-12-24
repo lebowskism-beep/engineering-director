@@ -10,6 +10,13 @@ Requires Node.js 20+.
 
 ```bash
 ED_BASE_URL=https://your-preview-host.example \
+node experiments/platform-smoke/smoke.mjs
+```
+
+Without a token, the script checks that protected tenant and model-preference endpoints reject unauthenticated requests, then reports authenticated checks as blocked. To run the full read-only API suite, also provide a short-lived token:
+
+```bash
+ED_BASE_URL=https://your-preview-host.example \
 ED_ACCESS_TOKEN='your short-lived access token' \
 node experiments/platform-smoke/smoke.mjs
 ```
