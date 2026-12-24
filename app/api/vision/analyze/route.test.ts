@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   findActiveTenantMembership: vi.fn(),
   isValidTenantId: vi.fn(),
   withDatabaseTransaction: vi.fn(),
+  withDatabaseAdvisoryLock: vi.fn(),
   createLocalAgentModelSelection: vi.fn(),
   probeOllamaModel: vi.fn(),
   generateText: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("../../../../src/db/tenant-memberships", () => ({
 }));
 vi.mock("../../../../src/db/transaction", () => ({
   withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseAdvisoryLock: mocks.withDatabaseAdvisoryLock,
 }));
 vi.mock("../../../../src/ai/local-model-provider", () => ({
   createLocalAgentModelSelection: mocks.createLocalAgentModelSelection,
@@ -74,6 +76,7 @@ describe("POST /api/vision/analyze", () => {
     process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = "8192";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
     mocks.isValidTenantId.mockReturnValue(true);
+    mocks.withDatabaseAdvisoryLock.mockImplementation(async (_key: string, work: () => Promise<unknown>) => ({ acquired: true, value: await work() }));
     mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
       work({ query: vi.fn(async () => ({ rows: [{ id: WORKSPACE_ID }], rowCount: 1 })) }),
     );
@@ -101,6 +104,16 @@ describe("POST /api/vision/analyze", () => {
     else process.env.ED_LOCAL_MODEL_PROVIDER = previousModelProvider;
     if (previousContextWindow === undefined) delete process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
     else process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = previousContextWindow;
+  });
+
+  it("rejects concurrent tenant vision work with a retry hint", async () => {
+    mocks.withDatabaseAdvisoryLock.mockResolvedValue({ acquired: false });
+    const response = await POST(request());
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expect(await response.json()).toMatchObject({ code: "vision_capacity_busy" });
+    expect(mocks.probeOllamaModel).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
   it("authorizes the selected workspace and returns analysis from the configured local vision model", async () => {
