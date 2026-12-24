@@ -3,6 +3,7 @@ import {
   createDatabaseTransactionRunner,
   createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
+  getDatabaseDirectConnectionString,
   type DatabaseTransactionClient,
 } from "./transaction.js";
 
@@ -125,8 +126,8 @@ describe("createDatabaseTransactionRunner", () => {
 });
 
 describe("createDatabaseAdvisoryLockRunner", () => {
-  beforeEach(() => { process.env.DATABASE_URL = connectionString; });
-  afterEach(() => { delete process.env.DATABASE_URL; });
+  beforeEach(() => { process.env.DATABASE_URL_UNPOOLED = connectionString; });
+  afterEach(() => { delete process.env.DATABASE_URL_UNPOOLED; });
 
   it("holds a tenant-scoped session lock for work and releases it", async () => {
     const { client, pool, factory } = createHarness();
@@ -164,5 +165,13 @@ describe("createDatabaseAdvisoryLockRunner", () => {
     const runner = createDatabaseAdvisoryLockRunner(factory);
     await expect(runner("", async () => undefined)).rejects.toThrow("lockKey");
     expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+describe("direct database connection configuration", () => {
+  it("requires an explicitly configured non-pooled endpoint for session locks", () => {
+    expect(getDatabaseDirectConnectionString({ DATABASE_URL_UNPOOLED: connectionString })).toBe(connectionString);
+    expect(() => getDatabaseDirectConnectionString({ DATABASE_URL: connectionString })).toThrow("DATABASE_URL_UNPOOLED");
+    expect(() => getDatabaseDirectConnectionString({ DATABASE_URL_UNPOOLED: "postgresql://app:secret@host-pooler.example/db" })).toThrow("direct, non-pooled");
   });
 });
