@@ -117,6 +117,19 @@ describe("OpenHands execution adapter", () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: "error" });
   });
 
+  it("supports cancellation and history-preserving archival", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(undefined, 200));
+    const client = createOpenHandsExecutionClient(config, fetchMock);
+    await client.pauseConversation(conversationId);
+    await client.archiveConversation(conversationId);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      `https://openhands-runtime.example/api/conversations/${conversationId}/pause`,
+    );
+    expect(String(fetchMock.mock.calls[1][0])).toBe(
+      `https://openhands-runtime.example/api/conversations/${conversationId}/archive`,
+    );
+  });
+
   it("deletes only a valid task-scoped conversation", async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(undefined, 204));
     const client = createOpenHandsExecutionClient(config, fetchMock);
