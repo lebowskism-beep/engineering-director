@@ -79,6 +79,8 @@ jobs:
         run: MIGRATION_TARGET=development MIGRATION_EXPECTED_DATABASE_HOST=localhost POSTGRES_URL_NON_POOLING="$TEST_DATABASE_URL" pnpm db:migrate
       - name: Check live local Ollama harness syntax
         run: node --check scripts/eval-local-ollama.mjs
+      - name: Check Preview smoke app syntax
+        run: node --check experiments/platform-smoke/smoke.mjs
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
