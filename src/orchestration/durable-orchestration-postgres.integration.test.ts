@@ -127,14 +127,8 @@ integration("durable orchestration PostgreSQL integration", () => {
     })).resolves.toBeNull();
 
     // The real recursive CTE must block the dependent task after its prerequisite
-    // has permanently failed, rather than leaving it queued forever.
-    await expect(store.claimReadyTasks({
-      orchestrationId, tenantId, workspaceId, userSubject,
-      workerId: "integration-worker-2", limit: 1,
-    })).resolves.toHaveLength(0);
-
-    // Exercise fencing while the task is still running: expire and retry it,
-    // then prove the first attempt's token cannot complete the second attempt.
+    // has permanently failed. The independent lease task remains eligible and is
+    // claimed here so the same assertion also checks dependency filtering.
     const firstLeaseAttempt = await store.claimReadyTasks({
       orchestrationId, tenantId, workspaceId, userSubject,
       workerId: "lease-worker-1", limit: 1, leaseDurationMs: 60_000,
