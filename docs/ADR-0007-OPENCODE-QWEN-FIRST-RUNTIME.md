@@ -20,7 +20,7 @@ OpenHands remains an optional future execution boundary. It is not required for 
 - Configured output ceiling: 4,096 tokens.
 - OpenCode build agent step ceiling: 8.
 - Runtime wall-clock ceiling: 5 minutes.
-- Application-side task budget: $1.00. This is not a provider-side hard spend limit.
+- Application budget target: $1.00. It is not a hard application or provider spend limit.
 
 The provider credential is the existing dedicated `ED_OPEN_WEIGHT_OPENROUTER_API_KEY`; it is not the general `OPENROUTER_API_KEY`. The credential is injected by the Vercel Sandbox egress firewall transform for `openrouter.ai`. It must never enter the microVM environment, command arguments, files, OpenCode configuration, or model prompt.
 
@@ -49,11 +49,11 @@ Execution requires all of the following server-side settings:
 
 Every user task must also pass Engineering Director's authenticated workspace authorization and explicit task approval. The tool fails closed if any gate is absent. No fallback model/provider is selected.
 
-The $1.00 application budget, model context/output limits, step limit, and timeout are secondary safeguards. They do not replace the required provider-side hard spend cap. No live sandbox or inference request is authorized by this ADR.
+The $1.00 application budget target is informational, not an enforced spend ceiling. Model context/output limits, step limit, and timeout bound the task but do not establish a hard cost limit. They do not replace the required provider-side hard spend cap. No live sandbox or inference request is authorized by this ADR.
 
 ## Implementation status
 
-The non-billable runtime foundation is in `src/sandbox/opencode-qwen-runtime.ts` with deterministic tests in `src/sandbox/opencode-qwen-runtime.test.ts`.
+The non-billable runtime foundation is in `src/sandbox/opencode-qwen-runtime.ts` with deterministic tests in `src/sandbox/opencode-qwen-runtime.test.ts`. A CI smoke test installs the pinned OpenCode CLI and runs it against a local mock OpenAI-compatible endpoint without sending model traffic or incurring inference charges. The approval-gated Eve tool is in `agent/tools/run_opencode_qwen_task.ts`.
 
 The foundation currently:
 - Builds the pinned OpenCode provider/model configuration and denies every provider except the configured Qwen route.
@@ -64,7 +64,7 @@ The foundation currently:
 - Rejects secret-bearing paths and oversized prompts/output/diffs.
 - Stops and deletes the sandbox in a `finally` path.
 
-This foundation is not yet a complete product workflow. The next integration work must bind it to the authenticated tenant workspace, collect files under the durable workspace lock, present the approval summary in the primary chat, stream progress, apply only validated results back to the session workspace, and capture provider usage. It must not be declared ready until a real Preview task is completed after the provider-side cap and dedicated key are explicitly configured and approved.
+The first authenticated Eve tool integration now binds the runtime to the selected tenant workspace, checks registered-file provenance and secret paths, renews the durable workspace operation lease during execution, requests explicit task approval, and returns a bounded diff without applying it. Remaining integration work must stream progress, apply only validated results back to the session workspace, and capture provider usage. It must not be declared ready until a real Preview task is completed after the provider-side cap and dedicated key are explicitly configured and approved.
 
 ## Acceptance criteria
 
