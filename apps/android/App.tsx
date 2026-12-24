@@ -163,6 +163,7 @@ export default function App() {
       return;
     }
     const requestId = ++tenantRequestRef.current;
+    ++workspaceRequestRef.current;
     const result = await apiClient.listTenants();
     if (requestId !== tenantRequestRef.current) return;
     setTenants(result);
@@ -248,6 +249,8 @@ export default function App() {
     try {
       await authClient.signOut();
       setScreen("signed-out");
+      ++tenantRequestRef.current;
+      ++workspaceRequestRef.current;
       setTenants([]);
       setSelectedTenant(null);
       setWorkspaces([]);
@@ -283,7 +286,7 @@ export default function App() {
         ? "This organization has no active workspaces yet."
         : "Choose a workspace to check the agent connection.");
     } catch (caught) {
-      setError(messageFor(caught));
+      if (requestId === tenantRequestRef.current) setError(messageFor(caught));
     } finally {
       if (requestId === tenantRequestRef.current) setBusy(false);
     }
@@ -305,6 +308,9 @@ export default function App() {
         repository,
         Crypto.randomUUID(),
       );
+      if (workspace.tenantId !== selectedTenant.tenantId) {
+        throw new Error("The server returned a workspace outside the selected organization.");
+      }
       setWorkspaces((current) => [
         ...current.filter((item) => item.workspaceId !== workspace.workspaceId),
         workspace,
