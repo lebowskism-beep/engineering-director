@@ -49,7 +49,7 @@ describe("portable Knowledge Synthesis snapshots", () => {
     })).toThrow("snapshot_record_invalid_or_out_of_scope");
     expect(() => createKnowledgeSnapshot({
       ...input,
-      records: [...records, { ...records[0], id: "duplicate" }],
+      records: [...records, { ...records[0], id: records[0].id }],
     })).toThrow("snapshot_duplicate_record_id");
     expect(() => createKnowledgeSnapshot({
       ...input,
