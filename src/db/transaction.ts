@@ -182,8 +182,7 @@ const createPool: PoolFactory = (connectionString) =>
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 1_000,
     allowExitOnIdle: true,
-  }),
-);
+  });
 
 const runTransaction = createDatabaseTransactionRunner(createPool);
 const runContextTransaction = createDatabaseContextTransactionRunner(createPool);
