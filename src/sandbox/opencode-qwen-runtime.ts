@@ -291,6 +291,7 @@ export async function runOpenCodeQwenTask(
 
   try {
     await sandbox.mkDir("/workspace");
+    await sandbox.mkDir(projectRoot);
     await sandbox.writeFiles([
       {
         path: `${projectRoot}/opencode.json`,
