@@ -7,7 +7,7 @@ import { rankAgentFallbacks } from "./agent-market.js";
  * Do not add a role here until its specialist implementation and execution
  * boundary have been verified.
  */
-export const REGISTERED_SPECIALIST_PROFILES: readonly AgentMarketProfile[] = [
+export const REGISTERED_SPECIALIST_PROFILES: AgentMarketProfile[] = [
   {
     agentId: "architect",
     roles: ["architect"],
@@ -36,7 +36,7 @@ export const REGISTERED_SPECIALIST_PROFILES: readonly AgentMarketProfile[] = [
     baselineDurationMs: 2_000,
     available: true,
   },
-] as const;
+];
 
 export interface SpecialistResolution {
   eligible: AgentMarketProfile[];
