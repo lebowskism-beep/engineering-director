@@ -86,6 +86,16 @@ describe("portable Knowledge Synthesis snapshots", () => {
     })).toContain("snapshot_checksum_mismatch");
   });
 
+  it("rejects credential material before it enters a portable snapshot", () => {
+    expect(() => createKnowledgeSnapshot({
+      ...input,
+      records: [{
+        ...records[0],
+        payload: { configuration: "api_key=supersecretvalue" },
+      }],
+    })).toThrow("snapshot_credential_material_rejected");
+  });
+
   it("enforces hard record and byte bounds", () => {
     expect(() => createKnowledgeSnapshot({
       ...input,
