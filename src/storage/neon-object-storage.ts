@@ -184,11 +184,39 @@ class NeonObjectStorageHttpError extends Error {
   }
 }
 
+const MAX_ERROR_BODY_BYTES = 4_096;
+
+async function readBoundedErrorBody(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < MAX_ERROR_BODY_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const remaining = MAX_ERROR_BODY_BYTES - total;
+      const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(chunk);
+      total += chunk.byteLength;
+      if (chunk.byteLength !== value.byteLength || total === MAX_ERROR_BODY_BYTES) {
+        await reader.cancel();
+        break;
+      }
+    }
+  } catch {
+    // Provider error details are diagnostic only; preserve the HTTP status.
+  } finally {
+    reader.releaseLock();
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total));
+}
+
 async function createStorageHttpError(
   action: string,
   response: Response,
 ): Promise<NeonObjectStorageHttpError> {
-  const body = await response.text().catch(() => "");
+  const body = await readBoundedErrorBody(response);
   const code = /<Code>\s*([A-Za-z0-9_]+)\s*<\/Code>/i.exec(body)?.[1] ?? null;
   return new NeonObjectStorageHttpError(action, response.status, code);
 }
