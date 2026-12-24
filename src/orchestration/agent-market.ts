@@ -22,7 +22,9 @@ export interface AgentMarketProfile {
   billingClasses: BillingClass[];
   privacyClasses: PrivacyClass[];
   roleExpertise: Partial<Record<SpecialistRole, number>>;
+  /** Untrusted legacy fields. Ignored until populated from independently verified outcomes. */
   successRateByRole: Partial<Record<SpecialistRole, number>>;
+  /** Untrusted legacy fields. Ignored until populated from independently verified outcomes. */
   similarTasksCompletedByRole: Partial<Record<SpecialistRole, number>>;
   baselineCostUsd: number;
   baselineDurationMs: number;
@@ -69,13 +71,16 @@ export type AgentBidCollector = (
   signal: AbortSignal,
 ) => Promise<AgentBid | null>;
 
+// Historical performance deliberately has zero weight until the product has an
+// independent verifier and provenance-backed outcome ledger. Agent-supplied
+// success rates or task counts must never bootstrap their own reputation.
 const WEIGHTS = {
-  expertise: 0.25,
-  historicalPerformance: 0.25,
-  capabilityFit: 0.20,
-  calibratedConfidence: 0.15,
-  costEfficiency: 0.10,
-  speed: 0.05,
+  expertise: 0.30,
+  historicalPerformance: 0,
+  capabilityFit: 0.25,
+  calibratedConfidence: 0.20,
+  costEfficiency: 0.15,
+  speed: 0.10,
 } as const;
 
 const clamp01 = (value: number): number =>
@@ -176,16 +181,14 @@ function scoreBid(
 
   const role = task.role;
   const expertise = clamp01(profile.roleExpertise[role] ?? 0);
-  const historicalPerformance = clamp01(profile.successRateByRole[role] ?? 0);
-  const similarTasks = Math.max(0, profile.similarTasksCompletedByRole[role] ?? 0);
-  const experienceReliability = similarTasks / (similarTasks + 5);
+  const historicalPerformance = 0;
   const rawProficiency = task.modelPolicy.requiredCapabilities.map((capability) =>
     clamp01(profile.capabilityProficiency[capability] ?? 0.5),
   );
   const capabilityFit = rawProficiency.length === 0
     ? 0
     : rawProficiency.reduce((sum, value) => sum + value, 0) / rawProficiency.length;
-  const calibratedConfidence = clamp01(bid.confidence * (0.5 + 0.5 * experienceReliability));
+  const calibratedConfidence = clamp01(bid.confidence);
   const costEfficiency = task.budgetUsd === 0
     ? (bid.estimatedCostUsd === 0 ? 1 : 0)
     : clamp01(1 - bid.estimatedCostUsd / task.budgetUsd);
