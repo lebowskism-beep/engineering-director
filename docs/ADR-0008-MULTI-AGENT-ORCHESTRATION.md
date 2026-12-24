@@ -109,3 +109,16 @@ The primary chat remains the dominant interface. The Director narrates meaningfu
 - Automatic self-modification of system prompts, policies, or role permissions.
 - Automatic production deployment, merging, or destructive operations.
 - Treating model-generated claims as verified test or execution evidence.
+
+
+## Current implementation status (2026-12-24)
+
+The implementation has advanced beyond the original contract in some areas, but the full lifecycle remains incomplete.
+
+- Implemented and unit-tested: task DAG validation, durable task persistence, dependency-aware claiming, retry bounds, task lease ownership/tokens/expiry, lease renewal, expired-lease recovery, transactional workspace stability checks, task safety-gate propagation, bounded auction scoring, auction deadlines, candidate caps, and deterministic fallback ranking.
+- Implemented: durable plan creation through an Eve workflow. Architect and QA Reviewer are called in separate role sessions; both must return structured acceptance, and blocker/high findings prevent persistence. Project-confidential review requires the configured local model route and has no hosted/paid fallback.
+- Implemented specialist registry currently contains exactly two analysis-only agents: `architect` for the `architect` role and `qa-reviewer` for `independent-reviewer`. Both declare text-only capability, project-confidential privacy compatibility, and free-only billing. Registry resolution uses the existing auction eligibility policy and returns no candidate for unsupported roles or incompatible task policy.
+- The registry intentionally does **not** map QA Reviewer to `test-engineer`: the current QA agent has no execution tools and cannot truthfully run tests. It does not map Architect to developer or coding roles. Other role names in the task schema are future extension points, not currently executable specialists.
+- Registry profiles are returned as defensive copies so consumers cannot mutate the internal policy catalogue. Agent-supplied historical success rates/task counts remain ignored until independently verified outcome evidence exists.
+- Not implemented: a durable worker that invokes specialists for claimed tasks, repository write execution through a task-scoped adapter, structured task result persistence, independent acceptance verification of execution results, and verified-outcome reputation feedback. The existing OpenCode command tool still requires per-command human approval and is not callable by these analysis-only subagents.
+- Therefore, the current auction and registry are policy/selection foundations, not an end-to-end execution pipeline. No task should be represented as executed merely because it has been persisted or a specialist profile is eligible.
