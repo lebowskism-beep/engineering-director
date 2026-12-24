@@ -359,6 +359,68 @@ export function createDurableOrchestrationStore(
         ) {
           return [];
         }
+        // Do not leave descendants queued forever when a prerequisite can no longer
+        // succeed. Retryable failures remain pending until an explicit retry or exhaustion.
+        await client.query(
+          `WITH RECURSIVE blocked_tasks(id) AS (
+             SELECT task.id
+             FROM app.agent_tasks AS task
+             WHERE task.tenant_id = $1::uuid
+               AND task.workspace_id = $2::uuid
+               AND task.orchestration_id = $3::uuid
+               AND task.status = 'queued'
+               AND EXISTS (
+                 SELECT 1
+                 FROM app.agent_task_dependencies AS dependency
+                 INNER JOIN app.agent_tasks AS prerequisite
+                   ON prerequisite.tenant_id = dependency.tenant_id
+                  AND prerequisite.workspace_id = dependency.workspace_id
+                  AND prerequisite.orchestration_id = dependency.orchestration_id
+                  AND prerequisite.id = dependency.depends_on_task_id
+                 WHERE dependency.tenant_id = task.tenant_id
+                   AND dependency.workspace_id = task.workspace_id
+                   AND dependency.orchestration_id = task.orchestration_id
+                   AND dependency.task_id = task.id
+                   AND (
+                     prerequisite.status IN ('blocked', 'cancelled')
+                     OR (
+                       prerequisite.status IN ('failed', 'timed-out')
+                       AND (
+                         prerequisite.retryable = false
+                         OR prerequisite.attempt_count >= prerequisite.max_attempts
+                       )
+                     )
+                   )
+               )
+             UNION
+             SELECT dependent.id
+             FROM app.agent_tasks AS dependent
+             INNER JOIN app.agent_task_dependencies AS dependency
+               ON dependency.tenant_id = dependent.tenant_id
+              AND dependency.workspace_id = dependent.workspace_id
+              AND dependency.orchestration_id = dependent.orchestration_id
+              AND dependency.task_id = dependent.id
+             INNER JOIN blocked_tasks AS prerequisite
+               ON prerequisite.id = dependency.depends_on_task_id
+             WHERE dependent.tenant_id = $1::uuid
+               AND dependent.workspace_id = $2::uuid
+               AND dependent.orchestration_id = $3::uuid
+               AND dependent.status = 'queued'
+           )
+           UPDATE app.agent_tasks AS task
+           SET status = 'blocked',
+               error_code = 'dependency_failed',
+               completed_at = now(),
+               updated_at = now()
+           FROM blocked_tasks
+           WHERE task.tenant_id = $1::uuid
+             AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid
+             AND task.id = blocked_tasks.id
+             AND task.status = 'queued'`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+
         const running = await client.query(
           `SELECT count(*)::integer AS count FROM app.agent_tasks
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
