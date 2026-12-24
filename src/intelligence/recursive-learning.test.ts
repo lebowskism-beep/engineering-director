@@ -7,6 +7,7 @@ import {
   planCaretakerAction,
   buildCaretakerPlan,
   validateSnapshotManifest,
+  validateInsightAgainstSnapshot,
   validateTrainingDataset,
   validateTrainingExample,
   validateTrainingExperiment,
@@ -339,5 +340,59 @@ describe("Caretaker dry-run planning", () => {
       minDisposableAgeDays: 0,
       recoveryWindowDays: 7,
     })).toThrow("invalid_disposable_retention");
+  });
+});
+
+
+describe("Knowledge Synthesis evidence-bound re-ingestion", () => {
+  const snapshot: SnapshotManifest = {
+    schemaVersion: 1,
+    snapshotId: "snapshot-1",
+    tenantId: "tenant-1",
+    projectId: "project-1",
+    createdAt: "2026-12-24T12:00:00.000Z",
+    sourceRecordIds: ["record-1", "record-2"],
+    checksumSha256: "a".repeat(64),
+    parentSnapshotIds: [],
+  };
+  const insight: SynthesizedInsight = {
+    id: "insight-1",
+    tenantId: "tenant-1",
+    projectId: "project-1",
+    inputSnapshotId: "snapshot-1",
+    claim: "The verified build failure was caused by an incompatible type contract.",
+    evidence: [{
+      kind: "test_backed",
+      sourceId: "record-1",
+      observedAt: "2026-12-24T11:00:00.000Z",
+    }],
+    confidence: 0.9,
+    validation: "validated",
+    authorId: "analyst",
+    validatorId: "independent-reviewer",
+    priorInsightIds: [],
+  };
+
+  it("only accepts evidence traceable to the exact tenant/project snapshot", () => {
+    expect(validateInsightAgainstSnapshot(insight, snapshot)).toEqual([]);
+    expect(validateInsightAgainstSnapshot({
+      ...insight,
+      tenantId: "other-tenant",
+    }, snapshot)).toContain("insight_snapshot_scope_mismatch");
+    expect(validateInsightAgainstSnapshot({
+      ...insight,
+      evidence: [{ ...insight.evidence[0], sourceId: "unseen-record" }],
+    }, snapshot)).toContain("evidence_not_in_input_snapshot:unseen-record");
+  });
+
+  it("rejects self-referential and duplicated synthesis lineage", () => {
+    expect(validateInsightAgainstSnapshot({
+      ...insight,
+      priorInsightIds: ["insight-1"],
+    }, snapshot)).toContain("insight_lineage_cycle");
+    expect(validateInsightAgainstSnapshot({
+      ...insight,
+      priorInsightIds: ["prior-1", "prior-1"],
+    }, snapshot)).toContain("duplicate_prior_insight_lineage");
   });
 });
