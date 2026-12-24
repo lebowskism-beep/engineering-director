@@ -37,7 +37,7 @@ export function createOpenWeightAgentModelSelection(
   }
 
   const apiKey = environment.ED_OPEN_WEIGHT_OPENROUTER_API_KEY?.trim();
-  if (!apiKey || apiKey.length > 512 || /[\\r\\n]/.test(apiKey)) {
+  if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
     throw new Error("Hosted open-weight inference requires a valid server-side ED_OPEN_WEIGHT_OPENROUTER_API_KEY.");
   }
 
