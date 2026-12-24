@@ -91,8 +91,8 @@ export async function GET(
              WHERE running_task.tenant_id = orchestration.tenant_id
                AND running_task.workspace_id = orchestration.workspace_id
                AND running_task.orchestration_id = orchestration.id
-               AND running_task.status = 'running'
-           ) AS "runningTaskCount",
+               AND running_task.status = 'ready'
+           ) AS "readyTaskCount",
            COALESCE((
              SELECT jsonb_agg(
                jsonb_build_object(
@@ -137,8 +137,8 @@ export async function GET(
         !["queued", "running", "waiting_for_approval", "succeeded", "failed", "cancelled"].includes(String(row.status)) ||
         typeof row.createdAt !== "string" ||
         typeof row.taskCount !== "number" ||
-        typeof row.runningTaskCount !== "number" ||
-        row.runningTaskCount < 0 ||
+        typeof row.readyTaskCount !== "number" ||
+        row.readyTaskCount < 0 ||
         tasks.length > MAX_TASKS_PER_ORCHESTRATION
       ) {
         throw new Error("Workspace orchestration returned an invalid record.");
@@ -164,7 +164,7 @@ export async function GET(
       });
       return {
         id: row.id,
-        status: row.status === "running" && row.runningTaskCount === 0 ? "ready" : row.status,
+        status: row.status === "running" && row.readyTaskCount > 0 ? "ready" : "queued",
         createdAt: row.createdAt,
         ...(typeof row.startedAt === "string" ? { startedAt: row.startedAt } : {}),
         ...(typeof row.completedAt === "string" ? { completedAt: row.completedAt } : {}),
