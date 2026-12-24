@@ -493,6 +493,7 @@ export async function runOpenCodeQwenTask(
       cmd: opencodeBinary,
       args: [
         "run",
+        "--standalone",
         "--auto",
         "--format",
         "json",
