@@ -120,10 +120,18 @@ describe("read-only GitHub adapter", () => {
       .toBe("Bearer optional-token");
   });
 
-  it("maps permission and not-found failures without exposing response bodies", async () => {
+  it("classifies permission, not-found, rate-limit, and network failures without exposing response bodies", async () => {
     await expect(inspectRepository("acme/app", { fetchImpl: mockFetch({ message: "secret detail" }, 403) }))
       .rejects.toThrow("GitHub denied the read request");
     await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 404))))
-      .rejects.toThrow("not found");
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "not_found" });
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 429))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "rate_limited" });
+
+    const networkFailure = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("private network detail");
+    });
+    await expect(inspectRepository("acme/app", options(networkFailure)))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "network_failure" });
   });
 });
