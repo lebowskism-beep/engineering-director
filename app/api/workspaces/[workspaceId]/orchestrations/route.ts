@@ -87,11 +87,19 @@ export async function GET(
            ) AS "taskCount",
            (
              SELECT count(*)::integer
-             FROM app.agent_tasks AS running_task
-             WHERE running_task.tenant_id = orchestration.tenant_id
-               AND running_task.workspace_id = orchestration.workspace_id
-               AND running_task.orchestration_id = orchestration.id
-               AND running_task.status = 'ready'
+             FROM app.agent_tasks AS active_task
+             WHERE active_task.tenant_id = orchestration.tenant_id
+               AND active_task.workspace_id = orchestration.workspace_id
+               AND active_task.orchestration_id = orchestration.id
+               AND active_task.status = 'running'
+           ) AS "runningTaskCount",
+           (
+             SELECT count(*)::integer
+             FROM app.agent_tasks AS ready_task
+             WHERE ready_task.tenant_id = orchestration.tenant_id
+               AND ready_task.workspace_id = orchestration.workspace_id
+               AND ready_task.orchestration_id = orchestration.id
+               AND ready_task.status = 'ready'
            ) AS "readyTaskCount",
            COALESCE((
              SELECT jsonb_agg(
@@ -139,6 +147,8 @@ export async function GET(
         typeof row.taskCount !== "number" ||
         typeof row.readyTaskCount !== "number" ||
         row.readyTaskCount < 0 ||
+        typeof row.runningTaskCount !== "number" ||
+        row.runningTaskCount < 0 ||
         tasks.length > MAX_TASKS_PER_ORCHESTRATION
       ) {
         throw new Error("Workspace orchestration returned an invalid record.");
@@ -164,7 +174,9 @@ export async function GET(
       });
       return {
         id: row.id,
-        status: row.status === "running" && row.readyTaskCount > 0 ? "ready" : "queued",
+        status: row.status === "running"
+          ? row.runningTaskCount > 0 ? "running" : row.readyTaskCount > 0 ? "ready" : "queued"
+          : row.status,
         createdAt: row.createdAt,
         ...(typeof row.startedAt === "string" ? { startedAt: row.startedAt } : {}),
         ...(typeof row.completedAt === "string" ? { completedAt: row.completedAt } : {}),

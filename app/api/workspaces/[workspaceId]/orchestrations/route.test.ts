@@ -53,6 +53,7 @@ describe("GET workspace orchestrations", () => {
       completedAt: null,
       taskCount: 1,
       readyTaskCount: 0,
+      runningTaskCount: 0,
       tasks: [{
         id: "40000000-0000-4000-8000-000000000004",
         role: "architect",
@@ -94,6 +95,7 @@ describe("GET workspace orchestrations", () => {
       completedAt: null,
       taskCount: 1,
       readyTaskCount: 1,
+      runningTaskCount: 0,
       tasks: [{
         id: "40000000-0000-4000-8000-000000000004",
         role: "developer",
@@ -106,6 +108,31 @@ describe("GET workspace orchestrations", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       orchestrations: [{ status: "ready", tasks: [{ status: "ready" }] }],
+    });
+  });
+
+  it("preserves running status when a worker is actually executing a task", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [{
+      id: "30000000-0000-4000-8000-000000000003",
+      status: "running",
+      createdAt: "2026-12-24T12:00:00.000Z",
+      startedAt: "2026-12-24T12:01:00.000Z",
+      completedAt: null,
+      taskCount: 1,
+      readyTaskCount: 0,
+      runningTaskCount: 1,
+      tasks: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        role: "developer",
+        status: "running",
+        attemptCount: 1,
+        maxAttempts: 2,
+      }],
+    }] });
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      orchestrations: [{ status: "running", tasks: [{ status: "running" }] }],
     });
   });
 
