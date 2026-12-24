@@ -169,21 +169,41 @@ export function createKnowledgeSnapshot(input: CreateKnowledgeSnapshotInput): Kn
 }
 
 export function validateKnowledgeSnapshot(snapshot: KnowledgeSnapshot): string[] {
-  const errors = validateSnapshotManifest(snapshot.manifest);
+  if (!snapshot || typeof snapshot !== "object" || !snapshot.manifest ||
+      typeof snapshot.manifest !== "object") return ["invalid_snapshot_manifest"];
+  const manifest = snapshot.manifest;
+  if (
+    manifest.schemaVersion !== 1 ||
+    typeof manifest.snapshotId !== "string" ||
+    typeof manifest.tenantId !== "string" ||
+    typeof manifest.projectId !== "string" ||
+    typeof manifest.createdAt !== "string" ||
+    typeof manifest.checksumSha256 !== "string" ||
+    !Array.isArray(manifest.sourceRecordIds) ||
+    !manifest.sourceRecordIds.every((id) => typeof id === "string") ||
+    !Array.isArray(manifest.parentSnapshotIds) ||
+    !manifest.parentSnapshotIds.every((id) => typeof id === "string")
+  ) return ["invalid_snapshot_manifest"];
+  const errors = validateSnapshotManifest(manifest);
   if (typeof snapshot.jsonl !== "string" || snapshot.jsonl.length === 0) {
     return [...errors, "empty_snapshot_payload"];
   }
+  if (Buffer.byteLength(snapshot.jsonl, "utf8") > MAX_ALLOWED_BYTES) {
+    return [...errors, "snapshot_byte_limit_exceeded"];
+  }
+  if (containsCredentialMaterial(snapshot.jsonl)) errors.push("snapshot_credential_material_rejected");
   const checksum = createHash("sha256").update(snapshot.jsonl, "utf8").digest("hex");
-  if (checksum !== snapshot.manifest.checksumSha256) errors.push("snapshot_checksum_mismatch");
+  if (checksum !== manifest.checksumSha256) errors.push("snapshot_checksum_mismatch");
 
   const lines = snapshot.jsonl.endsWith("\n")
     ? snapshot.jsonl.slice(0, -1).split("\n")
     : snapshot.jsonl.split("\n");
+  if (lines.length > MAX_ALLOWED_RECORDS) return [...errors, "snapshot_record_limit_exceeded"];
   const ids: string[] = [];
   for (const line of lines) {
     try {
       const record = JSON.parse(line) as SnapshotSourceRecord;
-      if (!validRecord(record, snapshot.manifest.tenantId, snapshot.manifest.projectId)) {
+      if (!validRecord(record, manifest.tenantId, manifest.projectId)) {
         errors.push("snapshot_record_invalid_or_out_of_scope");
         continue;
       }
@@ -193,8 +213,8 @@ export function validateKnowledgeSnapshot(snapshot: KnowledgeSnapshot): string[]
       errors.push("snapshot_record_invalid_json");
     }
   }
-  if (ids.length !== snapshot.manifest.sourceRecordIds.length ||
-      ids.some((id, index) => id !== snapshot.manifest.sourceRecordIds[index])) {
+  if (ids.length !== manifest.sourceRecordIds.length ||
+      ids.some((id, index) => id !== manifest.sourceRecordIds[index])) {
     errors.push("snapshot_manifest_record_mismatch");
   }
   if (new Set(ids).size !== ids.length) errors.push("snapshot_duplicate_record_id");
