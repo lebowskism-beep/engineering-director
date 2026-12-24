@@ -33,7 +33,7 @@ function createHarness() {
     runCommand: vi.fn(async (options) => {
       commands.push(options);
       let stdout = "";
-      if (options.cmd === "opencode") stdout = [
+      if (options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode")) stdout = [
         JSON.stringify({ type: "text", part: { text: "README updated" } }),
         JSON.stringify({ type: "step_finish", part: { tokens: { input: 1_000, output: 100, reasoning: 20, cache: { read: 50, write: 10 } } } }),
       ].join("\n");
@@ -159,8 +159,9 @@ describe("isolated OpenCode + Qwen runtime", () => {
       .toBe(`Bearer ${environment.ED_OPEN_WEIGHT_OPENROUTER_API_KEY}`);
 
     const install = harness.commands.find((command) => command.cmd === "npm");
+    expect(install?.args).toContain("--prefix");
     expect(install?.args).toContain(`@opencode/cli@${OPENCODE_QWEN_CLI_VERSION}`);
-    const execution = harness.commands.find((command) => command.cmd === "opencode");
+    const execution = harness.commands.find((command) => command.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode"));
     expect(execution?.args).toEqual([
       "run", "--auto", "--format", "json", "--model", OPENCODE_QWEN_MODEL_REFERENCE,
       "--agent", "build", task.prompt,
@@ -186,9 +187,9 @@ describe("isolated OpenCode + Qwen runtime", () => {
   it("cleans up the sandbox when OpenCode fails", async () => {
     const harness = createHarness();
     (harness.sandbox.runCommand as ReturnType<typeof vi.fn>).mockImplementation(async (options) => ({
-      exitCode: options.cmd === "opencode" ? 1 : 0,
+      exitCode: options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? 1 : 0,
       stdout: async () => "",
-      stderr: async () => options.cmd === "opencode" ? "model request failed" : "",
+      stderr: async () => options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? "model request failed" : "",
     }));
     await expect(runOpenCodeQwenTask(task, {
       environment,
