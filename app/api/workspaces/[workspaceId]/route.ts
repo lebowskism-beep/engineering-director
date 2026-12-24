@@ -12,7 +12,7 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
 
 function sameOriginOrNativeBearer(request: Request): boolean {
   const authorization = request.headers.get("authorization")?.trim() ?? "";
-  if (/^Bearer\\s+[^\\s]+$/i.test(authorization)) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
