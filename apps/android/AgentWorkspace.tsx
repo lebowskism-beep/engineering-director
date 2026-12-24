@@ -69,6 +69,26 @@ type Props = {
   };
 };
 
+const TERMINAL_TOKEN = /(\x1b\[[0-9;]*m|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60[^\x60]*\x60|\b(?:const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|true|false|null|undefined|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)\b|\b\d+(?:\.\d+)?\b|(?:https?:\/\/|\/)[^\s]+|\b(?:ERROR|WARN|WARNING|INFO|DEBUG|SUCCESS|FAILED|PASS)\b)/gi;
+function terminalColor(token: string): string {
+  if (/^(ERROR|FAILED)$/i.test(token)) return "#FF777F";
+  if (/^(WARN|WARNING)$/i.test(token)) return "#E8B96A";
+  if (/^(SUCCESS|PASS)$/i.test(token)) return "#79D6A5";
+  if (/^(INFO|DEBUG)$/i.test(token)) return "#79BFE8";
+  if (/^(const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)$/i.test(token)) return "#C49BFF";
+  if (/^(true|false|null|undefined)$/i.test(token)) return "#E6A5D7";
+  if (/^["'\x60]/.test(token)) return "#B7D98B";
+  if (/^\d/.test(token)) return "#E9BE78";
+  if (/^(https?:\/\/|\/)/.test(token)) return "#75C9D8";
+  return "";
+}
+function renderTerminalText(value: string, role: ChatLine["role"]) {
+  const baseColor = role === "user" ? "#8DD7F2" : role === "activity" ? "#91A5B2" : "#D6E3EB";
+  return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
+    <Text key={index} style={{ color: terminalColor(part) || baseColor }}>{part}</Text>
+  ));
+}
+
 function eventRecord(event: SessionStreamEvent): Record<string, unknown> {
   return event as unknown as Record<string, unknown>;
 }
@@ -620,10 +640,10 @@ export function AgentWorkspace(props: Props) {
             line.role === "user" ? styles.userMessage : null,
             line.role === "activity" ? styles.activityMessage : null,
           ]}>
-            <Text style={styles.messageRole}>
-              {line.role === "user" ? "YOU" : line.role === "activity" ? "ACTIVITY" : "ENGINEERING DIRECTOR"}
+            <Text style={[styles.messageRole, line.role === "user" ? styles.userRole : line.role === "activity" ? styles.activityRole : styles.assistantRole]}>
+              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ ENGINEERING DIRECTOR"}
             </Text>
-            <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{line.text}</Text>
+            <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{renderTerminalText(line.text, line.role)}</Text>
           </View>
         ))}
       </ScrollView>
@@ -767,9 +787,12 @@ const styles = StyleSheet.create({
   message: { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, borderRadius: 2, padding: 4 },
   userMessage: { backgroundColor: "#15232C", borderColor: "#263B48", borderWidth: 1, borderRadius: 5, padding: 10 },
   activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
-  messageRole: { color: "#83BFA1", fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 6, fontFamily: "monospace" },
-  messageText: { color: "#D3DEE5", fontSize: 13, lineHeight: 21, fontFamily: "monospace" },
-  activityText: { color: "#78909F", fontSize: 11, fontFamily: "monospace" },
+  messageRole: { fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 6, fontFamily: "monospace" },
+  userRole: { color: "#69C8F0" },
+  assistantRole: { color: "#82D9A8" },
+  activityRole: { color: "#E7B66C" },
+  messageText: { color: "#D6E3EB", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
+  activityText: { color: "#91A5B2", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
   status: { color: "#83BFA1", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
   error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
