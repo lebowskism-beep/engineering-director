@@ -104,7 +104,7 @@ export default function OAuthSignInPage() {
       <section className="oauth-card" aria-labelledby="oauth-title">
         <p className="eyebrow">ENGINEERING DIRECTOR</p>
         <h1 id="oauth-title">{mode === "sign-in" ? "Sign in to continue" : "Create your account"}</h1>
-        <p className="muted">Sign in or create an account to continue authorizing the connected application.</p>
+        <p className="muted">Sign in or create an account to continue authorizing the connected application. Returning users are automatically recognized on this browser while their secure session remains valid. Your password is never stored by Engineering Director.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" role="tab" aria-selected={mode === "sign-in"} onClick={() => switchMode("sign-in")}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" role="tab" aria-selected={mode === "sign-up"} onClick={() => switchMode("sign-up")}>Create account</button>
