@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { containsCredentialMaterial } from "./project-memory.js";
 import {
   validateSnapshotManifest,
   type SnapshotManifest,
@@ -142,6 +143,7 @@ export function createKnowledgeSnapshot(input: CreateKnowledgeSnapshotInput): Kn
   }
 
   const jsonl = records.map(canonicalRecord).join("\n") + "\n";
+  if (containsCredentialMaterial(jsonl)) throw new Error("snapshot_credential_material_rejected");
   if (Buffer.byteLength(jsonl, "utf8") > maxBytes) throw new Error("snapshot_byte_limit_exceeded");
   if (
     input.parentSnapshotIds !== undefined &&
