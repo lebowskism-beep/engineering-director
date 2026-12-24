@@ -540,6 +540,7 @@ function AgentConversation({
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
   const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
+  const [visionPending, setVisionPending] = useState(false);
   const agent = useEveAgent({
     auth: {
       bearer: async () => await accessToken(),
@@ -553,7 +554,7 @@ function AgentConversation({
     resume: saved.session !== undefined,
     followAgents: true,
   });
-  const busy = agent.status === "busy" || agent.status === "resuming";
+  const busy = agent.status === "busy" || agent.status === "resuming" || visionPending;
   const prompts = openInteractions(agent.view).filter(
     (item) => item.request.kind !== "sign-in" && item.answer === undefined,
   );
@@ -630,6 +631,7 @@ function AgentConversation({
     try {
       let agentMessage = message;
       if (screenshots.length > 0) {
+        setVisionPending(true);
         const token = await accessToken();
         const response = await fetch("/api/vision/analyze", {
           method: "POST",
@@ -661,6 +663,8 @@ function AgentConversation({
       setScreenshots([]);
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : "The message could not be sent.");
+    } finally {
+      setVisionPending(false);
     }
   }
 
@@ -674,7 +678,7 @@ function AgentConversation({
       <div className="chat-heading">
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
-          <span className={busy ? "status-pill working" : "status-pill"}>{agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
+          <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <button className="quiet-button" type="button" onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
