@@ -13,6 +13,10 @@ RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 
 COPY --chown=node:node . .
 
+# WORKDIR is created by the base image as root. pnpm needs a writable
+# project directory for temporary files when installation runs as node.
+RUN chown node:node /app
+
 USER node
 
 RUN pnpm install --frozen-lockfile
