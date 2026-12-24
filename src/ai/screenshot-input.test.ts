@@ -36,8 +36,8 @@ describe("screenshot input validation", () => {
   it("reads extended WebP dimensions without signed 32-bit truncation", () => {
     const webp = new Uint8Array(30);
     webp.set([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x58], 0);
-    webp[24] = 0x87; webp[25] = 0x13; webp[26] = 0x00;
-    webp[27] = 0x87; webp[28] = 0x13; webp[29] = 0x00;
+    webp[24] = 0x7f; webp[25] = 0x96; webp[26] = 0x98;
+    webp[27] = 0x01; webp[28] = 0x00; webp[29] = 0x00;
     expect(() => validateScreenshotImages([{ mimeType: "image/webp", bytes: webp }]))
       .toThrow(/16 megapixels or smaller/);
   });
