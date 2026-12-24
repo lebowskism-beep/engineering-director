@@ -1,0 +1,58 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+const outputPath = process.env.DEPENDENCY_LICENSE_REPORT ?? "artifacts/dependency-licenses.json";
+const raw = execFileSync("pnpm", ["licenses", "list", "--json"], {
+  encoding: "utf8",
+  maxBuffer: 32 * 1024 * 1024,
+});
+const grouped = JSON.parse(raw);
+if (!grouped || typeof grouped !== "object" || Array.isArray(grouped)) {
+  throw new Error("pnpm licenses returned an unexpected report shape.");
+}
+
+const packages = [];
+for (const [license, entries] of Object.entries(grouped)) {
+  if (!Array.isArray(entries)) {
+    throw new Error(`License group "${license}" did not contain a package list.`);
+  }
+  for (const entry of entries) {
+    if (!entry || typeof entry.name !== "string" || typeof entry.version !== "string") {
+      throw new Error(`License group "${license}" contained an invalid package record.`);
+    }
+    packages.push({
+      name: entry.name,
+      version: entry.version,
+      license,
+      ...(typeof entry.path === "string" ? { path: entry.path } : {}),
+      ...(typeof entry.author === "string" ? { author: entry.author } : {}),
+      ...(typeof entry.homepage === "string" ? { homepage: entry.homepage } : {}),
+    });
+  }
+}
+
+packages.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+const unknown = packages.filter(({ license }) =>
+  /^(?:unknown|unlicensed|noassertion)$/i.test(license.trim()) ||
+  /^licenseref-/i.test(license.trim()) ||
+  /see license in/i.test(license),
+);
+const report = {
+  schemaVersion: 1,
+  generatedAt: new Date().toISOString(),
+  source: "pnpm licenses list --json",
+  packageCount: packages.length,
+  licenseGroups: [...new Set(packages.map((item) => item.license))].sort(),
+  packages,
+  needsReview: unknown,
+  needsReviewCount: unknown.length,
+};
+mkdirSync(dirname(outputPath), { recursive: true });
+writeFileSync(outputPath, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
+process.stdout.write(`Dependency license inventory: ${packages.length} packages across ${report.licenseGroups.length} license groups.\n`);
+if (unknown.length > 0) {
+  process.stdout.write(`Packages requiring manual license review: ${unknown.map((item) => `${item.name}@${item.version}`).join(", ")}\n`);
+} else {
+  process.stdout.write("No packages with missing or unrecognized license declarations were reported.\n");
+}
