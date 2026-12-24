@@ -203,7 +203,7 @@ The implementation is not yet an application authorization boundary:
 
 - Existing authenticated routes, agent tools, orchestration operations, and background jobs have not been comprehensively migrated from the legacy transaction runner.
 - The context union does not yet include a worker/service identity. Worker execution must not be represented as a user or bootstrap context.
-- The disposable PostgreSQL proof covers tenant-context signature verification, key isolation, active/previous key handling, and tenant RLS behavior. It does not yet prove subject-only, bootstrap, or worker policy semantics.
+- The disposable PostgreSQL proof covers tenant-context signature verification, key isolation, active/previous key handling, and tenant RLS behavior. It now also verifies that correctly signed `subject` and `bootstrap` envelopes are rejected for tenant-row access. It does not yet prove the complete positive and negative policy semantics for subject-owned data, bootstrap operations, or worker capabilities.
 - The Neon Preview branch has not yet had an equivalent verifier/key-owner proof. Neon-specific extension installation and security-definer ownership semantics remain unverified.
 - No Preview or Production role, policy, migration, credential, or application-data changes have been made.
 
