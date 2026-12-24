@@ -4,6 +4,7 @@ import {
   OPENCODE_QWEN_CLI_VERSION,
   OPENCODE_QWEN_MODEL_REFERENCE,
   OpenCodeQwenRuntimeError,
+  parseOpenCodeQwenUsage,
   runOpenCodeQwenTask,
   type OpenCodeQwenSandbox,
 } from "./opencode-qwen-runtime.js";
@@ -32,7 +33,10 @@ function createHarness() {
     runCommand: vi.fn(async (options) => {
       commands.push(options);
       let stdout = "";
-      if (options.cmd === "opencode") stdout = '{"type":"text","text":"README updated"}\n';
+      if (options.cmd === "opencode") stdout = [
+        JSON.stringify({ type: "text", part: { text: "README updated" } }),
+        JSON.stringify({ type: "step_finish", part: { tokens: { input: 1_000, output: 100, reasoning: 20, cache: { read: 50, write: 10 } } } }),
+      ].join("\n");
       if (options.args[1]?.includes("git diff")) stdout = "diff --git a/README.md b/README.md\n";
       return {
         exitCode: 0,
@@ -49,6 +53,29 @@ function createHarness() {
 
 describe("isolated OpenCode + Qwen runtime", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("aggregates completed OpenCode step usage and estimates spend conservatively", () => {
+    const usage = parseOpenCodeQwenUsage([
+      JSON.stringify({ type: "step_finish", part: { tokens: { input: 1_000, output: 100, reasoning: 20, cache: { read: 50, write: 10 } } } }),
+      JSON.stringify({ type: "step_finish", part: { tokens: { input: 2_000, output: 200, reasoning: 30, cache: { read: 100, write: 20 } } } }),
+    ].join("\n"));
+    expect(usage).toMatchObject({
+      inputTokens: 3_000,
+      outputTokens: 300,
+      reasoningTokens: 50,
+      cachedInputTokens: 150,
+      cacheWriteTokens: 30,
+      steps: 2,
+    });
+    expect(usage.estimatedCostUsd).toBeGreaterThan(0);
+  });
+
+  it("rejects missing or malformed OpenCode usage events", () => {
+    expect(() => parseOpenCodeQwenUsage('{"type":"text","part":{"text":"no usage"}}'))
+      .toThrow(/no completed usage events/);
+    expect(() => parseOpenCodeQwenUsage('{"type":"step_finish","part":{"tokens":{"input":"unknown","output":0}}}'))
+      .toThrow(/incomplete token or cost usage/);
+  });
 
   it("keeps the feature disabled until every explicit safety and spend gate is present", async () => {
     const harness = createHarness();
