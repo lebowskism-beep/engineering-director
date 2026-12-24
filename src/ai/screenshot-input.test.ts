@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_SCREENSHOT_COUNT,
+  MAX_SCREENSHOT_BYTES,
+  MAX_SCREENSHOT_TOTAL_BYTES,
   buildScreenshotAnalysisPrompt,
   buildScreenshotEvidenceMessage,
   hasLocalVisionCapability,
@@ -30,6 +32,26 @@ describe("screenshot input validation", () => {
       bytes: png,
     }));
     expect(() => validateScreenshotImages(images)).toThrow(/no more than/);
+  });
+
+  it("rejects a screenshot that exceeds the per-image byte limit", () => {
+    const bytes = new Uint8Array(MAX_SCREENSHOT_BYTES + 1);
+    bytes.set(png);
+    expect(() => validateScreenshotImages([{ mimeType: "image/png", bytes }]))
+      .toThrow(/2 MB or smaller/);
+  });
+
+  it("rejects combined image bytes above the aggregate limit", () => {
+    const makePng = (size: number) => {
+      const bytes = new Uint8Array(size);
+      bytes.set(png);
+      return bytes;
+    };
+    const imageBytes = Math.floor(MAX_SCREENSHOT_TOTAL_BYTES / 2) + 1;
+    expect(() => validateScreenshotImages([
+      { mimeType: "image/png", bytes: makePng(imageBytes) },
+      { mimeType: "image/png", bytes: makePng(imageBytes) },
+    ])).toThrow(/2.8 MB or less/);
   });
 
   it("rejects unsupported MIME types", () => {
