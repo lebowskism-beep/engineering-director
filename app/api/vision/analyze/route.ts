@@ -18,6 +18,41 @@ const WORKSPACE_HEADER = "x-engineering-director-workspace";
 const MAX_REQUEST_BYTES = 14_500_000;
 const WORKSPACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+class RequestBodyTooLargeError extends Error {}
+
+async function readBoundedBody(request: Request, maximumBytes: number): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      byteLength += value.byteLength;
+      if (byteLength > maximumBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The size rejection remains authoritative if stream cancellation fails.
+        }
+        throw new RequestBodyTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 function privateJson(body: unknown, status = 200): Response {
   return Response.json(body, {
     status,
@@ -74,12 +109,12 @@ export async function POST(request: Request): Promise<Response> {
 
   let rawBody: string;
   try {
-    rawBody = await request.text();
-  } catch {
+    rawBody = await readBoundedBody(request, MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return privateJson({ error: "The combined screenshot upload is too large." }, 413);
+    }
     return privateJson({ error: "The screenshot request could not be read." }, 400);
-  }
-  if (rawBody.length > MAX_REQUEST_BYTES) {
-    return privateJson({ error: "The combined screenshot upload is too large." }, 413);
   }
 
   let identity: { userSubject: string } | null;
