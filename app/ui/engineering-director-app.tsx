@@ -566,8 +566,8 @@ function AgentConversation({
   useEffect(() => {
     const history = chatHistoryRef.current;
     if (!history || !followChatRef.current) return;
-    history.scrollTo({ top: history.scrollHeight, behavior: "auto" });
-  }, [agent.messages, agent.status, prompts]);
+    history.scrollTop = history.scrollHeight;
+  }, [agent.messages, agent.events, agent.status, prompts]);
 
   function handleChatScroll(event: UIEvent<HTMLDivElement>) {
     const element = event.currentTarget;
