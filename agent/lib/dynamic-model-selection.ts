@@ -1,4 +1,3 @@
-import { defineDynamic } from "eve";
 import {
   DEFAULT_AGENT_MODEL,
   isSupportedAgentModel,
@@ -14,45 +13,54 @@ import { createOpenWeightAgentModelSelection } from "../../src/ai/open-weight-mo
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
-/**
- * Use the same fail-closed provider and entitlement policy for the Director
- * and every declared specialist. A specialist must never silently retain a
- * hard-coded metered model when the user selects a different route.
- */
-export function createDynamicAgentModelSelection() {
-  return defineDynamic(async (ctx) => {
-    if (MOCK_MODELS) {
-      return {
-        model: SCRIPTED_MODEL,
-        modelContextWindowTokens: 1_000_000,
+interface AgentModelSelectionContext {
+  session: {
+    auth: {
+      initiator?: {
+        attributes?: {
+          modelId?: unknown;
+        };
       };
-    }
+    };
+  };
+}
 
-    const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
-    const modelId = isSupportedAgentModel(selectedModel)
-      ? selectedModel
-      : DEFAULT_AGENT_MODEL;
-    const routingMode = resolveAgentModelRoutingMode();
+/**
+ * Shared policy resolver. Each agent wraps this function in defineDynamic
+ * at its own model property so Eve can infer the correct model-context type.
+ */
+export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext) {
+  if (MOCK_MODELS) {
+    return {
+      model: SCRIPTED_MODEL,
+      modelContextWindowTokens: 1_000_000,
+    };
+  }
 
-    if (routingMode === "local") {
-      return createVerifiedLocalAgentModelSelection();
-    }
-    if (routingMode === "groq") {
-      return createGroqAgentModelSelection();
-    }
-    if (routingMode === "openrouter") {
-      return createOpenRouterAgentModelSelection();
-    }
-    if (routingMode === "open-weight") {
-      return createOpenWeightAgentModelSelection();
-    }
-    if (!hasActivePaidModelSubscription()) {
-      throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
-    }
-    if (routingMode === "direct") {
-      return createDirectAgentModelSelection(modelId);
-    }
-    // The Gateway route is metered and must be explicitly selected.
-    return modelId;
-  });
+  const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
+  const modelId = isSupportedAgentModel(selectedModel)
+    ? selectedModel
+    : DEFAULT_AGENT_MODEL;
+  const routingMode = resolveAgentModelRoutingMode();
+
+  if (routingMode === "local") {
+    return createVerifiedLocalAgentModelSelection();
+  }
+  if (routingMode === "groq") {
+    return createGroqAgentModelSelection();
+  }
+  if (routingMode === "openrouter") {
+    return createOpenRouterAgentModelSelection();
+  }
+  if (routingMode === "open-weight") {
+    return createOpenWeightAgentModelSelection();
+  }
+  if (!hasActivePaidModelSubscription()) {
+    throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
+  }
+  if (routingMode === "direct") {
+    return createDirectAgentModelSelection(modelId);
+  }
+  // The Gateway route is metered and must be explicitly selected.
+  return modelId;
 }
