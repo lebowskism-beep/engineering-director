@@ -369,6 +369,35 @@ export default function App() {
     return "Signed in to Engineering Director";
   }, [screen]);
 
+  if (screen === "signed-in" && selectedWorkspace && selectedTenant && authClient && apiBaseUrl) {
+    return (
+      <SafeAreaView style={styles.chatScreen}>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.chatTopbar}>
+          <Pressable accessibilityRole="button" onPress={() => { setSelectedWorkspace(null); setAgentStatus(null); }} style={styles.chatBack}>
+            <Text style={styles.chatBackText}>‹ Workspaces</Text>
+          </Pressable>
+          <View style={styles.chatTopbarCopy}>
+            <Text style={styles.chatTopbarTitle}>Engineering Director</Text>
+            <Text style={styles.chatTopbarSubtitle} numberOfLines={1}>{selectedWorkspace.repositoryUrl.replace("https://github.com/", "")}</Text>
+          </View>
+          <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
+        </View>
+        <View style={styles.chatBody}>
+          <AgentWorkspace
+            key={`${selectedTenant.tenantId}:${selectedWorkspace.workspaceId}`}
+            baseUrl={apiBaseUrl}
+            getAccessToken={getMobileAccessToken}
+            tenantId={selectedTenant.tenantId}
+            workspaceId={selectedWorkspace.workspaceId}
+            fetch={expoFetch}
+            storage={mobileChatStorage}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
@@ -467,17 +496,6 @@ export default function App() {
                   disabled={busy || !repositoryInput.trim()}
                 />
                 {agentStatus ? <Text style={styles.success}>{agentStatus}</Text> : null}
-                {selectedWorkspace && selectedTenant && authClient && apiBaseUrl ? (
-                  <AgentWorkspace
-                    key={`${selectedTenant.tenantId}:${selectedWorkspace.workspaceId}`}
-                    baseUrl={apiBaseUrl}
-                    getAccessToken={getMobileAccessToken}
-                    tenantId={selectedTenant.tenantId}
-                    workspaceId={selectedWorkspace.workspaceId}
-                    fetch={expoFetch}
-                    storage={mobileChatStorage}
-                  />
-                ) : null}
               </View>
             ) : null}
           </>
@@ -496,6 +514,14 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#EDF1F4" },
+  chatScreen: { flex: 1, backgroundColor: "#EDF1F4" },
+  chatTopbar: { minHeight: 64, paddingHorizontal: 14, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: "#D7E0E6", backgroundColor: "#FBFCFD" },
+  chatBack: { minHeight: 42, justifyContent: "center", paddingHorizontal: 4 },
+  chatBackText: { color: "#526B80", fontSize: 13, fontWeight: "700" },
+  chatTopbarCopy: { flex: 1, minWidth: 0 },
+  chatTopbarTitle: { color: "#26333E", fontSize: 14, fontWeight: "800" },
+  chatTopbarSubtitle: { color: "#77848F", fontSize: 10, marginTop: 3 },
+  chatBody: { flex: 1, padding: 10 },
   content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
   mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#E8EEF3", borderWidth: 1, borderColor: "#C4D0D9", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
