@@ -211,7 +211,7 @@ integration("durable orchestration PostgreSQL integration", () => {
     expect(byId.get(childTaskId)).toMatchObject({ status: "blocked", error_code: "dependency_failed" });
 
     const leaseActivity = await pool.query(
-      `SELECT id::text AS id, from_status, to_status, event_type, actor_kind, summary, details
+      `SELECT id::text AS id, from_status, to_status, event_type, actor_kind, actor_ref, summary, details
        FROM app.agent_task_activity_events AS activity
        WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
          AND orchestration_id = $3::uuid AND task_id = $4::uuid
@@ -229,15 +229,18 @@ integration("durable orchestration PostgreSQL integration", () => {
       from_status: "queued", to_status: "ready",
     });
     expect(leaseActivity.rows[2]).toMatchObject({
-      event_type: "task.status_changed", actor_kind: "worker",
+      event_type: "task.status_changed", actor_kind: "system", actor_ref: null,
       from_status: "ready", to_status: "running",
     });
     expect(leaseActivity.rows[3]).toMatchObject({
       from_status: "running", to_status: "timed-out",
     });
     expect(leaseActivity.rows[7]).toMatchObject({
-      from_status: "running", to_status: "succeeded",
+      from_status: "running", to_status: "succeeded", actor_kind: "system", actor_ref: null,
     });
+    expect(leaseActivity.rows.every((event) =>
+      event.actor_kind === "system" && event.actor_ref === null
+    )).toBe(true);
     expect(leaseActivity.rows.every((event) =>
       typeof event.summary === "string" &&
       typeof event.details === "object" &&

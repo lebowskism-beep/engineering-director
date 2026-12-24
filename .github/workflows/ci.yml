@@ -63,7 +63,7 @@ jobs:
         run: pnpm exec bootstrap
         env:
           WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
-      - name: Apply and verify application schema migrations 0001-0012
+      - name: Apply and verify application schema migrations 0001-0013
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
@@ -79,6 +79,7 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_project_intelligence_recursive_learning.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_orchestration_task_leases.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_durable_task_activity_events.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0013_unverified_worker_actor_attribution.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0003_workspace_snapshots.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0004_sprites_exec_registry.test.sql
