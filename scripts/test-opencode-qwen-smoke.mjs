@@ -86,6 +86,7 @@ try {
             name: "Qwen smoke model",
             modelID: "qwen/qwen3.5-35b-a3b",
             limit: { context: 32_000, output: 4_096 },
+            cost: { input: 0.24, output: 1.8, cache: { read: 0.15, write: 0.24 } },
           },
         },
       },
