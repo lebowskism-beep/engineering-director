@@ -44,9 +44,10 @@ class ImagePickerModule : Module() {
       pickerLauncher = registerForActivityResult(ScreenshotPickerContract())
     }
 
-    AsyncFunction("pickImagesAsync") Coroutine {
+    val pickImagesHandler: suspend () -> List<Map<String, Any?>> = { ->
       pickImages()
     }
+    AsyncFunction("pickImagesAsync") Coroutine pickImagesHandler
   }
 
   private suspend fun pickImages(): List<Map<String, Any?>> {
