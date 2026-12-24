@@ -33,6 +33,7 @@ function createHarness() {
     runCommand: vi.fn(async (options) => {
       commands.push(options);
       let stdout = "";
+      if (options.args[1]?.includes("git init")) stdout = `${"a".repeat(40)}\\n`;
       if (options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode")) stdout = [
         JSON.stringify({ type: "text", part: { text: "README updated" } }),
         JSON.stringify({ type: "step_finish", part: { tokens: { input: 1_000, output: 100, reasoning: 20, cache: { read: 50, write: 10 } } } }),
@@ -190,7 +191,7 @@ describe("isolated OpenCode + Qwen runtime", () => {
     const harness = createHarness();
     (harness.sandbox.runCommand as ReturnType<typeof vi.fn>).mockImplementation(async (options) => ({
       exitCode: options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? 1 : 0,
-      stdout: async () => "",
+      stdout: async () => options.args[1]?.includes("git init") ? `${"a".repeat(40)}\\n` : "",
       stderr: async () => options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? "model request failed" : "",
     }));
     await expect(runOpenCodeQwenTask(task, {
