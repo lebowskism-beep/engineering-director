@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
 import {
   createTenantForUser,
@@ -187,6 +188,21 @@ export async function POST(request: Request): Promise<Response> {
         error.code === "not_authorized" ? 403 : 503;
       return privateJson({ error: error.message }, { status });
     }
-    return privateJson({ error: "The organization could not be created." }, { status: 503 });
+    const incidentId = randomUUID();
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    const errorCode =
+      typeof error === "object" && error !== null && "code" in error &&
+      typeof (error as { code?: unknown }).code === "string"
+        ? (error as { code: string }).code.slice(0, 32)
+        : undefined;
+    console.error("tenant_provisioning_failed", {
+      incidentId,
+      errorName,
+      ...(errorCode ? { errorCode } : {}),
+    });
+    return privateJson(
+      { error: "The organization could not be created. Reference: " + incidentId },
+      { status: 503 },
+    );
   }
 }
