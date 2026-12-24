@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   SafeAreaView,
+  TextInput,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -149,7 +150,8 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<MobileWorkspace[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<MobileTenant | null>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<MobileWorkspace | null>(null);
-  const [agentStatus, setAgentStatus] = useState<string | null>(null);\n  const [repositoryInput, setRepositoryInput] = useState("");
+  const [agentStatus, setAgentStatus] = useState<string | null>(null);
+  const [repositoryInput, setRepositoryInput] = useState("");
 
   const getMobileAccessToken = useCallback(async () => authClient?.getAccessToken() ?? null, []);
 
