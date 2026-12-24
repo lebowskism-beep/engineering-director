@@ -60,7 +60,7 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 - Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on this exact head.
 - Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on this exact head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
 - Browser and Android screenshot selection, preview/removal, authenticated upload, tenant/workspace authorization, local vision capability checks, and delivery of image-derived evidence into Eve are present in source. Route and input validation tests exist. Real local-model end-to-end verification remains outstanding.
-- The Neon Preview branch has not had application migrations applied. Vercel Preview environment variables are not configured. Object storage exists but has not been exercised by application upload/read-back. No Preview deployment, storage write, or production change is authorized by this checkpoint.
+- The isolated Neon Preview branch `preview/feat/android-native-client-final` has migrations `0001` through `0009` applied, verified by a read-only query of `app.schema_migrations` on 2026-12-24. Migrations `0010` and `0011` remain unapplied. Vercel Preview environment variables are not configured. The private object-storage bucket exists but has not been exercised by application upload/read-back. No Preview deployment, storage write, or production change was performed.
 - The prior checkpoint below is historical and must not be used as current branch or CI evidence.
 
 ## Historical verified checkpoint (superseded by 2026-12-24 checkpoint)
