@@ -11,7 +11,8 @@ export const OPENCODE_QWEN_PROVIDER_ID = "qwen-openrouter";
 export const OPENCODE_QWEN_MODEL_ID = "qwen3.5-35b-a3b";
 export const OPENCODE_QWEN_MODEL_REFERENCE = `${OPENCODE_QWEN_PROVIDER_ID}/${OPENCODE_QWEN_MODEL_ID}`;
 export const OPENCODE_QWEN_TASK_BUDGET_TARGET_USD = 1;
-export const OPENCODE_QWEN_TIMEOUT_MS = 5 * 60 * 1000;
+export const OPENCODE_QWEN_TIMEOUT_MS = 10 * 60 * 1000;
+export const OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS = 5 * 60 * 1000;
 export const OPENCODE_QWEN_MAX_PROMPT_BYTES = 32_000;
 export const OPENCODE_QWEN_MAX_OUTPUT_BYTES = 1_000_000;
 export const OPENCODE_QWEN_MAX_DIFF_BYTES = 220_000;
@@ -363,7 +364,7 @@ export async function runOpenCodeQwenTask(
         input.prompt,
       ],
       cwd: projectRoot,
-      timeoutMs: OPENCODE_QWEN_TIMEOUT_MS - 30_000,
+      timeoutMs: OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS,
       signal: input.signal,
     });
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
