@@ -34,7 +34,7 @@ The provider credential is the existing dedicated `ED_OPEN_WEIGHT_OPENROUTER_API
 5. Stage only registered UTF-8 workspace files from the caller's selected repository. Reject sensitive paths, generated dependencies, and credential-like content.
 6. Initialize a local baseline commit with no remote. OpenCode may edit the task workspace but must not commit, push, change remotes, alter Git configuration, read or edit environment files, use external directories, or use web tools.
 7. Collect a bounded diff against the staged baseline. Engineering Director remains responsible for provenance validation and any subsequent workspace write.
-8. Stop and delete the microVM after success, failure, timeout, or cancellation.
+8. Stop the non-persistent microVM after success, failure, timeout, or cancellation; its filesystem is discarded on stop.
 
 The bootstrap allowlist is removed before the model can receive workspace content. No general Internet egress is available during the coding task. No GitHub, application, database, OAuth, Vercel, Render, or tenant credentials enter the VM.
 
