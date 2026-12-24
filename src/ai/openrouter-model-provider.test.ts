@@ -49,6 +49,43 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(fetch.mock.calls[0]?.[1]?.redirect).toBe("error");
   });
 
+  it("logs only safe upstream rate-limit headers when OpenRouter returns 429", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "private provider response" } }), {
+        status: 429,
+        headers: {
+          "content-type": "application/json",
+          "retry-after": "60",
+          "x-ratelimit-limit": "50",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "2026-12-24T06:00:00Z",
+          "x-request-id": "request-safe-id",
+        },
+      }),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
+      const result = streamText({ model: selection.model, prompt: "Do not log this prompt." });
+      await expect(result.text).rejects.toThrow();
+      expect(warn).toHaveBeenCalledWith(
+        "[openrouter] free-model request rate-limited",
+        expect.objectContaining({
+          retryAfter: "60",
+          rateLimit: "50",
+          rateLimitRemaining: "0",
+          rateLimitReset: "2026-12-24T06:00:00Z",
+          requestId: "request-safe-id",
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("test-key");
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("Do not log this prompt.");
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("private provider response");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("supports the function tool loop required by the agent", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_input, init) => {
       const request = JSON.parse(String(init?.body)) as {
