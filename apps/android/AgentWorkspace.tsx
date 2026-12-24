@@ -6,6 +6,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -178,7 +179,7 @@ export function AgentWorkspace(props: Props) {
   const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const transcriptRef = useRef<ScrollView>(null);
+  const transcriptRef = useRef<ScrollViewInstance | null>(null);
   const followTranscriptRef = useRef(true);
 
   useEffect(() => {
