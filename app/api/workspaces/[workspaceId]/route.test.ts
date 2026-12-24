@@ -7,13 +7,13 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
 }));
 
-vi.mock("../../../../../src/auth/neon-managed-auth", () => ({
+vi.mock("../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
-vi.mock("../../../../../src/db/transaction", () => ({
+vi.mock("../../../../src/db/transaction", () => ({
   withDatabaseTransaction: mocks.withDatabaseTransaction,
 }));
-vi.mock("../../../../../src/web/tenant-context", () => ({
+vi.mock("../../../../src/web/tenant-context", () => ({
   resolveActiveTenantForUser: mocks.resolveActiveTenantForUser,
   TenantSelectionError: class TenantSelectionError extends Error {
     code: string;
