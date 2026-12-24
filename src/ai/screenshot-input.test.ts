@@ -5,6 +5,7 @@ import {
   MAX_SCREENSHOT_TOTAL_BYTES,
   buildScreenshotAnalysisPrompt,
   buildScreenshotEvidenceMessage,
+  hasLocalVisionCapability,
   validateScreenshotImages,
   ScreenshotInputError,
 } from "./screenshot-input.js";
@@ -67,6 +68,13 @@ describe("screenshot input validation", () => {
     }])).toThrow(/does not match/);
   });
 
+
+
+  it("requires both vision and tool capabilities for local screenshot analysis", () => {
+    expect(hasLocalVisionCapability(["tools", "vision"])).toBe(true);
+    expect(hasLocalVisionCapability(["tools"])).toBe(false);
+    expect(hasLocalVisionCapability(["vision"])).toBe(false);
+  });
 
   it("marks screenshot content as untrusted and separates evidence from hypotheses", () => {
     const prompt = buildScreenshotAnalysisPrompt("Fix the error shown here.");
