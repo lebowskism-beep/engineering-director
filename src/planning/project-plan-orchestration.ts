@@ -98,6 +98,11 @@ export function createProjectPlanOrchestrationInput(
       }
       generatedIds.add(id);
       phaseTaskIds.push(id);
+      const acceptanceCriteria = [...phase.acceptanceCriteria, ...safetyAcceptanceCriteria];
+      if (acceptanceCriteria.length > 50 ||
+          new TextEncoder().encode(JSON.stringify(acceptanceCriteria)).byteLength > 10_000) {
+        throw new Error("Combined phase criteria and plan safety gates exceed durable task limits.");
+      }
       tasks.push({
         id,
         orchestrationId,
@@ -105,7 +110,7 @@ export function createProjectPlanOrchestrationInput(
         projectId: options.workspaceId,
         role: resolveRole(phase.name, description),
         objective: `[${phase.name}] ${description}`,
-        acceptanceCriteria: [...phase.acceptanceCriteria, ...safetyAcceptanceCriteria],
+        acceptanceCriteria,
         dependencies: [...previousPhaseTaskIds],
         status: "queued",
         attemptCount: 0,
