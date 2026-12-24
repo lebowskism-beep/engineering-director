@@ -1,13 +1,56 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+function runProcess(command, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    let overflowed = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, options.timeoutMs);
+    const collect = (stream, target) => {
+      stream.on("data", (chunk) => {
+        if (target === "stdout") stdout += chunk.toString("utf8");
+        else stderr += chunk.toString("utf8");
+        if (Buffer.byteLength(stdout, "utf8") + Buffer.byteLength(stderr, "utf8") > options.maxBufferBytes) {
+          overflowed = true;
+          child.kill("SIGKILL");
+        }
+      });
+    };
+    collect(child.stdout, "stdout");
+    collect(child.stderr, "stderr");
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (status, signal) => {
+      clearTimeout(timer);
+      if (timedOut) {
+        reject(new Error(`${command} exceeded its ${options.timeoutMs} ms timeout.`));
+      } else if (overflowed) {
+        reject(new Error(`${command} exceeded its ${options.maxBufferBytes} byte output limit.`));
+      } else {
+        resolve({ status, signal, stdout, stderr });
+      }
+    });
+  });
+}
+
 const root = await mkdtemp(join(tmpdir(), "engineering-director-opencode-"));
 const workspace = join(root, "workspace");
 const home = join(root, "home");
-const port = 43000 + Math.floor(Math.random() * 10000);
 let receivedCompletion = false;
 
 const server = createServer(async (request, response) => {
@@ -63,14 +106,21 @@ const server = createServer(async (request, response) => {
       usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
     },
   ];
-  for (const chunk of chunks) response.write(`data: ${JSON.stringify(chunk)}\n\n`);
-  response.end("data: [DONE]\n\n");
+  for (const chunk of chunks) response.write(`data: ${JSON.stringify(chunk)}\\n\\n`);
+  response.end("data: [DONE]\\n\\n");
 });
 
 try {
   await mkdir(workspace, { recursive: true });
   await mkdir(home, { recursive: true });
-  await writeFile(join(workspace, "README.md"), "# OpenCode smoke workspace\n");
+  await writeFile(join(workspace, "README.md"), "# OpenCode smoke workspace\\n");
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("The local mock provider did not bind a TCP port.");
+  const baseURL = `http://127.0.0.1:${address.port}/v1`;
   const config = {
     $schema: "https://opencode.ai/config.json",
     model: "qwen-openrouter/qwen3.5-35b-a3b",
@@ -80,7 +130,7 @@ try {
       "qwen-openrouter": {
         name: "Qwen OpenAI-compatible smoke provider",
         package: "@opencode/ai/providers/openai-compatible",
-        settings: { baseURL: `http://127.0.0.1:${port}/v1` },
+        settings: { baseURL },
         models: {
           "qwen3.5-35b-a3b": {
             name: "Qwen smoke model",
@@ -91,11 +141,7 @@ try {
         },
       },
     },
-    permissions: [
-      { action: "shell", resource: "*", effect: "deny" },
-      { action: "edit", resource: "*", effect: "deny" },
-      { action: "external_directory", resource: "*", effect: "deny" },
-    ],
+    agents: { build: { steps: 1 } },
     policies: [
       { action: "provider.use", resource: "*", effect: "deny" },
       { action: "provider.use", resource: "qwen-openrouter", effect: "allow" },
@@ -103,28 +149,27 @@ try {
     ],
   };
   await writeFile(join(workspace, "opencode.json"), JSON.stringify(config, null, 2));
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", resolve);
-  });
 
-  const version = spawnSync("opencode", ["--version"], {
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local", "share"),
+    TMPDIR: process.env.RUNNER_TEMP ?? tmpdir(),
+    NO_COLOR: "1",
+    CI: "1",
+  };
+  const version = await runProcess("opencode", ["--version"], {
     cwd: workspace,
-    env: {
-      ...process.env,
-      HOME: home,
-      XDG_CONFIG_HOME: join(home, ".config"),
-      XDG_DATA_HOME: join(home, ".local", "share"),
-      NO_COLOR: "1",
-    },
-    encoding: "utf8",
-    timeout: 30_000,
+    env,
+    timeoutMs: 30_000,
+    maxBufferBytes: 64 * 1024,
   });
   if (version.status !== 0 || !version.stdout.includes("2.6.7")) {
-    throw new Error(`Unexpected OpenCode CLI version: ${version.stdout}\n${version.stderr}`);
+    throw new Error(`Unexpected OpenCode CLI version: ${version.stdout}\\n${version.stderr}`);
   }
 
-  const run = spawnSync("opencode", [
+  const run = await runProcess("opencode", [
     "run",
     "--standalone",
     "--auto",
@@ -137,25 +182,18 @@ try {
     "Reply exactly with SMOKE_OK. Do not call tools.",
   ], {
     cwd: workspace,
-    env: {
-      ...process.env,
-      HOME: home,
-      XDG_CONFIG_HOME: join(home, ".config"),
-      XDG_DATA_HOME: join(home, ".local", "share"),
-      NO_COLOR: "1",
-    },
-    encoding: "utf8",
-    timeout: 90_000,
-    maxBuffer: 2 * 1024 * 1024,
+    env,
+    timeoutMs: 90_000,
+    maxBufferBytes: 2 * 1024 * 1024,
   });
 
   if (run.status !== 0) {
-    throw new Error(`OpenCode run failed (status ${run.status}).\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`);
+    throw new Error(`OpenCode run failed (status ${run.status}).\\nstdout:\\n${run.stdout}\\nstderr:\\n${run.stderr}`);
   }
   if (!receivedCompletion || !run.stdout.includes("SMOKE_OK")) {
-    throw new Error(`OpenCode did not complete a request against the mock Qwen endpoint.\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`);
+    throw new Error(`OpenCode did not complete a request against the mock Qwen endpoint.\\nstdout:\\n${run.stdout}\\nstderr:\\n${run.stderr}`);
   }
-  process.stdout.write("OpenCode 2.6.7 completed a non-billable OpenAI-compatible Qwen smoke task.\n");
+  process.stdout.write("OpenCode 2.6.7 completed a non-billable OpenAI-compatible Qwen smoke task.\\n");
 } finally {
   await new Promise((resolve) => server.close(resolve));
   await rm(root, { recursive: true, force: true });
