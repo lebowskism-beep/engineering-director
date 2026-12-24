@@ -92,7 +92,13 @@ jobs:
         working-directory: apps/android/android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -Eq 'windowSoftInputMode.*0x00000010'
+          manifest="$RUNNER_TEMP/apk-manifest.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$manifest"
+          if ! grep -Eq 'windowSoftInputMode.*0x0*10([[:space:]]|$)' "$manifest"; then
+            grep -n -A2 -B2 'windowSoftInputMode' "$manifest" || true
+            echo "Android APK must use SOFT_INPUT_ADJUST_RESIZE (windowSoftInputMode=0x10)."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
           if grep -Eq 'android\.permission\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/apk-permissions.txt"; then
             cat "$RUNNER_TEMP/apk-permissions.txt"
@@ -130,6 +136,13 @@ jobs:
         working-directory: apps/android/android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
+          manifest="$RUNNER_TEMP/arm64-apk-manifest.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$manifest"
+          if ! grep -Eq 'windowSoftInputMode.*0x0*10([[:space:]]|$)' "$manifest"; then
+            grep -n -A2 -B2 'windowSoftInputMode' "$manifest" || true
+            echo "arm64 Android APK must use SOFT_INPUT_ADJUST_RESIZE (windowSoftInputMode=0x10)."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/arm64-apk-permissions.txt"
           if grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
             cat "$RUNNER_TEMP/arm64-apk-permissions.txt"
