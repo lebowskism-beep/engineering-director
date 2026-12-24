@@ -90,6 +90,8 @@ jobs:
           EVE_MOCK_MODEL: "1"
       - name: Build Next.js application
         run: pnpm build
+      - name: Build portable self-hosted container
+        run: docker build --tag engineering-director:ci .
       - name: Build and verify self-hosted OAuth pages
         env:
           NEXT_PUBLIC_NEON_AUTH_URL: https://preview-auth.invalid/neondb/auth
