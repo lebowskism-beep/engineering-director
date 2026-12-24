@@ -26,6 +26,8 @@ CREATE TABLE app.agent_task_activity_events (
     ON DELETE RESTRICT
 );
 
+REVOKE UPDATE, DELETE, TRUNCATE ON app.agent_task_activity_events FROM PUBLIC;
+
 CREATE INDEX agent_task_activity_task_chronology_idx
   ON app.agent_task_activity_events
     (tenant_id, workspace_id, orchestration_id, task_id, id);
@@ -36,6 +38,8 @@ CREATE INDEX agent_task_activity_orchestration_chronology_idx
 CREATE OR REPLACE FUNCTION app.record_agent_task_activity()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, app
 AS $function$
 DECLARE
   event_actor_kind text;
