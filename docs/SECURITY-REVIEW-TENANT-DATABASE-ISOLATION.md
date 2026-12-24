@@ -105,3 +105,49 @@ The planned migration 0012 activity-event table is not present in this Preview s
 ### Important boundary distinction
 
 The `workspace_id` column is a data relationship and application selection scope. The inspected schema does not define a separate workspace-membership relation. Therefore the first RLS layer should enforce tenant isolation and subject ownership without accidentally treating an optional workspace claim as a new authorization system. Workspace-specific access continues to require the existing workspace validation and relational integrity checks. If product requirements later introduce workspace-specific membership, that is a separate schema and policy change.
+
+
+## Disposable PostgreSQL proof completed (2026-12-24)
+
+**Evidence:** Platform CI run [51677828534](https://github.com/lebowskism-beep/engineering-director/actions/runs/51677828534) passed on exact commit `2d48bb8a3c38758bcfbca36608431d41236af541`. The run executes `db/tests/tenant_context_isolation_proof.test.sql` against a disposable PostgreSQL service and rolls the entire proof back.
+
+The proof now uses three distinct restricted roles:
+
+- `isolation_proof_runtime`: no login, no superuser, no CREATEDB/CREATEROLE, no BYPASSRLS, no membership in either owner role.
+- `isolation_proof_owner`: non-login verifier/function owner, no administrative attributes or BYPASSRLS. It can read the signing-key table but cannot modify it or create objects in the key schema.
+- `isolation_proof_key_owner`: non-login key-table/schema owner, no administrative attributes or BYPASSRLS. Neither the runtime nor verifier owner can assume this role.
+
+The membership table and protected documents table both use ENABLE ROW LEVEL SECURITY and FORCE ROW LEVEL SECURITY. The verifier owner has narrowly scoped membership read/row-lock policies; the runtime role has no direct membership-table access. The verifier is SECURITY DEFINER with a pinned search path. Runtime access is through the verifier's signed-context check.
+
+The proof covers:
+
+- No context yields no protected rows.
+- A valid signed tenant context exposes only that tenant's rows.
+- Altered payload with the original signature is rejected.
+- Wrong audience, expired context, missing audience, missing timestamps, and malformed JSON are rejected.
+- A previous signing key is accepted during the overlap window, then rejected after retirement.
+- An unknown key ID is rejected.
+- Live membership revocation invalidates an otherwise unexpired signed context.
+- Runtime cannot read or modify signing keys, read membership records directly, create verifier/key objects, truncate protected data, or assume either owner role.
+
+The SQL proof uses disposable test keys and test-only schemas. It does not install roles, keys, policies, or migrations in Neon Preview or Production. The bytewise XOR/OR MAC comparison avoids an early-exit comparison in the test function; this is not a claim that PL/pgSQL execution has been proven constant-time.
+
+## Neon Preview role boundary remains open
+
+Read-only inspection of Preview branch `br-soft-lab-bo3vkdfp` reconfirmed that the current `engineering_director` login inherits `neon_superuser`, has effective CREATEDB/CREATEROLE/BYPASSRLS capability, and owns all 29 application tables. RLS remains disabled on those tables. No Preview role, grant, schema, policy, credential, or migration was changed.
+
+Neon's current role documentation distinguishes schema-scoped `read_write` roles from the default administrative role and documents the API `no_login` attribute. It also warns that a passwordless role created without that setting may still have PostgreSQL `rolcanlogin = true`. Any role provisioning must therefore be verified from `pg_roles` and `pg_auth_members`, not inferred from a tool response. The application runtime role must be separate from the migration identity and must not own protected tables or inherit `neon_superuser`.
+
+## Remaining work before application RLS
+
+The proof establishes a PostgreSQL security pattern, not a deployed application boundary. Still required:
+
+1. Verify Neon role creation and effective grants on the isolated Preview branch.
+2. Provision a restricted application runtime login separately from the migration identity.
+3. Implement server-side HMAC context signing and explicit transaction-local context propagation for subject, tenant, bootstrap, and future worker paths.
+4. Preserve same-transaction membership checks and row-lock behavior in domain operations.
+5. Add and review an application migration that creates private key/verifier objects, transfers ownership, revokes broad runtime privileges, and applies table-specific RLS policies.
+6. Exercise all authenticated routes, tools, workflows, and background jobs under the restricted role, including cross-tenant and revocation tests.
+7. Verify Preview quota, backup/checkpoint, and recovery/rollback before any Preview migration or deployment.
+
+The Platform CI and Android CI workflows both passed on `2d48bb8`. The universal and arm64 Android artifacts were downloaded and independently checked for archive integrity, embedded JavaScript bundle, Preview OAuth configuration, and absence of the unverified Vercel API URL. They remain debug builds; physical-device and release-signing acceptance are still open.
