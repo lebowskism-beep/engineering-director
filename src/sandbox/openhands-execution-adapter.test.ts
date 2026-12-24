@@ -17,7 +17,7 @@ const config = {
 const conversationId = "123e4567-e89b-42d3-a456-426614174000";
 
 function response(body: unknown, status = 200): Response {
-  return new Response(body === undefined ? "" : JSON.stringify(body), {
+  return new Response(body === undefined || status === 204 || status === 205 || status === 304 ? null : JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json" },
   });
