@@ -86,7 +86,7 @@ function signRequest(input: {
   contentType?: string;
   now: Date;
 }): Record<string, string> {
-  const amzDate = input.now.toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  const amzDate = input.now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
   const canonicalHeaderEntries = [
     ...(input.contentType ? [["content-type", input.contentType] as const] : []),
@@ -95,7 +95,7 @@ function signRequest(input: {
     ["x-amz-date", amzDate] as const,
   ];
   const canonicalHeaders = canonicalHeaderEntries
-    .map(([name, value]) => `${name}:${value}\\n`)
+    .map(([name, value]) => `${name}:${value}\n`)
     .join("");
   const signedHeaders = canonicalHeaderEntries.map(([name]) => name).join(";");
   const canonicalRequest = [
@@ -105,14 +105,14 @@ function signRequest(input: {
     canonicalHeaders,
     signedHeaders,
     input.payloadHash,
-  ].join("\\n");
+  ].join("\n");
   const scope = `${dateStamp}/${input.region}/s3/aws4_request`;
   const stringToSign = [
     "AWS4-HMAC-SHA256",
     amzDate,
     scope,
     sha256(Buffer.from(canonicalRequest, "utf8")),
-  ].join("\\n");
+  ].join("\n");
   const dateKey = hmac(`AWS4${input.secretAccessKey}`, dateStamp);
   const regionKey = hmac(dateKey, input.region);
   const serviceKey = hmac(regionKey, "s3");
