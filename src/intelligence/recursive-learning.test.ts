@@ -5,6 +5,7 @@ import {
   canStartLearningCycle,
   metaLearningRequiresHumanApproval,
   planCaretakerAction,
+  buildCaretakerPlan,
   validateSnapshotManifest,
   validateTrainingDataset,
   validateTrainingExample,
@@ -276,5 +277,67 @@ describe("training experiment governance", () => {
       hardSafetyGatesPassed: false,
     })).toBeNull();
     expect(promoteTrainingExperiment(running!, evaluation)).toBeNull();
+  });
+});
+
+
+describe("Caretaker dry-run planning", () => {
+  const now = new Date("2026-12-24T12:00:00.000Z");
+
+  it("produces an auditable plan with a recovery window and never executes deletion", () => {
+    const plan = buildCaretakerPlan([
+      {
+        id: "old-cache",
+        kind: "cache",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        lastUsedAt: "2026-01-01T00:00:00.000Z",
+        reproducible: true,
+        allowlistedForDeletion: true,
+      },
+      {
+        id: "source",
+        kind: "source_code",
+        createdAt: "2020-01-01T00:00:00.000Z",
+        reproducible: true,
+        allowlistedForDeletion: true,
+      },
+    ], now, { minDisposableAgeDays: 30, recoveryWindowDays: 14 });
+
+    expect(plan[0]).toMatchObject({
+      artifactId: "old-cache",
+      action: "delete",
+      reason: "reproducible_allowlisted_disposable_past_retention",
+      recoveryUntil: "2027-01-07T12:00:00.000Z",
+    });
+    expect(plan[1]).toMatchObject({ artifactId: "source", action: "retain", reason: "protected_artifact" });
+  });
+
+  it("fails safe for invalid leases, invalid timestamps, recent artifacts, and invalid policy", () => {
+    expect(planCaretakerAction({
+      id: "bad-lease",
+      kind: "cache",
+      createdAt: "2020-01-01T00:00:00.000Z",
+      activeLeaseUntil: "not-a-date",
+      reproducible: true,
+      allowlistedForDeletion: true,
+    }, now)).toBe("retain");
+    expect(planCaretakerAction({
+      id: "bad-created",
+      kind: "cache",
+      createdAt: "not-a-date",
+      reproducible: true,
+      allowlistedForDeletion: true,
+    }, now)).toBe("quarantine");
+    expect(planCaretakerAction({
+      id: "recent",
+      kind: "cache",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      reproducible: true,
+      allowlistedForDeletion: true,
+    }, now)).toBe("retain");
+    expect(() => buildCaretakerPlan([], now, {
+      minDisposableAgeDays: 0,
+      recoveryWindowDays: 7,
+    })).toThrow("invalid_disposable_retention");
   });
 });
