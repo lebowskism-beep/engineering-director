@@ -33,6 +33,7 @@ async function main() {
 
   const result = await applySqlMigrations({
     connectionString,
+    expectedDatabaseHost: process.env.MIGRATION_EXPECTED_DATABASE_HOST,
     target,
     apply,
     migrations,
