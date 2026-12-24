@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
 import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
@@ -542,6 +542,8 @@ function AgentConversation({
   const [sendError, setSendError] = useState("");
   const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
   const [visionPending, setVisionPending] = useState(false);
+  const chatHistoryRef = useRef<HTMLDivElement | null>(null);
+  const followChatRef = useRef(true);
   const agent = useEveAgent({
     auth: {
       bearer: async () => await accessToken(),
@@ -559,6 +561,19 @@ function AgentConversation({
   const prompts = openInteractions(agent.view).filter(
     (item) => item.request.kind !== "sign-in" && item.answer === undefined,
   );
+
+
+  useEffect(() => {
+    const history = chatHistoryRef.current;
+    if (!history || !followChatRef.current) return;
+    history.scrollTo({ top: history.scrollHeight, behavior: "auto" });
+  }, [agent.messages, agent.status, prompts]);
+
+  function handleChatScroll(event: UIEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    followChatRef.current = distanceFromBottom <= 96;
+  }
 
   useEffect(() => {
     try {
@@ -678,7 +693,7 @@ function AgentConversation({
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
-      <div className="chat-history" aria-live="polite">
+      <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
             <span className="welcome-orb">ED</span>
