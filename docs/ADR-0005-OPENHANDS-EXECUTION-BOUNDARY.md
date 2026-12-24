@@ -90,6 +90,18 @@ The initial runtime must:
 | OpenSEO | SEO tooling is not relevant to the core engineering-agent workflow. | Do not integrate. |
 | OpenTag | The image does not provide enough context to identify the exact project or a relevant product capability. | No integration decision until verified. |
 
+## Current repository implementation
+
+The first non-billable adapter foundation now exists in `src/sandbox/openhands-execution-adapter.ts` with mocked tests in `src/sandbox/openhands-execution-adapter.test.ts`.
+
+It currently provides:
+- Exact HTTPS-origin validation and server-side session-key authentication using the documented `X-Session-API-Key` header.
+- Explicit opt-in, fixed `/workspace` Docker execution workspace, preconfigured agent profile selection, `AlwaysConfirm`, and bounded per-run budget/iteration settings.
+- Conversation creation, bounded prompt submission, status lookup, paginated event reads, pause/cancel, archive, and delete operations.
+- Redirect rejection, response-size limits, strict conversation-ID validation, and abort-signal support.
+
+This is a REST client foundation only. It does not provision or start an Agent Server, create a Vercel Sandbox, upload a workspace, select/configure a model, execute a coding task, or route user approvals. It is not wired into the product's execution provider. The runtime feature flag remains disabled, and no credentials or live requests have been configured. The current adapter uses the documented Agent Server REST API and must be compatibility-tested against a pinned Agent Server release before runtime integration.
+
 ## Implementation phases
 
 ### Phase 0: non-billable compatibility spike
