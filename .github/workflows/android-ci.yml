@@ -28,7 +28,7 @@ jobs:
     # Public values for the isolated Preview OAuth client. No client secret is used.
     # EXPO_PUBLIC_API_BASE_URL intentionally remains unset until a live API Preview is verified.
     env:
-      EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
+      EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
       EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID: "qOhYOjMkVXWnoWHxhEIKwdDkQRuZGnAs"
       EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
       EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
@@ -94,6 +94,7 @@ jobs:
           unzip -p "$apk" assets/index.android.bundle > "$bundle"
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
