@@ -221,21 +221,52 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
     body: URLSearchParams,
     previousRefreshToken?: string,
   ): Promise<StoredTokenSet> {
-    const response = await options.fetch(`${authBaseUrl}/oauth2/token`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        origin: pageOriginUrl.origin,
-        accept: "application/json",
-      },
-      body,
-      redirect: "error",
-    });
-    let payload: unknown;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      payload = await response.json();
-    } catch {
-      throw new Error("Neon Auth returned an unreadable token response.");
+      const response = await Promise.race([
+        (async () => {
+          const result = await options.fetch(`${authBaseUrl}/oauth2/token`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/x-www-form-urlencoded",
+              origin: pageOriginUrl.origin,
+              accept: "application/json",
+            },
+            body,
+            redirect: "error",
+            signal: controller.signal,
+          });
+          let payload: unknown;
+          try {
+            payload = await result.json();
+          } catch {
+            throw new Error("Neon Auth returned an unreadable token response.");
+          }
+          return { response: result, payload };
+        })(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error("Neon Auth token request timed out. Check the connection and try again."));
+          }, 15_000);
+        }),
+      ]);
+      if (!response.response.ok) {
+        const errorCode =
+          typeof response.payload === "object" && response.payload !== null && "error" in response.payload &&
+          typeof (response.payload as { error?: unknown }).error === "string"
+            ? (response.payload as { error: string }).error
+            : undefined;
+        throw new OAuthTokenRequestError(
+          "Neon Auth rejected the token request.",
+          response.response.status,
+          errorCode,
+        );
+      }
+      return readTokenResponse(response.payload, previousRefreshToken, now);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     if (!response.ok) {
       const errorCode =
