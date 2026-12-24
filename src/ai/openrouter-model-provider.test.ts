@@ -66,7 +66,7 @@ describe("OpenRouter free hosted agent model provider", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
-      const result = streamText({ model: selection.model, prompt: "Do not log this prompt." });
+      const result = streamText({ model: selection.model, prompt: "Do not log this prompt.", maxRetries: 0 });
       await expect(result.text).rejects.toThrow();
       expect(warn).toHaveBeenCalledWith(
         "[openrouter] free-model request rate-limited",
