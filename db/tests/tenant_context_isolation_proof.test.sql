@@ -51,6 +51,16 @@ INSERT INTO isolation_proof.documents (id, tenant_id, body) VALUES
   (1, '10000000-0000-4000-8000-000000000001', 'tenant-a-secret'),
   (2, '20000000-0000-4000-8000-000000000002', 'tenant-b-secret');
 
+-- The verifier must be able to perform its live membership check even when
+-- the membership table itself is protected by forced RLS. Its non-login owner
+-- receives a narrowly scoped policy; the runtime receives no membership policy.
+ALTER TABLE isolation_proof.memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE isolation_proof.memberships FORCE ROW LEVEL SECURITY;
+CREATE POLICY verifier_membership_read ON isolation_proof.memberships
+  FOR SELECT TO isolation_proof_owner USING (true);
+CREATE POLICY verifier_membership_lock ON isolation_proof.memberships
+  FOR UPDATE TO isolation_proof_owner USING (true) WITH CHECK (true);
+
 CREATE FUNCTION isolation_proof_private.context_allows(target_tenant uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -178,6 +188,10 @@ BEGIN
   IF has_table_privilege('isolation_proof_runtime',
       'isolation_proof.documents', 'TRUNCATE') THEN
     RAISE EXCEPTION 'runtime can truncate protected data';
+  END IF;
+  IF has_table_privilege('isolation_proof_runtime',
+      'isolation_proof.memberships', 'SELECT') THEN
+    RAISE EXCEPTION 'runtime can directly read membership records';
   END IF;
   IF NOT has_table_privilege('isolation_proof_runtime',
       'isolation_proof.documents', 'SELECT') THEN
