@@ -46,6 +46,8 @@ import {
 } from "../../src/mobile/live-voice-protocol";
 
 const VOICE_STORAGE_KEY = "engineering-director.android.voice.v1";
+// Voice is deferred from the lean release. It mounts only when explicitly enabled in a build.
+const VOICE_FEATURES_ENABLED = process.env.EXPO_PUBLIC_ENABLE_VOICE === "true";
 
 type ChatLine = {
   id: string;
@@ -682,43 +684,47 @@ export function AgentWorkspace(props: Props) {
         submittingInteractionId={submittingInteractionId}
         onAnswer={answerInteraction}
       />
-      <LiveVoiceControls
-        baseUrl={props.baseUrl}
-        tenantId={props.tenantId}
-        voice={voiceId}
-        onVoiceChange={changeVoice}
-        getAccessToken={props.getAccessToken}
-        fetch={props.fetch}
-        enabled={voiceTranscriptReady}
-        initialTranscript={voiceTranscript}
-        onTask={handleVoiceTask}
-        onTranscript={handleVoiceTranscript}
-        onReady={setVoiceController}
-      />
-      <OfflineSpeechControls
-        baseUrl={props.baseUrl}
-        tenantId={props.tenantId}
-        getAccessToken={props.getAccessToken}
-        fetch={props.fetch}
-        onSendTranscript={async (transcript) => {
-          const result = await sendMessage(transcript);
-          return {
-            replyText: result.replyText,
-            interactionRequired: result.interactionRequired,
-          };
-        }}
-      />
-      {voiceTranscript.length > 0 ? (
-        <View style={styles.voiceTranscriptPanel}>
-          <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
-          <Text style={styles.caption}>Recent text is cached securely on this device for recovery. Microphone audio is not written to local storage. Starting a new chat clears this local transcript copy.</Text>
-          {voiceTranscript.slice(-6).map((fragment, index) => (
-            <View key={`${fragment.role}:${fragment.startMs}:${index}`} style={styles.voiceTranscriptLine}>
-              <Text style={styles.voiceTranscriptSpeaker}>{fragment.role === "user" ? "You" : "Assistant"}</Text>
-              <Text style={styles.voiceTranscriptText}>{fragment.text}</Text>
-            </View>
-          ))}
-        </View>
+      {VOICE_FEATURES_ENABLED ? (
+        <>
+        <LiveVoiceControls
+          baseUrl={props.baseUrl}
+          tenantId={props.tenantId}
+          voice={voiceId}
+          onVoiceChange={changeVoice}
+          getAccessToken={props.getAccessToken}
+          fetch={props.fetch}
+          enabled={voiceTranscriptReady}
+          initialTranscript={voiceTranscript}
+          onTask={handleVoiceTask}
+          onTranscript={handleVoiceTranscript}
+          onReady={setVoiceController}
+        />
+        <OfflineSpeechControls
+          baseUrl={props.baseUrl}
+          tenantId={props.tenantId}
+          getAccessToken={props.getAccessToken}
+          fetch={props.fetch}
+          onSendTranscript={async (transcript) => {
+            const result = await sendMessage(transcript);
+            return {
+              replyText: result.replyText,
+              interactionRequired: result.interactionRequired,
+            };
+          }}
+        />
+        {voiceTranscript.length > 0 ? (
+          <View style={styles.voiceTranscriptPanel}>
+            <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
+            <Text style={styles.caption}>Recent text is cached securely on this device for recovery. Microphone audio is not written to local storage. Starting a new chat clears this local transcript copy.</Text>
+            {voiceTranscript.slice(-6).map((fragment, index) => (
+              <View key={`${fragment.role}:${fragment.startMs}:${index}`} style={styles.voiceTranscriptLine}>
+                <Text style={styles.voiceTranscriptSpeaker}>{fragment.role === "user" ? "You" : "Assistant"}</Text>
+                <Text style={styles.voiceTranscriptText}>{fragment.text}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        </>
       ) : null}
     </View>
   );

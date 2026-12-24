@@ -55,14 +55,15 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 
 ## Current continuation checkpoint (2026-12-24)
 
-- The current continuation branch and PR #31 head are synchronized; use the PR's live head SHA and checks as the authoritative current revision rather than maintaining a commit hash in this roadmap.
-- PR #31 is open and draft. It remains unmerged.
-- Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on the latest application-code head.
-- Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on the latest application-code head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
-- CI for the current documentation-only branch head is queued; do not mark that head verified until those runs complete.
-- Browser and Android screenshot selection, preview/removal, authenticated upload, tenant/workspace authorization, local vision capability checks, and delivery of image-derived evidence into Eve are present in source. Route and input validation tests exist. Real local-model end-to-end verification remains outstanding.
-- The isolated Neon Preview branch `preview/feat/android-native-client-final` has migrations `0001` through `0009` applied, verified by a read-only query of `app.schema_migrations` on 2026-12-24. Migrations `0010` and `0011` remain unapplied. Vercel Preview environment variables are not configured. The private object-storage bucket exists but has not been exercised by application upload/read-back. No Preview deployment, storage write, or production change was performed.
-- The prior checkpoint below is historical and must not be used as current branch or CI evidence.
+- PR #31 remains open and draft. The branch and PR head are synchronized; do not merge or release as part of this work.
+- The isolated Neon Preview branch `preview/feat/android-native-client-final` has migrations `0001` through `0011` applied. Both new migration checksums match the repository SQL. Migration `0011` found zero running tasks to reset.
+- The Preview database now contains the 12 project-intelligence, orchestration, Knowledge Synthesis, Caretaker, and governed-training tables plus the three lease columns.
+- The private `engineering-workspaces` object-storage bucket is present on the isolated branch. A branch-scoped `storage:read` / `storage:write` credential expires 2027-06-22. Preview-only Vercel environment variables and an operator smoke token are configured; live upload/read-back/cleanup verification is still pending.
+- Vercel Preview deployment for the feature branch is READY at `https://engineering-director-preview.vercel.app`. This branch-bound custom domain uses the project's existing custom-domain exception to Vercel SSO. No global SSO setting was changed. Application APIs continue to require Neon bearer authentication and tenant/workspace authorization; unauthenticated GETs to tenant and workspace APIs returned 401. Neon Auth routes and internal operator routes retain their dedicated controls.
+- The Android CI build now targets the branch-bound Preview API domain, verifies that the API URL is embedded in the APK, and disables voice UI by default. Voice and offline speech remain deferred experiments, not release requirements.
+- Main CI passed on the preceding workflow configuration, including typecheck, unit tests, migration verification, OpenCode mock protocol, application builds, self-hosted OAuth checks, and Postgres workflow recovery. The current Android APK build and the latest CI for the updated workflow are the remaining automated checks.
+- Browser sign-in and unauthenticated API guard checks have passed at the Preview URL. Full authenticated browser/mobile end-to-end testing, a real local-vision-model test, physical-device acceptance, release signing, and a verified Android App Link remain outstanding.
+- No production database migration, production deployment, paid service, or merge was performed.
 
 ## Historical verified checkpoint (superseded by 2026-12-24 checkpoint)
 

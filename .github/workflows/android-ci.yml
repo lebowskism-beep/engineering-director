@@ -26,14 +26,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     # Public values for the isolated Preview OAuth client. No client secret is used.
-    # Use only the isolated, schema-ready Vercel Preview API. Never point CI APKs at production.
+    # Public Preview host is branch-bound; API routes still require Neon bearer authentication.
+    # Voice stays out of the lean release APK unless explicitly enabled.
     env:
       EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
       EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID: "qOhYOjMkVXWnoWHxhEIKwdDkQRuZGnAs"
       EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
       EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
       EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN: "https://engineering-director-oauth-preview-xgbj.onrender.com"
-      EXPO_PUBLIC_API_BASE_URL: "https://engineering-director-git-feat-android-nativ-7253e4-kung-fu-drew.vercel.app"
+      EXPO_PUBLIC_API_BASE_URL: "https://engineering-director-preview.vercel.app"
+      EXPO_PUBLIC_ENABLE_VOICE: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -86,7 +88,7 @@ jobs:
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
 
-      - name: Verify APK embeds the JavaScript bundle and Preview OAuth configuration
+      - name: Verify APK embeds the JavaScript bundle and Preview API configuration
         working-directory: apps/android/android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
@@ -96,6 +98,7 @@ jobs:
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
