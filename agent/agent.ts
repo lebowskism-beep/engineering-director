@@ -51,5 +51,9 @@ export default defineAgent({
         : {}),
     },
   },
+  compaction: {
+    // Keep meaningful room for conversation while the fixed agent envelope is compacted early.
+    threshold: 0.75,
+  },
   defaultTools: false,
 });
