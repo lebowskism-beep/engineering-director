@@ -110,7 +110,7 @@ describe("isolated OpenCode + Qwen runtime", () => {
     });
     expect(harness.createSandbox).toHaveBeenCalledWith(expect.objectContaining({
       persistent: false,
-      timeout: 300_000,
+      timeout: 600_000,
       resources: { vcpus: 1 },
       image: "vercel/sandbox/universal",
       networkPolicy: expect.objectContaining({
