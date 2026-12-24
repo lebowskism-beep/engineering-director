@@ -30,7 +30,7 @@ The provider credential is the existing dedicated `ED_OPEN_WEIGHT_OPENROUTER_API
 1. Create one non-persistent, one-vCPU Vercel Sandbox per task.
 2. During the pinned OpenCode CLI installation only, allow the package registry and the exact binary-download hosts required by the install.
 3. Immediately after installation, replace bootstrap egress with a single `openrouter.ai` allow rule. The rule injects the dedicated Authorization header at the firewall.
-4. Do not expose ports or an OpenCode server endpoint. Use the non-interactive `opencode run --auto --format json` CLI.
+4. Do not expose ports or an OpenCode server endpoint. Use the non-interactive `opencode run --standalone --auto --format json` CLI so each serverless task owns its private OpenCode process.
 5. Stage only registered UTF-8 workspace files from the caller's selected repository. Reject sensitive paths, generated dependencies, and credential-like content.
 6. Initialize a local baseline commit with no remote. OpenCode may edit the task workspace but must not commit, push, change remotes, alter Git configuration, read or edit environment files, use external directories, or use web tools.
 7. Collect a bounded diff against the staged baseline. Engineering Director remains responsible for provenance validation and any subsequent workspace write.
@@ -54,7 +54,7 @@ The $1.00 application budget target is informational, not an enforced spend ceil
 
 ## Implementation status
 
-The non-billable runtime foundation is in `src/sandbox/opencode-qwen-runtime.ts` with deterministic tests in `src/sandbox/opencode-qwen-runtime.test.ts`. A CI smoke test installs the pinned OpenCode CLI and runs it against a local mock OpenAI-compatible endpoint without sending model traffic or incurring inference charges. The approval-gated Eve tool is in `agent/tools/run_opencode_qwen_task.ts`.
+The non-billable runtime foundation is in `src/sandbox/opencode-qwen-runtime.ts` with deterministic tests in `src/sandbox/opencode-qwen-runtime.test.ts`. A CI smoke test installs the pinned OpenCode CLI and runs it in standalone mode against a local mock OpenAI-compatible endpoint without sending model traffic or incurring inference charges. The approval-gated Eve tool is in `agent/tools/run_opencode_qwen_task.ts`.
 
 The foundation currently:
 - Builds the pinned OpenCode provider/model configuration and denies every provider except the configured Qwen route.
