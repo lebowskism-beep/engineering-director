@@ -4,6 +4,16 @@ import {
   type TenantMembershipRole,
 } from "../db/tenant-memberships.js";
 
+export class TenantCallerError extends Error {
+  constructor(
+    readonly code: "tenant_scope_invalid" | "workspace_scope_missing",
+    message: string,
+  ) {
+    super(message);
+    this.name = "TenantCallerError";
+  }
+}
+
 export interface TenantCaller {
   tenantId: string;
   userSubject: string;
@@ -33,7 +43,7 @@ export function requireTenantCaller(ctx: SessionContext): TenantCaller {
     !["owner", "admin", "member", "viewer"].includes(tenantRole) ||
     current.principalId !== `${tenantId}:${userSubject}`
   ) {
-    throw new Error("An authenticated tenant user is required.");
+    throw new TenantCallerError("tenant_scope_invalid", "An authenticated tenant user is required.");
   }
 
   return {
@@ -54,7 +64,7 @@ export function requireWorkspaceCaller(ctx: SessionContext): WorkspaceCaller {
   const caller = requireTenantCaller(ctx);
   const workspaceId = ctx.session.auth.current?.attributes.workspaceId;
   if (typeof workspaceId !== "string" || !isValidTenantId(workspaceId)) {
-    throw new Error("An authenticated workspace user is required.");
+    throw new TenantCallerError("workspace_scope_missing", "An authenticated workspace user is required.");
   }
   return { ...caller, workspaceId };
 }
