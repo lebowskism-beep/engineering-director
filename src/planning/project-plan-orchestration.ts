@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import type { CreateOrchestrationInput } from "../orchestration/durable-orchestration-store.js";
+import type { OrchestrationTask, SpecialistRole, TaskModelPolicy } from "../orchestration/task-graph.js";
+import type { ProjectPlan } from "./project-plan.js";
+
+export interface ProjectPlanOrchestrationOptions {
+  orchestrationId?: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  planVersion: string;
+  maxConcurrency: number;
+  modelPolicy: TaskModelPolicy;
+  maxAttempts?: number;
+  idFactory?: () => string;
+}
+
+function resolveRole(phaseName: string, taskDescription: string): SpecialistRole {
+  const task = taskDescription.toLowerCase();
+  if (/independent review|review implementation|review diff/.test(task)) return "independent-reviewer";
+  if (/test|validate|verification|smoke/.test(task)) return "test-engineer";
+  if (/security|threat|permission|authorization/.test(task)) return "security-engineer";
+  if (/architecture|module boundaries|repository structure/.test(task)) return "architect";
+  if (/inspect|research|identify/.test(task)) return "researcher";
+  if (/release|deploy|delivery/.test(task)) return "release-engineer";
+  if (/refactor/.test(task)) return "refactoring-specialist";
+  if (/debug|failure|regression/.test(task)) return "debugger";
+  if (/inspect|protect/i.test(phaseName)) return "architect";
+  if (/validate|deliver/i.test(phaseName)) return "test-engineer";
+  return "developer";
+}
+
+/**
+ * Converts the current static project-plan format into a durable-store create
+ * request. It creates task data only; persistence and execution remain the
+ * responsibility of the authorized orchestration service.
+ */
+export function createProjectPlanOrchestrationInput(
+  plan: ProjectPlan,
+  options: ProjectPlanOrchestrationOptions,
+): CreateOrchestrationInput {
+  const idFactory = options.idFactory ?? randomUUID;
+  const orchestrationId = options.orchestrationId ?? idFactory();
+  const maxAttempts = options.maxAttempts ?? 2;
+
+  if (!plan.projectName.trim() || !plan.objective.trim() || !plan.repository.trim()) {
+    throw new Error("A complete project plan is required.");
+  }
+  if (!options.tenantId.trim() || !options.workspaceId.trim() || !options.userSubject.trim()) {
+    throw new Error("Authenticated tenant, workspace, and user scope are required.");
+  }
+  if (!options.planVersion.trim() || options.planVersion.length > 100) {
+    throw new Error("A bounded plan version is required.");
+  }
+  if (!Number.isInteger(options.maxConcurrency) || options.maxConcurrency < 1 || options.maxConcurrency > 32) {
+    throw new Error("Orchestration concurrency must be between 1 and 32.");
+  }
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+    throw new Error("Task attempts must be between 1 and 10.");
+  }
+  if (!options.modelPolicy || !Array.isArray(options.modelPolicy.requiredCapabilities) ||
+      options.modelPolicy.requiredCapabilities.length === 0) {
+    throw new Error("An explicit model and privacy policy is required.");
+  }
+  if (!Array.isArray(plan.phases) || plan.phases.length === 0 ||
+      plan.phases.some((phase) => !phase.name.trim() || phase.tasks.length === 0 ||
+        phase.tasks.some((task) => !task.trim()) ||
+        phase.acceptanceCriteria.length === 0 ||
+        phase.acceptanceCriteria.some((criterion) => !criterion.trim()))) {
+    throw new Error("Every project-plan phase must contain tasks and acceptance criteria.");
+  }
+
+  const tasks: OrchestrationTask[] = [];
+  let previousPhaseTaskIds: string[] = [];
+  let index = 0;
+
+  for (const phase of plan.phases) {
+    const phaseTaskIds: string[] = [];
+    for (const description of phase.tasks) {
+      const id = idFactory();
+      phaseTaskIds.push(id);
+      tasks.push({
+        id,
+        orchestrationId,
+        tenantId: options.tenantId,
+        projectId: options.workspaceId,
+        role: resolveRole(phase.name, description),
+        objective: `[${phase.name}] ${description}`,
+        acceptanceCriteria: [...phase.acceptanceCriteria],
+        dependencies: [...previousPhaseTaskIds],
+        status: "queued",
+        attemptCount: 0,
+        maxAttempts,
+        retryable: true,
+        idempotencyKey: `${options.planVersion}:task:${index++}`,
+        modelPolicy: {
+          ...options.modelPolicy,
+          requiredCapabilities: [...options.modelPolicy.requiredCapabilities],
+        },
+      });
+    }
+    previousPhaseTaskIds = phaseTaskIds;
+  }
+
+  if (tasks.length > 200) {
+    throw new Error("Project plan exceeds the durable orchestration limit of 200 tasks.");
+  }
+
+  return {
+    id: orchestrationId,
+    tenantId: options.tenantId,
+    workspaceId: options.workspaceId,
+    userSubject: options.userSubject,
+    maxConcurrency: options.maxConcurrency,
+    planVersion: options.planVersion,
+    tasks,
+  };
+}
