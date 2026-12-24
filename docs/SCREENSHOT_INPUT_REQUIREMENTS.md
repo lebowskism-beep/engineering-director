@@ -37,6 +37,7 @@ A user can attach one or more screenshots to an Engineering Director conversatio
 ## Cost and model capability
 
 - Local vision is the default supported path and must be explicitly configured.
+- The screenshot route reuses the server-only `ED_LOCAL_MODEL_*` Ollama settings independently of the main text-agent route. Text chat can use the OpenRouter free router while screenshot analysis remains local. The route returns unavailable unless the local model is configured and advertises both vision and tool support.
 - Capability preflight must verify both image/vision support and the existing tool-calling requirement before advertising the selected local model as ready for this workflow.
 - If no vision-capable local model is configured, return a clear unavailable response. Do not silently route the image to OpenAI, Anthropic, Vercel AI Gateway, or another metered provider.
 - Any hosted vision-provider option requires separate user approval, explicit disclosure that image analysis may incur provider charges, and a deliberate configuration change.
