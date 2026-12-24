@@ -147,6 +147,7 @@ describe("GET workspace orchestrations", () => {
       completedAt: null,
       taskCount: 1,
       readyTaskCount: 0,
+      runningTaskCount: 0,
       tasks: [{
         id: "40000000-0000-4000-8000-000000000004",
         role: "developer",
