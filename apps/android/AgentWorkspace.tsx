@@ -443,11 +443,11 @@ export function AgentWorkspace(props: Props) {
       if (selected.length === 0) return;
       const combined = [...screenshots, ...selected];
       if (combined.length > 3) throw new Error("Attach no more than 3 screenshots at once.");
-      if (combined.some((item) => item.byteLength < 1 || item.byteLength > 5 * 1024 * 1024)) {
-        throw new Error("Each screenshot must be smaller than 5 MB and cannot be empty.");
+      if (combined.some((item) => item.byteLength < 1 || item.byteLength > 2_000_000)) {
+        throw new Error("Each screenshot must be 2 MB or smaller and cannot be empty.");
       }
-      if (combined.reduce((sum, item) => sum + item.byteLength, 0) > 10 * 1024 * 1024) {
-        throw new Error("The combined screenshot size must be 10 MB or less.");
+      if (combined.reduce((sum, item) => sum + item.byteLength, 0) > 2_800_000) {
+        throw new Error("The combined screenshot size must be 2.8 MB or less.");
       }
       const additions = selected.map((item, index) => ({ ...item, id: `${item.uri}:${item.byteLength}:${Date.now()}:${index}` }));
       setScreenshots((current) => [...current, ...additions]);
@@ -646,7 +646,7 @@ export function AgentWorkspace(props: Props) {
         <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>Attach screenshots</Text>
         </Pressable>
-        <Text style={styles.caption}>PNG, JPEG, WebP. Up to 3 images, 10 MB combined. Avoid passwords and API keys.</Text>
+        <Text style={styles.caption}>PNG, JPEG, WebP. Up to 3 images, 2.8 MB combined. Avoid passwords and API keys.</Text>
       </View>
       {screenshots.length > 0 ? (
         <View style={styles.screenshotList}>
