@@ -1,0 +1,185 @@
+import { createHash } from "node:crypto";
+import {
+  validateSnapshotManifest,
+  type SnapshotManifest,
+} from "./recursive-learning.js";
+
+export type SnapshotRecordKind =
+  | "project_memory"
+  | "architecture_decision"
+  | "task_outcome"
+  | "code_change"
+  | "test_evidence"
+  | "operational_event";
+
+export type SnapshotJsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | SnapshotJsonValue[]
+  | { [key: string]: SnapshotJsonValue };
+
+export interface SnapshotSourceRecord {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  kind: SnapshotRecordKind;
+  observedAt: string;
+  sourceRevision?: string;
+  payload: SnapshotJsonValue;
+}
+
+export interface CreateKnowledgeSnapshotInput {
+  snapshotId: string;
+  tenantId: string;
+  projectId: string;
+  createdAt: string;
+  records: SnapshotSourceRecord[];
+  parentSnapshotIds?: string[];
+  sourceRevision?: string;
+  maxRecords?: number;
+  maxBytes?: number;
+}
+
+export interface KnowledgeSnapshot {
+  manifest: SnapshotManifest;
+  jsonl: string;
+}
+
+const DEFAULT_MAX_RECORDS = 10_000;
+const MAX_ALLOWED_RECORDS = 50_000;
+const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
+const MAX_ALLOWED_BYTES = 25 * 1024 * 1024;
+
+function isPlainObject(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function normalizeJsonValue(value: unknown, ancestors = new Set<object>()): SnapshotJsonValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("snapshot_payload_contains_non_finite_number");
+    return value;
+  }
+  if (Array.isArray(value)) {
+    if (ancestors.has(value)) throw new Error("snapshot_payload_contains_cycle");
+    ancestors.add(value);
+    const normalized = value.map((item) => normalizeJsonValue(item, ancestors));
+    ancestors.delete(value);
+    return normalized;
+  }
+  if (typeof value === "object") {
+    if (!isPlainObject(value)) throw new Error("snapshot_payload_must_use_plain_objects");
+    if (ancestors.has(value)) throw new Error("snapshot_payload_contains_cycle");
+    ancestors.add(value);
+    const normalized: Record<string, SnapshotJsonValue> = {};
+    for (const key of Object.keys(value).sort()) {
+      const child = (value as Record<string, unknown>)[key];
+      if (child === undefined) throw new Error("snapshot_payload_contains_undefined");
+      normalized[key] = normalizeJsonValue(child, ancestors);
+    }
+    ancestors.delete(value);
+    return normalized;
+  }
+  throw new Error("snapshot_payload_is_not_json_compatible");
+}
+
+function canonicalRecord(record: SnapshotSourceRecord): string {
+  const normalized = normalizeJsonValue({
+    id: record.id,
+    tenantId: record.tenantId,
+    projectId: record.projectId,
+    kind: record.kind,
+    observedAt: record.observedAt,
+    ...(record.sourceRevision ? { sourceRevision: record.sourceRevision } : {}),
+    payload: record.payload,
+  });
+  return JSON.stringify(normalized);
+}
+
+function validRecord(record: SnapshotSourceRecord, tenantId: string, projectId: string): boolean {
+  return typeof record.id === "string" && record.id.trim().length > 0 &&
+    record.tenantId === tenantId && record.projectId === projectId &&
+    ["project_memory", "architecture_decision", "task_outcome", "code_change", "test_evidence", "operational_event"].includes(record.kind) &&
+    Number.isFinite(Date.parse(record.observedAt));
+}
+
+export function createKnowledgeSnapshot(input: CreateKnowledgeSnapshotInput): KnowledgeSnapshot {
+  const maxRecords = input.maxRecords ?? DEFAULT_MAX_RECORDS;
+  const maxBytes = input.maxBytes ?? DEFAULT_MAX_BYTES;
+  if (!input.snapshotId.trim() || !input.tenantId.trim() || !input.projectId.trim()) {
+    throw new Error("snapshot_identity_and_scope_required");
+  }
+  if (!Number.isFinite(Date.parse(input.createdAt))) throw new Error("invalid_snapshot_created_at");
+  if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > MAX_ALLOWED_RECORDS) {
+    throw new RangeError("snapshot_record_limit_out_of_range");
+  }
+  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_ALLOWED_BYTES) {
+    throw new RangeError("snapshot_byte_limit_out_of_range");
+  }
+  if (!Array.isArray(input.records) || input.records.length === 0 || input.records.length > maxRecords) {
+    throw new Error("snapshot_record_count_out_of_range");
+  }
+
+  const records = [...input.records].sort((a, b) => a.id.localeCompare(b.id));
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (!validRecord(record, input.tenantId, input.projectId)) {
+      throw new Error("snapshot_record_invalid_or_out_of_scope");
+    }
+    if (ids.has(record.id)) throw new Error("snapshot_duplicate_record_id");
+    ids.add(record.id);
+  }
+
+  const jsonl = records.map(canonicalRecord).join("\n") + "\n";
+  if (Buffer.byteLength(jsonl, "utf8") > maxBytes) throw new Error("snapshot_byte_limit_exceeded");
+  const manifest: SnapshotManifest = {
+    schemaVersion: 1,
+    snapshotId: input.snapshotId,
+    tenantId: input.tenantId,
+    projectId: input.projectId,
+    createdAt: input.createdAt,
+    sourceRecordIds: records.map((record) => record.id),
+    ...(input.sourceRevision ? { sourceRevision: input.sourceRevision } : {}),
+    checksumSha256: createHash("sha256").update(jsonl, "utf8").digest("hex"),
+    parentSnapshotIds: [...(input.parentSnapshotIds ?? [])].sort(),
+  };
+  const errors = validateSnapshotManifest(manifest);
+  if (errors.length > 0) throw new Error(`invalid_snapshot_manifest:${errors.join(",")}`);
+  return { manifest, jsonl };
+}
+
+export function validateKnowledgeSnapshot(snapshot: KnowledgeSnapshot): string[] {
+  const errors = validateSnapshotManifest(snapshot.manifest);
+  if (typeof snapshot.jsonl !== "string" || snapshot.jsonl.length === 0) {
+    return [...errors, "empty_snapshot_payload"];
+  }
+  const checksum = createHash("sha256").update(snapshot.jsonl, "utf8").digest("hex");
+  if (checksum !== snapshot.manifest.checksumSha256) errors.push("snapshot_checksum_mismatch");
+
+  const lines = snapshot.jsonl.endsWith("\n")
+    ? snapshot.jsonl.slice(0, -1).split("\n")
+    : snapshot.jsonl.split("\n");
+  const ids: string[] = [];
+  for (const line of lines) {
+    try {
+      const record = JSON.parse(line) as SnapshotSourceRecord;
+      if (!validRecord(record, snapshot.manifest.tenantId, snapshot.manifest.projectId)) {
+        errors.push("snapshot_record_invalid_or_out_of_scope");
+        continue;
+      }
+      if (canonicalRecord(record) !== line) errors.push(`snapshot_record_not_canonical:${record.id}`);
+      ids.push(record.id);
+    } catch {
+      errors.push("snapshot_record_invalid_json");
+    }
+  }
+  if (ids.length !== snapshot.manifest.sourceRecordIds.length ||
+      ids.some((id, index) => id !== snapshot.manifest.sourceRecordIds[index])) {
+    errors.push("snapshot_manifest_record_mismatch");
+  }
+  if (new Set(ids).size !== ids.length) errors.push("snapshot_duplicate_record_id");
+  return [...new Set(errors)];
+}
