@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const WORKSPACE_HEADER = "x-engineering-director-workspace";
-const MAX_REQUEST_BYTES = 14_500_000;
+const MAX_REQUEST_BYTES = 4_000_000;
 const WORKSPACE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 class RequestBodyTooLargeError extends Error {}
@@ -82,7 +82,7 @@ function decodeImage(value: unknown): { mimeType: string; bytes: Uint8Array } {
   const { mimeType, base64 } = value as { mimeType: string; base64: string };
   if (
     base64.length === 0 ||
-    base64.length > 7_000_000 ||
+    base64.length > 2_700_000 ||
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)
   ) {
     throw new ScreenshotInputError("invalid_image_data", "A screenshot attachment is not valid base64 image data.");
