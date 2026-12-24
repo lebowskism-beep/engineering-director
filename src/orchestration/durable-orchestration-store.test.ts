@@ -1,0 +1,239 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import type { OrchestrationTransactionRunner } from "./durable-orchestration-store.js";
+import { createDurableOrchestrationStore } from "./durable-orchestration-store.js";
+import type { OrchestrationTask } from "./task-graph.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const orchestrationId = "30000000-0000-4000-8000-000000000003";
+const userSubject = "verified-user-123";
+
+function task(id: string, overrides: Partial<OrchestrationTask> = {}): OrchestrationTask {
+  return {
+    id,
+    orchestrationId,
+    tenantId,
+    projectId: workspaceId,
+    role: "researcher",
+    objective: `Research ${id}`,
+    acceptanceCriteria: ["Return cited findings"],
+    dependencies: [],
+    status: "queued",
+    attemptCount: 0,
+    maxAttempts: 2,
+    retryable: true,
+    idempotencyKey: `idem-${id}`,
+    modelPolicy: {
+      requiredCapabilities: ["text"],
+      billingClass: "free-only",
+      privacyClass: "project-confidential",
+    },
+    ...overrides,
+  };
+}
+
+function createHarness(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
+  const queue = [...responses];
+  const query = vi.fn(async (_sql: string, _values?: unknown[]) => {
+    const response = queue.shift();
+    if (!response) throw new Error("Unexpected database query.");
+    return { rows: response.rows ?? [], rowCount: response.rowCount ?? 0 };
+  });
+  const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+  const transaction: OrchestrationTransactionRunner = async <T>(
+    work: (db: DatabaseTransactionClient) => Promise<T>,
+  ): Promise<T> => work(client);
+  return { query, store: createDurableOrchestrationStore(transaction) };
+}
+
+function access(role = "member") {
+  return { rows: [{ workspaceId, status: "active", role }], rowCount: 1 };
+}
+
+describe("durable orchestration store", () => {
+  it("persists an authorized, validated DAG and its dependency edges atomically", async () => {
+    const harness = createHarness([
+      access(),
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await expect(harness.store.create({
+      id: orchestrationId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      maxConcurrency: 2,
+      planVersion: "plan-v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004"), task(
+        "50000000-0000-4000-8000-000000000005",
+        { dependencies: ["40000000-0000-4000-8000-000000000004"] },
+      )],
+    })).resolves.toBeUndefined();
+    expect(harness.query).toHaveBeenCalledTimes(6);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
+  });
+
+  it("rejects invalid, cross-workspace, and non-queued DAGs before database access", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004", { projectId: "other" })],
+    })).rejects.toThrow("Invalid orchestration task graph");
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004", { status: "running", attemptCount: 1 })],
+    })).rejects.toThrow("outside the authorized workspace");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
+  it("denies viewer access to create operations", async () => {
+    const harness = createHarness([access("viewer")]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("Viewer membership");
+  });
+
+  it("claims only dependency-satisfied work and enforces the orchestration concurrency cap", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{ maxConcurrency: 2, status: "queued" }] },
+      { rows: [{ count: 1 }] },
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "running",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }], rowCount: 1 },
+      { rows: [{ status: "running" }, { status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject, limit: 2,
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ status: "running", attemptCount: 1 });
+    expect(harness.query.mock.calls[3]?.[0]).toContain("NOT EXISTS");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("SKIP LOCKED");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("attempt_count = task.attempt_count + 1");
+  });
+
+  it("uses optimistic expected-status transitions and refreshes orchestration lifecycle", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "running",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }] },
+      { rowCount: 1 },
+      { rows: [{ status: "succeeded" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+    });
+    expect(result?.status).toBe("succeeded");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("UPDATE app.agent_orchestrations");
+  });
+
+  it("returns null when the caller's expected status is stale", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "succeeded",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }] },
+    ]);
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+    })).resolves.toBeNull();
+    expect(harness.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries only retryable failed tasks below their attempt cap", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "failed",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }] },
+      { rowCount: 1 },
+      { rows: [{ status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.retryTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+    });
+    expect(result?.status).toBe("queued");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('failed', 'timed-out')");
+  });
+});

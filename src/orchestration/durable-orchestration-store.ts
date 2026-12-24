@@ -1,0 +1,449 @@
+import { isValidTenantId } from "../db/tenant-memberships.js";
+import { findWorkspaceAccess } from "../db/workspaces.js";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import type {
+  OrchestrationTask,
+  SpecialistRole,
+  TaskGraph,
+  TaskStatus,
+} from "./task-graph.js";
+import {
+  retryTask,
+  transitionTask,
+  validateTaskGraph,
+} from "./task-graph.js";
+
+export type OrchestrationTransactionRunner = <T>(
+  work: (client: DatabaseTransactionClient) => Promise<T>,
+) => Promise<T>;
+
+export interface CreateOrchestrationInput {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  maxConcurrency: number;
+  planVersion: string;
+  tasks: OrchestrationTask[];
+}
+
+export interface ClaimReadyTasksInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  limit?: number;
+}
+
+export interface TransitionOrchestrationTaskInput {
+  taskId: string;
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  expectedStatus: TaskStatus;
+  nextStatus: TaskStatus;
+  errorCode?: string;
+}
+
+export interface RetryOrchestrationTaskInput {
+  taskId: string;
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+}
+
+export interface DurableOrchestrationStore {
+  create(input: CreateOrchestrationInput): Promise<void>;
+  claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
+  transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
+  retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
+}
+
+interface TaskRow {
+  id: string;
+  orchestrationId: string;
+  tenantId: string;
+  projectId: string;
+  role: SpecialistRole;
+  objective: string;
+  acceptanceCriteria: string[];
+  dependencies: string[];
+  status: TaskStatus;
+  attemptCount: number;
+  maxAttempts: number;
+  retryable: boolean;
+  idempotencyKey: string;
+  modelPolicy: OrchestrationTask["modelPolicy"];
+  assignedProvider: string | null;
+  assignedModel: string | null;
+}
+
+const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
+  "succeeded", "failed", "blocked", "cancelled", "timed-out",
+]);
+
+function validateScope(tenantId: string, workspaceId: string, userSubject: string): void {
+  if (!isValidTenantId(tenantId) || !isValidTenantId(workspaceId)) {
+    throw new Error("Orchestration requires valid tenant and workspace IDs.");
+  }
+  if (
+    typeof userSubject !== "string" ||
+    userSubject.length < 1 ||
+    userSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(userSubject)
+  ) {
+    throw new Error("Orchestration requires a valid authenticated user subject.");
+  }
+}
+
+function mapTask(row: TaskRow): OrchestrationTask {
+  return {
+    id: row.id,
+    orchestrationId: row.orchestrationId,
+    tenantId: row.tenantId,
+    projectId: row.projectId,
+    role: row.role,
+    objective: row.objective,
+    acceptanceCriteria: row.acceptanceCriteria,
+    dependencies: row.dependencies,
+    status: row.status,
+    attemptCount: row.attemptCount,
+    maxAttempts: row.maxAttempts,
+    retryable: row.retryable,
+    idempotencyKey: row.idempotencyKey,
+    modelPolicy: row.modelPolicy,
+    ...(row.assignedProvider && row.assignedModel
+      ? { assignedModel: { provider: row.assignedProvider, model: row.assignedModel } }
+      : {}),
+  };
+}
+
+const TASK_SELECT = `SELECT
+  task.id::text AS id,
+  task.orchestration_id::text AS "orchestrationId",
+  task.tenant_id::text AS "tenantId",
+  task.workspace_id::text AS "projectId",
+  task.role,
+  task.objective,
+  task.acceptance_criteria AS "acceptanceCriteria",
+  COALESCE((
+    SELECT jsonb_agg(dependency.depends_on_task_id::text ORDER BY dependency.depends_on_task_id)
+    FROM app.agent_task_dependencies AS dependency
+    WHERE dependency.tenant_id = task.tenant_id
+      AND dependency.workspace_id = task.workspace_id
+      AND dependency.orchestration_id = task.orchestration_id
+      AND dependency.task_id = task.id
+  ), '[]'::jsonb) AS dependencies,
+  task.status,
+  task.attempt_count AS "attemptCount",
+  task.max_attempts AS "maxAttempts",
+  task.retryable,
+  task.idempotency_key AS "idempotencyKey",
+  task.model_policy AS "modelPolicy",
+  task.assigned_provider AS "assignedProvider",
+  task.assigned_model AS "assignedModel"
+FROM app.agent_tasks AS task`;
+
+async function requireWorkspaceWriteAccess(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  workspaceId: string,
+  userSubject: string,
+): Promise<void> {
+  const access = await findWorkspaceAccess(client, tenantId, workspaceId, userSubject);
+  if (!access || access.status !== "active") {
+    throw new Error("An active workspace membership is required for orchestration.");
+  }
+  if (access.role === "viewer") {
+    throw new Error("Viewer membership cannot modify orchestration.");
+  }
+}
+
+async function refreshOrchestrationStatus(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  workspaceId: string,
+  orchestrationId: string,
+): Promise<void> {
+  const result = await client.query(
+    `SELECT status FROM app.agent_tasks
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+       AND orchestration_id = $3::uuid`,
+    [tenantId, workspaceId, orchestrationId],
+  );
+  const statuses = result.rows.map((row) => (row as { status: TaskStatus }).status);
+  if (statuses.length === 0) return;
+  let next: "queued" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
+  let completed = false;
+  if (statuses.every((status) => TERMINAL_TASK_STATUSES.has(status))) {
+    completed = true;
+    next = statuses.every((status) => status === "succeeded")
+      ? "succeeded"
+      : statuses.some((status) => status === "cancelled")
+        ? "cancelled"
+        : "failed";
+  } else if (statuses.includes("waiting-for-approval")) {
+    next = "waiting_for_approval";
+  } else if (statuses.some((status) => status === "running" || status === "ready")) {
+    next = "running";
+  } else {
+    next = "queued";
+  }
+  await client.query(
+    `UPDATE app.agent_orchestrations
+     SET status = $4,
+         started_at = CASE WHEN $4 <> 'queued' AND started_at IS NULL THEN now() ELSE started_at END,
+         completed_at = CASE WHEN $5 THEN now() ELSE NULL END
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
+    [tenantId, workspaceId, orchestrationId, next, completed],
+  );
+}
+
+export function createDurableOrchestrationStore(
+  withTransaction: OrchestrationTransactionRunner,
+): DurableOrchestrationStore {
+  return {
+    async create(input): Promise<void> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.id)) throw new Error("Orchestration ID must be a UUID.");
+      if (
+        !Number.isInteger(input.maxConcurrency) ||
+        input.maxConcurrency < 1 ||
+        input.maxConcurrency > 32 ||
+        !input.planVersion.trim() ||
+        input.planVersion.length > 100 ||
+        input.tasks.length < 1 ||
+        input.tasks.length > 200
+      ) {
+        throw new Error("Orchestration configuration is outside supported bounds.");
+      }
+      const graph: TaskGraph = { tasks: input.tasks };
+      const graphErrors = validateTaskGraph(graph);
+      if (graphErrors.length > 0) {
+        throw new Error(`Invalid orchestration task graph: ${graphErrors.join(", ")}`);
+      }
+      for (const task of input.tasks) {
+        if (
+          !isValidTenantId(task.id) ||
+          task.orchestrationId !== input.id ||
+          task.tenantId !== input.tenantId ||
+          task.projectId !== input.workspaceId ||
+          task.status !== "queued" ||
+          task.attemptCount !== 0 ||
+          task.acceptanceCriteria.length > 30 ||
+          task.objective.length > 12000 ||
+          task.idempotencyKey.length > 200
+        ) {
+          throw new Error("Orchestration task is invalid or outside the authorized workspace.");
+        }
+      }
+
+      await withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        await client.query(
+          `INSERT INTO app.agent_orchestrations (
+             id, tenant_id, workspace_id, requested_by_subject,
+             status, max_concurrency, plan_version
+           ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6)`,
+          [input.id, input.tenantId, input.workspaceId, input.userSubject, input.maxConcurrency, input.planVersion],
+        );
+        for (const task of input.tasks) {
+          await client.query(
+            `INSERT INTO app.agent_tasks (
+               id, tenant_id, workspace_id, orchestration_id, role, objective,
+               acceptance_criteria, status, attempt_count, max_attempts,
+               retryable, idempotency_key, model_policy, assigned_provider, assigned_model
+             ) VALUES (
+               $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6,
+               $7::jsonb, 'queued', 0, $8, $9, $10, $11::jsonb, $12, $13
+             )`,
+            [
+              task.id, input.tenantId, input.workspaceId, input.id, task.role,
+              task.objective, JSON.stringify(task.acceptanceCriteria), task.maxAttempts,
+              task.retryable, task.idempotencyKey, JSON.stringify(task.modelPolicy),
+              task.assignedModel?.provider ?? null, task.assignedModel?.model ?? null,
+            ],
+          );
+        }
+        for (const task of input.tasks) {
+          for (const dependencyId of task.dependencies) {
+            await client.query(
+              `INSERT INTO app.agent_task_dependencies (
+                 tenant_id, workspace_id, orchestration_id, task_id, depends_on_task_id
+               ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid)`,
+              [input.tenantId, input.workspaceId, input.id, task.id, dependencyId],
+            );
+          }
+        }
+      });
+    },
+
+    async claimReadyTasks(input): Promise<OrchestrationTask[]> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) throw new Error("Orchestration ID must be a UUID.");
+      const limit = input.limit ?? 2;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 32) {
+        throw new RangeError("Task claim limit must be between 1 and 32.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const orchestration = await client.query(
+          `SELECT max_concurrency AS "maxConcurrency", status
+           FROM app.agent_orchestrations
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const config = orchestration.rows[0] as { maxConcurrency?: unknown; status?: unknown } | undefined;
+        if (!config || typeof config.maxConcurrency !== "number" || config.status === "cancelled") {
+          return [];
+        }
+        const running = await client.query(
+          `SELECT count(*)::integer AS count FROM app.agent_tasks
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid AND status IN ('running', 'ready')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const activeCount = Number((running.rows[0] as { count?: unknown } | undefined)?.count ?? 0);
+        const available = Math.min(limit, Math.max(0, config.maxConcurrency - activeCount));
+        if (available < 1) return [];
+
+        const claimed = await client.query(
+          `WITH candidates AS (
+             SELECT task.id
+             FROM app.agent_tasks AS task
+             WHERE task.tenant_id = $1::uuid
+               AND task.workspace_id = $2::uuid
+               AND task.orchestration_id = $3::uuid
+               AND task.status = 'queued'
+               AND NOT EXISTS (
+                 SELECT 1
+                 FROM app.agent_task_dependencies AS dependency
+                 INNER JOIN app.agent_tasks AS prerequisite
+                   ON prerequisite.tenant_id = dependency.tenant_id
+                  AND prerequisite.workspace_id = dependency.workspace_id
+                  AND prerequisite.orchestration_id = dependency.orchestration_id
+                  AND prerequisite.id = dependency.depends_on_task_id
+                 WHERE dependency.tenant_id = task.tenant_id
+                   AND dependency.workspace_id = task.workspace_id
+                   AND dependency.orchestration_id = task.orchestration_id
+                   AND dependency.task_id = task.id
+                   AND prerequisite.status <> 'succeeded'
+               )
+             ORDER BY task.created_at ASC, task.id ASC
+             LIMIT $4
+             FOR UPDATE OF task SKIP LOCKED
+           ),
+           marked_ready AS (
+             UPDATE app.agent_tasks AS task
+             SET status = 'ready', updated_at = now()
+             FROM candidates
+             WHERE task.id = candidates.id
+               AND task.tenant_id = $1::uuid
+               AND task.workspace_id = $2::uuid
+               AND task.orchestration_id = $3::uuid
+             RETURNING task.id
+           ),
+           started AS (
+             UPDATE app.agent_tasks AS task
+             SET status = 'running',
+                 attempt_count = task.attempt_count + 1,
+                 started_at = COALESCE(task.started_at, now()),
+                 updated_at = now()
+             FROM marked_ready
+             WHERE task.id = marked_ready.id
+               AND task.attempt_count < task.max_attempts
+             RETURNING task.id
+           )
+           ${TASK_SELECT}
+           INNER JOIN started ON started.id = task.id
+           ORDER BY task.created_at ASC, task.id ASC`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, available],
+        );
+        await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+        return claimed.rows.map((row) => mapTask(row as TaskRow));
+      });
+    },
+
+    async transitionTask(input): Promise<OrchestrationTask | null> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId) || !isValidTenantId(input.taskId)) {
+        throw new Error("Task and orchestration IDs must be UUIDs.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const selected = await client.query(
+          `${TASK_SELECT}
+           WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid AND task.id = $4::uuid
+           FOR UPDATE OF task`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+        );
+        const row = selected.rows[0] as TaskRow | undefined;
+        if (!row) return null;
+        const current = mapTask(row);
+        if (current.status !== input.expectedStatus) return null;
+        const updated = transitionTask(current, input.nextStatus);
+        if (!updated) return null;
+        if (input.errorCode !== undefined && input.errorCode.length > 100) {
+          throw new RangeError("Task error code cannot exceed 100 characters.");
+        }
+        const completed = TERMINAL_TASK_STATUSES.has(updated.status);
+        const changed = await client.query(
+          `UPDATE app.agent_tasks
+           SET status = $5,
+               attempt_count = $6,
+               error_code = $7,
+               started_at = CASE WHEN $5 = 'running' THEN now() ELSE started_at END,
+               completed_at = CASE WHEN $8 THEN now() ELSE NULL END,
+               updated_at = now()
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid AND id = $4::uuid
+             AND status = $9
+           RETURNING id`,
+          [
+            input.tenantId, input.workspaceId, input.orchestrationId, input.taskId,
+            updated.status, updated.attemptCount, input.errorCode ?? null, completed, current.status,
+          ],
+        );
+        if (changed.rowCount !== 1) return null;
+        await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+        return updated;
+      });
+    },
+
+    async retryTask(input): Promise<OrchestrationTask | null> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId) || !isValidTenantId(input.taskId)) {
+        throw new Error("Task and orchestration IDs must be UUIDs.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const selected = await client.query(
+          `${TASK_SELECT}
+           WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid AND task.id = $4::uuid
+           FOR UPDATE OF task`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+        );
+        const row = selected.rows[0] as TaskRow | undefined;
+        if (!row) return null;
+        const updated = retryTask(mapTask(row));
+        if (!updated) return null;
+        const changed = await client.query(
+          `UPDATE app.agent_tasks
+           SET status = 'queued', completed_at = NULL, error_code = NULL, updated_at = now()
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid AND id = $4::uuid
+             AND status IN ('failed', 'timed-out')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+        );
+        if (changed.rowCount !== 1) return null;
+        await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+        return updated;
+      });
+    },
+  };
+}
