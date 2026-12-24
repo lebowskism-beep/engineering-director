@@ -58,14 +58,23 @@ integration("durable orchestration PostgreSQL integration", () => {
   });
 
   afterAll(async () => {
-    await pool.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.agent_task_dependencies WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.agent_tasks WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.agent_orchestrations WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.workspaces WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1::uuid", [tenantId]);
-    await pool.query("DELETE FROM app.tenants WHERE id = $1::uuid", [tenantId]);
-    await pool.end();
+    await pool.query(
+      "ALTER TABLE app.agent_task_activity_events DISABLE TRIGGER agent_task_activity_events_reject_row_mutation",
+    );
+    try {
+      await pool.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.agent_task_dependencies WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.agent_tasks WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.agent_orchestrations WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.workspaces WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1::uuid", [tenantId]);
+      await pool.query("DELETE FROM app.tenants WHERE id = $1::uuid", [tenantId]);
+    } finally {
+      await pool.query(
+        "ALTER TABLE app.agent_task_activity_events ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_row_mutation",
+      );
+      await pool.end();
+    }
   });
 
   it("executes dependency blocking and lease fencing against real PostgreSQL", async () => {
@@ -202,7 +211,7 @@ integration("durable orchestration PostgreSQL integration", () => {
     expect(byId.get(childTaskId)).toMatchObject({ status: "blocked", error_code: "dependency_failed" });
 
     const leaseActivity = await pool.query(
-      `SELECT from_status, to_status, event_type, actor_kind, summary, details
+      `SELECT id::text AS id, from_status, to_status, event_type, actor_kind, summary, details
        FROM app.agent_task_activity_events
        WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
          AND orchestration_id = $3::uuid AND task_id = $4::uuid
@@ -234,5 +243,27 @@ integration("durable orchestration PostgreSQL integration", () => {
       typeof event.details === "object" &&
       !("objective" in (event.details as Record<string, unknown>))
     )).toBe(true);
+
+    const firstActivityId = String(leaseActivity.rows[0]?.id);
+    await expect(pool.query(
+      "UPDATE app.agent_task_activity_events SET summary = 'tampered' WHERE id = $1::bigint",
+      [firstActivityId],
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(pool.query(
+      "DELETE FROM app.agent_task_activity_events WHERE id = $1::bigint",
+      [firstActivityId],
+    )).rejects.toMatchObject({ code: "55000" });
+    await expect(pool.query(
+      "TRUNCATE app.agent_task_activity_events",
+    )).rejects.toMatchObject({ code: "55000" });
+
+    const preservedActivity = await pool.query(
+      `SELECT count(*)::int AS count
+       FROM app.agent_task_activity_events
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid AND task_id = $4::uuid`,
+      [tenantId, workspaceId, orchestrationId, leaseTaskId],
+    );
+    expect(preservedActivity.rows[0]?.count).toBe(8);
   });
 });
