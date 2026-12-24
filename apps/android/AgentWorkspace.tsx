@@ -384,6 +384,7 @@ export function AgentWorkspace(props: Props) {
     }]);
     setStatus(screenshotsToAnalyze.length > 0 ? "Analyzing screenshots…" : "Sending to the agent…");
 
+    let screenshotAnalysisCompleted = false;
     try {
       let agentMessage = normalized;
       if (screenshotsToAnalyze.length > 0) {
@@ -410,6 +411,7 @@ export function AgentWorkspace(props: Props) {
           throw new Error(payload.error ?? "Screenshot analysis could not be completed.");
         }
         agentMessage = buildScreenshotEvidenceMessage(normalized, payload.analysis);
+        screenshotAnalysisCompleted = true;
       }
 
       let session;
@@ -443,7 +445,11 @@ export function AgentWorkspace(props: Props) {
       return result;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The agent request failed.");
-      setStatus("Connection interrupted. Your server-side session may still be running.");
+      setStatus(screenshotsToAnalyze.length > 0
+        ? screenshotAnalysisCompleted
+          ? "Screenshot analysis completed, but the agent message could not be delivered."
+          : "Screenshot analysis could not be completed. Your message was not sent."
+        : "Connection interrupted. Your server-side session may still be running.");
       throw caught;
     } finally {
       busyRef.current = false;
