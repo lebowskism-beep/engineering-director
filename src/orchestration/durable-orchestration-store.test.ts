@@ -143,9 +143,9 @@ describe("durable orchestration store", () => {
       status: "running", attemptCount: 1,
       lease: { workerId: "worker-a", token: "60000000-0000-4000-8000-000000000006" },
     });
-    expect(harness.query.mock.calls[3]?.[0]).toContain("WITH RECURSIVE blocked_tasks");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("error_code = 'dependency_failed'");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("prerequisite.attempt_count >= prerequisite.max_attempts");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("WITH RECURSIVE blocked_tasks");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("error_code = 'dependency_failed'");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("prerequisite.attempt_count >= prerequisite.max_attempts");
     expect(harness.query.mock.calls[4]?.[0]).toContain("NOT EXISTS");
     expect(harness.query.mock.calls[4]?.[0]).toContain("SKIP LOCKED");
     expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'ready'");
