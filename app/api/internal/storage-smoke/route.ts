@@ -7,7 +7,7 @@ import {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const PREVIEW_STORAGE_BRANCH_ID = "br-square-cherry-bnebyc7x";
+const PREVIEW_STORAGE_BRANCH_ID = "br-soft-lab-bo3vkdfp";
 const STORAGE_SMOKE_TOKEN_ENV = "ED_PREVIEW_STORAGE_SMOKE_TOKEN";
 
 type StorageFailureStage = "upload" | "readback" | "cleanup";
