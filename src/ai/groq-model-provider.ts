@@ -11,9 +11,10 @@ export interface GroqAgentModelSelection {
 
 export const GROQ_AGENT_MODEL_ID = "openai/gpt-oss-120b" as const;
 
-// The published free-tier TPM ceiling is 8,000 tokens. Keep the agent's
-// advertised context conservative; provider-side limits remain authoritative.
-export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 8_192;
+// Stay below the published free-tier 8,000 tokens/minute ceiling so a
+// near-full prompt still leaves room for a bounded response. Provider limits
+// remain authoritative and can be lower for an individual organization.
+export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
 
 function processEnvironment(): GroqAgentModelEnvironment {
   return { GROQ_API_KEY: process.env.GROQ_API_KEY };
