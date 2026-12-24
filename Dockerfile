@@ -9,7 +9,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 
 COPY --chown=node:node . .
 
