@@ -6,6 +6,7 @@ import {
 } from "./openhands-execution-adapter.js";
 
 const config = {
+  enabled: true,
   serverUrl: "https://openhands-runtime.example",
   sessionApiKey: "a".repeat(48),
   agentProfileId: "engineering-director-coding",
@@ -38,6 +39,10 @@ describe("OpenHands execution adapter", () => {
     ]) {
       expect(() => createOpenHandsExecutionClient({ ...config, serverUrl }, vi.fn())).toThrow(OpenHandsExecutionError);
     }
+  });
+
+  it("requires explicit runtime enablement", () => {
+    expect(() => createOpenHandsExecutionClient({ ...config, enabled: false }, vi.fn())).toThrow(/disabled/);
   });
 
   it("requires a dedicated session key and bounded task budget", () => {
