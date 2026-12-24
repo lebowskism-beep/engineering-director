@@ -266,7 +266,22 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
   const [paidModelsEnabled, setPaidModelsEnabled] = useState(false);
+  const [localModelStatus, setLocalModelStatus] = useState<"checking" | "ready" | "not-configured" | "unavailable">("checking");
   const [modelError, setModelError] = useState("");
+
+  useEffect(() => {
+    if (!tenantId) return;
+    let active = true;
+    setLocalModelStatus("checking");
+    apiRequest<{ mode: "off" | "local"; available: boolean }>("/api/local-model/status", {}, tenantId)
+      .then((result) => {
+        if (active) setLocalModelStatus(result.mode === "local" && result.available ? "ready" : "not-configured");
+      })
+      .catch(() => {
+        if (active) setLocalModelStatus("unavailable");
+      });
+    return () => { active = false; };
+  }, [tenantId]);
 
   useEffect(() => {
     let active = true;
@@ -376,10 +391,11 @@ function WorkspaceDashboard({ email }: { email: string }) {
         <div className="account-area">
           <label className="model-select">
             <span>Model for new sessions</span>
-            <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+            <select value={modelId} disabled={modelSaving || !paidModelsEnabled} onChange={(event) => void updateModelPreference(event.target.value)}>
               {AGENT_MODELS.map((model) => <option key={model.id} value={model.id} disabled={!paidModelsEnabled}>{model.label} · PAID · {paidModelsEnabled ? "ACTIVE" : "SUBSCRIPTION REQUIRED"}</option>)}
             </select>
-            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."} Free local Ollama requires separate self-hosted configuration.</small>
+            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."}</small>
+            <small className="model-cost-note" aria-live="polite">{localModelStatus === "checking" ? "Checking free local Ollama availability…" : localModelStatus === "ready" ? "Free local Ollama is ready on this server and will handle new sessions." : localModelStatus === "not-configured" ? "Free local Ollama is not configured on this server. Self-hosted setup is required." : "Free local Ollama could not be verified. Check server configuration and connectivity."}</small>
           </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
