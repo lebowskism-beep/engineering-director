@@ -50,6 +50,13 @@ describe("screenshot input validation", () => {
     expect(MAX_SCREENSHOT_PIXELS).toBe(16_000_000);
   });
 
+  it("rejects a PNG header with an invalid IHDR chunk length", () => {
+    const malformed = new Uint8Array(png);
+    malformed[11] = 12;
+    expect(() => validateScreenshotImages([{ mimeType: "image/png", bytes: malformed }]))
+      .toThrow(/dimensions could not be validated/);
+  });
+
   it("rejects truncated dimension headers instead of passing them to the decoder", () => {
     expect(() => validateScreenshotImages([{
       mimeType: "image/png",
