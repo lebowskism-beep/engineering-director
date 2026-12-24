@@ -89,6 +89,8 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0009_sprites_exec_termination_outbox.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0010_project_intelligence_recursive_learning.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0011_orchestration_task_leases.test.sql
+      - name: Prove signed tenant context and forced RLS on disposable Postgres
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/tenant_context_isolation_proof.test.sql
       - name: Verify concurrent tenant output quota reservations
         run: node scripts/test-sprites-output-quota-concurrency.mjs
       - name: Verify migration command dry-run safety
