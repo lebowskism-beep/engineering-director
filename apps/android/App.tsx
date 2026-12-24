@@ -149,7 +149,7 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<MobileWorkspace[]>([]);
   const [selectedTenant, setSelectedTenant] = useState<MobileTenant | null>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<MobileWorkspace | null>(null);
-  const [agentStatus, setAgentStatus] = useState<string | null>(null);
+  const [agentStatus, setAgentStatus] = useState<string | null>(null);\n  const [repositoryInput, setRepositoryInput] = useState("");
 
   const getMobileAccessToken = useCallback(async () => authClient?.getAccessToken() ?? null, []);
 
@@ -160,12 +160,21 @@ export default function App() {
     }
     const result = await apiClient.listTenants();
     setTenants(result);
-    setSelectedTenant(result.length === 1 ? result[0]! : null);
+    const onlyTenant = result.length === 1 ? result[0]! : null;
+    setSelectedTenant(onlyTenant);
     setWorkspaces([]);
     setSelectedWorkspace(null);
-    if (result.length === 0) setNotice("Your account is signed in, but no organization is available yet.");
-    else if (result.length > 1) setNotice("Choose an organization to continue.");
-    else setNotice("Choose the organization to load its workspaces.");
+    if (result.length === 0) {
+      setNotice("Your account is signed in, but no organization is available yet.");
+    } else if (result.length > 1) {
+      setNotice("Choose an organization to continue.");
+    } else {
+      const available = await apiClient.listWorkspaces(onlyTenant.tenantId);
+      setWorkspaces(available);
+      setNotice(available.length === 0
+        ? "Your personal organization is ready. Add a GitHub repository below to create your first workspace."
+        : "Your workspaces are ready. Choose one to continue.");
+    }
   }, []);
 
   useEffect(() => {
@@ -256,6 +265,35 @@ export default function App() {
       setBusy(false);
     }
   }, []);
+
+  const createWorkspace = useCallback(async () => {
+    if (!apiClient || !selectedTenant) return;
+    const repository = repositoryInput.trim();
+    if (!repository) {
+      setError("Enter a GitHub repository as owner/repository.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const workspace = await apiClient.createWorkspace(
+        selectedTenant.tenantId,
+        repository,
+        Crypto.randomUUID(),
+      );
+      setWorkspaces((current) => [
+        ...current.filter((item) => item.workspaceId !== workspace.workspaceId),
+        workspace,
+      ]);
+      setRepositoryInput("");
+      setNotice("Workspace created. Select it below to connect the agent.");
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedTenant, repositoryInput]);
 
   const selectWorkspace = useCallback(async (workspace: MobileWorkspace) => {
     if (!authClient || !selectedTenant || !apiBaseUrl) return;
@@ -353,7 +391,7 @@ export default function App() {
               <View style={styles.panel}>
                 <Text style={styles.panelTitle}>Workspaces</Text>
                 {workspaces.length === 0 ? (
-                  <Text style={styles.panelText}>Select the organization to load its active workspaces.</Text>
+                  <Text style={styles.panelText}>No active workspaces yet. Add a GitHub repository to create your first workspace.</Text>
                 ) : workspaces.map((workspace) => (
                   <Pressable
                     key={workspace.workspaceId}
@@ -367,6 +405,23 @@ export default function App() {
                     <Text style={styles.chevron}>›</Text>
                   </Pressable>
                 ))}
+                <Text style={styles.inputLabel}>GitHub repository</Text>
+                <TextInput
+                  accessibilityLabel="GitHub repository"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!busy}
+                  onChangeText={setRepositoryInput}
+                  placeholder="owner/repository"
+                  placeholderTextColor="#8A959E"
+                  value={repositoryInput}
+                  style={styles.input}
+                />
+                <ActionButton
+                  title={busy ? "Creating workspace…" : "Create workspace"}
+                  onPress={() => void createWorkspace()}
+                  disabled={busy || !repositoryInput.trim()}
+                />
                 {agentStatus ? <Text style={styles.success}>{agentStatus}</Text> : null}
                 {selectedWorkspace && selectedTenant && authClient && apiBaseUrl ? (
                   <AgentWorkspace
@@ -419,6 +474,8 @@ const styles = StyleSheet.create({
   buttonText: { color: "#EEF1F4", fontSize: 14, fontWeight: "800" },
   secondaryButtonText: { color: "#40515F" },
   warning: { color: "#8A7755", fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  inputLabel: { color: "#40515F", fontSize: 12, fontWeight: "700", marginTop: 14, marginBottom: 6 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: "#CAD4DC", borderRadius: 12, paddingHorizontal: 12, color: "#273541", backgroundColor: "#FFFFFF", fontSize: 14 },
   listItem: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#D3DAE0", marginTop: 8 },
   selectedItem: { borderColor: "#91A6B8", backgroundColor: "#F0F5F8", shadowColor: "#536879", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 1 },
   listCopy: { flex: 1 },
