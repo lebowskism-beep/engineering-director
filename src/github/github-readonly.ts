@@ -119,14 +119,18 @@ async function getJson<T>(url: string, options: GitHubReadOptions): Promise<T> {
   }
 
   if (!response.ok) {
+    const retryAfter = response.headers.get("retry-after");
+    const primaryRateLimitExhausted = response.headers.get("x-ratelimit-remaining") === "0";
+    const secondaryRateLimitSignaled = retryAfter !== null;
+    if (response.status === 429 ||
+        (response.status === 403 && (primaryRateLimitExhausted || secondaryRateLimitSignaled))) {
+      throw new GitHubReadError("rate_limited", "GitHub rate limit reached. Retry after the rate limit resets.");
+    }
     if (response.status === 401 || response.status === 403) {
-      throw new GitHubReadError("permission_denied", "GitHub denied the read request. Check repository visibility, token permissions, and API rate limits.");
+      throw new GitHubReadError("permission_denied", "GitHub denied the read request. Check repository visibility and token permissions.");
     }
     if (response.status === 404) {
       throw new GitHubReadError("not_found", "GitHub repository or path was not found, or the token cannot access it.");
-    }
-    if (response.status === 429) {
-      throw new GitHubReadError("rate_limited", "GitHub rate limit reached. Retry after the rate limit resets.");
     }
     throw new GitHubReadError("upstream_failure", `GitHub read request failed with HTTP ${response.status}.`);
   }
