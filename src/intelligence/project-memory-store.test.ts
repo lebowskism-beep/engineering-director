@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
+import type { ProjectMemoryTransactionRunner } from "./project-memory-store.js";
 import { createProjectMemoryStore } from "./project-memory-store.js";
 import type { ProjectMemoryRecord } from "./project-memory.js";
 
@@ -35,10 +36,14 @@ function createHarness(
     return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
   });
   const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
-  const transaction = vi.fn(async <T>(work: (db: DatabaseTransactionClient) => Promise<T>) =>
-    work(client)
-  );
-  return { query, transaction, store: createProjectMemoryStore(transaction) };
+  let transactionCalls = 0;
+  const transaction: ProjectMemoryTransactionRunner = async <T>(
+    work: (db: DatabaseTransactionClient) => Promise<T>,
+  ): Promise<T> => {
+    transactionCalls += 1;
+    return work(client);
+  };
+  return { query, get transactionCalls() { return transactionCalls; }, store: createProjectMemoryStore(transaction) };
 }
 
 function access(role = "member", status = "active") {
@@ -54,7 +59,7 @@ describe("durable project memory store", () => {
     await expect(harness.store.append({
       tenantId, workspaceId, userSubject, record: record(),
     })).resolves.toEqual(record());
-    expect(harness.transaction).toHaveBeenCalledOnce();
+    expect(harness.transactionCalls).toBe(1);
     expect(harness.query).toHaveBeenCalledTimes(2);
     expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.project_memory_records");
     expect(harness.query.mock.calls[1]?.[0]).toContain("ON CONFLICT (tenant_id, workspace_id, id) DO NOTHING");
