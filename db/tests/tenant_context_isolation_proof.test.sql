@@ -20,6 +20,7 @@ ALTER TABLE isolation_proof_private.context_keys OWNER TO isolation_proof_owner;
 INSERT INTO isolation_proof_private.context_keys (key_id, signing_key)
 VALUES ('active', convert_to('disposable-ci-only-signing-key', 'UTF8'));
 GRANT SELECT ON isolation_proof_private.context_keys TO isolation_proof_owner;
+GRANT USAGE ON SCHEMA isolation_proof TO isolation_proof_owner;
 REVOKE ALL ON isolation_proof_private.context_keys FROM PUBLIC, isolation_proof_runtime;
 
 CREATE TABLE isolation_proof.memberships (
@@ -60,6 +61,7 @@ DECLARE
   expires_at bigint;
   mismatch integer := 0;
   byte_index integer;
+  active_member boolean := false;
 BEGIN
   payload_text := nullif(current_setting('app.context_payload', true), '');
   signature_text := nullif(current_setting('app.context_signature', true), '');
@@ -116,13 +118,13 @@ BEGIN
 
   -- Membership is live-checked in the same statement/transaction as the
   -- protected row access. A valid signature does not preserve revoked access.
-  RETURN EXISTS (
-    SELECT 1
-    FROM isolation_proof.memberships AS membership
-    WHERE membership.tenant_id = target_tenant
-      AND membership.user_subject = context_claims->>'sub'
-      AND membership.status = 'active'
-  );
+  SELECT membership.status = 'active' INTO active_member
+  FROM isolation_proof.memberships AS membership
+  WHERE membership.tenant_id = target_tenant
+    AND membership.user_subject = context_claims->>'sub'
+  FOR SHARE;
+
+  RETURN COALESCE(active_member, false);
 EXCEPTION WHEN OTHERS THEN
   -- Malformed claims and verifier errors fail closed.
   RETURN false;
@@ -187,11 +189,6 @@ RESET ROLE;
 
 -- The test harness signs the exact payload as the trusted application would.
 -- The runtime receives only the signed envelope, never the key.
-SELECT set_config(
-  'app.context_payload',
-  '{"v":"1","aud":"engineering-director-db","sub":"subject-a","tenant":"10000000-0000-4000-8000-000000000001","iat":extract(epoch from clock_timestamp())::bigint::text,"exp":(extract(epoch from clock_timestamp())::bigint + 180)::text}',
-  true
-);
 -- Build a valid JSON payload with integer timestamps and sign its exact bytes.
 SELECT set_config(
   'app.context_payload',
