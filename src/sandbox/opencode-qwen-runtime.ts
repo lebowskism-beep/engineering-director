@@ -10,7 +10,7 @@ export const OPENCODE_QWEN_CLI_VERSION = "2.6.7";
 export const OPENCODE_QWEN_PROVIDER_ID = "qwen-openrouter";
 export const OPENCODE_QWEN_MODEL_ID = "qwen3.5-35b-a3b";
 export const OPENCODE_QWEN_MODEL_REFERENCE = `${OPENCODE_QWEN_PROVIDER_ID}/${OPENCODE_QWEN_MODEL_ID}`;
-export const OPENCODE_QWEN_TASK_BUDGET_USD = 1;
+export const OPENCODE_QWEN_TASK_BUDGET_TARGET_USD = 1;
 export const OPENCODE_QWEN_TIMEOUT_MS = 5 * 60 * 1000;
 export const OPENCODE_QWEN_MAX_PROMPT_BYTES = 32_000;
 export const OPENCODE_QWEN_MAX_OUTPUT_BYTES = 1_000_000;
@@ -51,7 +51,7 @@ export interface OpenCodeQwenTaskResult {
   stderr: string;
   diff: string;
   durationLimitMs: number;
-  applicationBudgetUsd: number;
+  applicationBudgetTargetUsd: number;
 }
 
 export interface OpenCodeQwenCommandResult {
@@ -394,7 +394,7 @@ export async function runOpenCodeQwenTask(
       stderr,
       diff,
       durationLimitMs: OPENCODE_QWEN_TIMEOUT_MS,
-      applicationBudgetUsd: OPENCODE_QWEN_TASK_BUDGET_USD,
+      applicationBudgetTargetUsd: OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
     };
   } catch (error) {
     taskError = error;
