@@ -91,6 +91,41 @@ export async function DELETE(
         return { kind: "busy" as const };
       }
 
+      // The workspace operation pointer does not cover every durable execution
+      // path. Check task DAGs, operation ledger entries, and pending approvals
+      // before archiving so queued/running work is not orphaned.
+      const activity = await client.query(
+        `SELECT
+           EXISTS (
+             SELECT 1 FROM app.agent_tasks
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+               AND status IN ('queued', 'ready', 'running', 'waiting-for-approval')
+           ) AS "hasActiveTasks",
+           EXISTS (
+             SELECT 1 FROM app.operations
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+               AND status IN ('pending', 'running', 'needs_reconciliation')
+           ) AS "hasActiveOperations",
+           EXISTS (
+             SELECT 1 FROM app.approvals
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+               AND decision = 'pending'
+           ) AS "hasPendingApprovals"`,
+        [membership.tenantId, workspaceId],
+      );
+      const activityRow = activity.rows[0] as {
+        hasActiveTasks?: unknown;
+        hasActiveOperations?: unknown;
+        hasPendingApprovals?: unknown;
+      } | undefined;
+      if (
+        activityRow?.hasActiveTasks !== false ||
+        activityRow?.hasActiveOperations !== false ||
+        activityRow?.hasPendingApprovals !== false
+      ) {
+        return { kind: "busy" as const };
+      }
+
       const archived = await client.query(
         `UPDATE app.workspaces
          SET status = 'archived', updated_at = now()
