@@ -5,6 +5,20 @@ const MAX_RESPONSE_BYTES = 1_000_000;
 const MAX_FILE_BYTES = 100_000;
 const MAX_DIRECTORY_ENTRIES = 100;
 
+export type GitHubReadErrorCode =
+  | "permission_denied"
+  | "not_found"
+  | "rate_limited"
+  | "upstream_failure"
+  | "network_failure";
+
+export class GitHubReadError extends Error {
+  constructor(readonly code: GitHubReadErrorCode, message: string) {
+    super(message);
+    this.name = "GitHubReadError";
+  }
+}
+
 export interface GitHubReadOptions {
   token?: string;
   fetchImpl?: typeof fetch;
@@ -93,20 +107,28 @@ async function getJson<T>(url: string, options: GitHubReadOptions): Promise<T> {
     "X-GitHub-Api-Version": "2022-11-28",
   });
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetchImpl(url, {
-    method: "GET",
-    headers,
-    redirect: "error",
-  });
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers,
+      redirect: "error",
+    });
+  } catch {
+    throw new GitHubReadError("network_failure", "GitHub read request could not be completed.");
+  }
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
-      throw new Error("GitHub denied the read request. Check repository visibility, token permissions, and API rate limits.");
+      throw new GitHubReadError("permission_denied", "GitHub denied the read request. Check repository visibility, token permissions, and API rate limits.");
     }
     if (response.status === 404) {
-      throw new Error("GitHub repository or path was not found, or the token cannot access it.");
+      throw new GitHubReadError("not_found", "GitHub repository or path was not found, or the token cannot access it.");
     }
-    throw new Error(`GitHub read request failed with HTTP ${response.status}.`);
+    if (response.status === 429) {
+      throw new GitHubReadError("rate_limited", "GitHub rate limit reached. Retry after the rate limit resets.");
+    }
+    throw new GitHubReadError("upstream_failure", `GitHub read request failed with HTTP ${response.status}.`);
   }
 
   let body: string;
