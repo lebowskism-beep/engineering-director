@@ -13,10 +13,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: NEXT_PUBLIC_NEON_AUTH_URL
-        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
       - key: NEON_AUTH_BASE_URL
-        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
       - key: NEON_AUTH_JWKS_URL
-        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
       - key: NEON_AUTH_COOKIE_SECRET
         generateValue: true
