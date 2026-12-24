@@ -26,7 +26,7 @@ import {
 } from "../../src/mobile/api-client";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
 import { AgentWorkspace } from "./AgentWorkspace";
-import { withTimeout, SessionRestoreTimeoutError } from "../../src/mobile/session-restore.js";
+import { withTimeout } from "../../src/mobile/session-restore.js";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -201,17 +201,9 @@ export default function App() {
       } catch (caught) {
         if (active) {
           setError(messageFor(caught));
-          if (caught instanceof SessionRestoreTimeoutError) {
-            setScreen("session-error");
-          } else {
-            let hasSavedSession = false;
-            try {
-              hasSavedSession = await withTimeout(authClient.hasSession(), 3_000, "Saved-session check timed out.");
-            } catch {
-              // Keep the original restoration error.
-            }
-            setScreen(hasSavedSession ? "session-error" : "signed-out");
-          }
+          // A failed token read is an unknown session state. Do not perform a second
+          // SecureStore read or clear credentials based on an inconclusive failure.
+          setScreen("session-error");
         }
         return;
       }
