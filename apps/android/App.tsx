@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -152,6 +152,8 @@ export default function App() {
   const [selectedWorkspace, setSelectedWorkspace] = useState<MobileWorkspace | null>(null);
   const [agentStatus, setAgentStatus] = useState<string | null>(null);
   const [repositoryInput, setRepositoryInput] = useState("");
+  const tenantRequestRef = useRef(0);
+  const workspaceRequestRef = useRef(0);
 
   const getMobileAccessToken = useCallback(async () => authClient?.getAccessToken() ?? null, []);
 
@@ -160,7 +162,9 @@ export default function App() {
       setNotice("Sign-in is configured, but the application API URL is not. Add EXPO_PUBLIC_API_BASE_URL to this build.");
       return;
     }
+    const requestId = ++tenantRequestRef.current;
     const result = await apiClient.listTenants();
+    if (requestId !== tenantRequestRef.current) return;
     setTenants(result);
     const onlyTenant = result.length === 1 ? result[0]! : null;
     setSelectedTenant(onlyTenant);
@@ -171,7 +175,9 @@ export default function App() {
     } else if (result.length > 1) {
       setNotice("Choose an organization to continue.");
     } else if (onlyTenant) {
+      const workspaceRequestId = ++workspaceRequestRef.current;
       const available = await apiClient.listWorkspaces(onlyTenant.tenantId);
+      if (requestId !== tenantRequestRef.current || workspaceRequestId !== workspaceRequestRef.current) return;
       setWorkspaces(available);
       setNotice(available.length === 0
         ? "Your personal organization is ready. Add a GitHub repository below to create your first workspace."
@@ -257,14 +263,21 @@ export default function App() {
 
   const selectTenant = useCallback(async (tenant: MobileTenant) => {
     if (!apiClient) return;
+    const requestId = ++tenantRequestRef.current;
+    const workspaceRequestId = ++workspaceRequestRef.current;
     setBusy(true);
     setError(null);
     setNotice(null);
     setSelectedTenant(tenant);
     setSelectedWorkspace(null);
+    setWorkspaces([]);
     setAgentStatus(null);
     try {
       const result = await apiClient.listWorkspaces(tenant.tenantId);
+      if (requestId !== tenantRequestRef.current || workspaceRequestId !== workspaceRequestRef.current) return;
+      if (result.some((workspace) => workspace.tenantId !== tenant.tenantId)) {
+        throw new Error("The server returned a workspace outside the selected organization.");
+      }
       setWorkspaces(result);
       setNotice(result.length === 0
         ? "This organization has no active workspaces yet."
@@ -272,7 +285,7 @@ export default function App() {
     } catch (caught) {
       setError(messageFor(caught));
     } finally {
-      setBusy(false);
+      if (requestId === tenantRequestRef.current) setBusy(false);
     }
   }, []);
 
@@ -307,6 +320,11 @@ export default function App() {
 
   const selectWorkspace = useCallback(async (workspace: MobileWorkspace) => {
     if (!authClient || !selectedTenant || !apiBaseUrl) return;
+    if (workspace.tenantId !== selectedTenant.tenantId || !workspaces.some((item) => item.workspaceId === workspace.workspaceId && item.tenantId === selectedTenant.tenantId)) {
+      setError("This workspace does not belong to the selected organization. Reload the organization and try again.");
+      return;
+    }
+    const requestId = ++workspaceRequestRef.current;
     setBusy(true);
     setError(null);
     setSelectedWorkspace(workspace);
@@ -322,14 +340,19 @@ export default function App() {
         fetch: expoFetch,
       });
       await agent.health();
-      setAgentStatus("Connected. The server accepted the authenticated workspace scope.");
+      if (requestId === workspaceRequestRef.current) {
+        setAgentStatus("Connected. The server accepted the authenticated workspace scope.");
+      }
     } catch (caught) {
-      setAgentStatus(null);
-      setError(messageFor(caught));
+      if (requestId === workspaceRequestRef.current) {
+        setSelectedWorkspace(null);
+        setAgentStatus(null);
+        setError(messageFor(caught));
+      }
     } finally {
-      setBusy(false);
+      if (requestId === workspaceRequestRef.current) setBusy(false);
     }
-  }, [selectedTenant]);
+  }, [selectedTenant, workspaces]);
 
   const subtitle = useMemo(() => {
     if (screen === "checking") return "Restoring secure session";
@@ -385,6 +408,7 @@ export default function App() {
               ) : tenants.map((tenant) => (
                 <Pressable
                   key={tenant.tenantId}
+                  disabled={busy}
                   onPress={() => void selectTenant(tenant)}
                   style={[styles.listItem, selectedTenant?.tenantId === tenant.tenantId && styles.selectedItem]}
                 >
@@ -405,6 +429,7 @@ export default function App() {
                 ) : workspaces.map((workspace) => (
                   <Pressable
                     key={workspace.workspaceId}
+                    disabled={busy}
                     onPress={() => void selectWorkspace(workspace)}
                     style={[styles.listItem, selectedWorkspace?.workspaceId === workspace.workspaceId && styles.selectedItem]}
                   >
