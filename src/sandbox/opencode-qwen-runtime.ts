@@ -4,6 +4,7 @@ import {
   type SnapshotFileInput,
 } from "./workspace-snapshot-archive.js";
 import { workspaceFilePath } from "./workspace-path.js";
+import { containsHighConfidenceSecret } from "./isolated-node-tests.js";
 import { OPEN_WEIGHT_AGENT_MODEL_ID } from "../ai/open-weight-model-provider.js";
 
 export const OPENCODE_QWEN_CLI_VERSION = "2.6.7";
@@ -196,6 +197,23 @@ function getEnvironment(
     ED_OPENCODE_QWEN_PROVIDER_SPEND_CAP_CONFIRMED:
       process.env.ED_OPENCODE_QWEN_PROVIDER_SPEND_CAP_CONFIRMED,
   };
+}
+
+function isUnsafeWorkspacePath(path: string): boolean {
+  const segments = path.split("/").map((part) => part.toLowerCase());
+  return segments.some((part) =>
+    part === ".git" ||
+    part === ".ssh" ||
+    part === "node_modules" ||
+    part === ".opencode" ||
+    part === "opencode.json" ||
+    part === "opencode.jsonc" ||
+    part === ".env" ||
+    part.startsWith(".env.") ||
+    part === "id_rsa" ||
+    part === "id_ed25519" ||
+    /\\.(pem|key|p12|pfx|jks)$/i.test(part)
+  );
 }
 
 function validateTask(input: OpenCodeQwenTaskInput): void {
@@ -501,6 +519,30 @@ export async function runOpenCodeQwenTask(
       throw new OpenCodeQwenRuntimeError("OpenCode changed the local Git baseline or configured a remote; refusing to return an untrusted diff.");
     }
 
+    const changedPathsResult = await runBoundedCommand(sandbox, {
+      cmd: "bash",
+      args: [
+        "-lc",
+        "git add -N -- . && git diff --name-only --no-color HEAD -- .",
+      ],
+      cwd: projectRoot,
+    }, 15_000, input.signal);
+    if (changedPathsResult.exitCode !== 0) {
+      throw new OpenCodeQwenRuntimeError("The changed workspace paths could not be validated.");
+    }
+    const changedPathsText = await readBounded(changedPathsResult, "stdout", 32_000);
+    const changedPaths = changedPathsText.split("\\n").filter(Boolean);
+    if (changedPaths.length > 400 || changedPaths.some((path) => {
+      try {
+        workspaceFilePath(input.repository, path);
+        return isUnsafeWorkspacePath(path);
+      } catch {
+        return true;
+      }
+    })) {
+      throw new OpenCodeQwenRuntimeError("OpenCode produced a sensitive, policy-overriding, or unsafe file path.");
+    }
+
     const diffResult = await runBoundedCommand(sandbox, {
       cmd: "bash",
       args: [
@@ -513,6 +555,9 @@ export async function runOpenCodeQwenTask(
       throw new OpenCodeQwenRuntimeError("The isolated workspace diff could not be collected.");
     }
     const diff = await readBounded(diffResult, "stdout", OPENCODE_QWEN_MAX_DIFF_BYTES);
+    if (containsHighConfidenceSecret(diff)) {
+      throw new OpenCodeQwenRuntimeError("The OpenCode diff contains a high-confidence credential pattern and cannot be returned.");
+    }
 
     return {
       engine: "opencode",
