@@ -189,6 +189,35 @@ describe("tenant API", () => {
     });
   });
 
+  it("returns a diagnostic server error if first-tenant provisioning does not produce an active membership", async () => {
+    mocks.client.query
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    const response = await POST(request("POST"));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/^The organization could not be created\. Reference: /),
+    });
+    expect(mocks.createTenantForUser).toHaveBeenCalledOnce();
+  });
+
+  it("does not report named organization creation as successful without the created membership", async () => {
+    mocks.client.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    const response = await POST(request("POST", {
+      body: JSON.stringify({ name: "Engineering Team" }),
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "request-123",
+      },
+    }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/^The organization could not be created\. Reference: /),
+    });
+  });
+
   it("rejects malformed JSON and oversized request bodies", async () => {
     const malformed = await POST(request("POST", {
       body: "{",
