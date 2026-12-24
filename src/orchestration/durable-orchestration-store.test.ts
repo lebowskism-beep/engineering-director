@@ -185,6 +185,7 @@ describe("durable orchestration store", () => {
       leaseToken: "60000000-0000-4000-8000-000000000006",
     });
     expect(result?.status).toBe("succeeded");
+    expect(result?.lease).toBeUndefined();
     expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
     expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = $10::uuid");
     expect(harness.query.mock.calls[2]?.[0]).toContain("lease_expires_at > now()");
@@ -285,6 +286,38 @@ describe("durable orchestration store", () => {
     expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
     expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = NULL");
     expect(harness.query.mock.calls[1]?.[0]).toContain("'lease_expired'");
+  });
+
+
+  it("renews only the current unexpired worker lease", async () => {
+    const token = "60000000-0000-4000-8000-000000000006";
+    const harness = createHarness([
+      access(),
+      { rows: [{ leaseExpiresAt: "2026-12-24T16:01:00.000Z" }], rowCount: 1 },
+    ]);
+    await expect(harness.store.renewTaskLease({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "worker-a", leaseToken: token, leaseDurationMs: 60_000,
+    })).resolves.toBe("2026-12-24T16:01:00.000Z");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_owner = $5");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = $6::uuid");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_expires_at > now()");
+    expect(harness.query.mock.calls[1]?.[1]).toEqual([
+      tenantId, workspaceId, orchestrationId,
+      "40000000-0000-4000-8000-000000000004",
+      "worker-a", token, 60_000,
+    ]);
+  });
+
+  it("does not revive an expired lease", async () => {
+    const harness = createHarness([access(), { rows: [], rowCount: 0 }]);
+    await expect(harness.store.renewTaskLease({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "worker-a",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
+    })).resolves.toBeNull();
   });
 
 });

@@ -65,12 +65,24 @@ export interface RecoverExpiredTaskLeasesInput {
   limit?: number;
 }
 
+export interface RenewTaskLeaseInput {
+  taskId: string;
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  workerId: string;
+  leaseToken: string;
+  leaseDurationMs?: number;
+}
+
 export interface DurableOrchestrationStore {
   create(input: CreateOrchestrationInput): Promise<void>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   recoverExpiredTaskLeases(input: RecoverExpiredTaskLeasesInput): Promise<string[]>;
+  renewTaskLease(input: RenewTaskLeaseInput): Promise<string | null>;
 }
 
 interface TaskRow {
@@ -438,6 +450,45 @@ export function createDurableOrchestrationStore(
       });
     },
 
+    async renewTaskLease(input): Promise<string | null> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId) || !isValidTenantId(input.taskId)) {
+        throw new Error("Task and orchestration IDs must be UUIDs.");
+      }
+      if (typeof input.workerId !== "string" || input.workerId.trim().length < 1 ||
+          input.workerId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(input.workerId)) {
+        throw new Error("Task lease renewal requires a valid worker ID.");
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.leaseToken)) {
+        throw new Error("Task lease renewal requires a valid lease token.");
+      }
+      const leaseDurationMs = input.leaseDurationMs ?? 60_000;
+      if (!Number.isInteger(leaseDurationMs) || leaseDurationMs < 1_000 || leaseDurationMs > 900_000) {
+        throw new RangeError("Task lease duration must be between 1000 and 900000 milliseconds.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const renewed = await client.query(
+          `UPDATE app.agent_tasks
+           SET lease_expires_at = now() + ($7::integer * interval '1 millisecond'),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid AND id = $4::uuid
+             AND status = 'running'
+             AND lease_owner = $5
+             AND lease_token = $6::uuid
+             AND lease_expires_at > now()
+           RETURNING lease_expires_at::text AS "leaseExpiresAt"`,
+          [
+            input.tenantId, input.workspaceId, input.orchestrationId, input.taskId,
+            input.workerId, input.leaseToken, leaseDurationMs,
+          ],
+        );
+        const expiresAt = (renewed.rows[0] as { leaseExpiresAt?: unknown } | undefined)?.leaseExpiresAt;
+        return typeof expiresAt === "string" ? expiresAt : null;
+      });
+    },
+
     async transitionTask(input): Promise<OrchestrationTask | null> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.orchestrationId) || !isValidTenantId(input.taskId)) {
@@ -461,8 +512,10 @@ export function createDurableOrchestrationStore(
         if (!row) return null;
         const current = mapTask(row);
         if (current.status !== input.expectedStatus) return null;
-        const updated = transitionTask(current, input.nextStatus);
-        if (!updated) return null;
+        const transitioned = transitionTask(current, input.nextStatus);
+        if (!transitioned) return null;
+        const updated = { ...transitioned };
+        delete updated.lease;
         if (input.errorCode !== undefined && input.errorCode.length > 100) {
           throw new RangeError("Task error code cannot exceed 100 characters.");
         }

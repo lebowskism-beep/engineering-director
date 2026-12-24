@@ -68,7 +68,9 @@ Subagents receive least-privilege task-scoped tools. Approval is enforced by the
 
 ### Observability and recovery
 
-Persist task transitions and bounded structured events. Capture agent role, model/provider, timing, token/usage metadata when available, retry reason, dependency status, workspace revision, diff reference, validation evidence, and final disposition. Do not log secrets or full prompts by default. Cancellation propagates to child tasks and execution adapters. Expired leases are reconciled; abandoned running tasks are marked interrupted and retried only when idempotency and workspace state are safe.
+Persist task transitions and bounded structured events. Capture agent role, model/provider, timing, token/usage metadata when available, retry reason, dependency status, workspace revision, diff reference, validation evidence, and final disposition. Do not log secrets or full prompts by default. Cancellation propagates to child tasks and execution adapters.
+
+Every running task has a bounded worker lease with an owner, random lease token, and expiry. Claims are atomic and concurrency-limited. Workers may renew only their own unexpired lease. Every result transition checks the current token and expiry, so a late worker cannot complete a task after lease loss. Expired leases are recovered with row locking and marked timed-out; retry remains a separate, bounded decision because not every task is safe to repeat. Worker adapters must check lease ownership before publishing external side effects or workspace changes.
 
 ### User experience
 
@@ -92,6 +94,7 @@ The primary chat remains the dominant interface. The Director narrates meaningfu
 - Tenant and workspace boundaries are enforced for every task and result.
 - Every task has a role, policy decision, model/provider record, provenance, and bounded result.
 - Cancellation and timeout propagate and leave no active child execution.
+- A worker cannot renew or complete a task after its lease expires or another worker owns the current token.
 - Retries are bounded, idempotent, and do not duplicate side effects.
 - Conflicting write scopes are serialized or rejected.
 - Free-only tasks cannot route to paid providers under any failure path.
