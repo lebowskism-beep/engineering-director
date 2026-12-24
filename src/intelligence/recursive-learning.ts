@@ -462,3 +462,26 @@ export function buildCaretakerPlan(
     };
   });
 }
+
+
+export function validateInsightAgainstSnapshot(
+  insight: SynthesizedInsight,
+  snapshot: SnapshotManifest,
+): string[] {
+  const errors: string[] = [];
+  if (validateSnapshotManifest(snapshot).length > 0) errors.push("invalid_snapshot_manifest");
+  if (insight.tenantId !== snapshot.tenantId || insight.projectId !== snapshot.projectId) {
+    errors.push("insight_snapshot_scope_mismatch");
+  }
+  if (insight.inputSnapshotId !== snapshot.snapshotId) errors.push("insight_snapshot_id_mismatch");
+  const availableSources = new Set(snapshot.sourceRecordIds);
+  for (const item of insight.evidence) {
+    if (!availableSources.has(item.sourceId)) errors.push(`evidence_not_in_input_snapshot:${item.sourceId}`);
+    if (!Number.isFinite(Date.parse(item.observedAt))) errors.push(`invalid_evidence_timestamp:${item.sourceId}`);
+  }
+  if (insight.priorInsightIds.includes(insight.id)) errors.push("insight_lineage_cycle");
+  if (new Set(insight.priorInsightIds).size !== insight.priorInsightIds.length) {
+    errors.push("duplicate_prior_insight_lineage");
+  }
+  return [...new Set(errors)];
+}
