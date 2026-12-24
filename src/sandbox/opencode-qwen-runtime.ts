@@ -80,11 +80,8 @@ export interface OpenCodeQwenSandbox {
     cmd: string;
     args: string[];
     cwd: string;
-    timeoutMs: number;
-    signal?: AbortSignal;
   }): Promise<OpenCodeQwenCommandResult>;
   stop(): Promise<unknown>;
-  delete(): Promise<unknown>;
 }
 
 export interface OpenCodeQwenDependencies {
@@ -95,7 +92,6 @@ export interface OpenCodeQwenDependencies {
     resources: { vcpus: 1 };
     image: "vercel/sandbox/universal";
     networkPolicy: NetworkPolicy;
-    signal?: AbortSignal;
   }) => Promise<OpenCodeQwenSandbox>;
 }
 
@@ -313,7 +309,6 @@ async function createVercelSandbox(options: {
   resources: { vcpus: 1 };
   image: "vercel/sandbox/universal";
   networkPolicy: NetworkPolicy;
-  signal?: AbortSignal;
 }): Promise<OpenCodeQwenSandbox> {
   const sandbox = await Sandbox.create(options as Parameters<typeof Sandbox.create>[0]);
   return sandbox as unknown as OpenCodeQwenSandbox;
