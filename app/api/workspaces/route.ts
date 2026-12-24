@@ -13,9 +13,13 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
 }
 const IDEMPOTENCY_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function sameOrigin(request: Request): boolean {
+function sameOriginOrNativeBearer(request: Request): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  if (!origin) {
+    // Native clients have no browser origin. Accept only verified bearer-token
+    // requests; cookie-authenticated cross-origin requests remain rejected.
+    return /^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+  }
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
@@ -120,7 +124,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!sameOrigin(request)) {
+  if (!sameOriginOrNativeBearer(request)) {
     return privateJson({ error: "This request was not accepted." }, { status: 403 });
   }
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
