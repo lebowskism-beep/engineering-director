@@ -1,7 +1,9 @@
 import { defineAgent } from "eve";
+import { createDynamicAgentModelSelection } from "../../lib/dynamic-model-selection.js";
 
 export default defineAgent({
-  model: "openai/gpt-5.4-mini",
+  model: createDynamicAgentModelSelection(),
+  tool: false,
   description: "Review project architecture, module boundaries, interfaces, dependencies, migration risks, and maintainability. Return concrete findings and alternatives.",
   defaultTools: false,
 });
