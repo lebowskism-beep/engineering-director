@@ -76,6 +76,21 @@ describe("createProjectPlanOrchestrationInput", () => {
     })).toThrow("Orchestration concurrency must be between 1 and 32.");
   });
 
+  it("rejects invalid or duplicate generated UUIDs", () => {
+    expect(() => createProjectPlanOrchestrationInput(plan, {
+      ...options,
+      orchestrationId: "not-a-uuid",
+      idFactory: () => "00000000-0000-4000-8000-000000000001",
+    })).toThrow("Orchestration and task identifiers must be UUIDs.");
+
+    let sequence = 0;
+    const duplicateId = "00000000-0000-4000-8000-000000000001";
+    expect(() => createProjectPlanOrchestrationInput(plan, {
+      ...options,
+      idFactory: () => sequence++ === 0 ? duplicateId : duplicateId,
+    })).toThrow("Orchestration and task identifiers must be unique UUIDs.");
+  });
+
   it("rejects empty phase acceptance criteria", () => {
     const invalidPlan = { ...plan, phases: [{ ...plan.phases[0], acceptanceCriteria: [] }] };
     expect(() => createProjectPlanOrchestrationInput(invalidPlan, options))
