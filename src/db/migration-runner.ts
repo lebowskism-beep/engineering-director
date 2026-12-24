@@ -48,7 +48,7 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     throw new Error("Database migrations are restricted to explicitly selected development or preview targets.");
   }
   if (!input.connectionString) {
-    throw new Error("POSTGRES_URL_NON_POOLING is required for database migrations.");
+    throw new Error("POSTGRES_URL_NON_POOLING or DATABASE_URL_UNPOOLED is required for database migrations.");
   }
 
   let parsed: URL;
