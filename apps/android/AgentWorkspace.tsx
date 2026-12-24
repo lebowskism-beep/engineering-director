@@ -159,8 +159,6 @@ function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
 }
 
 export function AgentWorkspace(props: Props) {
-  const { height: viewportHeight } = useWindowDimensions();
-  const transcriptHeight = Math.min(Math.max(Math.round(viewportHeight * 0.56), 320), 620);
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const activeSessionStorageKey = mobileSessionStorageKey(props.tenantId, props.workspaceId);
@@ -608,7 +606,7 @@ export function AgentWorkspace(props: Props) {
 
       <ScrollView
         ref={transcriptRef}
-        style={[styles.transcript, { height: transcriptHeight }]}
+        style={styles.transcript}
         contentContainerStyle={styles.transcriptContent}
         onContentSizeChange={followTranscript}
         onScroll={handleTranscriptScroll}
@@ -659,23 +657,27 @@ export function AgentWorkspace(props: Props) {
           ))}
         </View>
       ) : null}
-      <TextInput
-        accessibilityLabel="Message the engineering agent"
-        editable={!busy && submittingInteractionId === null}
-        multiline
-        placeholder="Tell the agent what to do…"
-        placeholderTextColor="#78879B"
-        value={draft}
-        onChangeText={setDraft}
-        style={styles.input}
-      />
-      <View style={styles.actions}>
-        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
-          <Text style={styles.sendText}>{busy ? "Working…" : "Send instruction"}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={!busy || !sessionId} onPress={() => void cancel()} style={[styles.cancelButton, (!busy || !sessionId) && styles.disabled]}>
-          <Text style={styles.cancelText}>Stop</Text>
-        </Pressable>
+      <View style={styles.composerRow}>
+        <TextInput
+          accessibilityLabel="Message the engineering agent"
+          editable={!busy && submittingInteractionId === null}
+          multiline
+          placeholder="Tell the agent what to do…"
+          placeholderTextColor="#78879B"
+          value={draft}
+          onChangeText={setDraft}
+          style={styles.input}
+        />
+        <View style={styles.composerActions}>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
+            <Text style={styles.sendText}>{busy ? "Working…" : "Send"}</Text>
+          </Pressable>
+          {busy ? (
+            <Pressable accessibilityRole="button" disabled={!sessionId} onPress={() => void cancel()} style={[styles.cancelButton, !sessionId && styles.disabled]}>
+              <Text style={styles.cancelText}>Stop</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       {busy ? <ActivityIndicator style={styles.spinner} color="#6F879B" /> : null}
       <NativeInteractionQueue
@@ -753,14 +755,14 @@ const styles = StyleSheet.create({
   screenshotCopy: { marginTop: 5, gap: 4 },
   screenshotName: { color: "#526879", fontSize: 9 },
   removeScreenshot: { color: "#69757E", fontSize: 10, fontWeight: "600" },
-  panel: { backgroundColor: "#FFFFFF", borderColor: "#E6EBEF", borderWidth: 1, borderRadius: 2, padding: 12, marginBottom: 12 },
+  panel: { flex: 1, minHeight: 0, backgroundColor: "#FFFFFF", borderColor: "#E6EBEF", borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 0 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, paddingHorizontal: 2 },
   headingCopy: { flex: 1 },
   title: { color: "#26333E", fontSize: 17, fontWeight: "700", letterSpacing: -0.3 },
   caption: { color: "#788590", fontSize: 11, marginTop: 4 },
   smallButton: { backgroundColor: "#FFFFFF", borderColor: "#E1E7EC", borderWidth: 1, borderRadius: 2, paddingHorizontal: 10, paddingVertical: 7 },
   smallButtonText: { color: "#40515F", fontSize: 11, fontWeight: "700" },
-  transcript: { minHeight: 320, maxHeight: 620, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#EDF0F2", backgroundColor: "#FFFFFF" },
+  transcript: { flex: 1, minHeight: 180, minHeight: 320, maxHeight: 620, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#EDF0F2", backgroundColor: "#FFFFFF" },
   transcriptContent: { paddingVertical: 18, paddingHorizontal: 14, gap: 14, flexGrow: 1 },
   empty: { color: "#788590", fontSize: 13, lineHeight: 20, paddingVertical: 10 },
   message: { backgroundColor: "#FFFFFF", borderColor: "transparent", borderWidth: 0, borderRadius: 2, padding: 14 },
@@ -771,7 +773,9 @@ const styles = StyleSheet.create({
   activityText: { color: "#89949D", fontSize: 11 },
   status: { color: "#788590", fontSize: 11, marginTop: 10 },
   error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#E0E7EC", borderWidth: 1, borderRadius: 2, minHeight: 108, maxHeight: 190, padding: 15, marginTop: 10, textAlignVertical: "top", fontSize: 15, lineHeight: 23 },
+  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 },
+  composerActions: { gap: 6, alignItems: "stretch" },
+  input: { flex: 1, minHeight: 48, maxHeight: 132, color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#E0E7EC", borderWidth: 1, borderRadius: 2, minHeight: 108, maxHeight: 190, padding: 15, marginTop: 10, textAlignVertical: "top", fontSize: 15, lineHeight: 23 },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
   sendButton: { flex: 1, backgroundColor: "#303A42", borderColor: "#303A42", borderWidth: 1, minHeight: 44, borderRadius: 2, alignItems: "center", justifyContent: "center" },
   sendText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
