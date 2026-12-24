@@ -121,7 +121,8 @@ describe("POST /api/vision/analyze", () => {
     });
     const response = await POST(oversized);
     expect(response.status).toBe(413);
-    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
