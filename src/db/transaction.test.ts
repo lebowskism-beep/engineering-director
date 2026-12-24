@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDatabaseTransactionRunner,
   createDatabaseContextTransactionRunner,
+  setDatabaseTransactionIdentityContext,
   createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
   getDatabaseDirectConnectionString,
@@ -126,6 +127,39 @@ describe("createDatabaseTransactionRunner", () => {
   });
 });
 
+
+describe("setDatabaseTransactionIdentityContext", () => {
+  it("replaces the transaction-local signed context without opening another transaction", async () => {
+    const { client } = createHarness();
+    const context = { kind: "tenant" as const, userSubject: "subject-a", tenantId: "10000000-0000-4000-8000-000000000001" };
+    const signed = { payload: '{"kind":"tenant"}', signature: "b".repeat(64) };
+    const signer = vi.fn(() => signed);
+
+    await setDatabaseTransactionIdentityContext(client, context, signer);
+
+    expect(signer).toHaveBeenCalledWith(context);
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenCalledWith(
+      "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+      [signed.payload, signed.signature],
+    );
+  });
+
+  it("does not issue SQL when the replacement context cannot be signed", async () => {
+    const { client } = createHarness();
+    const failure = new Error("signing configuration unavailable");
+    const signer = vi.fn(() => { throw failure; });
+
+    await expect(
+      setDatabaseTransactionIdentityContext(
+        client,
+        { kind: "subject", userSubject: "subject-a" },
+        signer,
+      ),
+    ).rejects.toBe(failure);
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
 
 describe("createDatabaseContextTransactionRunner", () => {
   beforeEach(() => { process.env.DATABASE_URL = connectionString; });

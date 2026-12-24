@@ -47,7 +47,7 @@ describe("signDatabaseIdentityContext", () => {
     );
   });
 
-  it("creates a subject-only context for membership discovery and bootstrap", () => {
+  it("creates a subject-only context for membership discovery", () => {
     const signed = signDatabaseIdentityContext(
       { kind: "subject", userSubject: "subject-a" },
       { env, nowSeconds: 1_800_000_000 },

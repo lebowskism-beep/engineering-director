@@ -150,6 +150,26 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
 }
 
 
+/**
+ * Installs a newly signed identity context on an existing transaction.
+ *
+ * This is used when a subject-only transaction resolves and verifies an
+ * active tenant membership, then needs to narrow subsequent statements to
+ * that tenant without opening a second transaction.
+ */
+export async function setDatabaseTransactionIdentityContext(
+  client: DatabaseTransactionClient,
+  context: DatabaseIdentityContext,
+  signContext: (context: DatabaseIdentityContext) => SignedDatabaseContext =
+    signDatabaseIdentityContext,
+): Promise<void> {
+  const signed = signContext(context);
+  await client.query(
+    "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+    [signed.payload, signed.signature],
+  );
+}
+
 export function createDatabaseContextTransactionRunner(
   poolFactory: PoolFactory,
   signContext: (context: DatabaseIdentityContext) => SignedDatabaseContext =
@@ -165,10 +185,7 @@ export function createDatabaseContextTransactionRunner(
     // fails without consuming a database connection.
     const signed = signContext(context);
     return run(async (client) => {
-      await client.query(
-        "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
-        [signed.payload, signed.signature],
-      );
+      await setDatabaseTransactionIdentityContext(client, context, () => signed);
       return work(client);
     }, options);
   };
