@@ -96,14 +96,14 @@ const VALID_CAPABILITIES = new Set<RequiredCapability>([
 function validScoreMap<T extends string>(values: Partial<Record<T, number>>): boolean {
   return values !== null && typeof values === "object" && !Array.isArray(values) &&
     Object.values(values).every((value) =>
-      value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1),
+      value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1),
     );
 }
 
 function validCountMap<T extends string>(values: Partial<Record<T, number>>): boolean {
   return values !== null && typeof values === "object" && !Array.isArray(values) &&
     Object.values(values).every((value) =>
-      value === undefined || (Number.isSafeInteger(value) && value >= 0),
+      value === undefined || (typeof value === "number" && Number.isSafeInteger(value) && value >= 0),
     );
 }
 
