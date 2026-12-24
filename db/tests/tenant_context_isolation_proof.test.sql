@@ -284,6 +284,101 @@ END;
 $assert_tampered_context$;
 RESET ROLE;
 
+-- A correctly signed envelope with the wrong audience must still be rejected.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'aud', 'different-service',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_wrong_audience$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'wrong-audience signed context exposed protected rows';
+  END IF;
+END;
+$assert_wrong_audience$;
+RESET ROLE;
+
+-- A correctly signed but expired envelope must be rejected.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', (extract(epoch FROM clock_timestamp())::bigint - 600)::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint - 300)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_expired_context$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'expired signed context exposed protected rows';
+  END IF;
+END;
+$assert_expired_context$;
+RESET ROLE;
+
+-- Malformed JSON with a valid MAC must fail closed rather than escaping the
+-- verifier's exception boundary.
+SELECT set_config('app.context_payload', '{', true);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_malformed_context$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'malformed signed context exposed protected rows';
+  END IF;
+END;
+$assert_malformed_context$;
+RESET ROLE;
+
 -- Restore a valid tenant A signature, revoke membership, and prove that the
 -- same still-unexpired envelope no longer grants access.
 SELECT set_config(
