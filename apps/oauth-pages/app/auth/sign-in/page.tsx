@@ -4,6 +4,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authClient } from "../../../lib/auth-client";
 
 type AuthMode = "sign-in" | "sign-up";
+type AuthPhase = "account creation" | "session lookup" | "authorization continuation" | "sign-in";
+
+function describeFailure(error: unknown): string {
+  if (error instanceof Error) {
+    const detail = error.message.trim().slice(0, 180);
+    return detail ? `${error.name}: ${detail}` : error.name;
+  }
+  return "An unexpected non-Error value was thrown.";
+}
 
 export default function OAuthSignInPage() {
   const [mode, setMode] = useState<AuthMode>("sign-in");
@@ -46,6 +55,7 @@ export default function OAuthSignInPage() {
     setError(null);
     setMessage(null);
     setBusy(true);
+    let phase: AuthPhase = mode === "sign-up" ? "account creation" : "sign-in";
     try {
       if (mode === "sign-up") {
         const result = await authClient.signUp.email({
@@ -57,8 +67,10 @@ export default function OAuthSignInPage() {
           setError(result.error.message || "Account creation failed.");
           return;
         }
+        phase = "session lookup";
         const session = await authClient.getSession();
         if (session.data?.user) {
+          phase = "authorization continuation";
           const continuation = await authClient.oauth2.continue({ selected: true });
           if (continuation.error) setError("Your account was created, but this authorization request expired. Return to the app and try again.");
         } else {
@@ -75,11 +87,13 @@ export default function OAuthSignInPage() {
         return;
       }
       if (!result.data?.redirect) {
+        phase = "authorization continuation";
         const continuation = await authClient.oauth2.continue({ selected: true });
         if (continuation.error) setError("Your sign-in succeeded, but this authorization request expired. Return to the app and try again.");
       }
-    } catch {
-      setError(mode === "sign-up" ? "Unable to create an account right now. Please try again." : "Unable to sign in right now. Please try again.");
+    } catch (caught) {
+      const action = mode === "sign-up" ? "Sign-up" : "Sign-in";
+      setError(`${action} failed during ${phase}. ${describeFailure(caught)}`);
     } finally {
       setBusy(false);
     }
