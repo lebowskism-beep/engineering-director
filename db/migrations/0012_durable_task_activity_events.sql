@@ -68,8 +68,8 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  event_actor_kind := CASE WHEN OLD.lease_owner IS NOT NULL THEN 'worker' ELSE 'system' END;
-  event_actor_ref := CASE WHEN OLD.lease_owner IS NOT NULL THEN OLD.lease_owner ELSE NULL END;
+  event_actor_kind := CASE WHEN COALESCE(NEW.lease_owner, OLD.lease_owner) IS NOT NULL THEN 'worker' ELSE 'system' END;
+  event_actor_ref := COALESCE(NEW.lease_owner, OLD.lease_owner);
   event_summary := CASE NEW.status
     WHEN 'ready' THEN 'Task ready for execution'
     WHEN 'running' THEN 'Task execution started'
