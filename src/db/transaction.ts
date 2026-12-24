@@ -51,6 +51,26 @@ export function getDatabaseConnectionString(
   return connectionString;
 }
 
+/** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
+export function getDatabaseDirectConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const connectionString = env.DATABASE_URL_UNPOOLED;
+  if (!connectionString) {
+    throw new Error("Database advisory locks require DATABASE_URL_UNPOOLED.");
+  }
+  let parsed: URL;
+  try { parsed = new URL(connectionString); }
+  catch { throw new Error("The direct PostgreSQL connection URL is invalid."); }
+  if (
+    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
+    !parsed.hostname || !parsed.username || !parsed.password ||
+    parsed.hostname.toLowerCase().includes("-pooler")
+  ) {
+    throw new Error("Database advisory locks require a valid direct, non-pooled PostgreSQL connection.");
+  }
+  return connectionString;
+}
 function validateTimeout(name: string, value: number): number {
   if (!Number.isInteger(value) || value < 1 || value > MAX_TIMEOUT_MS) {
     throw new RangeError(`${name} must be an integer between 1 and ${MAX_TIMEOUT_MS}.`);
@@ -154,7 +174,7 @@ export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
     if (lockKey.length < 1 || lockKey.length > 200) {
       throw new RangeError("lockKey must contain between 1 and 200 characters.");
     }
-    const connectionString = getDatabaseConnectionString();
+    const connectionString = getDatabaseDirectConnectionString();
     const pool = poolFactory(connectionString);
     let client: DatabaseTransactionClient | undefined;
     let acquired = false;
