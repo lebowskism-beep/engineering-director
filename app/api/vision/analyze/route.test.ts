@@ -5,8 +5,7 @@ const mocks = vi.hoisted(() => ({
   findActiveTenantMembership: vi.fn(),
   isValidTenantId: vi.fn(),
   withDatabaseTransaction: vi.fn(),
-  createLocalAgentModelSelection: vi.fn(),
-  probeOllamaModel: vi.fn(),
+  createOpenRouterAgentModelSelection: vi.fn(),
   generateText: vi.fn(),
 }));
 
@@ -20,11 +19,8 @@ vi.mock("../../../../src/db/tenant-memberships", () => ({
 vi.mock("../../../../src/db/transaction", () => ({
   withDatabaseTransaction: mocks.withDatabaseTransaction,
 }));
-vi.mock("../../../../src/ai/local-model-provider", () => ({
-  createLocalAgentModelSelection: mocks.createLocalAgentModelSelection,
-}));
-vi.mock("../../../../src/ai/local-model-runtime", () => ({
-  probeOllamaModel: mocks.probeOllamaModel,
+vi.mock("../../../../src/ai/openrouter-model-provider", () => ({
+  createOpenRouterAgentModelSelection: mocks.createOpenRouterAgentModelSelection,
 }));
 vi.mock("ai", () => ({
   generateText: mocks.generateText,
@@ -58,19 +54,11 @@ function request(body: unknown = {
 }
 
 describe("POST /api/vision/analyze", () => {
-  const previousRouting = process.env.ENGINEERING_DIRECT_MODEL_ROUTING;
-  const previousBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
-  const previousModelId = process.env.ED_LOCAL_MODEL_ID;
-  const previousModelProvider = process.env.ED_LOCAL_MODEL_PROVIDER;
-  const previousContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
+  const previousApiKey = process.env.OPENROUTER_API_KEY;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "local";
-    process.env.ED_LOCAL_MODEL_BASE_URL = "http://127.0.0.1:11434";
-    process.env.ED_LOCAL_MODEL_ID = "local-vision-test";
-    process.env.ED_LOCAL_MODEL_PROVIDER = "ollama";
-    process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = "8192";
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
     mocks.isValidTenantId.mockReturnValue(true);
     mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
@@ -81,25 +69,13 @@ describe("POST /api/vision/analyze", () => {
       userSubject: USER_SUBJECT,
       role: "owner",
     });
-    mocks.createLocalAgentModelSelection.mockReturnValue({ model: {} });
-    mocks.probeOllamaModel.mockResolvedValue({
-      ok: true,
-      capabilities: ["vision", "tools"],
-    });
+    mocks.createOpenRouterAgentModelSelection.mockReturnValue({ model: {} });
     mocks.generateText.mockResolvedValue({ text: "Visible evidence: a sample error." });
   });
 
   afterEach(() => {
-    if (previousRouting === undefined) delete process.env.ENGINEERING_DIRECT_MODEL_ROUTING;
-    else process.env.ENGINEERING_DIRECT_MODEL_ROUTING = previousRouting;
-    if (previousBaseUrl === undefined) delete process.env.ED_LOCAL_MODEL_BASE_URL;
-    else process.env.ED_LOCAL_MODEL_BASE_URL = previousBaseUrl;
-    if (previousModelId === undefined) delete process.env.ED_LOCAL_MODEL_ID;
-    else process.env.ED_LOCAL_MODEL_ID = previousModelId;
-    if (previousModelProvider === undefined) delete process.env.ED_LOCAL_MODEL_PROVIDER;
-    else process.env.ED_LOCAL_MODEL_PROVIDER = previousModelProvider;
-    if (previousContextWindow === undefined) delete process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
-    else process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = previousContextWindow;
+    if (previousApiKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previousApiKey;
   });
 
   it("authorizes the selected workspace and returns analysis from the configured local vision model", async () => {
@@ -112,10 +88,7 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(
       expect.anything(), TENANT_ID, USER_SUBJECT,
     );
-    expect(mocks.probeOllamaModel).toHaveBeenCalledWith(expect.objectContaining({
-      baseUrl: "http://127.0.0.1:11434",
-      model: "local-vision-test",
-    }));
+    expect(mocks.createOpenRouterAgentModelSelection).toHaveBeenCalledOnce();
     expect(mocks.generateText).toHaveBeenCalledOnce();
     const generation = mocks.generateText.mock.calls[0]?.[0];
     expect(generation.messages[0].content[0].text).toContain("untrusted data");
@@ -177,35 +150,26 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("reports incomplete local vision configuration as unavailable even when text uses OpenRouter", async () => {
-    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
-    delete process.env.ED_LOCAL_MODEL_PROVIDER;
+  it("reports missing free-model credentials as unavailable without contacting a provider", async () => {
+    delete process.env.OPENROUTER_API_KEY;
     const response = await POST(request());
     expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({ code: "local_vision_unavailable" });
-    expect(mocks.createLocalAgentModelSelection).not.toHaveBeenCalled();
-    expect(mocks.probeOllamaModel).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({ code: "vision_provider_unavailable" });
+    expect(mocks.createOpenRouterAgentModelSelection).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("uses local vision when the text agent is routed through OpenRouter", async () => {
-    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
+  it("uses the free OpenRouter image-capable router for screenshot analysis", async () => {
     const response = await POST(request());
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       analysis: "Visible evidence: a sample error.",
     });
-    expect(mocks.createLocalAgentModelSelection).toHaveBeenCalledOnce();
-    expect(mocks.probeOllamaModel).toHaveBeenCalledOnce();
+    expect(mocks.createOpenRouterAgentModelSelection).toHaveBeenCalledOnce();
     expect(mocks.generateText).toHaveBeenCalledOnce();
-  });
-
-  it("requires both local vision and tool capabilities", async () => {
-    mocks.probeOllamaModel.mockResolvedValue({ ok: true, capabilities: ["vision"] });
-    const response = await POST(request());
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({ code: "vision_capability_unavailable" });
-    expect(mocks.generateText).not.toHaveBeenCalled();
+    const generation = mocks.generateText.mock.calls[0]?.[0];
+    expect(generation.model).toBeDefined();
+    expect(generation.messages[0].content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
   });
 
   it("does not expose provider errors or screenshot contents", async () => {
