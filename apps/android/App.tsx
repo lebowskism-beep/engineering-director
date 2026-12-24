@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   SafeAreaView,
   TextInput,
@@ -354,6 +355,34 @@ export default function App() {
     }
   }, [selectedTenant, repositoryInput]);
 
+  const deleteWorkspace = useCallback((workspace: MobileWorkspace) => {
+    if (!apiClient || !selectedTenant || (selectedTenant.role !== "owner" && selectedTenant.role !== "admin")) return;
+    Alert.alert(
+      "Delete workspace?",
+      `Archive ${workspace.repositoryUrl.replace("https://github.com/", "")}? Saved history and audit records will be retained, but the workspace will no longer accept new work.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete workspace",
+          style: "destructive",
+          onPress: () => {
+            setBusy(true);
+            setError(null);
+            void apiClient.deleteWorkspace(selectedTenant.tenantId, workspace.workspaceId)
+              .then(() => {
+                setWorkspaces((current) => current.filter((item) => item.workspaceId !== workspace.workspaceId));
+                if (selectedWorkspace?.workspaceId === workspace.workspaceId) setSelectedWorkspace(null);
+                setAgentStatus(null);
+                setNotice("Workspace archived. Its saved history and audit records were retained.");
+              })
+              .catch((caught) => setError(messageFor(caught)))
+              .finally(() => setBusy(false));
+          },
+        },
+      ],
+    );
+  }, [apiClient, selectedTenant, selectedWorkspace]);
+
   const selectWorkspace = useCallback(async (workspace: MobileWorkspace) => {
     if (!authClient || !selectedTenant || !apiBaseUrl) return;
     if (workspace.tenantId !== selectedTenant.tenantId || !workspaces.some((item) => item.workspaceId === workspace.workspaceId && item.tenantId === selectedTenant.tenantId)) {
@@ -502,18 +531,24 @@ export default function App() {
                 {workspaces.length === 0 ? (
                   <Text style={styles.panelText}>No active workspaces yet. Add a GitHub repository to create your first workspace.</Text>
                 ) : workspaces.map((workspace) => (
-                  <Pressable
-                    key={workspace.workspaceId}
-                    disabled={busy}
-                    onPress={() => void selectWorkspace(workspace)}
-                    style={[styles.listItem, selectedWorkspace?.workspaceId === workspace.workspaceId && styles.selectedItem]}
-                  >
-                    <View style={styles.listCopy}>
-                      <Text style={styles.listTitle}>{workspace.repositoryUrl || "Workspace"}</Text>
-                      <Text style={styles.listMeta}>{workspace.role} · active</Text>
-                    </View>
-                    <Text style={styles.chevron}>›</Text>
-                  </Pressable>
+                  <View key={workspace.workspaceId} style={styles.workspaceRow}>
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => void selectWorkspace(workspace)}
+                      style={[styles.listItem, styles.workspaceSelect, selectedWorkspace?.workspaceId === workspace.workspaceId && styles.selectedItem]}
+                    >
+                      <View style={styles.listCopy}>
+                        <Text style={styles.listTitle}>{workspace.repositoryUrl || "Workspace"}</Text>
+                        <Text style={styles.listMeta}>{workspace.role} · active</Text>
+                      </View>
+                      <Text style={styles.chevron}>›</Text>
+                    </Pressable>
+                    {(selectedTenant.role === "owner" || selectedTenant.role === "admin") ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Delete workspace ${workspace.repositoryUrl}`} disabled={busy} onPress={() => deleteWorkspace(workspace)} style={styles.deleteWorkspaceButton}>
+                        <Text style={styles.deleteWorkspaceText}>Delete</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ))}
                 <Text style={styles.inputLabel}>GitHub repository</Text>
                 <TextInput
@@ -583,6 +618,10 @@ const styles = StyleSheet.create({
   warning: { color: "#8A7755", fontSize: 12, lineHeight: 18, marginBottom: 12 },
   inputLabel: { color: "#40515F", fontSize: 12, fontWeight: "700", marginTop: 14, marginBottom: 6 },
   input: { minHeight: 48, borderWidth: 1, borderColor: "#CAD4DC", borderRadius: 12, paddingHorizontal: 12, color: "#273541", backgroundColor: "#FFFFFF", fontSize: 14 },
+  workspaceRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  workspaceSelect: { flex: 1 },
+  deleteWorkspaceButton: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9, borderWidth: 1, borderColor: "#D8A2A2" },
+  deleteWorkspaceText: { color: "#A33B3B", fontSize: 12, fontWeight: "700" },
   listItem: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#D3DAE0", marginTop: 8 },
   selectedItem: { borderColor: "#91A6B8", backgroundColor: "#F0F5F8", shadowColor: "#536879", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 1 },
   listCopy: { flex: 1 },
