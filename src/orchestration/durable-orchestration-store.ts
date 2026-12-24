@@ -1,5 +1,5 @@
 import { isValidTenantId } from "../db/tenant-memberships.js";
-import { findWorkspaceAccess } from "../db/workspaces.js";
+import { findWorkspaceAccess, getWorkspaceDatabaseRevisionState } from "../db/workspaces.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import type {
   OrchestrationTask,
@@ -25,6 +25,9 @@ export interface CreateOrchestrationInput {
   maxConcurrency: number;
   planVersion: string;
   tasks: OrchestrationTask[];
+  /** Optional transactional guard used when creating work against a stable repository snapshot. */
+  expectedRepository?: string;
+  requireStableWorkspace?: boolean;
 }
 
 export interface ClaimReadyTasksInput {
@@ -252,6 +255,15 @@ export function createDurableOrchestrationStore(
       ) {
         throw new Error("Orchestration configuration is outside supported bounds.");
       }
+      if (input.requireStableWorkspace === true &&
+          (typeof input.expectedRepository !== "string" ||
+            input.expectedRepository.trim().length === 0 || input.expectedRepository.length > 300)) {
+        throw new Error("Stable-workspace orchestration requires an expected repository.");
+      }
+      if (input.expectedRepository !== undefined &&
+          (typeof input.expectedRepository !== "string" || input.expectedRepository.trim().length === 0 || input.expectedRepository.length > 300)) {
+        throw new Error("Expected repository is invalid.");
+      }
       const graph: TaskGraph = { tasks: input.tasks };
       const graphErrors = validateTaskGraph(graph);
       if (graphErrors.length > 0) {
@@ -289,6 +301,20 @@ export function createDurableOrchestrationStore(
 
       await withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (input.requireStableWorkspace === true) {
+          // This row lock and the inserts share one transaction. Workspace
+          // operation acquisition cannot race between the stability check and
+          // queue creation.
+          const workspace = await getWorkspaceDatabaseRevisionState(
+            client, input.tenantId, input.workspaceId, input.userSubject,
+          );
+          if (!workspace.stable || workspace.leaseValid !== null) {
+            throw new Error("The selected workspace has an active or unresolved operation.");
+          }
+          if (workspace.repository !== input.expectedRepository) {
+            throw new Error("The plan repository must match the selected workspace repository.");
+          }
+        }
         await client.query(
           `INSERT INTO app.agent_orchestrations (
              id, tenant_id, workspace_id, requested_by_subject,
