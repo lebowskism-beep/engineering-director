@@ -209,7 +209,7 @@ export async function createWorkspaceForUser(
        tenant_id, actor_subject, workspace_id, event_type, details
      ) VALUES (
        $1::uuid, $2, $3::uuid, 'workspace.created',
-       jsonb_build_object('repositoryUrl', $4, 'requestKey', $5)
+       jsonb_build_object('repositoryUrl', $4::text, 'requestKey', $5::text)
      )`,
     [input.tenantId, input.userSubject, workspaceId, repositoryUrl, input.requestKey],
   );
