@@ -159,6 +159,8 @@ describe("isolated OpenCode + Qwen runtime", () => {
     expect(Object.keys(update.networkPolicy.allow)).toEqual(["openrouter.ai"]);
     expect(update.networkPolicy.allow["openrouter.ai"]?.[0]?.transform?.[0]?.headers.Authorization)
       .toBe(`Bearer ${environment.ED_OPEN_WEIGHT_OPENROUTER_API_KEY}`);
+    expect(update.networkPolicy.allow["openrouter.ai"]?.[0]?.transform?.[0]?.headers.Host)
+      .toBe("openrouter.ai");
 
     const install = harness.commands.find((command) => command.cmd === "npm");
     expect(install?.args).toContain("--prefix");
