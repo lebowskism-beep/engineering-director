@@ -394,6 +394,7 @@ export async function runOpenCodeQwenTask(
   const createSandbox = dependencies.createSandbox ?? createVercelSandbox;
   const projectPrefix = workspaceFilePath(input.repository, input.files[0]!.path).path.split("/").slice(0, 3).join("/");
   const sandboxRoot = "/vercel/sandbox/engineering-director";
+  const opencodeBinary = `${sandboxRoot}/.tools/opencode/node_modules/.bin/opencode`;
   const projectRoot = `${sandboxRoot}/${projectPrefix}`;
   const sandbox = await createSandbox({
     persistent: false,
@@ -425,7 +426,8 @@ export async function runOpenCodeQwenTask(
       cmd: "npm",
       args: [
         "install",
-        "--global",
+        "--prefix",
+        `${sandboxRoot}/.tools/opencode`,
         "--allow-scripts=@opencode/cli",
         `@opencode/cli@${OPENCODE_QWEN_CLI_VERSION}`,
       ],
@@ -459,7 +461,7 @@ export async function runOpenCodeQwenTask(
     }
 
     const execution = await runBoundedCommand(sandbox, {
-      cmd: "opencode",
+      cmd: opencodeBinary,
       args: [
         "run",
         "--auto",
