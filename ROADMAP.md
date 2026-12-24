@@ -55,10 +55,11 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 
 ## Current continuation checkpoint (2026-12-24)
 
-- Branch head: `aef3923e78a38e1bf250c52b50b8f374750d9c3a`.
+- Current branch/PR head: `696b88444ce406943f1c232973e2285d1ae3ff46` (documentation-only follow-up). The latest application-code head is `aef3923e78a38e1bf250c52b50b8f374750d9c3a`.
 - PR #31 is open and draft. Its head matches the branch. It remains unmerged.
-- Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on this exact head.
-- Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on this exact head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
+- Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on the latest application-code head.
+- Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on the latest application-code head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
+- CI for the current documentation-only branch head is queued; do not mark that head verified until those runs complete.
 - Browser and Android screenshot selection, preview/removal, authenticated upload, tenant/workspace authorization, local vision capability checks, and delivery of image-derived evidence into Eve are present in source. Route and input validation tests exist. Real local-model end-to-end verification remains outstanding.
 - The isolated Neon Preview branch `preview/feat/android-native-client-final` has migrations `0001` through `0009` applied, verified by a read-only query of `app.schema_migrations` on 2026-12-24. Migrations `0010` and `0011` remain unapplied. Vercel Preview environment variables are not configured. The private object-storage bucket exists but has not been exercised by application upload/read-back. No Preview deployment, storage write, or production change was performed.
 - The prior checkpoint below is historical and must not be used as current branch or CI evidence.
