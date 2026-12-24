@@ -202,6 +202,18 @@ describe("isolated OpenCode + Qwen runtime", () => {
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
   });
 
+  it("refuses credential-bearing prompts before creating a sandbox", async () => {
+    const harness = createHarness();
+    await expect(runOpenCodeQwenTask({
+      ...task,
+      prompt: "Use this token: ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+    }, {
+      environment,
+      createSandbox: harness.createSandbox,
+    })).rejects.toThrow(/prompt contains a high-confidence credential pattern/);
+    expect(harness.createSandbox).not.toHaveBeenCalled();
+  });
+
   it("does not allow the prompt to exceed the bounded request size", async () => {
     const harness = createHarness();
     await expect(runOpenCodeQwenTask({
