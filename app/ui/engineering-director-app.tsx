@@ -542,7 +542,7 @@ type WorkspaceOrchestrationTask = {
 
 type WorkspaceOrchestration = {
   id: string;
-  status: "queued" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
+  status: "queued" | "ready" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
   createdAt: string;
   startedAt?: string;
   completedAt?: string;
@@ -630,8 +630,12 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
                   <p className="orchestration-truncated">Showing 20 of {orchestration.taskCount} tasks.</p>
                 )}
               </div>
-              {orchestration.status === "queued" && (
-                <p className="orchestration-note">Persisted and waiting for a worker. No agent execution has started.</p>
+              {(orchestration.status === "queued" || orchestration.status === "ready") && (
+                <p className="orchestration-note">
+                  {orchestration.status === "ready"
+                    ? "Dependency-ready and waiting for a worker. No agent execution has started."
+                    : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
+                </p>
               )}
             </article>
           ))}

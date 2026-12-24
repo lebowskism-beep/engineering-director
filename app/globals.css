@@ -1065,3 +1065,5 @@ input:focus, select:focus, textarea:focus, .oauth-form input:focus,
   .orchestration-task { gap: 6px; grid-template-columns: 7px minmax(55px, 1fr) minmax(68px, auto) auto; }
   .orchestration-task-role, .orchestration-task-status { font-size: 10px; }
 }
+
+.state-ready > span, .task-ready { background: #8b9db0; }

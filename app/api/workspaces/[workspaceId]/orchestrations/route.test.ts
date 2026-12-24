@@ -52,6 +52,7 @@ describe("GET workspace orchestrations", () => {
       startedAt: null,
       completedAt: null,
       taskCount: 1,
+      runningTaskCount: 0,
       tasks: [{
         id: "40000000-0000-4000-8000-000000000004",
         role: "architect",
@@ -82,6 +83,30 @@ describe("GET workspace orchestrations", () => {
     expect(mocks.query.mock.calls[0][0]).toContain("orchestration.tenant_id = $1::uuid");
     expect(mocks.query.mock.calls[0][0]).toContain("orchestration.workspace_id = $2::uuid");
     expect(mocks.query.mock.calls[0][1]).toEqual([tenantId, workspaceId, 20, 10]);
+  });
+
+  it("does not label dependency-ready tasks as actively running", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [{
+      id: "30000000-0000-4000-8000-000000000003",
+      status: "running",
+      createdAt: "2026-12-24T12:00:00.000Z",
+      startedAt: null,
+      completedAt: null,
+      taskCount: 1,
+      runningTaskCount: 0,
+      tasks: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        role: "developer",
+        status: "ready",
+        attemptCount: 0,
+        maxAttempts: 2,
+      }],
+    }] });
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      orchestrations: [{ status: "ready", tasks: [{ status: "ready" }] }],
+    });
   });
 
   it("rejects unauthenticated requests before database access", async () => {
