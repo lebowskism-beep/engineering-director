@@ -728,7 +728,7 @@ function AgentConversation({
               hidden
             />
           </label>
-          <span className="muted">PNG, JPEG, WebP. Up to 3 images, 10 MB combined.</span>
+          <span className="muted">PNG, JPEG, WebP. Up to 3 images, 10 MB combined. Avoid passwords and API keys.</span>
         </div>
         {screenshots.length > 0 && (
           <div className="screenshot-previews">
