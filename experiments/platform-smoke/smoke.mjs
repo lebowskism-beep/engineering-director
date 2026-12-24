@@ -43,10 +43,6 @@ if (!baseUrl || !/^https:\/\//i.test(baseUrl)) {
   console.error("Set ED_BASE_URL to the HTTPS Preview origin.");
   process.exit(2);
 }
-if (!token) {
-  console.error("Set ED_ACCESS_TOKEN to a short-lived access token. The token is never printed.");
-  process.exit(2);
-}
 
 console.log("Engineering Director Preview API smoke test");
 console.log(`Target: ${new URL(baseUrl).origin}`);
@@ -61,6 +57,8 @@ try {
     const { response } = await request(path, { bearer: false });
     record(name, response.status === 401 ? "PASS" : "FAIL", `HTTP ${response.status}; expected 401`);
   }
+
+  if (!token) throw new Error("Authenticated checks require ED_ACCESS_TOKEN; unauthenticated authorization checks above can still run without it.");
 
   const tenantResult = await request("/api/tenants");
   const tenants = tenantResult.payload?.tenants;
