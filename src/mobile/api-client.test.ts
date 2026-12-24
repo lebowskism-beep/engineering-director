@@ -180,6 +180,43 @@ describe("Engineering Director mobile API client", () => {
     await expect(client.listTenants()).rejects.toThrow("invalid organization record");
   });
 
+  it("archives a workspace using a tenant-scoped bearer DELETE request", async () => {
+    const workspaceId = "20000000-0000-4000-8000-000000000002";
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({ workspaceId, status: "archived" }),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "fresh-jwt",
+      fetch,
+    });
+
+    await expect(client.deleteWorkspace("tenant-1", workspaceId)).resolves.toBeUndefined();
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe(`https://api.example.test/api/workspaces/${workspaceId}`);
+    expect(init?.method).toBe("DELETE");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fresh-jwt");
+    expect(new Headers(init?.headers).get("x-engineering-director-tenant")).toBe("tenant-1");
+  });
+
+  it("surfaces workspace deletion conflicts without hiding the server reason", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({ error: "This workspace has an active operation.", code: "workspace_busy" }, 409),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.deleteWorkspace("tenant-1", "workspace-1")).rejects.toMatchObject({
+      name: "MobileApiError",
+      message: "This workspace has an active operation.",
+      status: 409,
+      code: "workspace_busy",
+    });
+  });
+
   it("requires HTTPS outside local development", () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const options = { getAccessToken: async () => "jwt", fetch };
