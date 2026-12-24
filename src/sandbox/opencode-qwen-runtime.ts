@@ -454,7 +454,7 @@ export async function runOpenCodeQwenTask(
       cmd: "bash",
       args: [
         "-lc",
-        "git init -q && git add -A && git -c user.name='Engineering Director' -c user.email='engineering-director@localhost' commit -qm 'workspace baseline'",
+        "git init -q && git add -A && git -c user.name='Engineering Director' -c user.email='engineering-director@localhost' commit -qm 'workspace baseline' && git rev-parse HEAD",
       ],
       cwd: projectRoot,
     }, 15_000, input.signal);
@@ -463,6 +463,11 @@ export async function runOpenCodeQwenTask(
       throw new OpenCodeQwenRuntimeError(
         `The isolated workspace baseline could not be initialized: ${detail.slice(0, 1_000)}`,
       );
+    }
+
+    const baselineSha = (await readBounded(baseline, "stdout", 1_024)).trim();
+    if (!/^[a-f0-9]{40}$/.test(baselineSha)) {
+      throw new OpenCodeQwenRuntimeError("The isolated workspace baseline commit could not be verified.");
     }
 
     const execution = await runBoundedCommand(sandbox, {
@@ -483,6 +488,18 @@ export async function runOpenCodeQwenTask(
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
     const usage = parseOpenCodeQwenUsage(output);
+
+    const gitIntegrity = await runBoundedCommand(sandbox, {
+      cmd: "bash",
+      args: [
+        "-lc",
+        `test "$(git rev-parse HEAD)" = "${baselineSha}" && test -z "$(git remote)"`,
+      ],
+      cwd: projectRoot,
+    }, 15_000, input.signal);
+    if (gitIntegrity.exitCode !== 0) {
+      throw new OpenCodeQwenRuntimeError("OpenCode changed the local Git baseline or configured a remote; refusing to return an untrusted diff.");
+    }
 
     const diffResult = await runBoundedCommand(sandbox, {
       cmd: "bash",
