@@ -3,6 +3,7 @@ import {
   MAX_SCREENSHOT_COUNT,
   MAX_SCREENSHOT_BYTES,
   MAX_SCREENSHOT_TOTAL_BYTES,
+  MAX_SCREENSHOT_PIXELS,
   buildScreenshotAnalysisPrompt,
   buildScreenshotEvidenceMessage,
   hasLocalVisionCapability,
@@ -12,7 +13,8 @@ import {
 
 const png = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-  0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x0f, 0xa0, 0x00, 0x00, 0x0f, 0xa0,
 ]);
 
 describe("screenshot input validation", () => {
@@ -20,6 +22,21 @@ describe("screenshot input validation", () => {
     expect(validateScreenshotImages([{ mimeType: "image/png", bytes: png }])).toEqual([
       { mimeType: "image/png", bytes: png },
     ]);
+  });
+
+  it("rejects screenshots whose decoded pixel count exceeds the server limit", () => {
+    const oversized = new Uint8Array(png);
+    oversized[16] = 0x00; oversized[17] = 0x00; oversized[18] = 0x13; oversized[19] = 0x88;
+    expect(() => validateScreenshotImages([{ mimeType: "image/png", bytes: oversized }]))
+      .toThrow(/16 megapixels or smaller/);
+    expect(MAX_SCREENSHOT_PIXELS).toBe(16_000_000);
+  });
+
+  it("rejects truncated dimension headers instead of passing them to the decoder", () => {
+    expect(() => validateScreenshotImages([{
+      mimeType: "image/png",
+      bytes: png.subarray(0, 12),
+    }])).toThrow(/dimensions could not be validated/);
   });
 
   it("rejects an empty attachment list", () => {
