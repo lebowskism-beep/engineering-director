@@ -71,19 +71,19 @@ type Props = {
 
 const TERMINAL_TOKEN = /(\x1b\[[0-9;]*m|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60[^\x60]*\x60|\b(?:const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|true|false|null|undefined|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)\b|\b\d+(?:\.\d+)?\b|(?:https?:\/\/|\/)[^\s]+|\b(?:ERROR|WARN|WARNING|INFO|DEBUG|SUCCESS|FAILED|PASS)\b)/gi;
 function terminalColor(token: string): string {
-  if (/^(ERROR|FAILED)$/i.test(token)) return "#FF777F";
-  if (/^(WARN|WARNING)$/i.test(token)) return "#E8B96A";
-  if (/^(SUCCESS|PASS)$/i.test(token)) return "#79D6A5";
-  if (/^(INFO|DEBUG)$/i.test(token)) return "#79BFE8";
-  if (/^(const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)$/i.test(token)) return "#C49BFF";
-  if (/^(true|false|null|undefined)$/i.test(token)) return "#E6A5D7";
-  if (/^["'\x60]/.test(token)) return "#B7D98B";
-  if (/^\d/.test(token)) return "#E9BE78";
-  if (/^(https?:\/\/|\/)/.test(token)) return "#75C9D8";
+  if (/^(ERROR|FAILED)$/i.test(token)) return "#FF5F6D";
+  if (/^(WARN|WARNING)$/i.test(token)) return "#FFD75F";
+  if (/^(SUCCESS|PASS)$/i.test(token)) return "#5FFF87";
+  if (/^(INFO|DEBUG)$/i.test(token)) return "#5FD7FF";
+  if (/^(const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)$/i.test(token)) return "#D787FF";
+  if (/^(true|false|null|undefined)$/i.test(token)) return "#FF87D7";
+  if (/^["'\x60]/.test(token)) return "#A8FF60";
+  if (/^\d/.test(token)) return "#FFAF5F";
+  if (/^(https?:\/\/|\/)/.test(token)) return "#5FFFFF";
   return "";
 }
 function renderTerminalText(value: string, role: ChatLine["role"]) {
-  const baseColor = role === "user" ? "#8DD7F2" : role === "activity" ? "#91A5B2" : "#D6E3EB";
+  const baseColor = role === "user" ? "#5FD7FF" : role === "activity" ? "#FFD75F" : "#E8F1FF";
   return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
     <Text key={index} style={{ color: terminalColor(part) || baseColor }}>{part}</Text>
   ));
@@ -683,7 +683,8 @@ export function AgentWorkspace(props: Props) {
           blurOnSubmit={false}
           onSubmitEditing={() => void send()}
           placeholder="› Enter command or instruction…"
-          placeholderTextColor="#78879B"
+          placeholderTextColor="#8FB7CA"
+          selectionColor="#5FD7FF"
           value={draft}
           onChangeText={setDraft}
           style={styles.input}
@@ -790,19 +791,19 @@ const styles = StyleSheet.create({
   userMessage: { backgroundColor: "#15232C", borderColor: "#263B48", borderWidth: 1, borderRadius: 5, padding: 10 },
   activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
   messageRole: { fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 6, fontFamily: "monospace" },
-  userRole: { color: "#69C8F0" },
-  assistantRole: { color: "#82D9A8" },
-  activityRole: { color: "#E7B66C" },
-  messageText: { color: "#D6E3EB", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
-  activityText: { color: "#91A5B2", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
-  status: { color: "#83BFA1", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
-  error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  userRole: { color: "#5FD7FF" },
+  assistantRole: { color: "#7CFFB2" },
+  activityRole: { color: "#FFD75F" },
+  messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
+  activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
+  status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
+  error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },
   input: { flex: 1, minHeight: 44, color: "#E1EAF0", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 8, paddingVertical: 8, fontSize: 13, fontFamily: "monospace" },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
-  sendButton: { minWidth: 72, backgroundColor: "#245B46", borderColor: "#34775D", borderWidth: 1, minHeight: 42, borderRadius: 5, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  sendText: { color: "#E9FFF4", fontSize: 11, fontWeight: "900" },
+  sendButton: { minWidth: 72, backgroundColor: "#176B45", borderColor: "#35D98A", borderWidth: 1, minHeight: 42, borderRadius: 5, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  sendText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
   cancelButton: { backgroundColor: "#2A2021", borderColor: "#694448", borderWidth: 1, minHeight: 38, minWidth: 66, borderRadius: 5, alignItems: "center", justifyContent: "center" },
   cancelText: { color: "#F0C8CB", fontSize: 12, fontWeight: "800" },
   disabled: { opacity: 0.45 },
