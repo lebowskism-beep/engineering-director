@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 
 export type DatabaseIdentityContext =
   | { kind: "subject"; userSubject: string }
+  | { kind: "bootstrap"; userSubject: string }
   | {
       kind: "tenant";
       userSubject: string;
@@ -88,7 +89,7 @@ function readKeyring(env: Record<string, string | undefined>): {
 function validateContext(context: DatabaseIdentityContext): void {
   if (
     !context ||
-    (context.kind !== "subject" && context.kind !== "tenant") ||
+    (context.kind !== "subject" && context.kind !== "bootstrap" && context.kind !== "tenant") ||
     typeof context.userSubject !== "string" ||
     context.userSubject.length < 1 ||
     context.userSubject.length > 255 ||

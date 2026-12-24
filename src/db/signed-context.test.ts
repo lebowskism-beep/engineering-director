@@ -60,6 +60,20 @@ describe("signDatabaseIdentityContext", () => {
     expect(claims.workspace).toBeNull();
   });
 
+
+  it("creates a distinct bootstrap context for first-tenant provisioning", () => {
+    const signed = signDatabaseIdentityContext(
+      { kind: "bootstrap", userSubject: "subject-a" },
+      { env, nowSeconds: 1_800_000_000 },
+    );
+    const claims = JSON.parse(signed.payload) as Record<string, unknown>;
+
+    expect(claims.kind).toBe("bootstrap");
+    expect(claims.sub).toBe("subject-a");
+    expect(claims.tenant).toBeNull();
+    expect(claims.workspace).toBeNull();
+  });
+
   it("uses the active key while allowing an overlapping previous key in configuration", () => {
     const signed = signDatabaseIdentityContext(
       { kind: "subject", userSubject: "subject-a" },
