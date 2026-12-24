@@ -86,3 +86,22 @@ Inspection of the exact PR head confirms:
 - How user-only lookups (membership discovery and preferences) operate before a tenant is selected without granting broad cross-user visibility.
 
 These questions must be resolved with an executable PostgreSQL prototype and negative tests before adding production RLS policies.
+
+
+## Preview table-to-policy inventory
+
+The following classification comes from read-only inspection of the Preview `app` schema at migration level 0011. It records the row ownership dimensions, not a claim that workspace membership is a separate authorization boundary today.
+
+| Policy class | Tables | Required visibility rule |
+| --- | --- | --- |
+| Tenant-owned, workspace-associated | `agent_orchestrations`, `agent_sessions`, `agent_task_dependencies`, `agent_tasks`, `approvals`, `audit_events`, `caretaker_artifacts`, `caretaker_runs`, `knowledge_insights`, `knowledge_snapshots`, `model_candidate_evaluations`, `operations`, `project_memory_records`, `training_datasets`, `training_examples`, `training_experiments`, `workspace_snapshots`, `workspaces`, `workspace_creation_requests` | Tenant membership is the database row boundary. Preserve existing workspace predicates and relationship checks in application operations. Some rows, including audit and workspace-creation records, have nullable workspace identifiers. |
+| Tenant-owned, no workspace column | `quota_reservations`, `sprites_exec_output_chunks`, `sprites_exec_output_usage`, `sprites_exec_processes`, `sprites_exec_termination_outbox` | Tenant context is mandatory. Worker operations need explicit tenant-scoped capabilities; do not grant broad cross-tenant worker access by default. |
+| Subject-owned or bootstrap | `tenant_creation_requests`, `tenant_memberships`, `user_preferences` | User preferences and pre-tenant creation requests are scoped to the verified subject. Membership discovery must permit a subject to discover only their own memberships, while tenant member administration remains separately authorized. |
+| Membership-derived directory | `tenants` | A user may read a tenant only when they have active membership in it. Tenant creation is a distinct bootstrap capability. |
+| Migration-only | `schema_migrations` | No runtime read or write access. Migration identity only. |
+
+The planned migration 0012 activity-event table is not present in this Preview snapshot because Preview is still at 0011. Its intended row boundary is tenant plus workspace plus task/orchestration relationship. It must be included in the final policy inventory before migration 0012 is applied to Preview.
+
+### Important boundary distinction
+
+The `workspace_id` column is a data relationship and application selection scope. The inspected schema does not define a separate workspace-membership relation. Therefore the first RLS layer should enforce tenant isolation and subject ownership without accidentally treating an optional workspace claim as a new authorization system. Workspace-specific access continues to require the existing workspace validation and relational integrity checks. If product requirements later introduce workspace-specific membership, that is a separate schema and policy change.
