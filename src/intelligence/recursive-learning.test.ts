@@ -132,6 +132,8 @@ describe("recursive learning contracts", () => {
   it("requires provenance, rights clearance, privacy checks, and quality review for training examples", () => {
     const example: TrainingExample = {
       id: "example-1",
+      tenantId: "tenant-1",
+      projectId: "project-1",
       sourceCaseId: "case-1",
       provenance: [evidence],
       split: "train",
@@ -152,6 +154,8 @@ describe("recursive learning contracts", () => {
   it("rejects benchmark derivation and cross-split dataset lineage leakage", () => {
     const base: TrainingExample = {
       id: "train-1",
+      tenantId: "tenant-1",
+      projectId: "project-1",
       sourceCaseId: "case-train",
       provenance: [evidence],
       split: "train",
