@@ -179,6 +179,7 @@ export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
     let client: DatabaseTransactionClient | undefined;
     let acquired = false;
     let workFailed = false;
+    let workCompleted = false;
     try {
       client = await pool.connect();
       const result = await client.query(
@@ -189,6 +190,7 @@ export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
       if (!acquired) return { acquired: false };
       try {
         const value = await work();
+        workCompleted = true;
         return { acquired: true, value };
       } catch (error) {
         workFailed = true;
@@ -209,7 +211,7 @@ export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
       try {
         await pool.end();
       } catch (error) {
-        if (!workFailed) throw error;
+        if (!workFailed && !workCompleted) throw error;
       }
     }
   };
