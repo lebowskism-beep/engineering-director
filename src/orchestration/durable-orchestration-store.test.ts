@@ -85,7 +85,7 @@ describe("durable orchestration store", () => {
       id: orchestrationId, tenantId, workspaceId, userSubject,
       maxConcurrency: 2, planVersion: "v1",
       tasks: [task("40000000-0000-4000-8000-000000000004", { projectId: "other" })],
-    })).rejects.toThrow("Invalid orchestration task graph");
+    })).rejects.toThrow("invalid or outside the authorized workspace");
     await expect(harness.store.create({
       id: orchestrationId, tenantId, workspaceId, userSubject,
       maxConcurrency: 2, planVersion: "v1",
