@@ -84,9 +84,12 @@ describe("Agent Market", () => {
   it("stops waiting at the configured auction deadline", async () => {
     vi.useFakeTimers();
     try {
-      const resultPromise = runAgentAuction(task, [candidate("slow")], () =>
-        new Promise<null>(() => undefined),
-      , { timeoutMs: 100 });
+      const resultPromise = runAgentAuction(
+        task,
+        [candidate("slow")],
+        () => new Promise<null>(() => undefined),
+        { timeoutMs: 100 },
+      );
       await vi.advanceTimersByTimeAsync(100);
       const result = await resultPromise;
       expect(result.timedOut).toBe(true);
