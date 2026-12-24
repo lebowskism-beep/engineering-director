@@ -5,23 +5,34 @@ BEGIN;
 
 CREATE ROLE isolation_proof_owner
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+CREATE ROLE isolation_proof_key_owner
+  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 CREATE ROLE isolation_proof_runtime
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
 CREATE SCHEMA isolation_proof AUTHORIZATION CURRENT_USER;
-CREATE SCHEMA isolation_proof_private AUTHORIZATION isolation_proof_owner;
+CREATE SCHEMA isolation_proof_private AUTHORIZATION CURRENT_USER;
+CREATE SCHEMA isolation_proof_keys AUTHORIZATION isolation_proof_key_owner;
 CREATE EXTENSION pgcrypto WITH SCHEMA isolation_proof_private;
+GRANT USAGE ON SCHEMA isolation_proof_private TO isolation_proof_owner, isolation_proof_runtime;
+GRANT USAGE ON SCHEMA isolation_proof_keys TO isolation_proof_owner;
 
-CREATE TABLE isolation_proof_private.context_keys (
+CREATE TABLE isolation_proof_keys.context_keys (
   key_id text PRIMARY KEY,
-  signing_key bytea NOT NULL
+  signing_key bytea NOT NULL,
+  key_status text NOT NULL CHECK (key_status IN ('active', 'previous', 'retired')),
+  valid_until timestamptz
 );
-ALTER TABLE isolation_proof_private.context_keys OWNER TO isolation_proof_owner;
-INSERT INTO isolation_proof_private.context_keys (key_id, signing_key)
-VALUES ('active', convert_to('disposable-ci-only-signing-key', 'UTF8'));
-GRANT SELECT ON isolation_proof_private.context_keys TO isolation_proof_owner;
+ALTER TABLE isolation_proof_keys.context_keys OWNER TO isolation_proof_key_owner;
+INSERT INTO isolation_proof_keys.context_keys
+  (key_id, signing_key, key_status, valid_until)
+VALUES
+  ('active', convert_to('disposable-ci-only-signing-key', 'UTF8'), 'active', NULL),
+  ('previous', convert_to('disposable-ci-previous-key', 'UTF8'), 'previous',
+    clock_timestamp() + interval '10 minutes');
+GRANT SELECT ON isolation_proof_keys.context_keys TO isolation_proof_owner;
 GRANT USAGE ON SCHEMA isolation_proof TO isolation_proof_owner;
-REVOKE ALL ON isolation_proof_private.context_keys FROM PUBLIC, isolation_proof_runtime;
+REVOKE ALL ON isolation_proof_keys.context_keys FROM PUBLIC, isolation_proof_runtime;
 
 CREATE TABLE isolation_proof.memberships (
   tenant_id uuid NOT NULL,
@@ -72,6 +83,7 @@ DECLARE
   signature_text text;
   context_claims jsonb;
   key_material bytea;
+  key_status text;
   expected_mac bytea;
   supplied_mac bytea;
   issued_at bigint;
@@ -88,10 +100,22 @@ BEGIN
     RETURN false;
   END IF;
 
-  SELECT signing_key INTO key_material
-  FROM isolation_proof_private.context_keys
-  WHERE key_id = 'active';
-  IF key_material IS NULL THEN
+  -- The key identifier is inside the signed payload. During rotation, the
+  -- active key and one bounded previous key are accepted. Retired/unknown
+  -- identifiers fail closed even when the caller supplies a valid MAC.
+  context_claims := payload_text::jsonb;
+  IF jsonb_typeof(context_claims) IS DISTINCT FROM 'object'
+     OR context_claims->>'kid' IS NULL
+     OR length(context_claims->>'kid') NOT BETWEEN 1 AND 64 THEN
+    RETURN false;
+  END IF;
+
+  SELECT signing_key, context_keys.key_status INTO key_material, key_status
+  FROM isolation_proof_keys.context_keys AS context_keys
+  WHERE key_id = context_claims->>'kid'
+    AND context_keys.key_status IN ('active', 'previous')
+    AND (context_keys.valid_until IS NULL OR context_keys.valid_until > statement_timestamp());
+  IF key_material IS NULL OR key_status NOT IN ('active', 'previous') THEN
     RETURN false;
   END IF;
 
@@ -113,7 +137,6 @@ BEGIN
     RETURN false;
   END IF;
 
-  context_claims := payload_text::jsonb;
   IF jsonb_typeof(context_claims) IS DISTINCT FROM 'object'
      OR context_claims->>'v' IS DISTINCT FROM '1'
      OR context_claims->>'aud' IS DISTINCT FROM 'engineering-director-db'
@@ -179,9 +202,55 @@ BEGIN
   IF pg_has_role('isolation_proof_runtime', 'isolation_proof_owner', 'MEMBER') THEN
     RAISE EXCEPTION 'runtime can assume verifier-owner role';
   END IF;
+  IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolcanlogin
+      FROM pg_roles WHERE rolname = 'isolation_proof_key_owner') THEN
+    RAISE EXCEPTION 'key owner has login, administrative, or RLS-bypass capability';
+  END IF;
+  IF pg_has_role('isolation_proof_runtime', 'isolation_proof_owner', 'MEMBER')
+     OR pg_has_role('isolation_proof_runtime', 'isolation_proof_key_owner', 'MEMBER')
+     OR pg_has_role('isolation_proof_owner', 'isolation_proof_key_owner', 'MEMBER') THEN
+    RAISE EXCEPTION 'runtime or verifier owner can assume a protected owner role';
+  END IF;
   IF has_table_privilege('isolation_proof_runtime',
-      'isolation_proof_private.context_keys', 'SELECT') THEN
-    RAISE EXCEPTION 'runtime can read the signing key';
+      'isolation_proof_keys.context_keys', 'SELECT')
+     OR has_table_privilege('isolation_proof_runtime',
+      'isolation_proof_keys.context_keys', 'INSERT')
+     OR has_table_privilege('isolation_proof_runtime',
+      'isolation_proof_keys.context_keys', 'UPDATE')
+     OR has_table_privilege('isolation_proof_runtime',
+      'isolation_proof_keys.context_keys', 'DELETE')
+     OR has_table_privilege('isolation_proof_runtime',
+      'isolation_proof_keys.context_keys', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'runtime can read or modify signing keys';
+  END IF;
+  IF has_schema_privilege('isolation_proof_runtime', 'isolation_proof_private', 'CREATE')
+     OR has_schema_privilege('isolation_proof_owner', 'isolation_proof_private', 'CREATE')
+     OR has_schema_privilege('isolation_proof_runtime', 'isolation_proof_keys', 'USAGE')
+     OR has_schema_privilege('isolation_proof_owner', 'isolation_proof_keys', 'CREATE') THEN
+    RAISE EXCEPTION 'runtime or verifier owner can create/inspect protected key objects';
+  END IF;
+  IF NOT has_table_privilege('isolation_proof_owner',
+      'isolation_proof_keys.context_keys', 'SELECT')
+     OR has_table_privilege('isolation_proof_owner',
+      'isolation_proof_keys.context_keys', 'INSERT')
+     OR has_table_privilege('isolation_proof_owner',
+      'isolation_proof_keys.context_keys', 'UPDATE')
+     OR has_table_privilege('isolation_proof_owner',
+      'isolation_proof_keys.context_keys', 'DELETE') THEN
+    RAISE EXCEPTION 'verifier owner does not have read-only key access';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc AS function
+    JOIN pg_namespace AS namespace ON namespace.oid = function.pronamespace
+    JOIN pg_roles AS owner_role ON owner_role.oid = function.proowner
+    WHERE namespace.nspname = 'isolation_proof_private'
+      AND function.proname = 'context_allows'
+      AND owner_role.rolname = 'isolation_proof_owner'
+      AND function.prosecdef
+      AND function.proconfig @> ARRAY['search_path=pg_catalog, isolation_proof_private']
+  ) THEN
+    RAISE EXCEPTION 'verifier ownership, SECURITY DEFINER, or pinned search_path is incorrect';
   END IF;
   IF has_schema_privilege('isolation_proof_runtime', 'isolation_proof_private', 'CREATE') THEN
     RAISE EXCEPTION 'runtime can create objects in the verifier schema';
@@ -219,6 +288,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -260,6 +330,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'engineering-director-db',
     'sub', 'subject-b',
     'tenant', '20000000-0000-4000-8000-000000000002',
@@ -285,11 +356,100 @@ END;
 $assert_tampered_context$;
 RESET ROLE;
 
+-- A previous key remains accepted during the bounded rotation overlap.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'kid', 'previous',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-previous-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_previous_key$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 1
+     OR (SELECT body FROM isolation_proof.documents WHERE id = 1) <> 'tenant-a-secret' THEN
+    RAISE EXCEPTION 'valid previous signing key was rejected during rotation overlap';
+  END IF;
+END;
+$assert_previous_key$;
+RESET ROLE;
+
+-- Retirement immediately invalidates envelopes signed by the previous key.
+UPDATE isolation_proof_keys.context_keys
+SET key_status = 'retired', valid_until = clock_timestamp()
+WHERE key_id = 'previous';
+SET ROLE isolation_proof_runtime;
+DO $assert_retired_key$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'retired signing key retained tenant access';
+  END IF;
+END;
+$assert_retired_key$;
+RESET ROLE;
+
+-- An unknown key identifier is rejected even when the envelope has a valid
+-- HMAC under a known key. The key identifier itself is covered by the MAC.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'kid', 'unknown',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_unknown_key$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'unknown signing key identifier exposed protected rows';
+  END IF;
+END;
+$assert_unknown_key$;
+RESET ROLE;
+
 -- A correctly signed envelope with the wrong audience must still be rejected.
 SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'different-service',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -325,6 +485,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
@@ -361,6 +522,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
     'iat', extract(epoch FROM clock_timestamp())::bigint::text,
@@ -394,6 +556,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001'
@@ -453,6 +616,7 @@ SELECT set_config(
   'app.context_payload',
   json_build_object(
     'v', '1',
+    'kid', 'active',
     'aud', 'engineering-director-db',
     'sub', 'subject-a',
     'tenant', '10000000-0000-4000-8000-000000000001',
