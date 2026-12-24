@@ -209,7 +209,7 @@ async function testVision(endpoints) {
       role: "user",
       content: [
         { type: "text", text: "The image has two solid vertical halves. Identify the color on the left and the color on the right." },
-        { type: "image_url", image_url: { url: \`data:image/png;base64,\${image}\` } },
+        { type: "image_url", image_url: { url: "data:image/png;base64," + image } },
       ],
     }],
     stream: false,
