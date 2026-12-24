@@ -128,7 +128,7 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
     if (!response.ok) {
       const message = isRecord(body) && typeof body.error === "string"
         ? body.error
-        : "The request could not be completed.";
+        : `The server returned HTTP ${response.status} without an error message.`;
       const code = isRecord(body) && typeof body.code === "string" ? body.code : undefined;
       throw new MobileApiError(message, response.status, code);
     }
