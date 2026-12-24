@@ -136,3 +136,74 @@ const runTransaction = createDatabaseTransactionRunner((connectionString) =>
 );
 
 export const withDatabaseTransaction = runTransaction;
+
+export type AdvisoryLockResult<T> =
+  | { acquired: true; value: T }
+  | { acquired: false };
+
+/**
+ * Runs work while holding a PostgreSQL session advisory lock.
+ * The dedicated one-connection pool is closed after the callback, ensuring
+ * that a failed unlock cannot leak the lock into a reused request pool.
+ */
+export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
+  return async function withDatabaseAdvisoryLock<T>(
+    lockKey: string,
+    work: () => Promise<T>,
+  ): Promise<AdvisoryLockResult<T>> {
+    if (lockKey.length < 1 || lockKey.length > 200) {
+      throw new RangeError("lockKey must contain between 1 and 200 characters.");
+    }
+    const connectionString = getDatabaseConnectionString();
+    const pool = poolFactory(connectionString);
+    let client: DatabaseTransactionClient | undefined;
+    let acquired = false;
+    let workFailed = false;
+    try {
+      client = await pool.connect();
+      const result = await client.query(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+        [lockKey],
+      );
+      acquired = (result.rows[0] as { acquired?: boolean } | undefined)?.acquired === true;
+      if (!acquired) return { acquired: false };
+      try {
+        const value = await work();
+        return { acquired: true, value };
+      } catch (error) {
+        workFailed = true;
+        throw error;
+      }
+    } finally {
+      if (client && acquired) {
+        try {
+          await client.query(
+            "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+            [lockKey],
+          );
+        } catch {
+          // Closing the dedicated pool below releases any remaining session lock.
+        }
+      }
+      client?.release();
+      try {
+        await pool.end();
+      } catch (error) {
+        if (!workFailed) throw error;
+      }
+    }
+  };
+}
+
+const runAdvisoryLock = createDatabaseAdvisoryLockRunner((connectionString) =>
+  new Pool({
+    connectionString,
+    max: 1,
+    maxUses: 1,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 1_000,
+    allowExitOnIdle: true,
+  }),
+);
+
+export const withDatabaseAdvisoryLock = runAdvisoryLock;
