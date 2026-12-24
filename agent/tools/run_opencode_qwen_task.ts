@@ -105,6 +105,7 @@ function approvalPrompt(input: Input): string {
 }
 
 export default defineTool({
+  availableInSubagents: false,
   description: "After explicit user approval, run a bounded coding task using OpenCode CLI with hosted Qwen inside a disposable Vercel Sandbox microVM. The tool transfers only registered files from the caller's authenticated tenant workspace, checks immutable commit provenance and secret paths, restricts model egress to brokered OpenRouter, and returns a bounded diff. It does not apply the diff to the session workspace or write to GitHub.",
   inputSchema,
   approval: {
