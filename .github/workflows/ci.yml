@@ -46,6 +46,15 @@ jobs:
           version: 10.34.10
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Inventory dependency licenses
+        run: pnpm audit:licenses
+      - name: Upload dependency license inventory
+        uses: actions/upload-artifact@v7
+        with:
+          name: engineering-director-dependency-licenses
+          path: artifacts/dependency-licenses.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - name: Bootstrap Workflow Postgres schema
