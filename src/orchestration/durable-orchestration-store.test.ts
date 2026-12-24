@@ -79,6 +79,77 @@ describe("durable orchestration store", () => {
     expect(harness.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
   });
 
+  it("checks workspace stability and repository identity in the same create transaction", async () => {
+    const repository = "acme/dashboard";
+    const harness = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4",
+        repository,
+        repositoryCommit: "abc123",
+        activeOperationId: null,
+        leaseValid: null,
+      }] },
+      { rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: repository,
+      requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).resolves.toBeUndefined();
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
+  });
+
+  it("rejects a repository mismatch or active workspace operation before inserting", async () => {
+    const mismatch = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4", repository: "other/repository", repositoryCommit: null,
+        activeOperationId: null, leaseValid: null,
+      }] },
+    ]);
+    await expect(mismatch.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: "acme/dashboard", requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("must match the selected workspace repository");
+    expect(mismatch.query).toHaveBeenCalledTimes(3);
+
+    const active = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4", repository: "acme/dashboard", repositoryCommit: null,
+        activeOperationId: "active-operation", leaseValid: false,
+      }] },
+    ]);
+    await expect(active.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: "acme/dashboard", requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("active or unresolved operation");
+    expect(active.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("requires a canonical repository when stable-workspace guarding is enabled", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("requires an expected repository");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid, cross-workspace, and non-queued DAGs before database access", async () => {
     const harness = createHarness([]);
     await expect(harness.store.create({
