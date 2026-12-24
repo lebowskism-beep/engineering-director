@@ -133,5 +133,7 @@ export function createProjectPlanOrchestrationInput(
     maxConcurrency: options.maxConcurrency,
     planVersion: options.planVersion,
     tasks,
+    expectedRepository: plan.repository,
+    requireStableWorkspace: true,
   };
 }
