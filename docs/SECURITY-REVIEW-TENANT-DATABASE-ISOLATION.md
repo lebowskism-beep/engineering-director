@@ -189,3 +189,22 @@ This is a useful prerequisite, not an application security boundary yet. Because
 4. Finish the call-site inventory across API routes, Eve tools, durable workflows, maintenance jobs, and storage metadata operations. Every protected transaction must use an explicit context.
 5. Add table-specific RLS policies and reduce grants. Test cross-tenant reads and writes, revocation, bootstrap races, worker scope, trigger effects, and no-context denial using the actual restricted runtime role.
 6. Verify the full Preview quota, recovery and rollback path before applying any Preview migration or deployment.
+
+## Signed-context implementation checkpoint
+
+The application-side HMAC envelope and transaction primitives now exist at this candidate:
+
+- `src/db/signed-context.ts` defines short-lived, versioned, audience-bound contexts for `subject`, `bootstrap`, and `tenant` identities. Tenant contexts may include a workspace identifier. The envelope includes a nonce and signed key identifier.
+- Signing uses an active key plus at most one configured overlap key. Configuration, subject, UUID, key encoding, and clock bounds are validated before signing.
+- `src/db/transaction.ts` exposes a context-aware transaction runner that signs before acquiring a connection and installs the envelope with parameterized, transaction-local `set_config` calls.
+- `setDatabaseTransactionIdentityContext` supports replacing a subject context with a tenant context inside the same transaction after membership resolution.
+
+The implementation is not yet an application authorization boundary:
+
+- Existing authenticated routes, agent tools, orchestration operations, and background jobs have not been comprehensively migrated from the legacy transaction runner.
+- The context union does not yet include a worker/service identity. Worker execution must not be represented as a user or bootstrap context.
+- The disposable PostgreSQL proof covers tenant-context signature verification, key isolation, active/previous key handling, and tenant RLS behavior. It does not yet prove subject-only, bootstrap, or worker policy semantics.
+- The Neon Preview branch has not yet had an equivalent verifier/key-owner proof. Neon-specific extension installation and security-definer ownership semantics remain unverified.
+- No Preview or Production role, policy, migration, credential, or application-data changes have been made.
+
+Accordingly, the HMAC design has passed a disposable PostgreSQL proof of its tenant-scoped core, but it is not ready for RLS rollout. The next gates are the Neon-specific verifier proof, explicit subject/bootstrap/worker database policies, complete transaction-callsite propagation, and negative tests using the actual restricted runtime role.
