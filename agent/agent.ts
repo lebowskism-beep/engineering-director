@@ -11,6 +11,7 @@ import {
 import { createVerifiedLocalAgentModelSelection } from "../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../src/ai/groq-model-provider.js";
 import { createOpenRouterAgentModelSelection } from "../src/ai/openrouter-model-provider.js";
+import { createOpenWeightAgentModelSelection } from "../src/ai/open-weight-model-provider.js";
 import { hasActivePaidModelSubscription } from "../src/ai/paid-model-entitlement.js";
 
 export default defineAgent({
@@ -35,6 +36,9 @@ export default defineAgent({
     if (routingMode === "openrouter") {
       return createOpenRouterAgentModelSelection();
     }
+    if (routingMode === "open-weight") {
+      return createOpenWeightAgentModelSelection();
+    }
     if (!hasActivePaidModelSubscription()) {
       throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
     }
@@ -52,7 +56,6 @@ export default defineAgent({
     },
   },
   compaction: {
-    // Keep meaningful room for conversation while the fixed agent envelope is compacted early.
     threshold: 0.75,
   },
   defaultTools: false,
