@@ -1067,3 +1067,81 @@ input:focus, select:focus, textarea:focus, .oauth-form input:focus,
 }
 
 .state-ready > span, .task-ready { background: #8b9db0; }
+
+
+.orchestration-activity {
+  border-top: 1px solid var(--border, #2a3542);
+  margin-top: 12px;
+}
+.activity-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--text, #e6eaf0);
+  cursor: pointer;
+  display: flex;
+  font-size: 11px;
+  justify-content: space-between;
+  padding: 10px 0 2px;
+  text-align: left;
+  width: 100%;
+}
+.activity-toggle:focus-visible, .activity-more:focus-visible {
+  outline: 2px solid var(--accent, #7da7d8);
+  outline-offset: 3px;
+}
+.activity-toggle-meta, .activity-refresh-note {
+  color: var(--muted, #8793a3);
+  font: 10px var(--mono, monospace);
+}
+.activity-panel { padding-top: 8px; }
+.activity-empty { font-size: 11px; margin: 8px 0; }
+.activity-list {
+  border-left: 1px solid var(--border, #2a3542);
+  display: grid;
+  gap: 13px;
+  list-style: none;
+  margin: 5px 0 0 4px;
+  padding: 2px 0 2px 15px;
+}
+.activity-event {
+  min-width: 0;
+  position: relative;
+}
+.activity-event-marker {
+  background: var(--muted, #8793a3);
+  border: 2px solid var(--panel, #11151c);
+  border-radius: 50%;
+  height: 9px;
+  left: -20px;
+  position: absolute;
+  top: 4px;
+  width: 9px;
+}
+.activity-event-content { min-width: 0; }
+.activity-event-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.activity-event-role {
+  color: var(--text, #e6eaf0);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+.activity-event-heading time, .activity-event-meta {
+  color: var(--muted, #8793a3);
+  font: 9px var(--mono, monospace);
+}
+.activity-event-content p {
+  color: var(--text, #e6eaf0);
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.activity-event-meta { text-transform: capitalize; }
+.activity-more { font-size: 10px; margin-top: 10px; padding: 6px 8px; }
+.activity-refresh-note { margin: 10px 0 0; }

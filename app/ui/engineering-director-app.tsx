@@ -551,6 +551,195 @@ type WorkspaceOrchestration = {
   tasksTruncated: boolean;
 };
 
+type WorkspaceActivityEvent = {
+  id: string;
+  taskId: string;
+  eventType: "task.created" | "task.status_changed";
+  actor: { kind: "system" | "worker" };
+  fromStatus?: string;
+  toStatus: string;
+  summary: string;
+  occurredAt: string;
+};
+
+type WorkspaceActivityPage = {
+  events: WorkspaceActivityEvent[];
+  page: { limit: number; hasMore: boolean; nextCursor: string | null };
+};
+
+function activityTime(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "Time unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(date);
+}
+
+function ActivityTimeline({
+  tenantId,
+  workspaceId,
+  orchestration,
+}: {
+  tenantId: string;
+  workspaceId: string;
+  orchestration: WorkspaceOrchestration;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [events, setEvents] = useState<WorkspaceActivityEvent[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const initialized = useRef(false);
+  const busy = useRef(false);
+  const latestCursor = useRef<string | null>(null);
+  const pageCursor = useRef<string | null>(null);
+  const taskRoles = useMemo(
+    () => new Map(orchestration.tasks.map((task) => [task.id, task.role])),
+    [orchestration.tasks],
+  );
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    async function refresh() {
+      if (busy.current) {
+        if (active) timer = setTimeout(refresh, 2_000);
+        return;
+      }
+      busy.current = true;
+      controller = new AbortController();
+      if (!initialized.current) setLoading(true);
+      try {
+        const after = latestCursor.current;
+        const query = after ? `?after=${encodeURIComponent(after)}` : "";
+        const result = await apiRequest<WorkspaceActivityPage>(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestration.id)}/activity${query}`,
+          { signal: controller.signal },
+          tenantId,
+        );
+        if (!active) return;
+        if (!initialized.current) {
+          setEvents(result.events);
+          pageCursor.current = result.page.nextCursor;
+          setHasMore(result.page.hasMore);
+          initialized.current = true;
+        } else if (result.events.length > 0) {
+          setEvents((current) => {
+            const known = new Set(current.map((event) => event.id));
+            return [...current, ...result.events.filter((event) => !known.has(event.id))];
+          });
+        }
+        if (result.events.length > 0) {
+          latestCursor.current = result.events[result.events.length - 1]!.id;
+        }
+        setError("");
+      } catch (reason) {
+        if (active && !controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : "Activity history is unavailable.");
+        }
+      } finally {
+        busy.current = false;
+        if (active) {
+          setLoading(false);
+          timer = setTimeout(refresh, 12_000);
+        }
+      }
+    }
+
+    void refresh();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [expanded, orchestration.id, tenantId, workspaceId]);
+
+  async function loadMore() {
+    if (!pageCursor.current || loadingMore || busy.current) return;
+    busy.current = true;
+    setLoadingMore(true);
+    try {
+      const result = await apiRequest<WorkspaceActivityPage>(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestration.id)}/activity?after=${encodeURIComponent(pageCursor.current)}`,
+        {},
+        tenantId,
+      );
+      setEvents((current) => {
+        const known = new Set(current.map((event) => event.id));
+        return [...current, ...result.events.filter((event) => !known.has(event.id))];
+      });
+      pageCursor.current = result.page.nextCursor;
+      setHasMore(result.page.hasMore);
+      if (result.events.length > 0) latestCursor.current = result.events[result.events.length - 1]!.id;
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "More activity could not be loaded.");
+    } finally {
+      busy.current = false;
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <div className="orchestration-activity">
+      <button
+        className="activity-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span>Activity history</span>
+        <span className="activity-toggle-meta">{expanded ? "Hide" : "Show"}</span>
+      </button>
+      {expanded && (
+        <div className="activity-panel" aria-live="polite">
+          {error && <p className="orchestration-error" role="status">{error}</p>}
+          {loading && <p className="muted activity-empty">Loading recorded activity…</p>}
+          {!loading && events.length === 0 && !error && (
+            <p className="muted activity-empty">No task activity has been recorded yet.</p>
+          )}
+          {events.length > 0 && (
+            <ol className="activity-list">
+              {events.map((event) => {
+                const role = taskRoles.get(event.taskId) ?? "task";
+                const transition = event.fromStatus
+                  ? `${event.fromStatus.replaceAll("-", " ")} → ${event.toStatus.replaceAll("-", " ")}`
+                  : event.toStatus.replaceAll("-", " ");
+                return (
+                  <li className="activity-event" key={event.id}>
+                    <span className="activity-event-marker" aria-hidden="true" />
+                    <div className="activity-event-content">
+                      <div className="activity-event-heading">
+                        <span className="activity-event-role">{role.replaceAll("-", " ")}</span>
+                        <time dateTime={event.occurredAt}>{activityTime(event.occurredAt)}</time>
+                      </div>
+                      <p>{event.summary}</p>
+                      <span className="activity-event-meta">
+                        {event.eventType === "task.created" ? "Task created" : transition}
+                        <span aria-hidden="true"> · </span>{event.actor.kind}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {hasMore && (
+            <button className="quiet-button activity-more" type="button" disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? "Loading…" : "Load more activity"}
+            </button>
+          )}
+          <p className="activity-refresh-note">Recorded events refresh every 12 seconds while open.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
   const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -637,6 +826,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
                     : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
                 </p>
               )}
+              <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
             </article>
           ))}
         </div>
