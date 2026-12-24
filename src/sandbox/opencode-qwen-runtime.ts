@@ -452,7 +452,6 @@ export async function runOpenCodeQwenTask(
         "install",
         "--prefix",
         `${sandboxRoot}/.tools/opencode`,
-        "--allow-scripts=@opencode/cli",
         `@opencode/cli@${OPENCODE_QWEN_CLI_VERSION}`,
       ],
       cwd: sandboxRoot,
