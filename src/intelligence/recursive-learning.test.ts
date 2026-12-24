@@ -216,6 +216,8 @@ describe("training experiment governance", () => {
     datasetVersion: "dataset-v1",
     baseModelId: "qwen-open-weight",
     baseModelRevision: "rev-abc",
+    baseModelLicenseCleared: true,
+    supportsWeightUpdates: true,
     method: "qlora" as const,
     resourceClass: "local" as const,
     optedIn: true,
@@ -230,6 +232,8 @@ describe("training experiment governance", () => {
   it("requires explicit opt-in and rejects paid training without approval", () => {
     expect(validateTrainingExperiment(experiment)).toEqual([]);
     expect(validateTrainingExperiment({ ...experiment, optedIn: false })).toContain("training_not_opted_in");
+    expect(validateTrainingExperiment({ ...experiment, supportsWeightUpdates: false })).toContain("base_model_does_not_support_weight_updates");
+    expect(validateTrainingExperiment({ ...experiment, baseModelLicenseCleared: false })).toContain("base_model_license_not_cleared");
     expect(validateTrainingExperiment({
       ...experiment,
       resourceClass: "paid",
