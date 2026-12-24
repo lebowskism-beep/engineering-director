@@ -79,7 +79,7 @@ describe("dependency-aware task orchestration", () => {
     expect(selectReadyTasks(graph, 2).map((item) => item.id)).toEqual(["root-1", "root-2"]);
     expect(selectReadyTasks({
       tasks: graph.tasks.map((item) => item.id === "root-1" ? { ...item, status: "running", attemptCount: 1 } : item),
-    }, 1).map((item) => item.id)).toEqual(["root-2"]);
+    }, 2).map((item) => item.id)).toEqual(["root-2"]);
   });
 
   it("blocks scheduling when the graph is invalid or concurrency is exhausted", () => {
@@ -105,7 +105,8 @@ describe("dependency-aware task orchestration", () => {
     const failed = task("a", { status: "failed", attemptCount: 1 });
     const queued = retryTask(failed);
     expect(queued?.status).toBe("queued");
-    expect(transitionTask(queued!, "running")?.attemptCount).toBe(2);
+    const ready = transitionTask(queued!, "ready");
+    expect(transitionTask(ready!, "running")?.attemptCount).toBe(2);
     expect(taskAttemptIdempotencyKey(queued!)).toBe("idem-a:attempt:1");
     expect(retryTask(task("exhausted", {
       status: "failed",
