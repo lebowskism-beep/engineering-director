@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateNeonUser: vi.fn(),
+  findWorkspaceAccess: vi.fn(),
+  resolveActiveTenantForUser: vi.fn(),
+  withDatabaseTransaction: vi.fn(),
+  query: vi.fn(),
+}));
+
+vi.mock("../../../../../../../src/auth/neon-managed-auth", () => ({
+  authenticateNeonUser: mocks.authenticateNeonUser,
+}));
+vi.mock("../../../../../../../src/db/workspaces", () => ({
+  findWorkspaceAccess: mocks.findWorkspaceAccess,
+}));
+vi.mock("../../../../../../../src/db/transaction", () => ({
+  withDatabaseTransaction: mocks.withDatabaseTransaction,
+}));
+vi.mock("../../../../../../../src/web/tenant-context", () => ({
+  resolveActiveTenantForUser: mocks.resolveActiveTenantForUser,
+  TenantSelectionError: class TenantSelectionError extends Error {
+    code: string;
+    constructor(code: string, message: string) { super(message); this.code = code; }
+  },
+}));
+
+import { GET } from "./route";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const orchestrationId = "30000000-0000-4000-8000-000000000003";
+const userSubject = "neon-user-subject-123";
+const origin = "https://engineering-director.example";
+
+function makeRequest(path = "", headers: Record<string, string> = {}) {
+  return new Request(`${origin}/api/workspaces/${workspaceId}/orchestrations/${orchestrationId}/activity${path}`, {
+    headers: { authorization: "Bearer native-token", "x-engineering-director-tenant": tenantId, ...headers },
+  });
+}
+const context = { params: Promise.resolve({ workspaceId, orchestrationId }) };
+
+describe("GET orchestration task activity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.resolveActiveTenantForUser.mockResolvedValue({ tenantId, userSubject, role: "viewer" });
+    mocks.findWorkspaceAccess.mockResolvedValue({ tenantId, workspaceId, userSubject, role: "viewer", status: "active" });
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM app.agent_orchestrations")) return { rows: [{ id: orchestrationId }], rowCount: 1 };
+      return { rows: [{
+        id: "10", taskId: "40000000-0000-4000-8000-000000000004",
+        eventType: "task.status_changed", actorKind: "worker", actorRef: "worker-1",
+        fromStatus: "running", toStatus: "succeeded", summary: "Task completed successfully",
+        details: { role: "developer", attempt: 1 }, occurredAt: "2026-12-24T12:00:00.000Z",
+      }], rowCount: 1 };
+    });
+    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }),
+    );
+  });
+
+  it("returns a bounded chronological activity page for an authorized read-only member", async () => {
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toMatchObject({
+      events: [{ id: "10", eventType: "task.status_changed", actor: { kind: "worker", ref: "worker-1" }, toStatus: "succeeded" }],
+      page: { limit: 30, hasMore: false, nextCursor: null },
+    });
+    expect(mocks.query.mock.calls[1]?.[0]).toContain("ORDER BY id ASC");
+    expect(mocks.query.mock.calls[1]?.[0]).toContain("tenant_id = $1::uuid");
+    expect(mocks.query.mock.calls[1]?.[0]).toContain("workspace_id = $2::uuid");
+    expect(mocks.query.mock.calls[1]?.[0]).toContain("orchestration_id = $3::uuid");
+    expect(mocks.query.mock.calls[1]?.[1]).toEqual([tenantId, workspaceId, orchestrationId, null, 31]);
+  });
+
+  it("rejects unauthenticated requests before database access", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(401);
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin cookie requests", async () => {
+    const response = await GET(makeRequest("", { authorization: "", origin: "https://attacker.example" }), context);
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+  });
+
+  it("does not expose events for a workspace outside the caller's active membership", async () => {
+    mocks.findWorkspaceAccess.mockResolvedValue(null);
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(404);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("requires an active workspace before returning history", async () => {
+    mocks.findWorkspaceAccess.mockResolvedValue({ tenantId, workspaceId, userSubject, role: "owner", status: "archived" });
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(404);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid cursors and page sizes", async () => {
+    expect((await GET(makeRequest("?after=-1"), context)).status).toBe(400);
+    expect((await GET(makeRequest("?limit=51"), context)).status).toBe(400);
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("returns not found for an orchestration outside the selected workspace", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(404);
+    expect(mocks.query).toHaveBeenCalledOnce();
+  });
+
+  it("returns only the requested page and a continuation cursor", async () => {
+    const rows = Array.from({ length: 3 }, (_, index) => ({
+      id: String(index + 1), taskId: "40000000-0000-4000-8000-000000000004",
+      eventType: "task.created", actorKind: "system", actorRef: null,
+      fromStatus: null, toStatus: "queued", summary: "Task queued",
+      details: {}, occurredAt: "2026-12-24T12:00:00.000Z",
+    }));
+    mocks.query.mockResolvedValueOnce({ rows: [{ id: orchestrationId }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows, rowCount: 3 });
+    const response = await GET(makeRequest("?limit=2"), context);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      events: [{ id: "1" }, { id: "2" }],
+      page: { limit: 2, hasMore: true, nextCursor: "2" },
+    });
+  });
+});
