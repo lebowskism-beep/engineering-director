@@ -125,6 +125,26 @@ jobs:
         working-directory: apps/android/android
         run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
 
+      - name: Verify arm64 APK ABI, permissions, bundle, and Preview configuration
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/arm64-apk-permissions.txt"
+          if grep -Eq 'android\\.permission\\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
+            cat "$RUNNER_TEMP/arm64-apk-permissions.txt"
+            echo "Lean Android APK must not request camera or microphone permissions."
+            exit 1
+          fi
+          abis="$(unzip -Z1 "$apk" | awk -F/ '/^lib\\/[^/]+\\/.*\\.so$/ { print $2 }' | sort -u)"
+          test "$abis" = "arm64-v8a"
+          unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
+          bundle="$RUNNER_TEMP/arm64-index.android.bundle"
+          unzip -p "$apk" assets/index.android.bundle > "$bundle"
+          test -s "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
+
       - name: Upload arm64 debug APK
         uses: actions/upload-artifact@v7
         with:
