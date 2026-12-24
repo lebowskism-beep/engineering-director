@@ -28,6 +28,36 @@ CREATE TABLE app.agent_task_activity_events (
 
 REVOKE UPDATE, DELETE, TRUNCATE ON app.agent_task_activity_events FROM PUBLIC;
 
+-- Prevent accidental mutation even when the current runtime role owns this table.
+-- This is not a substitute for separate migration-owner and runtime roles:
+-- an owner can still alter or disable triggers.
+CREATE OR REPLACE FUNCTION app.reject_agent_task_activity_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, app
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'agent_task_activity_events is append-only; % is not permitted', TG_OP
+    USING ERRCODE = '55000';
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION app.reject_agent_task_activity_mutation() FROM PUBLIC;
+
+CREATE TRIGGER agent_task_activity_events_reject_row_mutation
+BEFORE UPDATE OR DELETE ON app.agent_task_activity_events
+FOR EACH ROW EXECUTE FUNCTION app.reject_agent_task_activity_mutation();
+
+CREATE TRIGGER agent_task_activity_events_reject_truncate
+BEFORE TRUNCATE ON app.agent_task_activity_events
+FOR EACH STATEMENT EXECUTE FUNCTION app.reject_agent_task_activity_mutation();
+
+ALTER TABLE app.agent_task_activity_events
+  ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_row_mutation;
+ALTER TABLE app.agent_task_activity_events
+  ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_truncate;
+
 CREATE INDEX agent_task_activity_task_chronology_idx
   ON app.agent_task_activity_events
     (tenant_id, workspace_id, orchestration_id, task_id, id);
