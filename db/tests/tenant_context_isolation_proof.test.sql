@@ -36,6 +36,9 @@ CREATE TABLE isolation_proof.documents (
   body text NOT NULL
 );
 
+-- SECURITY DEFINER owner receives only the live membership read it needs.
+GRANT SELECT ON isolation_proof.memberships TO isolation_proof_owner;
+
 INSERT INTO isolation_proof.memberships (tenant_id, user_subject, status) VALUES
   ('10000000-0000-4000-8000-000000000001', 'subject-a', 'active'),
   ('20000000-0000-4000-8000-000000000002', 'subject-b', 'active');
