@@ -130,12 +130,12 @@ jobs:
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/arm64-apk-permissions.txt"
-          if grep -Eq 'android\\.permission\\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
+          if grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
             cat "$RUNNER_TEMP/arm64-apk-permissions.txt"
             echo "Lean Android APK must not request camera or microphone permissions."
             exit 1
           fi
-          abis="$(unzip -Z1 "$apk" | awk -F/ '/^lib\\/[^/]+\\/.*\\.so$/ { print $2 }' | sort -u)"
+          abis="$(unzip -Z1 "$apk" | awk -F/ 'NF == 3 && $1 == "lib" && substr($3, length($3)-2) == ".so" { print $2 }' | sort -u)"
           test "$abis" = "arm64-v8a"
           unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
           bundle="$RUNNER_TEMP/arm64-index.android.bundle"
