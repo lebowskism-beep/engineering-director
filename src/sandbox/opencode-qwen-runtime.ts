@@ -136,8 +136,9 @@ export function createOpenCodeQwenConfig(): Record<string, unknown> {
         package: "@opencode/ai/providers/openai-compatible",
         settings: {
           baseURL: "https://openrouter.ai/api/v1",
-          headerTimeout: 45_000,
-          chunkTimeout: 60_000,
+          headerTimeout: 120_000,
+          chunkTimeout: 120_000,
+          timeout: 240_000,
         },
         models: {
           [OPENCODE_QWEN_MODEL_ID]: {
