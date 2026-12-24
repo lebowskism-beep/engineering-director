@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   createKnowledgeSnapshot,
@@ -94,6 +95,24 @@ describe("portable Knowledge Synthesis snapshots", () => {
         payload: { configuration: "api_key=supersecretvalue" },
       }],
     })).toThrow("snapshot_credential_material_rejected");
+  });
+
+  it("rejects a credential-bearing snapshot even when its checksum is recomputed", () => {
+    const clean = createKnowledgeSnapshot(input);
+    const jsonl = clean.jsonl.replace("passed", "api_key=supersecretvalue");
+    const checksumSha256 = createHash("sha256").update(jsonl, "utf8").digest("hex");
+    expect(validateKnowledgeSnapshot({
+      manifest: { ...clean.manifest, checksumSha256 },
+      jsonl,
+    })).toContain("snapshot_credential_material_rejected");
+  });
+
+  it("rejects malformed imported manifests without throwing", () => {
+    const clean = createKnowledgeSnapshot(input);
+    expect(validateKnowledgeSnapshot({
+      manifest: { ...clean.manifest, sourceRecordIds: null as never },
+      jsonl: clean.jsonl,
+    })).toContain("invalid_snapshot_manifest");
   });
 
   it("enforces hard record and byte bounds", () => {
