@@ -388,6 +388,24 @@ function WorkspaceDashboard({ email }: { email: string }) {
     if (tenantId) window.localStorage.setItem(`ed:selected-workspace:${tenantId}`, id);
   }
 
+  async function deleteWorkspace(workspace: Workspace) {
+    const repository = workspace.repositoryUrl.replace("https://github.com/", "");
+    if (!window.confirm(`Archive workspace "${repository}"? Its saved history and audit records will be retained, but it will no longer be available for new work.`)) return;
+    setError("");
+    try {
+      await apiRequest<{ workspaceId: string; status: "archived" }>(
+        `/api/workspaces/${encodeURIComponent(workspace.workspaceId)}`,
+        { method: "DELETE" },
+        workspace.tenantId,
+      );
+      setWorkspaces((current) => current.filter((item) => item.workspaceId !== workspace.workspaceId));
+      if (workspaceId === workspace.workspaceId) setWorkspaceId("");
+      window.localStorage.removeItem(`ed:selected-workspace:${workspace.tenantId}`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Workspace could not be deleted.");
+    }
+  }
+
   async function signOut() {
     await authClient.signOut();
     window.localStorage.removeItem("ed:selected-tenant");
@@ -459,6 +477,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
               <div className="button-row">
                 <button className="quiet-button" type="button" onClick={() => setWorkspaceId("")}>Switch workspace</button>
                 <button className="quiet-button" type="button" onClick={() => setShowCreator(true)}>Add repository</button>
+                {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && <button className="danger-button" type="button" onClick={() => { const selected = workspaces.find((item) => item.workspaceId === workspaceId); if (selected) void deleteWorkspace(selected); }}>Delete workspace</button>}
               </div>
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
@@ -481,11 +500,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
               ) : (
                 <div className="workspace-items">
                   {workspaces.map((workspace) => (
-                    <button className="workspace-item" key={workspace.workspaceId} type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
-                      <span className="repo-icon">⌘</span>
-                      <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
-                      <span className="item-arrow">→</span>
-                    </button>
+                    <div className="workspace-row" key={workspace.workspaceId}>
+                      <button className="workspace-item" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
+                        <span className="repo-icon">⌘</span>
+                        <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
+                        <span className="item-arrow">→</span>
+                      </button>
+                      {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && (
+                        <button className="danger-button" type="button" onClick={() => void deleteWorkspace(workspace)}>Delete</button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
