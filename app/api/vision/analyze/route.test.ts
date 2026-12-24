@@ -116,7 +116,7 @@ describe("POST /api/vision/analyze", () => {
 
   it("rejects oversized streamed request bodies before authentication", async () => {
     const oversized = request({
-      instruction: "x".repeat(14_500_001),
+      instruction: "x".repeat(4_000_001),
       images: [],
     });
     const response = await POST(oversized);
