@@ -15,6 +15,7 @@ integration("durable orchestration PostgreSQL integration", () => {
   const orchestrationId = randomUUID();
   const rootTaskId = randomUUID();
   const childTaskId = randomUUID();
+  const leaseTaskId = randomUUID();
   const userSubject = `orchestration-integration-${randomUUID()}`;
 
   const withTransaction = async <T>(
@@ -98,6 +99,7 @@ integration("durable orchestration PostgreSQL integration", () => {
       tasks: [
         task(rootTaskId, "Root task", [], 1),
         task(childTaskId, "Dependent task", [rootTaskId], 2),
+        { ...task(leaseTaskId, "Lease fencing task", [], 2), retryable: true },
       ],
     });
 
@@ -130,6 +132,49 @@ integration("durable orchestration PostgreSQL integration", () => {
       orchestrationId, tenantId, workspaceId, userSubject,
       workerId: "integration-worker-2", limit: 1,
     })).resolves.toHaveLength(0);
+
+    // Exercise fencing while the task is still running: expire and retry it,
+    // then prove the first attempt's token cannot complete the second attempt.
+    const firstLeaseAttempt = await store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "lease-worker-1", limit: 1, leaseDurationMs: 60_000,
+    });
+    expect(firstLeaseAttempt).toHaveLength(1);
+    expect(firstLeaseAttempt[0]?.id).toBe(leaseTaskId);
+    const staleLeaseToken = firstLeaseAttempt[0]?.lease?.token;
+    expect(staleLeaseToken).toMatch(/^[0-9a-f-]{36}$/i);
+    if (!staleLeaseToken) throw new Error("First lease attempt did not return a token.");
+
+    const timedOut = await store.transitionTask({
+      taskId: leaseTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "timed-out", leaseToken: staleLeaseToken,
+      errorCode: "integration_lease_timeout",
+    });
+    expect(timedOut?.status).toBe("timed-out");
+    await expect(store.retryTask({
+      taskId: leaseTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toMatchObject({ status: "queued", attemptCount: 1 });
+
+    const secondLeaseAttempt = await store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "lease-worker-2", limit: 1, leaseDurationMs: 60_000,
+    });
+    expect(secondLeaseAttempt).toHaveLength(1);
+    expect(secondLeaseAttempt[0]).toMatchObject({ id: leaseTaskId, status: "running", attemptCount: 2 });
+    const currentLeaseToken = secondLeaseAttempt[0]?.lease?.token;
+    expect(currentLeaseToken).toMatch(/^[0-9a-f-]{36}$/i);
+    if (!currentLeaseToken) throw new Error("Second lease attempt did not return a token.");
+    expect(currentLeaseToken).not.toBe(staleLeaseToken);
+
+    await expect(store.transitionTask({
+      taskId: leaseTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded", leaseToken: staleLeaseToken,
+    })).resolves.toBeNull();
+
+    await expect(store.transitionTask({
+      taskId: leaseTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded", leaseToken: currentLeaseToken,
+    })).resolves.toMatchObject({ status: "succeeded", attemptCount: 2 });
 
     const rows = await pool.query(
       `SELECT id::text AS id, status, error_code
