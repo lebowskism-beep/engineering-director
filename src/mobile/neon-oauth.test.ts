@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createNeonMobileAuthClient,
   type MobileAuthorizationResult,
@@ -12,6 +12,10 @@ const redirectUri = "https://login.example.test/oauth/callback";
 const pageOrigin = "https://login.example.test";
 const appCallbackUri = "engineeringdirector://oauth/callback";
 const clientId = "public-preview-client";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function createStore(initial: string | null = null) {
   let value = initial;
