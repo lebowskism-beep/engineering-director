@@ -11,7 +11,7 @@ CREATE ROLE isolation_proof_runtime
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 
 CREATE SCHEMA isolation_proof AUTHORIZATION CURRENT_USER;
-CREATE SCHEMA isolation_proof_private AUTHORIZATION CURRENT_USER;
+CREATE SCHEMA isolation_proof_private AUTHORIZATION isolation_proof_owner;
 CREATE SCHEMA isolation_proof_keys AUTHORIZATION isolation_proof_key_owner;
 CREATE EXTENSION pgcrypto WITH SCHEMA isolation_proof_private;
 GRANT USAGE ON SCHEMA isolation_proof_private TO isolation_proof_owner, isolation_proof_runtime;
@@ -224,7 +224,6 @@ BEGIN
     RAISE EXCEPTION 'runtime can read or modify signing keys';
   END IF;
   IF has_schema_privilege('isolation_proof_runtime', 'isolation_proof_private', 'CREATE')
-     OR has_schema_privilege('isolation_proof_owner', 'isolation_proof_private', 'CREATE')
      OR has_schema_privilege('isolation_proof_runtime', 'isolation_proof_keys', 'USAGE')
      OR has_schema_privilege('isolation_proof_owner', 'isolation_proof_keys', 'CREATE') THEN
     RAISE EXCEPTION 'runtime or verifier owner can create/inspect protected key objects';
