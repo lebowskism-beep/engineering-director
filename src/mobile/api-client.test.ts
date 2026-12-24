@@ -133,6 +133,23 @@ describe("Engineering Director mobile API client", () => {
     });
   });
 
+  it("includes the HTTP status when an API error response has no error field", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      jsonResponse({ message: "Request failed" }, 503),
+    );
+    const client = createMobileApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: async () => "jwt",
+      fetch,
+    });
+
+    await expect(client.listTenants()).rejects.toMatchObject({
+      name: "MobileApiError",
+      message: "The server returned HTTP 503 without an error message.",
+      status: 503,
+    });
+  });
+
   it("rejects malformed server records", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       jsonResponse({ tenants: [{ tenantId: "tenant-1", name: "Invalid", role: "superuser" }] }),
