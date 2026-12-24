@@ -587,12 +587,12 @@ function AgentConversation({
       setSendError("Use PNG, JPEG, or WebP screenshots.");
       return;
     }
-    if (files.some((file) => file.size < 1 || file.size > 5 * 1024 * 1024)) {
-      setSendError("Each screenshot must be smaller than 5 MB and cannot be empty.");
+    if (files.some((file) => file.size < 1 || file.size > 2_000_000)) {
+      setSendError("Each screenshot must be 2 MB or smaller and cannot be empty.");
       return;
     }
-    if (totalBytes > 10 * 1024 * 1024) {
-      setSendError("The combined screenshot size must be 10 MB or less.");
+    if (totalBytes > 2_800_000) {
+      setSendError("The combined screenshot size must be 2.8 MB or less.");
       return;
     }
 
@@ -728,7 +728,7 @@ function AgentConversation({
               hidden
             />
           </label>
-          <span className="muted">PNG, JPEG, WebP. Up to 3 images, 10 MB combined. Avoid passwords and API keys.</span>
+          <span className="muted">PNG, JPEG, WebP. Up to 3 images, 2.8 MB combined. Avoid passwords and API keys.</span>
         </div>
         {screenshots.length > 0 && (
           <div className="screenshot-previews">
