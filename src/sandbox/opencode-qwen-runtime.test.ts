@@ -170,7 +170,7 @@ describe("isolated OpenCode + Qwen runtime", () => {
     ]);
     expect(execution?.cwd).toBe("/vercel/sandbox/engineering-director/projects/acme/engineering-app");
     expect(harness.commands.find((command) => command.args[1]?.includes("git init"))?.cwd)
-      .toBe("/workspace/projects/acme/engineering-app");
+      .toBe("/vercel/sandbox/engineering-director/projects/acme/engineering-app");
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
   });
 
@@ -192,13 +192,13 @@ describe("isolated OpenCode + Qwen runtime", () => {
     const harness = createHarness();
     (harness.sandbox.runCommand as ReturnType<typeof vi.fn>).mockImplementation(async (options) => ({
       exitCode: options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? 1 : 0,
-      stdout: async () => options.args[1]?.includes("git init") ? `${"a".repeat(40)}\\n` : "",
+      stdout: async () => options.args[1]?.includes("git init") ? `${"a".repeat(40)}\n` : "",
       stderr: async () => options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode") ? "model request failed" : "",
     }));
     await expect(runOpenCodeQwenTask(task, {
       environment,
       createSandbox: harness.createSandbox,
-    })).rejects.toThrow(/no completed usage events/);
+    })).rejects.toThrow(/OpenCode exited with status 1/);
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
   });
 
