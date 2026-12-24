@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from "vitest";
+import { generateText, stepCountIs, streamText } from "ai";
+import { z } from "zod";
+import {
+  createOpenRouterAgentModelSelection,
+  OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
+  OPENROUTER_AGENT_MODEL_ID,
+} from "./openrouter-model-provider.js";
+
+describe("OpenRouter free hosted agent model provider", () => {
+  it("uses the fixed OpenRouter endpoint and free-model router", () => {
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" });
+
+    expect(selection.model.provider).toBe("openrouter.chat");
+    expect(selection.model.modelId).toBe(OPENROUTER_AGENT_MODEL_ID);
+    expect(selection.model.modelId).toBe("openrouter/free");
+    expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
+    expect(selection.modelContextWindowTokens).toBe(6000);
+  });
+
+  it("fails closed when the server-side API key is missing or malformed", () => {
+    expect(() => createOpenRouterAgentModelSelection({})).toThrow("OPENROUTER_API_KEY");
+    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "  " })).toThrow("OPENROUTER_API_KEY");
+    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "bad\nkey" })).toThrow("OPENROUTER_API_KEY");
+  });
+
+  it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        [
+          `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] })}`,
+          `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: { content: "Hello from OpenRouter." }, finish_reason: null }] })}`,
+          `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}`,
+          "data: [DONE]", "", "",
+        ].join("\n\n"),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
+    const result = streamText({ model: selection.model, prompt: "Say hello.", maxOutputTokens: 32 });
+
+    await expect(result.text).resolves.toBe("Hello from OpenRouter.");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(
+      "https://openrouter.ai/api/v1/chat/completions",
+    );
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization"))
+      .toBe("Bearer test-key");
+    expect(fetch.mock.calls[0]?.[1]?.redirect).toBe("error");
+  });
+
+  it("supports the function tool loop required by the agent", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_input, init) => {
+      const request = JSON.parse(String(init?.body)) as {
+        model: string;
+        messages: Array<{ role?: string }>;
+        tools?: unknown[];
+      };
+      expect(request.model).toBe(OPENROUTER_AGENT_MODEL_ID);
+      const hasToolResult = request.messages.some((message) => message.role === "tool");
+      return new Response(
+        JSON.stringify({
+          id: hasToolResult ? "or-final" : "or-tool",
+          object: "chat.completion",
+          created: 1,
+          model: OPENROUTER_AGENT_MODEL_ID,
+          choices: [{
+            index: 0,
+            message: hasToolResult
+              ? { role: "assistant", content: "The result is 42." }
+              : {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [{
+                    id: "call_calculate_1",
+                    type: "function",
+                    function: { name: "calculate", arguments: JSON.stringify({ value: 42 }) },
+                  }],
+                },
+            finish_reason: hasToolResult ? "stop" : "tool_calls",
+          }],
+          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
+    const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
+    const result = await generateText({
+      model: selection.model,
+      prompt: "Calculate 42.",
+      tools: {
+        calculate: {
+          description: "Return the supplied number.",
+          inputSchema: z.object({ value: z.number() }),
+          execute,
+        },
+      },
+      stopWhen: stepCountIs(2),
+    });
+
+    expect(result.text).toBe("The result is 42.");
+    expect(execute).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const firstRequest = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { tools?: unknown[] };
+    expect(firstRequest.tools).toHaveLength(1);
+  });
+});

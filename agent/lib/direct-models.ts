@@ -55,7 +55,7 @@ export function isDirectModelRoutingEnabled(
   return value === "direct";
 }
 
-export type AgentModelRoutingMode = "local" | "direct" | "gateway" | "groq";
+export type AgentModelRoutingMode = "local" | "direct" | "gateway" | "groq" | "openrouter";
 
 /**
  * Fail closed when no model route is explicitly configured. This prevents a
@@ -65,10 +65,13 @@ export type AgentModelRoutingMode = "local" | "direct" | "gateway" | "groq";
 export function resolveAgentModelRoutingMode(
   value: string | undefined = process.env.ENGINEERING_DIRECT_MODEL_ROUTING,
 ): AgentModelRoutingMode {
-  if (value === "local" || value === "direct" || value === "gateway" || value === "groq") {
+  if (
+    value === "local" || value === "direct" || value === "gateway" ||
+    value === "groq" || value === "openrouter"
+  ) {
     return value;
   }
   throw new Error(
-    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (free Ollama), groq (free hosted Groq), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
+    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (free Ollama), groq (free hosted Groq), openrouter (free hosted model router), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
   );
 }
