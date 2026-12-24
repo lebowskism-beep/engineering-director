@@ -253,11 +253,12 @@ export function validateTrainingDataset(examples: TrainingExample[]): string[] {
   for (const example of examples) {
     if (byId.has(example.id)) errors.push(`duplicate_example_id:${example.id}`);
     byId.set(example.id, example);
-    const previousSplit = sourceSplits.get(example.sourceCaseId);
+    const sourceScopeKey = `${example.tenantId}:${example.projectId}:${example.sourceCaseId}`;
+    const previousSplit = sourceSplits.get(sourceScopeKey);
     if (previousSplit && previousSplit !== example.split) {
-      errors.push(`source_case_split_leakage:${example.sourceCaseId}`);
+      errors.push(`source_case_split_leakage:${sourceScopeKey}`);
     } else {
-      sourceSplits.set(example.sourceCaseId, example.split);
+      sourceSplits.set(sourceScopeKey, example.split);
     }
     for (const error of validateTrainingExample(example)) errors.push(`${example.id}:${error}`);
   }
@@ -323,6 +324,8 @@ export interface TrainingExperiment {
   datasetVersion: string;
   baseModelId: string;
   baseModelRevision: string;
+  baseModelLicenseCleared: boolean;
+  supportsWeightUpdates: boolean;
   method: TrainingMethod;
   resourceClass: TrainingResourceClass;
   optedIn: boolean;
@@ -342,6 +345,8 @@ export function validateTrainingExperiment(experiment: TrainingExperiment): stri
   if (!experiment.datasetVersion.trim() || !experiment.baseModelId.trim() || !experiment.baseModelRevision.trim()) {
     errors.push("missing_model_or_dataset_revision");
   }
+  if (!experiment.baseModelLicenseCleared) errors.push("base_model_license_not_cleared");
+  if (!experiment.supportsWeightUpdates) errors.push("base_model_does_not_support_weight_updates");
   if (!experiment.authorId.trim()) errors.push("missing_experiment_author");
   if (!experiment.optedIn) errors.push("training_not_opted_in");
   if (experiment.resourceClass === "paid" && !experiment.paidUsageApproved) {
