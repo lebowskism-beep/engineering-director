@@ -105,6 +105,10 @@ jobs:
             echo "Lean Android APK must not request camera or microphone permissions."
             exit 1
           fi
+          if unzip -p "$apk" assets/app.config | grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)'; then
+            echo "Lean Android APK Expo config must not advertise camera or microphone permissions."
+            exit 1
+          fi
 
       - name: Verify APK embeds the JavaScript bundle and Preview API configuration
         working-directory: apps/android/android
@@ -150,6 +154,10 @@ jobs:
           if grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
             cat "$RUNNER_TEMP/arm64-apk-permissions.txt"
             echo "Lean Android APK must not request camera or microphone permissions."
+            exit 1
+          fi
+          if unzip -p "$apk" assets/app.config | grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)'; then
+            echo "Lean Android APK Expo config must not advertise camera or microphone permissions."
             exit 1
           fi
           abis="$(unzip -Z1 "$apk" | awk -F/ 'NF == 3 && $1 == "lib" && substr($3, length($3)-2) == ".so" { print $2 }' | sort -u)"
