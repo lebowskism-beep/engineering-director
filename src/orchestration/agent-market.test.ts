@@ -110,6 +110,24 @@ describe("Agent Market", () => {
     expect(result.invitedAgentIds).toHaveLength(5);
   });
 
+  it("rejects duplicate agent identities rather than mixing registry profiles", async () => {
+    const first = candidate("duplicate", {
+      roleExpertise: { developer: 0.99 },
+      baselineCostUsd: 0.1,
+    });
+    const second = candidate("duplicate", {
+      roleExpertise: { developer: 0.1 },
+      baselineCostUsd: 0.9,
+    });
+    const collector = vi.fn(async () => null);
+
+    expect(rankAgentFallbacks(task, [first, second])).toEqual([]);
+    const result = await runAgentAuction(task, [first, second], collector);
+    expect(result.selectionMethod).toBe("no-eligible-agent");
+    expect(result.invitedAgentIds).toEqual([]);
+    expect(collector).not.toHaveBeenCalled();
+  });
+
   it("returns no-eligible-agent without starting an auction", async () => {
     const collector = vi.fn();
     const result = await runAgentAuction(task, [candidate("wrong", { available: false })], collector);
