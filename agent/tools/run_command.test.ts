@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   environment: { name: "sprites-test-environment" },
   requireWorkspaceCaller: vi.fn(),
   findWorkspaceAccess: vi.fn(),
-  withDatabaseTransaction: vi.fn(async (work: (client: unknown) => unknown) => work({})),
+  withDatabaseTransaction: vi.fn(async (work: (client: any) => any) => work({})),
 }));
 
 vi.mock("eve/tools", () => ({
