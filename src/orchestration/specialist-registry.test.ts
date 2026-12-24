@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentMarketTask } from "./agent-market.js";
 import {
-  REGISTERED_SPECIALIST_PROFILES,
+  getRegisteredSpecialistProfiles,
   resolveRegisteredSpecialists,
 } from "./specialist-registry.js";
 
@@ -69,12 +69,16 @@ describe("registered specialist registry", () => {
     })).reason).toBe("policy_no_match");
   });
 
-  it("keeps all registered agents analysis-only and free-only", () => {
-    expect(REGISTERED_SPECIALIST_PROFILES).toHaveLength(2);
-    for (const profile of REGISTERED_SPECIALIST_PROFILES) {
+  it("keeps registered agents analysis-only and returns defensive copies", () => {
+    const profiles = getRegisteredSpecialistProfiles();
+    expect(profiles).toHaveLength(2);
+    for (const profile of profiles) {
       expect(profile.billingClasses).toEqual(["free-only"]);
       expect(profile.capabilities).toEqual(["text"]);
       expect(profile.baselineCostUsd).toBe(0);
     }
+
+    profiles[0]!.roles.push("developer");
+    expect(getRegisteredSpecialistProfiles()[0]!.roles).toEqual(["architect"]);
   });
 });

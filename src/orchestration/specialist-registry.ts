@@ -7,7 +7,7 @@ import { rankAgentFallbacks } from "./agent-market.js";
  * Do not add a role here until its specialist implementation and execution
  * boundary have been verified.
  */
-export const REGISTERED_SPECIALIST_PROFILES: AgentMarketProfile[] = [
+const SPECIALIST_PROFILES: AgentMarketProfile[] = [
   {
     agentId: "architect",
     roles: ["architect"],
@@ -38,6 +38,25 @@ export const REGISTERED_SPECIALIST_PROFILES: AgentMarketProfile[] = [
   },
 ];
 
+function cloneProfile(profile: AgentMarketProfile): AgentMarketProfile {
+  return {
+    ...profile,
+    roles: [...profile.roles],
+    capabilities: [...profile.capabilities],
+    capabilityProficiency: { ...profile.capabilityProficiency },
+    billingClasses: [...profile.billingClasses],
+    privacyClasses: [...profile.privacyClasses],
+    roleExpertise: { ...profile.roleExpertise },
+    successRateByRole: {},
+    similarTasksCompletedByRole: {},
+  };
+}
+
+/** Returns defensive copies so callers cannot mutate the internal registry. */
+export function getRegisteredSpecialistProfiles(): AgentMarketProfile[] {
+  return SPECIALIST_PROFILES.map(cloneProfile);
+}
+
 export interface SpecialistResolution {
   eligible: AgentMarketProfile[];
   unsupportedRole: boolean;
@@ -52,14 +71,15 @@ export interface SpecialistResolution {
 export function resolveRegisteredSpecialists(
   task: AgentMarketTask,
 ): SpecialistResolution {
-  const roleRegistered = REGISTERED_SPECIALIST_PROFILES.some((profile) =>
+  const roleRegistered = SPECIALIST_PROFILES.some((profile) =>
     profile.roles.includes(task.role),
   );
-  const eligible = rankAgentFallbacks(task, [...REGISTERED_SPECIALIST_PROFILES])
-    .map((ranked) =>
-      REGISTERED_SPECIALIST_PROFILES.find((profile) => profile.agentId === ranked.bid.agentId),
-    )
-    .filter((profile): profile is AgentMarketProfile => profile !== undefined);
+  const eligibleIds = new Set(
+    rankAgentFallbacks(task, SPECIALIST_PROFILES).map((ranked) => ranked.bid.agentId),
+  );
+  const eligible = SPECIALIST_PROFILES
+    .filter((profile) => eligibleIds.has(profile.agentId))
+    .map(cloneProfile);
 
   if (eligible.length > 0) {
     return { eligible, unsupportedRole: false, reason: "eligible" };
