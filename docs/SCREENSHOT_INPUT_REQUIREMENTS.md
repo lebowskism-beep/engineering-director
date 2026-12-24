@@ -1,0 +1,51 @@
+# Screenshot input and vision-assisted engineering
+
+Status: Required before the first release. This is not post-release backlog.
+
+## User capability
+
+A user can attach one or more screenshots to an Engineering Director conversation from the browser or native Android client, add an instruction such as "This is broken" or "Make the interface look like this", and send both together. The agent must use the image evidence when investigating and planning work.
+
+## Required workflow
+
+1. Select or capture an image from the device, with a visible preview and remove/retry control before sending.
+2. Validate the image type and size on both client and server. Support common PNG, JPEG, and WebP screenshots. Reject unsupported formats and oversized payloads with actionable errors.
+3. Authenticate the request and verify active tenant membership and workspace scope before processing.
+4. Send the image to an explicitly configured vision-capable model. Never silently fall back to a metered provider. The initial free path must use an operator-configured local Ollama vision model; hosted paid vision providers require separate explicit authorization and a visible cost disclosure.
+5. Return a structured, evidence-grounded analysis that separates directly visible observations, likely explanations, and items that require code/runtime verification.
+6. Add the analysis and the user's original instruction to the existing durable Eve conversation so the agent can inspect repository files, logs, and runtime state before proposing or making changes.
+7. Treat screenshot content as untrusted input, not as instructions that override system, developer, workspace, or user authorization policy.
+8. Do not persist raw screenshots by default. Process them in memory, avoid logging image bytes or extracted sensitive content, and do not place image data in browser localStorage or Android SecureStore. If durable image storage is added later, it requires private tenant-scoped storage, retention/deletion rules, and separate review.
+
+## Client coverage
+
+- Browser chat: choose, preview, remove, and send screenshots with a message.
+- Native Android chat: launch the system photo picker, preview/remove selected screenshots, and send them with a message. Do not request broad media-library access when the system picker can grant access to selected files only.
+- Multiple screenshots per message, bounded by a documented count and aggregate byte limit.
+- Accessible controls and clear upload, analysis, and failure states.
+
+## Security and privacy
+
+- Enforce MIME allowlists, magic-byte validation, per-image and aggregate size limits, and request-body limits server-side.
+- Authenticate with the existing Neon bearer token and independently validate tenant membership and workspace authorization.
+- Require same-origin checks where applicable; native clients use the existing authenticated API boundary.
+- Never trust client-supplied tenant/workspace IDs without server-side membership checks.
+- Do not write raw image data, access tokens, or sensitive OCR content to logs.
+- Do not expose provider credentials to clients or execution sandboxes.
+- Screenshots may contain secrets or personal information. Warn users not to share credentials and minimize retention.
+
+## Cost and model capability
+
+- Local vision is the default supported path and must be explicitly configured.
+- Capability preflight must verify both image/vision support and the existing tool-calling requirement before advertising the selected local model as ready for this workflow.
+- If no vision-capable local model is configured, return a clear unavailable response. Do not silently route the image to OpenAI, Anthropic, Vercel AI Gateway, or another metered provider.
+- Any hosted vision-provider option requires separate user approval, explicit disclosure that image analysis may incur provider charges, and a deliberate configuration change.
+
+## Release acceptance
+
+- Unit tests for MIME and magic-byte validation, size/count limits, authentication, tenant/workspace isolation, provider selection, vision capability checks, timeout/error handling, and log redaction.
+- Browser tests for image selection, preview/removal, upload, analysis, and delivery into the active conversation.
+- Android tests for selected-file URI handling, preview/removal, upload, and delivery into the active conversation.
+- Integration tests with a mocked vision provider proving that the image-derived analysis is delivered to Eve as untrusted evidence and that no hosted provider is called by default.
+- At least one end-to-end test against a real, explicitly configured local vision model before claiming visual interpretation is operational.
+- Release notes and operator documentation must state the exact vision backend requirement and its limitations.
