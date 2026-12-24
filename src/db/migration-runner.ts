@@ -28,7 +28,7 @@ export interface SqlMigration {
 
 export interface ApplyMigrationsInput {
   connectionString: string;
-  expectedDatabaseHost?: string;
+  expectedDatabaseHost: string;
   target: string;
   apply: boolean;
   migrations: SqlMigration[];
@@ -68,11 +68,11 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     throw new Error("Migrations require a valid direct, non-pooled PostgreSQL connection.");
   }
 
-  const expectedDatabaseHost = input.expectedDatabaseHost?.trim().toLowerCase();
-  if (input.target === "preview" && !expectedDatabaseHost) {
-    throw new Error("Preview migrations require an explicit expected database host.");
+  const expectedDatabaseHost = input.expectedDatabaseHost.trim().toLowerCase();
+  if (!expectedDatabaseHost) {
+    throw new Error("Migrations require an explicit expected database host.");
   }
-  if (expectedDatabaseHost && parsed.hostname.toLowerCase() !== expectedDatabaseHost) {
+  if (parsed.hostname.toLowerCase() !== expectedDatabaseHost) {
     throw new Error("The direct PostgreSQL connection host does not match the expected database host.");
   }
 
