@@ -1,6 +1,6 @@
 export const MAX_SCREENSHOT_COUNT = 3;
-export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
-export const MAX_SCREENSHOT_TOTAL_BYTES = 10 * 1024 * 1024;
+export const MAX_SCREENSHOT_BYTES = 2_000_000;
+export const MAX_SCREENSHOT_TOTAL_BYTES = 2_800_000;
 
 export const SCREENSHOT_MIME_TYPES = [
   "image/png",
@@ -94,14 +94,14 @@ export function validateScreenshotImages(
     if (bytes.byteLength === 0 || bytes.byteLength > MAX_SCREENSHOT_BYTES) {
       throw new ScreenshotInputError(
         "image_too_large",
-        "Each screenshot must be smaller than 5 MB and cannot be empty.",
+        "Each screenshot must be 2 MB or smaller and cannot be empty.",
       );
     }
     totalBytes += bytes.byteLength;
     if (totalBytes > MAX_SCREENSHOT_TOTAL_BYTES) {
       throw new ScreenshotInputError(
         "total_too_large",
-        "The combined screenshot size must be 10 MB or less.",
+        "The combined screenshot size must be 2.8 MB or less.",
       );
     }
 
