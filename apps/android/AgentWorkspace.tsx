@@ -618,10 +618,17 @@ export function AgentWorkspace(props: Props) {
         <View style={styles.headingCopy}>
           <Text style={styles.title}>Engineering Director</Text>
         </View>
-        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
-          <Text style={styles.smallButtonText}>New chat</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Attach</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>New chat</Text>
+          </Pressable>
+        </View>
       </View>
+      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
       <ScrollView
         ref={transcriptRef}
@@ -648,14 +655,6 @@ export function AgentWorkspace(props: Props) {
         ))}
       </ScrollView>
 
-      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
-      <View style={styles.screenshotActions}>
-        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
-          <Text style={styles.smallButtonText}>Attach screenshots</Text>
-        </Pressable>
-        <Text style={styles.caption}>PNG, JPEG, WebP. Up to 3 images, 2.8 MB combined. Avoid passwords and API keys.</Text>
-      </View>
       {screenshots.length > 0 ? (
         <View style={styles.screenshotList}>
           {screenshots.map((screenshot) => (
@@ -777,6 +776,7 @@ const styles = StyleSheet.create({
   panel: { flex: 1, minHeight: 0, backgroundColor: "#101820", borderColor: "#263642", borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 0 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 2 },
   headingCopy: { flex: 1 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   title: { color: "#E5EDF2", fontSize: 14, fontWeight: "700", letterSpacing: 0.2 },
   caption: { color: "#82939F", fontSize: 10, marginTop: 4 },
   smallButton: { backgroundColor: "#1B2A34", borderColor: "#354955", borderWidth: 1, borderRadius: 5, paddingHorizontal: 10, paddingVertical: 7 },
