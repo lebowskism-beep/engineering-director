@@ -119,11 +119,6 @@ export function validateScreenshotImages(
   return validated;
 }
 
-export function hasLocalVisionCapability(
-  capabilities: readonly string[],
-): boolean {
-  return capabilities.includes("vision") && capabilities.includes("tools");
-}
 
 export function buildScreenshotAnalysisPrompt(instruction: string): string {
   const normalized = instruction.trim();
