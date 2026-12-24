@@ -679,7 +679,7 @@ export function AgentWorkspace(props: Props) {
         style={styles.input}
       />
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !draft.trim()} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || !draft.trim()) && styles.disabled]}>
+        <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
           <Text style={styles.sendText}>{busy ? "Working…" : "Send instruction"}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={!busy || !sessionId} onPress={() => void cancel()} style={[styles.cancelButton, (!busy || !sessionId) && styles.disabled]}>
