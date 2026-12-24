@@ -170,7 +170,7 @@ export default function App() {
       setNotice("Your account is signed in, but no organization is available yet.");
     } else if (result.length > 1) {
       setNotice("Choose an organization to continue.");
-    } else {
+    } else if (onlyTenant) {
       const available = await apiClient.listWorkspaces(onlyTenant.tenantId);
       setWorkspaces(available);
       setNotice(available.length === 0
