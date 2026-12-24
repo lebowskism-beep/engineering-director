@@ -26,7 +26,7 @@ import {
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import type { SnapshotFileInput } from "../../src/sandbox/workspace-snapshot-archive.js";
 import {
-  OPENCODE_QWEN_TASK_BUDGET_USD,
+  OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
   OPENCODE_QWEN_MODEL_REFERENCE,
   OPENCODE_QWEN_CLI_VERSION,
   runOpenCodeQwenTask,
@@ -93,7 +93,7 @@ function approvalPrompt(input: Input): string {
     "Execution controls:",
     `- OpenCode CLI ${OPENCODE_QWEN_CLI_VERSION}, pinned Qwen model, 32k context, 4,096 output-token limit, and 8 agent steps.`,
     "- A fresh, non-persistent, one-vCPU Vercel Sandbox microVM is created for this task.",
-    "- The application budget target is $1.00. This is not a hard application or provider spend cap; the operator must configure and confirm a provider-side hard cap separately.",
+    `- The application budget target is ${OPENCODE_QWEN_TASK_BUDGET_TARGET_USD.toFixed(2)}. This is not a hard application or provider spend cap; the operator must configure and confirm a provider-side hard cap separately.`,
     "- The VM receives only this repository's registered workspace files. Sensitive paths and high-confidence credential patterns are refused.",
     "- Bootstrap network access is removed before inference. During the task the VM can reach only OpenRouter; the dedicated credential is injected by the egress firewall and is not present inside the VM.",
     "- OpenCode cannot push, commit, change Git remotes, read/edit environment files, use web tools, or access external directories.",
