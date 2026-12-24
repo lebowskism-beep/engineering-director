@@ -61,12 +61,16 @@ describe("POST /api/vision/analyze", () => {
   const previousRouting = process.env.ENGINEERING_DIRECT_MODEL_ROUTING;
   const previousBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
   const previousModelId = process.env.ED_LOCAL_MODEL_ID;
+  const previousModelProvider = process.env.ED_LOCAL_MODEL_PROVIDER;
+  const previousContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
 
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "local";
     process.env.ED_LOCAL_MODEL_BASE_URL = "http://127.0.0.1:11434";
     process.env.ED_LOCAL_MODEL_ID = "local-vision-test";
+    process.env.ED_LOCAL_MODEL_PROVIDER = "ollama";
+    process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = "8192";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
     mocks.isValidTenantId.mockReturnValue(true);
     mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
@@ -92,6 +96,10 @@ describe("POST /api/vision/analyze", () => {
     else process.env.ED_LOCAL_MODEL_BASE_URL = previousBaseUrl;
     if (previousModelId === undefined) delete process.env.ED_LOCAL_MODEL_ID;
     else process.env.ED_LOCAL_MODEL_ID = previousModelId;
+    if (previousModelProvider === undefined) delete process.env.ED_LOCAL_MODEL_PROVIDER;
+    else process.env.ED_LOCAL_MODEL_PROVIDER = previousModelProvider;
+    if (previousContextWindow === undefined) delete process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
+    else process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = previousContextWindow;
   });
 
   it("authorizes the selected workspace and returns analysis from the configured local vision model", async () => {
@@ -166,6 +174,16 @@ describe("POST /api/vision/analyze", () => {
     }));
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ code: "invalid_image_data" });
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
+  it("reports incomplete local model configuration as unavailable without contacting a provider", async () => {
+    delete process.env.ED_LOCAL_MODEL_PROVIDER;
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ code: "local_vision_unavailable" });
+    expect(mocks.createLocalAgentModelSelection).not.toHaveBeenCalled();
+    expect(mocks.probeOllamaModel).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
