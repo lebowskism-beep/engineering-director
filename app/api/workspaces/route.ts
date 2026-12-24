@@ -178,12 +178,13 @@ export async function POST(request: Request): Promise<Response> {
         auth.identity.userSubject,
         request.headers.get(TENANT_HEADER),
       );
-      return createWorkspaceForUser(client, {
+      const created = await createWorkspaceForUser(client, {
         tenantId: membership.tenantId,
         userSubject: auth.identity.userSubject,
         requestKey: `web-${idempotencyKey}`,
         repository,
       });
+      return { ...created, role: membership.role };
     });
     return privateJson({ workspace }, { status: workspace.created ? 201 : 200 });
   } catch (error) {

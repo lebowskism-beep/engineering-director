@@ -112,6 +112,9 @@ describe("workspace API cache policy", () => {
     }));
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toMatchObject({
+      workspace: { tenantId, workspaceId, status: "active", role: "owner" },
+    });
   });
 
   it("accepts native bearer-authenticated workspace creation with a native Origin header", async () => {
@@ -127,6 +130,9 @@ describe("workspace API cache policy", () => {
     expect(response.status).toBe(201);
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
     expect(mocks.createWorkspaceForUser).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toMatchObject({
+      workspace: { tenantId, workspaceId, status: "active", role: "owner" },
+    });
   });
 
   it("rejects cross-origin cookie-authenticated workspace creation", async () => {
