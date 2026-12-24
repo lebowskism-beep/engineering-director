@@ -236,21 +236,11 @@ function validateTask(input: OpenCodeQwenTaskInput): void {
 
   for (const file of input.files) {
     const normalized = workspaceFilePath(input.repository, file.path);
-    const segments = normalized.path.split("/").map((part) => part.toLowerCase());
-    if (segments.some((part) =>
-      part === ".git" ||
-      part === ".ssh" ||
-      part === "node_modules" ||
-      part === ".opencode" ||
-      part === "opencode.json" ||
-      part === "opencode.jsonc" ||
-      part === ".env" ||
-      part.startsWith(".env.") ||
-      part === "id_rsa" ||
-      part === "id_ed25519" ||
-      /\.(pem|key|p12|pfx|jks)$/i.test(part)
-    )) {
+    if (isUnsafeWorkspacePath(normalized.path)) {
       throw new OpenCodeQwenRuntimeError("The workspace contains a secret or generated path that cannot be sent to the coding runtime.");
+    }
+    if (containsHighConfidenceSecret(file.content)) {
+      throw new OpenCodeQwenRuntimeError("The workspace contains a high-confidence credential pattern that cannot be sent to the coding runtime.");
     }
   }
 
