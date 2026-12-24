@@ -274,7 +274,7 @@ export function parseOpenCodeQwenUsage(output: string): OpenCodeQwenUsage {
     estimatedCostUsd: 0,
     steps: 0,
   };
-  for (const line of output.split("\\n")) {
+  for (const line of output.split("\n")) {
     if (!line.trim()) continue;
     let event: unknown;
     try {
@@ -532,7 +532,7 @@ export async function runOpenCodeQwenTask(
       throw new OpenCodeQwenRuntimeError("The changed workspace paths could not be validated.");
     }
     const changedPathsText = await readBounded(changedPathsResult, "stdout", 32_000);
-    const changedPaths = changedPathsText.split("\\n").filter(Boolean);
+    const changedPaths = changedPathsText.split("\n").filter(Boolean);
     if (changedPaths.length > 400 || changedPaths.some((path) => {
       try {
         workspaceFilePath(input.repository, path);
