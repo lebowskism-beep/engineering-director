@@ -1,6 +1,8 @@
 export type DiagnosticToolName = "register_current_session" | "list_repository_files";
 
 export type SafeToolFailureCode =
+  | "tenant_scope_invalid"
+  | "workspace_scope_missing"
   | "session_registry_invalid_input"
   | "session_registry_not_authorized"
   | "session_registry_workspace_not_found"
@@ -43,6 +45,11 @@ export function classifyToolFailure(
   const failure = asCodedFailure(error);
 
   if (tool === "register_current_session") {
+    if (failure.name === "TenantCallerError") {
+      if (failure.code === "tenant_scope_invalid") return "tenant_scope_invalid";
+      if (failure.code === "workspace_scope_missing") return "workspace_scope_missing";
+    }
+
     if (
       failure.name === "AgentSessionRegistryError" &&
       typeof failure.code === "string" &&
