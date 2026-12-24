@@ -33,12 +33,13 @@ function createHarness() {
     runCommand: vi.fn(async (options) => {
       commands.push(options);
       let stdout = "";
-      if (options.args[1]?.includes("git init")) stdout = `${"a".repeat(40)}\\n`;
+      if (options.args[1]?.includes("git init")) stdout = \`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\`;
       if (options.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode")) stdout = [
         JSON.stringify({ type: "text", part: { text: "README updated" } }),
         JSON.stringify({ type: "step_finish", part: { tokens: { input: 1_000, output: 100, reasoning: 20, cache: { read: 50, write: 10 } } } }),
       ].join("\n");
-      if (options.args[1]?.includes("git diff")) stdout = "diff --git a/README.md b/README.md\n";
+      if (options.args[1]?.includes("git diff --name-only")) stdout = "README.md\n";
+      if (options.args[1]?.includes("git diff --no-ext-diff")) stdout = "diff --git a/README.md b/README.md\\n";
       return {
         exitCode: 0,
         stdout: async () => stdout,
