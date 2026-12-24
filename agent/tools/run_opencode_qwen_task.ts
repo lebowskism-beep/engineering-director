@@ -282,6 +282,8 @@ export default defineTool({
         sourceCommit: result.sourceCommit,
         workspaceRevision: input.workspaceRevision,
         exitCode: result.exitCode,
+        usage: result.usage,
+        budgetTargetExceeded: result.usage.estimatedCostUsd > OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
         changed: result.diff.length > 0,
         diffSha256: createHash("sha256").update(result.diff, "utf8").digest("hex"),
       };
@@ -291,6 +293,7 @@ export default defineTool({
         workspaceRevision: input.workspaceRevision,
         workspaceDatabaseRevision: input.workspaceDatabaseRevision,
         filesTransferred: files.length,
+        budgetTargetExceeded: result.usage.estimatedCostUsd > OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
         note: "The diff is not applied to the session workspace. Review it, then use the workspace file tools to apply approved changes and run the required validation.",
       };
     } catch (error) {
