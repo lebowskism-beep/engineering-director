@@ -31,7 +31,7 @@ private class ScreenshotPickerContract : AppContextActivityResultContract<Boolea
     delegate.createIntent(context, request)
 
   override fun parseResult(input: Boolean, resultCode: Int, intent: Intent?): List<Uri> =
-    delegate.parseResult(request, resultCode, intent)
+    delegate.parseResult(resultCode, intent)
 }
 
 class ImagePickerModule : Module() {
