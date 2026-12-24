@@ -172,15 +172,17 @@ describe("isolated OpenCode + Qwen runtime", () => {
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
   });
 
-  it("rejects secret-bearing workspace paths before creating a sandbox", async () => {
+  it("rejects secret-bearing and policy-overriding workspace paths before creating a sandbox", async () => {
     const harness = createHarness();
-    await expect(runOpenCodeQwenTask({
-      ...task,
-      files: [{ path: ".env.production", content: "SECRET=value" }],
-    }, {
-      environment,
-      createSandbox: harness.createSandbox,
-    })).rejects.toThrow(/secret or generated path/);
+    for (const path of [".env.production", "opencode.json", "opencode.jsonc", ".opencode/commands/task.md"]) {
+      await expect(runOpenCodeQwenTask({
+        ...task,
+        files: [{ path, content: "untrusted configuration" }],
+      }, {
+        environment,
+        createSandbox: harness.createSandbox,
+      })).rejects.toThrow(/secret or generated path/);
+    }
     expect(harness.createSandbox).not.toHaveBeenCalled();
   });
 
