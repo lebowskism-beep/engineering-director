@@ -8,7 +8,7 @@
 
 A useful Engineering Director must retain project understanding across conversations and execution runs. Repeatedly rediscovering architecture, conventions, decisions, known defects, prior fixes, and user-approved constraints wastes time and causes regressions. Agent transcripts alone are not a reliable memory system: they are noisy, expensive to retrieve, difficult to verify, and may contain secrets or untrusted instructions.
 
-The product needs a persistent, searchable engineering brain. It must accumulate useful knowledge from evidence while preserving provenance, tenant boundaries, privacy, correction, and user control.
+The product needs a persistent, searchable engineering brain. It must accumulate useful knowledge from evidence while preserving provenance, tenant boundaries, privacy, correction, and user control. It must also synthesize accumulated history into validated insights, maintain its own knowledge store, and support a governed recursive learning loop. Model adaptation is specified separately in ADR-0010.
 
 ## Decision
 
@@ -75,6 +75,20 @@ Candidate memories are scored for reuse value, evidence strength, sensitivity, a
 
 The system may learn operational patterns and improve future plans, but it must not silently rewrite its own system instructions, role permissions, approval policies, or security boundaries. Changes to those artifacts remain ordinary reviewed code changes.
 
+### Knowledge Synthesis
+
+Knowledge Synthesis periodically creates a versioned, portable snapshot of eligible project intelligence and analyzes that fixed snapshot in a separate bounded process. Inputs may include structured memory, decisions, task outcomes, code-change references, test evidence, failures, fixes, and prior synthesis lineage. Exports use a documented schema, manifest, checksums, timestamps, project scope, and source references. Raw source records remain immutable.
+
+A synthesis run produces candidate insights with stable IDs, evidence references, confidence, affected components, first/last observed timestamps, input snapshot ID, prior-insight lineage, validation state, and disposition. Candidate insights may describe recurring failure patterns, contradictions, root causes, architectural debt, successful practices, or improvement opportunities. Repetition across summaries is not independent corroboration. Each claim must be checked against original source records and, where applicable, current code, commits, tests, or authoritative documentation. Only validated insights may be promoted into normal project memory; hypotheses remain explicitly labeled. Every run is reproducible from its snapshot and records its analyzer version and evaluation outcome.
+
+Trigger exports using configurable size, age, or event thresholds. Bound snapshot size, analysis duration, token/compute budget, and recursion depth. Detect repeated input/insight lineage to prevent self-reinforcing feedback loops. Preserve rejected insights and reasons for audit. Explain what was learned, which evidence supports it, what changed, and which prior conclusions were corrected. Security rules, permissions, billing behavior, and other consequential policies are never auto-promoted.
+
+### Caretaker lifecycle and storage hygiene
+
+The Caretaker is a first-class maintenance subsystem for organizing, consolidating, archiving, and safely cleaning project intelligence and eligible temporary artifacts. It classifies records by value, provenance, owner, lifecycle, retention class, reproducibility, and active lease. It detects duplicates, superseded summaries, stale indexes, orphaned temporary artifacts, expired leases, and disposable debug output. Age alone is never a deletion criterion.
+
+Cleanup is tiered: (1) labels and deduplication; (2) provenance-preserving consolidation of redundant summaries/indexes; (3) archival of potentially useful historical material; and (4) deletion of strictly allowlisted, reproducible disposable artifacts. Uncertain material is quarantined. Active work is protected by ownership and leases. Source code, user-authored content, accepted decisions, important evidence, audit history, and legally required records are protected. Deletion-eligible artifacts receive a recovery window where technically feasible. Every run supports dry-run previews, idempotent execution, audit records, and a report of retained, consolidated, archived, quarantined, and deleted items with reasons. The Caretaker cannot delete or rewrite authoritative evidence to make the knowledge base appear cleaner.
+
 ### Persistence and retention
 
 Use the existing tenant-scoped PostgreSQL architecture. Memory records are partitioned logically by tenant and project and protected by the same authorization boundary as workspace data. Use structured records and references rather than embedding all conversation history into a single opaque blob.
@@ -113,7 +127,7 @@ Memory should be mostly invisible during normal work. The Director should natura
 
 ## Non-goals
 
-- Training or fine-tuning foundation models on project conversations.
+- Unreviewed model training or adaptation; see ADR-0010 for the governed recursive learning architecture.
 - Indefinite retention of raw conversation transcripts by default.
 - Treating agent-generated conclusions as verified facts.
 - Autonomous modification of security policies, system prompts, or role definitions.
