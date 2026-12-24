@@ -167,7 +167,7 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
     if (!response.ok) {
       const message = isRecord(body) && typeof body.error === "string"
         ? body.error
-        : "The personal organization could not be initialized.";
+        : `The server returned HTTP ${response.status} without an error message while initializing the personal organization.`;
       const code = isRecord(body) && typeof body.code === "string" ? body.code : undefined;
       throw new MobileApiError(message, response.status, code);
     }
