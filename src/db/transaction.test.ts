@@ -160,6 +160,14 @@ describe("createDatabaseAdvisoryLockRunner", () => {
     expect(client.query).toHaveBeenLastCalledWith("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["vision:tenant:a"]);
   });
 
+  it("does not discard completed work if pool cleanup reports an error", async () => {
+    const { client, pool, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    pool.end.mockRejectedValue(new Error("pool close failed"));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    await expect(runner("vision:tenant:a", async () => "analysis")).resolves.toEqual({ acquired: true, value: "analysis" });
+  });
+
   it("rejects invalid lock keys before opening a connection", async () => {
     const { factory } = createHarness();
     const runner = createDatabaseAdvisoryLockRunner(factory);
