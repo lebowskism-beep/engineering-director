@@ -187,13 +187,16 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("fails closed when local routing is not selected", async () => {
+  it("uses local vision when the text agent is routed through OpenRouter", async () => {
     process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
     const response = await POST(request());
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({ code: "local_vision_unavailable" });
-    expect(mocks.createLocalAgentModelSelection).not.toHaveBeenCalled();
-    expect(mocks.generateText).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      analysis: "Visible evidence: a sample error.",
+    });
+    expect(mocks.createLocalAgentModelSelection).toHaveBeenCalledOnce();
+    expect(mocks.probeOllamaModel).toHaveBeenCalledOnce();
+    expect(mocks.generateText).toHaveBeenCalledOnce();
   });
 
   it("requires both local vision and tool capabilities", async () => {
