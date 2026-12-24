@@ -168,3 +168,42 @@ This section supersedes earlier statements in this file that the Gradle APK buil
 - Eve's `ctx.storagePath` is a host directory, not a documented cross-process/deployment store. Do not use it as the authoritative exec-session registry.
 - Sprites exec reattachment is limited to 30 seconds after disconnect. Recovery beyond that window must mark the command lost rather than silently rerun it.
 - Full lifecycle and transport requirements are documented in `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`. No WebSocket adapter, shared registry, Fly resource, or production provider wiring has been implemented.
+
+
+## Current Preview infrastructure and verification correction (2026-12-24)
+
+This section supersedes earlier Preview-environment statements above where they conflict. The older verification snapshots describe earlier branch states and must not be used as current infrastructure evidence.
+
+### Isolated Neon Preview
+
+- Project: `still-sun-84911556`.
+- Branch: `br-soft-lab-bo3vkdfp` (`preview/feat/android-native-client-final`).
+- The `app` schema is present and application migrations `0001` through `0011` are recorded with checksums. This supersedes the earlier statements that the application schema and migration ledger were absent.
+- Latest read-only aggregate inspection found 1 tenant, 1 membership, 4 workspaces, 0 agent sessions, and 0 agent tasks. Neon Auth tables are intact.
+- The private `engineering-workspaces` bucket exists and was empty at the latest inspection. Object storage is enabled in `us-east-2`.
+- Vercel Preview environment variables scoped to `feat/android-native-client-final` include the branch-specific Neon database, Neon Auth, private storage endpoint/credentials, and dedicated storage smoke-test token. Values were inspected without decrypting secrets. This supersedes the earlier statement that this branch had no environment variables.
+- No live application API request with an authenticated user has been completed. No live storage upload/read-back/delete smoke test has been completed. Existing route tests and source review are not live acceptance.
+
+### Vercel Preview and quota gate
+
+- The latest known READY Preview deployment is `engineering-director-2khy2j711-kung-fu-drew.vercel.app`, deployment ID `dpl_5j7GfPMDamy7EZ18ik7ACc8c7xDv`, built from commit `a9fa3aa5577065073a54e866ddc8c2021e28c960`. It is 49 commits behind the current branch head at the time of inspection.
+- An unauthenticated `GET /api/tenants` against that old deployment returned HTTP 401 with `Cache-Control: private, no-store`. This only verifies the old deployment's unauthenticated guard; it does not verify current source or authenticated behavior.
+- The Vercel team is on the Hobby plan. A prior fresh Preview deployment was rejected because the free API deployment limit exceeded 100 deployments in 24 hours. No deployment or alias change has been made during the current release-gate review.
+- A user-provided Vercel usage screenshot showed Fast Data Transfer at 29.4 MB of 100 GB, Fast Origin Transfer at 16.11 MB, Private Data Transfer at 0 B, CDN Requests at 3.2K, and ISR Reads at 37. This reduces concern about those network-transfer limits but does not establish remaining build, deployment, function, or all other Hobby quotas.
+- The connected tools have not established complete remaining Hobby quota or a demonstrated safe rollback procedure. Do not deploy, change aliases, or consume additional Preview deployments until both are verified.
+- `vercel.json` has Git automatic deployments disabled. Keep this setting until a deliberate release process is approved.
+
+### Latest branch and CI state at this correction
+
+- Current branch head: `164c78846fafaf749b6c7299087c92ff308bf6a5`.
+- Draft PR #31 remains open and unmerged.
+- Platform CI run `51656747070` and Android CI run `51656747085` were still in progress at the latest check. Their results must be checked again; neither is recorded as passed here.
+- The preceding platform run `51656223576` was cancelled after a newer commit was pushed. The preceding Android run `51656223574` was still running at the latest check and is not evidence for the current head.
+- The latest code change corrects Android restore-timeout UI wording so it does not claim the saved session is accessible when SecureStore's underlying read may have stalled. It does not bypass the serialized SecureStore queue or prove native storage recovery.
+
+### Release evidence still missing
+
+- The physical-device OAuth round trip and automatic session restoration were previously verified on an earlier Android APK. That evidence does not verify the current APK or token refresh, refresh-token rotation, expiry, sign-out, streaming, approvals, or reconnect behavior.
+- The current branch requires fresh CI artifacts and a current-build physical-device test.
+- Live authenticated tenant/workspace API operations, cross-tenant denial, actual object-storage PUT/GET/HEAD/DELETE, live model routing, and hosted execution remain unverified.
+- Preview rollback has not been demonstrated. Production remains untouched. PR #31 must not be merged, and the project must not be called a Fully Working Release Candidate until every critical gate in `docs/FULLY-WORKING-RELEASE-CANDIDATE.md` has recorded passing evidence.
