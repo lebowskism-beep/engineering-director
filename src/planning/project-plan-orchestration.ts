@@ -15,6 +15,8 @@ export interface ProjectPlanOrchestrationOptions {
   idFactory?: () => string;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function resolveRole(phaseName: string, taskDescription: string): SpecialistRole {
   const task = taskDescription.toLowerCase();
   if (/independent review|review implementation|review diff/.test(task)) return "independent-reviewer";
@@ -42,7 +44,11 @@ export function createProjectPlanOrchestrationInput(
   const idFactory = options.idFactory ?? randomUUID;
   const orchestrationId = options.orchestrationId ?? idFactory();
   const maxAttempts = options.maxAttempts ?? 2;
+  const generatedIds = new Set<string>([orchestrationId]);
 
+  if (!UUID_PATTERN.test(orchestrationId)) {
+    throw new Error("Orchestration and task identifiers must be UUIDs.");
+  }
   if (!plan.projectName.trim() || !plan.objective.trim() || !plan.repository.trim()) {
     throw new Error("A complete project plan is required.");
   }
@@ -78,6 +84,10 @@ export function createProjectPlanOrchestrationInput(
     const phaseTaskIds: string[] = [];
     for (const description of phase.tasks) {
       const id = idFactory();
+      if (!UUID_PATTERN.test(id) || generatedIds.has(id)) {
+        throw new Error("Orchestration and task identifiers must be unique UUIDs.");
+      }
+      generatedIds.add(id);
       phaseTaskIds.push(id);
       tasks.push({
         id,
