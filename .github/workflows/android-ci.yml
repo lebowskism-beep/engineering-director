@@ -34,7 +34,7 @@ jobs:
       EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
       EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
       EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN: "https://engineering-director-oauth-preview-xgbj.onrender.com"
-      EXPO_PUBLIC_API_BASE_URL: "https://engineering-director-preview.vercel.app"
+      EXPO_PUBLIC_API_BASE_URL: ""
       EXPO_PUBLIC_ENABLE_VOICE: "false"
     steps:
       - name: Checkout
@@ -116,7 +116,10 @@ jobs:
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
-          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
+          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
+            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+            exit 1
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
@@ -157,7 +160,10 @@ jobs:
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
-          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
+          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
+            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+            exit 1
+          fi
 
       - name: Upload arm64 debug APK
         uses: actions/upload-artifact@v7
