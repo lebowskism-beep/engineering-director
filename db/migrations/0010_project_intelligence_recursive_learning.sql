@@ -102,8 +102,8 @@ CREATE TABLE IF NOT EXISTS app.agent_tasks (
     REFERENCES app.agent_orchestrations (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   CHECK (attempt_count <= max_attempts),
   CHECK (
-    (status IN ('succeeded', 'failed', 'cancelled', 'timed-out') AND completed_at IS NOT NULL)
-    OR (status NOT IN ('succeeded', 'failed', 'cancelled', 'timed-out') AND completed_at IS NULL)
+    (status IN ('succeeded', 'failed', 'blocked', 'cancelled', 'timed-out') AND completed_at IS NOT NULL)
+    OR (status NOT IN ('succeeded', 'failed', 'blocked', 'cancelled', 'timed-out') AND completed_at IS NULL)
   )
 );
 CREATE INDEX IF NOT EXISTS agent_tasks_ready_idx

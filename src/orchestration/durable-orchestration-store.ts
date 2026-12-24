@@ -224,9 +224,22 @@ export function createDurableOrchestrationStore(
       if (graphErrors.length > 0) {
         throw new Error(`Invalid orchestration task graph: ${graphErrors.join(", ")}`);
       }
+      const idempotencyKeys = new Set<string>();
       for (const task of input.tasks) {
         if (
           !isValidTenantId(task.id) ||
+          idempotencyKeys.has(task.idempotencyKey) ||
+          !Array.isArray(task.acceptanceCriteria) ||
+          task.acceptanceCriteria.some((criterion) => typeof criterion !== "string" || criterion.length > 1000) ||
+          !Array.isArray(task.modelPolicy?.requiredCapabilities) ||
+          task.modelPolicy.requiredCapabilities.length === 0 ||
+          task.modelPolicy.requiredCapabilities.some((capability) =>
+            !["text", "vision", "tools", "coding", "long-context"].includes(capability)
+          ) ||
+          !["free-only", "paid-approved"].includes(task.modelPolicy.billingClass) ||
+          !["public", "project-confidential", "sensitive"].includes(task.modelPolicy.privacyClass) ||
+          (task.modelPolicy.maxLatencyMs !== undefined &&
+            (!Number.isFinite(task.modelPolicy.maxLatencyMs) || task.modelPolicy.maxLatencyMs <= 0)) ||
           task.orchestrationId !== input.id ||
           task.tenantId !== input.tenantId ||
           task.projectId !== input.workspaceId ||
@@ -238,6 +251,7 @@ export function createDurableOrchestrationStore(
         ) {
           throw new Error("Orchestration task is invalid or outside the authorized workspace.");
         }
+        idempotencyKeys.add(task.idempotencyKey);
       }
 
       await withTransaction(async (client) => {
@@ -297,7 +311,11 @@ export function createDurableOrchestrationStore(
           [input.tenantId, input.workspaceId, input.orchestrationId],
         );
         const config = orchestration.rows[0] as { maxConcurrency?: unknown; status?: unknown } | undefined;
-        if (!config || typeof config.maxConcurrency !== "number" || config.status === "cancelled") {
+        if (
+          !config ||
+          typeof config.maxConcurrency !== "number" ||
+          !["queued", "running", "waiting_for_approval"].includes(String(config.status))
+        ) {
           return [];
         }
         const running = await client.query(
@@ -318,6 +336,7 @@ export function createDurableOrchestrationStore(
                AND task.workspace_id = $2::uuid
                AND task.orchestration_id = $3::uuid
                AND task.status = 'queued'
+               AND task.attempt_count < task.max_attempts
                AND NOT EXISTS (
                  SELECT 1
                  FROM app.agent_task_dependencies AS dependency

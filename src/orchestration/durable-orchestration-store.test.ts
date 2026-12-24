@@ -73,10 +73,10 @@ describe("durable orchestration store", () => {
         { dependencies: ["40000000-0000-4000-8000-000000000004"] },
       )],
     })).resolves.toBeUndefined();
-    expect(harness.query).toHaveBeenCalledTimes(6);
+    expect(harness.query).toHaveBeenCalledTimes(5);
     expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
     expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
-    expect(harness.query.mock.calls[5]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
   });
 
   it("rejects invalid, cross-workspace, and non-queued DAGs before database access", async () => {
@@ -171,7 +171,7 @@ describe("durable orchestration store", () => {
     });
     expect(result?.status).toBe("succeeded");
     expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("UPDATE app.agent_orchestrations");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
 
   it("returns null when the caller's expected status is stale", async () => {
