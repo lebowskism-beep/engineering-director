@@ -193,7 +193,7 @@ describe("isolated OpenCode + Qwen runtime", () => {
     await expect(runOpenCodeQwenTask(task, {
       environment,
       createSandbox: harness.createSandbox,
-    })).resolves.toMatchObject({ exitCode: 1 });
+    })).rejects.toThrow(/no completed usage events/);
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
   });
 
