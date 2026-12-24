@@ -502,11 +502,11 @@ export default function App() {
           <>
             <View style={styles.panel}>
               <View style={styles.panelHeader}>
-                <Text style={styles.panelTitle}>Your organizations</Text>
+                <Text style={styles.panelTitle}>{apiClient ? "Your organizations" : "Sign-in test complete"}</Text>
                 <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
               </View>
               {!apiClient ? (
-                <Text style={styles.warning}>The API host is not configured. Sign-in can be tested, but organization and workspace loading needs EXPO_PUBLIC_API_BASE_URL.</Text>
+                <Text style={styles.warning}>Your account is signed in. This Preview build is intentionally limited to authentication testing. Organization, workspace, and agent features are unavailable until a verified application API is configured.</Text>
               ) : tenants.length === 0 ? (
                 <Text style={styles.panelText}>No organizations loaded yet.</Text>
               ) : tenants.map((tenant) => (
