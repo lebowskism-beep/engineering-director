@@ -36,8 +36,24 @@ export function createOpenRouterAgentModelSelection(
     throw new Error("OpenRouter routing requires a valid server-side OPENROUTER_API_KEY.");
   }
 
-  const safeFetch: typeof globalThis.fetch = (input, init) =>
-    (fetchImpl ?? globalThis.fetch)(input, { ...init, redirect: "error" });
+  const safeFetch: typeof globalThis.fetch = async (input, init) => {
+    const response = await (fetchImpl ?? globalThis.fetch)(input, {
+      ...init,
+      redirect: "error",
+    });
+    if (response.status === 429) {
+      // Capture only upstream quota metadata. Never log prompts, image data, or credentials.
+      console.warn("[openrouter] free-model request rate-limited", {
+        retryAfter: response.headers.get("retry-after"),
+        rateLimit: response.headers.get("x-ratelimit-limit"),
+        rateLimitRemaining: response.headers.get("x-ratelimit-remaining"),
+        rateLimitReset: response.headers.get("x-ratelimit-reset"),
+        requestId: response.headers.get("x-request-id") ??
+          response.headers.get("x-openrouter-request-id"),
+      });
+    }
+    return response;
+  };
 
   const provider = createOpenAICompatible({
     name: "openrouter",
