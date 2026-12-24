@@ -107,6 +107,7 @@ describe("durable orchestration store", () => {
     const harness = createHarness([
       access(),
       { rows: [{ maxConcurrency: 2, status: "queued" }] },
+      { rowCount: 0 },
       { rows: [{ count: 1 }] },
       { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
       { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
@@ -142,12 +143,15 @@ describe("durable orchestration store", () => {
       status: "running", attemptCount: 1,
       lease: { workerId: "worker-a", token: "60000000-0000-4000-8000-000000000006" },
     });
-    expect(harness.query.mock.calls[3]?.[0]).toContain("NOT EXISTS");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("SKIP LOCKED");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("SET status = 'ready'");
-    expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'running'");
-    expect(harness.query.mock.calls[4]?.[0]).toContain("lease_token = gen_random_uuid()");
-    expect(harness.query.mock.calls[4]?.[0]).toContain("attempt_count = attempt_count + 1");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("WITH RECURSIVE blocked_tasks");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("error_code = 'dependency_failed'");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("prerequisite.attempt_count >= prerequisite.max_attempts");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("NOT EXISTS");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("SKIP LOCKED");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'ready'");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("SET status = 'running'");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("lease_token = gen_random_uuid()");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("attempt_count = attempt_count + 1");
   });
 
   it("uses optimistic expected-status transitions and refreshes orchestration lifecycle", async () => {
