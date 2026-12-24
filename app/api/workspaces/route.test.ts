@@ -47,15 +47,21 @@ function request(method: "GET" | "POST", options: {
   body?: string;
   headers?: Record<string, string>;
   includeOrigin?: boolean;
+  url?: string;
 } = {}): Request {
   const headers = new Headers(options.headers);
   if (options.includeOrigin !== false) headers.set("origin", origin);
-  return new Request(endpoint, {
+  return new Request(options.url ?? endpoint, {
     method,
     headers,
     ...(options.body !== undefined ? { body: options.body } : {}),
   });
 }
+
+const validCreateHeaders = {
+  "content-type": "application/json",
+  "idempotency-key": "10000000-0000-4000-8000-000000000003",
+};
 
 describe("workspace API cache policy", () => {
   beforeEach(() => {
@@ -99,15 +105,37 @@ describe("workspace API cache policy", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("marks workspace creation responses non-cacheable", async () => {
+  it("marks same-origin workspace creation responses non-cacheable", async () => {
     const response = await POST(request("POST", {
       body: JSON.stringify({ repository: "example/project" }),
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": "10000000-0000-4000-8000-000000000003",
-      },
+      headers: validCreateHeaders,
     }));
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("accepts native bearer-authenticated workspace creation with a native Origin header", async () => {
+    const response = await POST(request("POST", {
+      url: "https://api.example.test/api/workspaces",
+      body: JSON.stringify({ repository: "example/project" }),
+      headers: {
+        ...validCreateHeaders,
+        authorization: "Bearer verified-native-session-token",
+        "x-engineering-director-tenant": tenantId,
+      },
+    }));
+    expect(response.status).toBe(201);
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.createWorkspaceForUser).toHaveBeenCalledOnce();
+  });
+
+  it("rejects cross-origin cookie-authenticated workspace creation", async () => {
+    const response = await POST(request("POST", {
+      url: "https://api.example.test/api/workspaces",
+      body: JSON.stringify({ repository: "example/project" }),
+      headers: validCreateHeaders,
+    }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
   });
 });
