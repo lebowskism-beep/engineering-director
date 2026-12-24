@@ -106,14 +106,14 @@ const server = createServer(async (request, response) => {
       usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
     },
   ];
-  for (const chunk of chunks) response.write(`data: ${JSON.stringify(chunk)}\\n\\n`);
-  response.end("data: [DONE]\\n\\n");
+  for (const chunk of chunks) response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+  response.end("data: [DONE]\n\n");
 });
 
 try {
   await mkdir(workspace, { recursive: true });
   await mkdir(home, { recursive: true });
-  await writeFile(join(workspace, "README.md"), "# OpenCode smoke workspace\\n");
+  await writeFile(join(workspace, "README.md"), "# OpenCode smoke workspace\n");
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -166,7 +166,7 @@ try {
     maxBufferBytes: 64 * 1024,
   });
   if (version.status !== 0 || !version.stdout.includes("2.6.7")) {
-    throw new Error(`Unexpected OpenCode CLI version: ${version.stdout}\\n${version.stderr}`);
+    throw new Error(`Unexpected OpenCode CLI version: ${version.stdout}\n${version.stderr}`);
   }
 
   const run = await runProcess("opencode", [
@@ -188,12 +188,12 @@ try {
   });
 
   if (run.status !== 0) {
-    throw new Error(`OpenCode run failed (status ${run.status}).\\nstdout:\\n${run.stdout}\\nstderr:\\n${run.stderr}`);
+    throw new Error(`OpenCode run failed (status ${run.status}).\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`);
   }
   if (!receivedCompletion || !run.stdout.includes("SMOKE_OK")) {
-    throw new Error(`OpenCode did not complete a request against the mock Qwen endpoint.\\nstdout:\\n${run.stdout}\\nstderr:\\n${run.stderr}`);
+    throw new Error(`OpenCode did not complete a request against the mock Qwen endpoint.\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`);
   }
-  process.stdout.write("OpenCode 2.6.7 completed a non-billable OpenAI-compatible Qwen smoke task.\\n");
+  process.stdout.write("OpenCode 2.6.7 completed a non-billable OpenAI-compatible Qwen smoke task.\n");
 } finally {
   await new Promise((resolve) => server.close(resolve));
   await rm(root, { recursive: true, force: true });
