@@ -275,6 +275,12 @@ export async function POST(request: Request): Promise<Response> {
         code: "local_vision_unavailable",
       }, 503);
     }
+    if (!configuredBaseUrl || !configuredModel || !configuredContextWindow) {
+      return privateJson({
+        error: "The local vision model configuration is incomplete. No hosted provider was contacted.",
+        code: "local_vision_unavailable",
+      }, 503);
+    }
     const endpoint = new URL(configuredBaseUrl);
     const readiness = await probeOllamaModel({
       baseUrl: endpoint.origin,
