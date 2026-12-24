@@ -355,6 +355,73 @@ END;
 $assert_expired_context$;
 RESET ROLE;
 
+-- Required claims must be present even when the incomplete envelope has a
+-- valid MAC. Missing JSON fields otherwise yield SQL NULL in boolean checks.
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001',
+    'iat', extract(epoch FROM clock_timestamp())::bigint::text,
+    'exp', (extract(epoch FROM clock_timestamp())::bigint + 180)::text
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_missing_audience$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'signed context without audience exposed protected rows';
+  END IF;
+END;
+$assert_missing_audience$;
+RESET ROLE;
+
+SELECT set_config(
+  'app.context_payload',
+  json_build_object(
+    'v', '1',
+    'aud', 'engineering-director-db',
+    'sub', 'subject-a',
+    'tenant', '10000000-0000-4000-8000-000000000001'
+  )::text,
+  true
+);
+SELECT set_config(
+  'app.context_signature',
+  encode(
+    isolation_proof_private.hmac(
+      convert_to(current_setting('app.context_payload'), 'UTF8'),
+      convert_to('disposable-ci-only-signing-key', 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  ),
+  true
+);
+SET ROLE isolation_proof_runtime;
+DO $assert_missing_timestamps$
+BEGIN
+  IF (SELECT count(*) FROM isolation_proof.documents) <> 0 THEN
+    RAISE EXCEPTION 'signed context without timestamps exposed protected rows';
+  END IF;
+END;
+$assert_missing_timestamps$;
+RESET ROLE;
+
 -- Malformed JSON with a valid MAC must fail closed rather than escaping the
 -- verifier's exception boundary.
 SELECT set_config('app.context_payload', '{', true);
