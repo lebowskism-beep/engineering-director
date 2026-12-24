@@ -198,6 +198,42 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
       );
     },
 
+    /** Archives a workspace without deleting its durable history or audit records. */
+    async deleteWorkspace(tenantId: string, workspaceId: string): Promise<void> {
+      if (!tenantId.trim() || !workspaceId.trim()) {
+        throw new Error("Select an organization and workspace before deleting.");
+      }
+      const token = await options.getAccessToken();
+      if (!token || token.trim().length === 0) {
+        throw new MobileApiError("Sign in is required.", 401, "unauthenticated");
+      }
+      const response = await options.fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${token}`,
+          "x-engineering-director-tenant": tenantId,
+        },
+        redirect: "error",
+      });
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new MobileApiError("The server returned an unreadable response.", response.status);
+      }
+      if (!response.ok) {
+        const message = isRecord(body) && typeof body.error === "string"
+          ? body.error
+          : `The server returned HTTP ${response.status} while deleting the workspace.`;
+        const code = isRecord(body) && typeof body.code === "string" ? body.code : undefined;
+        throw new MobileApiError(message, response.status, code);
+      }
+      if (!isRecord(body) || body.workspaceId !== workspaceId || body.status !== "archived") {
+        throw new Error("The server returned an invalid workspace deletion response.");
+      }
+    },
+
     /** Creates an active workspace for a validated GitHub repository. */
     async createWorkspace(
       tenantId: string,
