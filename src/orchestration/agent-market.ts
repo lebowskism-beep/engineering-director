@@ -93,7 +93,7 @@ function isEligible(profile: AgentMarketProfile, task: AgentMarketTask): boolean
     profile.billingClasses.includes(policy.billingClass) &&
     profile.privacyClasses.includes(policy.privacyClass) &&
     validNonNegative(profile.baselineCostUsd) &&
-    validNonNegative(profile.baselineDurationMs) &&
+    Number.isFinite(profile.baselineDurationMs) && profile.baselineDurationMs > 0 &&
     profile.baselineCostUsd <= task.budgetUsd &&
     profile.baselineDurationMs <= task.maxDurationMs;
 }
