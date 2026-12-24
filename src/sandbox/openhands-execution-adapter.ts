@@ -5,6 +5,8 @@ const MAX_BUDGET_USD = 5;
 const MAX_ITERATIONS = 30;
 
 export interface OpenHandsExecutionConfig {
+  /** Must be explicitly enabled by an operator in a non-production environment. */
+  enabled: boolean;
   /** Exact HTTPS Agent Server origin. No path, query, fragment, or userinfo. */
   serverUrl: string;
   /** Per-runtime session key. Never use an application or provider credential. */
@@ -55,6 +57,9 @@ export class OpenHandsExecutionError extends Error {
 }
 
 function validateConfig(config: OpenHandsExecutionConfig): URL {
+  if (config.enabled !== true) {
+    throw new OpenHandsExecutionError("OpenHands execution is disabled until explicitly enabled by an operator.");
+  }
   let url: URL;
   try {
     url = new URL(config.serverUrl);
