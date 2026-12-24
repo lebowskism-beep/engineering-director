@@ -114,6 +114,17 @@ describe("POST /api/vision/analyze", () => {
     expect(generation.messages[0].content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
   });
 
+  it("rejects oversized streamed request bodies before authentication", async () => {
+    const oversized = request({
+      instruction: "x".repeat(14_500_001),
+      images: [],
+    });
+    const response = await POST(oversized);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.generateText).not.toHaveBeenCalled();
+  });
+
   it("rejects unauthenticated requests before database or model access", async () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await POST(request());
