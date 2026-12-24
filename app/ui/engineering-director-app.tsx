@@ -679,7 +679,7 @@ function AgentConversation({
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <button className="quiet-button" type="button" onClick={() => void startNewSession()}>New session</button>
+          <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
       <div className="chat-history" aria-live="polite">
