@@ -129,8 +129,10 @@ export function planCaretakerAction(
   now: Date,
 ): CaretakerAction {
   if (PROTECTED_ARTIFACTS.has(artifact.kind)) return "retain";
-  if (artifact.activeLeaseUntil && Date.parse(artifact.activeLeaseUntil) > now.getTime()) {
-    return "retain";
+  if (!Number.isFinite(Date.parse(artifact.createdAt))) return "quarantine";
+  if (artifact.activeLeaseUntil) {
+    const leaseExpiry = Date.parse(artifact.activeLeaseUntil);
+    if (!Number.isFinite(leaseExpiry) || leaseExpiry > now.getTime()) return "retain";
   }
   if (artifact.uncertainValue) return "quarantine";
   if (artifact.duplicateOf || artifact.supersededBy) return "consolidate";
@@ -138,7 +140,11 @@ export function planCaretakerAction(
   if (
     (artifact.kind === "temporary_output" || artifact.kind === "cache") &&
     artifact.reproducible &&
-    artifact.allowlistedForDeletion === true
+    artifact.allowlistedForDeletion === true &&
+    now.getTime() - Date.parse(artifact.createdAt) >= 30 * 24 * 60 * 60 * 1000 &&
+    (!artifact.lastUsedAt ||
+      (Number.isFinite(Date.parse(artifact.lastUsedAt)) &&
+        now.getTime() - Date.parse(artifact.lastUsedAt) >= 30 * 24 * 60 * 60 * 1000))
   ) {
     return "delete";
   }
@@ -399,4 +405,60 @@ export function promoteTrainingExperiment(
   if (evaluation.candidateId !== experiment.id || evaluation.authorId !== experiment.authorId) return null;
   if (!canPromoteCandidate(evaluation)) return null;
   return { ...experiment, status: "promoted" };
+}
+
+
+export interface CaretakerPlanEntry {
+  artifactId: string;
+  action: CaretakerAction;
+  reason: string;
+  plannedAt: string;
+  recoveryUntil?: string;
+}
+
+export interface CaretakerPolicy {
+  minDisposableAgeDays: number;
+  recoveryWindowDays: number;
+}
+
+export function buildCaretakerPlan(
+  artifacts: CaretakerArtifact[],
+  now: Date,
+  policy: CaretakerPolicy = { minDisposableAgeDays: 30, recoveryWindowDays: 7 },
+): CaretakerPlanEntry[] {
+  if (!Number.isFinite(now.getTime())) throw new Error("invalid_planning_time");
+  if (!Number.isInteger(policy.minDisposableAgeDays) || policy.minDisposableAgeDays < 1) {
+    throw new Error("invalid_disposable_retention");
+  }
+  if (!Number.isInteger(policy.recoveryWindowDays) || policy.recoveryWindowDays < 1) {
+    throw new Error("invalid_recovery_window");
+  }
+  const seen = new Set<string>();
+  return artifacts.map((artifact) => {
+    if (!artifact.id.trim() || seen.has(artifact.id)) throw new Error("duplicate_or_missing_artifact_id");
+    seen.add(artifact.id);
+    const action = planCaretakerAction(artifact, now);
+    const reason =
+      PROTECTED_ARTIFACTS.has(artifact.kind) ? "protected_artifact" :
+      !Number.isFinite(Date.parse(artifact.createdAt)) ? "invalid_creation_time_quarantined" :
+      artifact.activeLeaseUntil && (
+        !Number.isFinite(Date.parse(artifact.activeLeaseUntil)) ||
+        Date.parse(artifact.activeLeaseUntil) > now.getTime()
+      ) ? "active_or_invalid_lease" :
+      artifact.uncertainValue ? "uncertain_value_quarantined" :
+      artifact.duplicateOf || artifact.supersededBy ? "duplicate_or_superseded" :
+      action === "archive" ? "historical_report_archived" :
+      action === "delete" ? "reproducible_allowlisted_disposable_past_retention" :
+      action === "consolidate" ? "rebuildable_or_duplicate_derived_artifact" :
+      "default_safe_retention";
+    return {
+      artifactId: artifact.id,
+      action,
+      reason,
+      plannedAt: now.toISOString(),
+      ...(action === "delete" ? {
+        recoveryUntil: new Date(now.getTime() + policy.recoveryWindowDays * 86400000).toISOString(),
+      } : {}),
+    };
+  });
 }
