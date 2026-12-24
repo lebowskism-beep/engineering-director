@@ -221,6 +221,9 @@ function validateTask(input: OpenCodeQwenTaskInput): void {
       part === ".git" ||
       part === ".ssh" ||
       part === "node_modules" ||
+      part === ".opencode" ||
+      part === "opencode.json" ||
+      part === "opencode.jsonc" ||
       part === ".env" ||
       part.startsWith(".env.") ||
       part === "id_rsa" ||
