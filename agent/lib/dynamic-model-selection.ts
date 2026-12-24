@@ -20,7 +20,7 @@ interface AgentModelSelectionContext {
         attributes?: {
           modelId?: unknown;
         };
-      };
+      } | null;
     };
   };
 }
