@@ -314,6 +314,39 @@ async function createVercelSandbox(options: {
   return sandbox as unknown as OpenCodeQwenSandbox;
 }
 
+async function runBoundedCommand(
+  sandbox: OpenCodeQwenSandbox,
+  options: { cmd: string; args: string[]; cwd: string },
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<OpenCodeQwenCommandResult> {
+  if (signal?.aborted) throw new OpenCodeQwenRuntimeError("The OpenCode task was cancelled.");
+  let timedOut = false;
+  let aborted = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void sandbox.stop();
+  }, timeoutMs);
+  const onAbort = () => {
+    aborted = true;
+    void sandbox.stop();
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const result = await sandbox.runCommand(options);
+    if (timedOut) throw new OpenCodeQwenRuntimeError("An OpenCode sandbox command exceeded its time limit.");
+    if (aborted) throw new OpenCodeQwenRuntimeError("The OpenCode task was cancelled.");
+    return result;
+  } catch (error) {
+    if (timedOut) throw new OpenCodeQwenRuntimeError("An OpenCode sandbox command exceeded its time limit.", { cause: error });
+    if (aborted) throw new OpenCodeQwenRuntimeError("The OpenCode task was cancelled.", { cause: error });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
 async function readBounded(
   result: OpenCodeQwenCommandResult,
   stream: "stdout" | "stderr",
@@ -360,19 +393,22 @@ export async function runOpenCodeQwenTask(
   validateTask(input);
   const createSandbox = dependencies.createSandbox ?? createVercelSandbox;
   const projectPrefix = workspaceFilePath(input.repository, input.files[0]!.path).path.split("/").slice(0, 3).join("/");
-  const projectRoot = `/workspace/${projectPrefix}`;
+  const sandboxRoot = "/vercel/sandbox/engineering-director";
+  const projectRoot = `${sandboxRoot}/${projectPrefix}`;
   const sandbox = await createSandbox({
     persistent: false,
     timeout: OPENCODE_QWEN_TIMEOUT_MS,
     resources: { vcpus: 1 },
     image: "vercel/sandbox/universal",
     networkPolicy: BOOTSTRAP_NETWORK_POLICY,
-    signal: input.signal,
   });
   let taskError: unknown;
+  const stopOnAbort = () => { void sandbox.stop(); };
+  input.signal?.addEventListener("abort", stopOnAbort, { once: true });
 
   try {
-    await sandbox.mkDir("/workspace");
+    if (input.signal?.aborted) throw new OpenCodeQwenRuntimeError("The OpenCode task was cancelled.");
+    await sandbox.mkDir(sandboxRoot);
     await sandbox.mkDir(projectRoot);
     await sandbox.writeFiles([
       {
@@ -380,12 +416,12 @@ export async function runOpenCodeQwenTask(
         content: Buffer.from(JSON.stringify(createOpenCodeQwenConfig()), "utf8"),
       },
       ...input.files.map((file) => ({
-        path: `/workspace/${workspaceFilePath(input.repository, file.path).path}`,
+        path: `${sandboxRoot}/${workspaceFilePath(input.repository, file.path).path}`,
         content: Buffer.from(file.content, "utf8"),
       })),
     ]);
 
-    const install = await sandbox.runCommand({
+    const install = await runBoundedCommand(sandbox, {
       cmd: "npm",
       args: [
         "install",
@@ -393,10 +429,8 @@ export async function runOpenCodeQwenTask(
         "--allow-scripts=@opencode/cli",
         `@opencode/cli@${OPENCODE_QWEN_CLI_VERSION}`,
       ],
-      cwd: "/workspace",
-      timeoutMs: 120_000,
-      signal: input.signal,
-    });
+      cwd: sandboxRoot,
+    }, 120_000, input.signal);
     if (install.exitCode !== 0) {
       const detail = await readBounded(install, "stderr", 16_000);
       throw new OpenCodeQwenRuntimeError(
@@ -409,16 +443,14 @@ export async function runOpenCodeQwenTask(
     // by the firewall rather than stored in the VM.
     await sandbox.update({ networkPolicy: modelNetworkPolicy(apiKey) });
 
-    const baseline = await sandbox.runCommand({
+    const baseline = await runBoundedCommand(sandbox, {
       cmd: "bash",
       args: [
         "-lc",
         "git init -q && git add -A && git -c user.name='Engineering Director' -c user.email='engineering-director@localhost' commit -qm 'workspace baseline'",
       ],
       cwd: projectRoot,
-      timeoutMs: 15_000,
-      signal: input.signal,
-    });
+    }, 15_000, input.signal);
     if (baseline.exitCode !== 0) {
       const detail = await readBounded(baseline, "stderr", 8_000);
       throw new OpenCodeQwenRuntimeError(
@@ -426,7 +458,7 @@ export async function runOpenCodeQwenTask(
       );
     }
 
-    const execution = await sandbox.runCommand({
+    const execution = await runBoundedCommand(sandbox, {
       cmd: "opencode",
       args: [
         "run",
@@ -440,14 +472,12 @@ export async function runOpenCodeQwenTask(
         input.prompt,
       ],
       cwd: projectRoot,
-      timeoutMs: OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS,
-      signal: input.signal,
-    });
+    }, OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS, input.signal);
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
     const usage = parseOpenCodeQwenUsage(output);
 
-    const diffResult = await sandbox.runCommand({
+    const diffResult = await runBoundedCommand(sandbox, {
       cmd: "bash",
       args: [
         "-lc",
@@ -481,14 +511,10 @@ export async function runOpenCodeQwenTask(
   } finally {
     let cleanupError: unknown;
     try {
+      input.signal?.removeEventListener("abort", stopOnAbort);
       await sandbox.stop();
     } catch (error) {
       cleanupError = error;
-    }
-    try {
-      await sandbox.delete();
-    } catch (error) {
-      cleanupError ??= error;
     }
     if (!taskError && cleanupError) {
       throw new OpenCodeQwenRuntimeError("The OpenCode sandbox could not be fully cleaned up.", {
