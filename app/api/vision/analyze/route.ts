@@ -193,7 +193,7 @@ export async function POST(request: Request): Promise<Response> {
     images = validateScreenshotImages(decoded);
   } catch (error) {
     if (error instanceof ScreenshotInputError) {
-      const status = error.code === "image_too_large" || error.code === "total_too_large" ? 413 : 400;
+      const status = error.code === "image_too_large" || error.code === "total_too_large" || error.code === "image_dimensions_too_large" ? 413 : 400;
       return privateJson({ error: error.message, code: error.code }, status);
     }
     return privateJson({ error: "A screenshot attachment is invalid." }, 400);
