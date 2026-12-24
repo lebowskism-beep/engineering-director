@@ -110,7 +110,7 @@ const apiClient = apiBaseUrl && authClient
     })
   : null;
 
-type ScreenState = "checking" | "signed-out" | "signed-in";
+type ScreenState = "checking" | "signed-out" | "signed-in" | "session-error";
 
 function messageFor(error: unknown): string {
   return error instanceof Error ? error.message : "The request could not be completed.";
@@ -202,7 +202,13 @@ export default function App() {
       } catch (caught) {
         if (active) {
           setError(messageFor(caught));
-          setScreen("signed-out");
+          let hasSavedSession = false;
+          try {
+            hasSavedSession = await authClient.hasSession();
+          } catch {
+            // Keep the original restoration error; secure-store failures are not treated as a valid session.
+          }
+          setScreen(hasSavedSession ? "session-error" : "signed-out");
         }
         return;
       }
@@ -224,6 +230,27 @@ export default function App() {
       if (active) setBusy(false);
     });
     return () => { active = false; };
+  }, [loadTenants]);
+
+  const retrySavedSession = useCallback(async () => {
+    if (!authClient) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const token = await authClient.getAccessToken();
+      if (!token) {
+        setScreen("signed-out");
+        setNotice("Your saved sign-in has expired. Sign in again to continue.");
+        return;
+      }
+      setScreen("signed-in");
+      await loadTenants();
+    } catch (caught) {
+      setError(messageFor(caught));
+    } finally {
+      setBusy(false);
+    }
   }, [loadTenants]);
 
   const signIn = useCallback(async () => {
@@ -366,6 +393,7 @@ export default function App() {
   const subtitle = useMemo(() => {
     if (screen === "checking") return "Restoring secure session";
     if (screen === "signed-out") return "Your native workspace for building software";
+    if (screen === "session-error") return "Your saved sign-in is waiting to reconnect";
     return "Signed in to Engineering Director";
   }, [screen]);
 
@@ -427,10 +455,19 @@ export default function App() {
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Sign in securely</Text>
             <Text style={styles.panelText}>
-              Sign-in opens the hosted Neon authorization page. The app uses PKCE and stores its rotating token pair in Android-backed secure storage.
+              Sign-in opens the hosted Neon authorization page. After sign-in, this device securely saves the rotating session tokens so you can return without entering your credentials each time. Your password is never stored by the app.
             </Text>
             {authConfigurationError ? <Text style={styles.warning}>{authConfigurationError}</Text> : null}
             <ActionButton title={busy ? "Opening secure sign-in…" : "Sign in"} onPress={() => void signIn()} disabled={busy || !authClient} />
+          </View>
+        ) : screen === "session-error" ? (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Saved sign-in is available</Text>
+            <Text style={styles.panelText}>
+              Your session remains stored securely on this device. Engineering Director could not refresh it right now. Check your connection and retry. Your saved credentials have not been erased.
+            </Text>
+            <ActionButton title={busy ? "Restoring session…" : "Retry saved sign-in"} onPress={() => void retrySavedSession()} disabled={busy || !authClient} />
+            <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
           </View>
         ) : (
           <>
