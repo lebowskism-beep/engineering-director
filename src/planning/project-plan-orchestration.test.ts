@@ -95,6 +95,17 @@ describe("createProjectPlanOrchestrationInput", () => {
     })).toThrow("Orchestration and task identifiers must be unique UUIDs.");
   });
 
+  it("rejects safety constraints that exceed durable acceptance-criteria storage bounds", () => {
+    const oversizedPlan = createProjectPlan({
+      projectName: "Large constraints",
+      objective: "Validate storage bounds",
+      repository: "acme/dashboard",
+      constraints: Array.from({ length: 30 }, (_, index) => `Constraint ${index}: ${"x".repeat(480)}`),
+    });
+    expect(() => createProjectPlanOrchestrationInput(oversizedPlan, options))
+      .toThrow("Combined phase criteria and plan safety gates exceed durable task limits.");
+  });
+
   it("rejects malformed project-plan safety gates", () => {
     const invalidPlan = { ...plan, safetyGates: ["", "x".repeat(1001)] };
     expect(() => createProjectPlanOrchestrationInput(invalidPlan, options))
