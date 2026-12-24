@@ -79,6 +79,7 @@ describe("direct agent model routing", () => {
     expect(resolveAgentModelRoutingMode("local")).toBe("local");
     expect(resolveAgentModelRoutingMode("direct")).toBe("direct");
     expect(resolveAgentModelRoutingMode("gateway")).toBe("gateway");
+    expect(resolveAgentModelRoutingMode("open-weight")).toBe("open-weight");
     expect(() => resolveAgentModelRoutingMode(undefined)).toThrow(/not configured/);
     expect(() => resolveAgentModelRoutingMode("")).toThrow(/not configured/);
     expect(() => resolveAgentModelRoutingMode("automatic")).toThrow(/not configured/);
