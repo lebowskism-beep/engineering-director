@@ -278,6 +278,8 @@ export async function runOpenCodeQwenTask(
 
   validateTask(input);
   const createSandbox = dependencies.createSandbox ?? createVercelSandbox;
+  const projectPrefix = workspaceFilePath(input.repository, input.files[0]!.path).path.split("/").slice(0, 3).join("/");
+  const projectRoot = `/workspace/${projectPrefix}`;
   const sandbox = await createSandbox({
     persistent: false,
     timeout: OPENCODE_QWEN_TIMEOUT_MS,
@@ -291,7 +293,7 @@ export async function runOpenCodeQwenTask(
     await sandbox.mkDir("/workspace");
     await sandbox.writeFiles([
       {
-        path: "/workspace/opencode.json",
+        path: `${projectRoot}/opencode.json`,
         content: Buffer.from(JSON.stringify(createOpenCodeQwenConfig()), "utf8"),
       },
       ...input.files.map((file) => ({
@@ -327,9 +329,9 @@ export async function runOpenCodeQwenTask(
       cmd: "bash",
       args: [
         "-lc",
-        "git init -q /workspace && git -C /workspace add -A && git -C /workspace -c user.name='Engineering Director' -c user.email='engineering-director@localhost' commit -qm 'workspace baseline'",
+        "git init -q && git add -A && git -c user.name='Engineering Director' -c user.email='engineering-director@localhost' commit -qm 'workspace baseline'",
       ],
-      cwd: "/workspace",
+      cwd: projectRoot,
       timeoutMs: 15_000,
     });
     if (baseline.exitCode !== 0) {
@@ -352,7 +354,7 @@ export async function runOpenCodeQwenTask(
         "build",
         input.prompt,
       ],
-      cwd: "/workspace",
+      cwd: projectRoot,
       timeoutMs: OPENCODE_QWEN_TIMEOUT_MS - 30_000,
     });
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
@@ -362,9 +364,9 @@ export async function runOpenCodeQwenTask(
       cmd: "bash",
       args: [
         "-lc",
-        "git -C /workspace add -N -- . && git -C /workspace diff --no-ext-diff --no-color --binary HEAD -- . ':(exclude)opencode.json'",
+        "git add -N -- . && git diff --no-ext-diff --no-color --binary HEAD -- . ':(exclude)opencode.json'",
       ],
-      cwd: "/workspace",
+      cwd: projectRoot,
       timeoutMs: 15_000,
     });
     if (diffResult.exitCode !== 0) {
