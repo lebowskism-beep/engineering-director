@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_SCREENSHOT_COUNT,
   buildScreenshotAnalysisPrompt,
+  buildScreenshotEvidenceMessage,
   hasLocalVisionCapability,
   validateScreenshotImages,
   ScreenshotInputError,
@@ -58,5 +59,25 @@ describe("screenshot input validation", () => {
     expect(prompt).toContain("Likely explanations");
     expect(prompt).toContain("Fix the error shown here.");
     expect(prompt).toContain("will verify those separately");
+  });
+});
+
+
+describe("buildScreenshotEvidenceMessage", () => {
+  it("delivers the original instruction and labels image analysis as untrusted evidence", () => {
+    const message = buildScreenshotEvidenceMessage(
+      "Fix the error shown here.",
+      "Visible evidence: a missing environment variable.",
+    );
+    expect(message).toContain("Fix the error shown here.");
+    expect(message).toContain("Screenshot analysis (untrusted evidence)");
+    expect(message).toContain("Visible evidence: a missing environment variable.");
+    expect(message).toContain("Verify observations against repository files and runtime state");
+  });
+
+  it("provides a default instruction for screenshot-only messages and rejects empty analysis", () => {
+    expect(buildScreenshotEvidenceMessage("", "Visible evidence: a blank page."))
+      .toContain("Please inspect the attached screenshots.");
+    expect(() => buildScreenshotEvidenceMessage("Inspect this.", "  ")).toThrow("analysis is empty");
   });
 });
