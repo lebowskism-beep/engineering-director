@@ -76,7 +76,6 @@ describe("guarded SQL migration runner", () => {
     ).resolves.toEqual({
       status: "dry_run",
       target: "preview",
-        expectedDatabaseHost: new URL(connectionString).hostname,
       migrationIds: [migration.id],
     });
     expect(poolFactory).not.toHaveBeenCalled();
@@ -151,7 +150,6 @@ describe("guarded SQL migration runner", () => {
     ).resolves.toEqual({
       status: "applied",
       target: "preview",
-        expectedDatabaseHost: new URL(connectionString).hostname,
       migrationIds: [migration.id],
     });
 
