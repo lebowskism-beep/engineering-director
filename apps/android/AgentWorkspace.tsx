@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import type { SessionStreamEvent } from "eve/client";
 import {
@@ -156,6 +157,8 @@ function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
 }
 
 export function AgentWorkspace(props: Props) {
+  const { height: viewportHeight } = useWindowDimensions();
+  const transcriptHeight = Math.min(Math.max(Math.round(viewportHeight * 0.56), 320), 620);
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const activeSessionStorageKey = mobileSessionStorageKey(props.tenantId, props.workspaceId);
@@ -604,7 +607,7 @@ export function AgentWorkspace(props: Props) {
 
       <ScrollView
         ref={transcriptRef}
-        style={styles.transcript}
+        style={[styles.transcript, { height: transcriptHeight }]}
         contentContainerStyle={styles.transcriptContent}
         onContentSizeChange={followTranscript}
         onScroll={handleTranscriptScroll}
@@ -743,27 +746,27 @@ const styles = StyleSheet.create({
   screenshotCopy: { marginTop: 5, gap: 4 },
   screenshotName: { color: "#526879", fontSize: 9 },
   removeScreenshot: { color: "#A64E55", fontSize: 10, fontWeight: "700" },
-  panel: { backgroundColor: "#FBFCFD", borderColor: "#CAD4DC", borderWidth: 1, borderRadius: 20, padding: 16, marginBottom: 14, shadowColor: "#536879", shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.075, shadowRadius: 16, elevation: 2 },
+  panel: { backgroundColor: "#FFFFFF", borderColor: "#E4E9ED", borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 14 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   headingCopy: { flex: 1 },
   title: { color: "#26333E", fontSize: 18, fontWeight: "800" },
   caption: { color: "#788590", fontSize: 11, marginTop: 4 },
   smallButton: { backgroundColor: "#F7F9FA", borderColor: "#D0D9E0", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   smallButtonText: { color: "#40515F", fontSize: 11, fontWeight: "700" },
-  transcript: { height: 520, minHeight: 260, maxHeight: 600, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#D5DDE3", backgroundColor: "#F8FAFB" },
+  transcript: { minHeight: 320, maxHeight: 620, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#E8EDF0", backgroundColor: "#FAFBFC" },
   transcriptContent: { paddingVertical: 14, paddingHorizontal: 12, gap: 12, flexGrow: 1 },
   empty: { color: "#788590", fontSize: 13, lineHeight: 20, paddingVertical: 10 },
-  message: { backgroundColor: "#FFFFFF", borderColor: "#D5DDE3", borderWidth: 1, borderRadius: 14, padding: 12, shadowColor: "#536879", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.045, shadowRadius: 5, elevation: 1 },
-  userMessage: { backgroundColor: "#EDF3F7", borderColor: "#C8D4DE" },
+  message: { backgroundColor: "#FFFFFF", borderColor: "#E6EBEF", borderWidth: 1, borderRadius: 12, padding: 13 },
+  userMessage: { backgroundColor: "#F0F4F7", borderColor: "#DCE4EA" },
   activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
   messageRole: { color: "#6F879B", fontSize: 9, fontWeight: "900", letterSpacing: 1, marginBottom: 5 },
   messageText: { color: "#33414D", fontSize: 15, lineHeight: 23 },
   activityText: { color: "#89949D", fontSize: 11 },
   status: { color: "#788590", fontSize: 11, marginTop: 10 },
   error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#C6D0D8", borderWidth: 1, borderRadius: 12, minHeight: 104, maxHeight: 190, padding: 14, marginTop: 10, textAlignVertical: "top", fontSize: 15, lineHeight: 22 },
+  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#DCE3E8", borderWidth: 1, borderRadius: 12, minHeight: 104, maxHeight: 190, padding: 14, marginTop: 10, textAlignVertical: "top", fontSize: 15, lineHeight: 22 },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
-  sendButton: { flex: 1, backgroundColor: "#718BA2", borderColor: "#637D94", borderWidth: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  sendButton: { flex: 1, backgroundColor: "#526D84", borderColor: "#526D84", borderWidth: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   sendText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   cancelButton: { backgroundColor: "#A65D63", minWidth: 66, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   cancelText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
