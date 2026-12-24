@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDatabaseTransactionRunner,
+  createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
   type DatabaseTransactionClient,
 } from "./transaction.js";
@@ -119,6 +120,49 @@ describe("createDatabaseTransactionRunner", () => {
     await expect(
       runner(async () => "unreachable", { lockTimeoutMs: 0 }),
     ).rejects.toThrow("lockTimeoutMs");
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDatabaseAdvisoryLockRunner", () => {
+  beforeEach(() => { process.env.DATABASE_URL = connectionString; });
+  afterEach(() => { delete process.env.DATABASE_URL; });
+
+  it("holds a tenant-scoped session lock for work and releases it", async () => {
+    const { client, pool, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const work = vi.fn(async () => "analysis");
+    await expect(runner("vision:tenant:a", work)).resolves.toEqual({ acquired: true, value: "analysis" });
+    expect(work).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenLastCalledWith("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["vision:tenant:a"]);
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("does not execute work when the lock is already held", async () => {
+    const { client, pool, factory } = createHarness();
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const work = vi.fn(async () => "unreachable");
+    await expect(runner("vision:tenant:a", work)).resolves.toEqual({ acquired: false });
+    expect(work).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("releases the lock when work throws", async () => {
+    const { client, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const failure = new Error("inference failed");
+    await expect(runner("vision:tenant:a", async () => { throw failure; })).rejects.toBe(failure);
+    expect(client.query).toHaveBeenLastCalledWith("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["vision:tenant:a"]);
+  });
+
+  it("rejects invalid lock keys before opening a connection", async () => {
+    const { factory } = createHarness();
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    await expect(runner("", async () => undefined)).rejects.toThrow("lockKey");
     expect(factory).not.toHaveBeenCalled();
   });
 });
