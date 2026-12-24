@@ -53,17 +53,21 @@ describe("model preference API cache policy", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-5.4-mini" });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false });
   });
 
-  it("marks model preference updates private and non-cacheable", async () => {
+  it("rejects paid model preference updates until an active subscription is verified", async () => {
     const response = await PUT(request("PUT", {
       body: JSON.stringify({ modelId: "openai/gpt-5.5" }),
       headers: { "content-type": "application/json" },
     }));
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(403);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toEqual({ modelId: "openai/gpt-5.5" });
+    await expect(response.json()).resolves.toEqual({
+      error: "Paid models are locked until an active subscription is verified.",
+    });
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 
   it("marks authentication failures private and non-cacheable", async () => {
