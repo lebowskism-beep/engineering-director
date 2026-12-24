@@ -107,16 +107,6 @@ export async function POST(request: Request): Promise<Response> {
     return privateJson({ error: "The combined screenshot upload is too large." }, 413);
   }
 
-  let rawBody: string;
-  try {
-    rawBody = await readBoundedBody(request, MAX_REQUEST_BYTES);
-  } catch (error) {
-    if (error instanceof RequestBodyTooLargeError) {
-      return privateJson({ error: "The combined screenshot upload is too large." }, 413);
-    }
-    return privateJson({ error: "The screenshot request could not be read." }, 400);
-  }
-
   let identity: { userSubject: string } | null;
   try {
     identity = await authenticateNeonUser(request);
@@ -130,6 +120,16 @@ export async function POST(request: Request): Promise<Response> {
     }, unauthorized ? 401 : 503);
   }
   if (!identity) return privateJson({ error: "Sign in before attaching screenshots." }, 401);
+
+  let rawBody: string;
+  try {
+    rawBody = await readBoundedBody(request, MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return privateJson({ error: "The combined screenshot upload is too large." }, 413);
+    }
+    return privateJson({ error: "The screenshot request could not be read." }, 400);
+  }
 
   const tenantId = request.headers.get(TENANT_HEADER) ?? "";
   const workspaceId = request.headers.get(WORKSPACE_HEADER) ?? "";
@@ -155,18 +155,6 @@ export async function POST(request: Request): Promise<Response> {
   const instruction = typeof record.instruction === "string" ? record.instruction : "";
   if (instruction.length > 8_000) {
     return privateJson({ error: "The screenshot instruction is too long." }, 400);
-  }
-
-  let images;
-  try {
-    const decoded = (record.images as unknown[]).map(decodeImage);
-    images = validateScreenshotImages(decoded);
-  } catch (error) {
-    if (error instanceof ScreenshotInputError) {
-      const status = error.code === "image_too_large" || error.code === "total_too_large" ? 413 : 400;
-      return privateJson({ error: error.message, code: error.code }, status);
-    }
-    return privateJson({ error: "A screenshot attachment is invalid." }, 400);
   }
 
   try {
@@ -197,6 +185,18 @@ export async function POST(request: Request): Promise<Response> {
     }
   } catch {
     return privateJson({ error: "Workspace access could not be verified." }, 503);
+  }
+
+  let images;
+  try {
+    const decoded = (record.images as unknown[]).map(decodeImage);
+    images = validateScreenshotImages(decoded);
+  } catch (error) {
+    if (error instanceof ScreenshotInputError) {
+      const status = error.code === "image_too_large" || error.code === "total_too_large" ? 413 : 400;
+      return privateJson({ error: error.message, code: error.code }, status);
+    }
+    return privateJson({ error: "A screenshot attachment is invalid." }, 400);
   }
 
   // Image interpretation must never silently fall back to a metered provider.
