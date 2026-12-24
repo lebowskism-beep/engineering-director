@@ -25,6 +25,14 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # Public values for the isolated Preview OAuth client. No client secret is used.
+    # EXPO_PUBLIC_API_BASE_URL intentionally remains unset until a live API Preview is verified.
+    env:
+      EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth"
+      EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID: "PGGPiPtEboeZsDcQhYbfSSsbEIvSEfkL"
+      EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
+      EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
+      EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN: "https://engineering-director-oauth-preview-xgbj.onrender.com"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -77,13 +85,15 @@ jobs:
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
 
-      - name: Verify APK embeds the JavaScript bundle
+      - name: Verify APK embeds the JavaScript bundle and Preview OAuth client
         working-directory: apps/android/android
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
           unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
-          bundle_bytes=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
-          test "$bundle_bytes" -gt 0
+          bundle="\$RUNNER_TEMP/index.android.bundle"
+          unzip -p "$apk" assets/index.android.bundle > "$bundle"
+          test -s "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
