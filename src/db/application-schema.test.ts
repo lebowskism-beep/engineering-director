@@ -20,6 +20,11 @@ const workspaceSnapshotsMigration = readFileSync(
   "utf8",
 );
 
+const recursiveLearningMigration = readFileSync(
+  new URL("../../db/migrations/0010_project_intelligence_recursive_learning.sql", import.meta.url),
+  "utf8",
+);
+
 const spritesExecTerminationOutboxMigration = readFileSync(
   new URL("../../db/migrations/0009_sprites_exec_termination_outbox.sql", import.meta.url),
   "utf8",
@@ -141,5 +146,55 @@ describe("Sprites durable termination outbox migration contract", () => {
     expect(spritesExecTerminationOutboxMigration).toContain(
       "WHERE status = 'leased'",
     );
+  });
+});
+
+
+describe("recursive learning persistence migration contract", () => {
+  it("creates tenant/workspace-scoped memory and durable task graph tables", () => {
+    for (const table of [
+      "project_memory_records",
+      "agent_orchestrations",
+      "agent_tasks",
+      "agent_task_dependencies",
+    ]) {
+      expect(recursiveLearningMigration).toContain(`CREATE TABLE IF NOT EXISTS app.${table}`);
+    }
+    expect(recursiveLearningMigration).toContain("FOREIGN KEY (tenant_id, workspace_id)");
+    expect(recursiveLearningMigration).toContain("UNIQUE (tenant_id, workspace_id, orchestration_id, id)");
+    expect(recursiveLearningMigration).toContain("CHECK (task_id <> depends_on_task_id)");
+    expect(recursiveLearningMigration).toContain("CHECK (attempt_count <= max_attempts)");
+  });
+
+  it("persists immutable synthesis lineage and caretaker audit metadata", () => {
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.knowledge_snapshots");
+    expect(recursiveLearningMigration).toContain("checksum_sha256 text NOT NULL");
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.knowledge_insights");
+    expect(recursiveLearningMigration).toContain("validator_subject <> author_subject");
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.caretaker_artifacts");
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.caretaker_runs");
+    expect(recursiveLearningMigration).toContain("recovery_until timestamptz");
+  });
+
+  it("enforces training opt-in, rights, privacy, model licensing, and paid usage gates", () => {
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.training_datasets");
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.training_examples");
+    expect(recursiveLearningMigration).toContain("CHECK (NOT contains_secrets)");
+    expect(recursiveLearningMigration).toContain("CHECK (NOT contains_sensitive_personal_data)");
+    expect(recursiveLearningMigration).toContain("CHECK (rights_cleared)");
+    expect(recursiveLearningMigration).toContain("CHECK (quality_reviewed)");
+    expect(recursiveLearningMigration).toContain("CHECK (opted_in)");
+    expect(recursiveLearningMigration).toContain("CHECK (base_model_license_cleared)");
+    expect(recursiveLearningMigration).toContain("CHECK (supports_weight_updates)");
+    expect(recursiveLearningMigration).toContain("CHECK (resource_class <> 'paid' OR paid_usage_approved)");
+    expect(recursiveLearningMigration).toContain("CREATE TABLE IF NOT EXISTS app.model_candidate_evaluations");
+    expect(recursiveLearningMigration).toContain("CHECK (evaluator_subject <> author_subject)");
+  });
+
+  it("is additive, transactional, and recorded without executing against a live database", () => {
+    expect(recursiveLearningMigration).toContain("BEGIN;");
+    expect(recursiveLearningMigration).toContain("VALUES ('0010_project_intelligence_recursive_learning')");
+    expect(recursiveLearningMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(recursiveLearningMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
   });
 });
