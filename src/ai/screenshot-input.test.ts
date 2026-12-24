@@ -28,7 +28,7 @@ describe("screenshot input validation", () => {
     const jpeg = new Uint8Array([0xff,0xd8,0xff,0xc0,0x00,0x0b,0x08,0x03,0xe8,0x03,0xe8,0x01,0x01,0x11,0x00]);
     expect(validateScreenshotImages([{ mimeType: "image/jpeg", bytes: jpeg }])).toHaveLength(1);
     const tooLarge = new Uint8Array(jpeg);
-    tooLarge[7] = 0x13; tooLarge[8] = 0x88;
+    tooLarge[7] = 0x13; tooLarge[8] = 0x88; tooLarge[9] = 0x13; tooLarge[10] = 0x88;
     expect(() => validateScreenshotImages([{ mimeType: "image/jpeg", bytes: tooLarge }]))
       .toThrow(/16 megapixels or smaller/);
   });
