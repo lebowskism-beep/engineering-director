@@ -117,7 +117,10 @@ function modelNetworkPolicy(apiKey: string): NetworkPolicy {
     allow: {
       "openrouter.ai": [{
         transform: [{
-          headers: { Authorization: `Bearer ${apiKey}` },
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Host: "openrouter.ai",
+          },
         }],
       }],
     },
