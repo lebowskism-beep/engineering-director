@@ -1,8 +1,8 @@
-import { defineAgent } from "eve";
-import { createDynamicAgentModelSelection } from "./lib/dynamic-model-selection.js";
+import { defineAgent, defineDynamic } from "eve";
+import { resolveAgentModelSelection } from "./lib/dynamic-model-selection.js";
 
 export default defineAgent({
-  model: createDynamicAgentModelSelection(),
+  model: defineDynamic(async (ctx) => resolveAgentModelSelection(ctx)),
   experimental: {
     workflow: {
       ...(process.env.WORKFLOW_TARGET_WORLD === "@workflow/world-postgres"
