@@ -90,7 +90,7 @@ jobs:
         run: |
           apk="app/build/outputs/apk/debug/app-debug.apk"
           unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
-          bundle="\$RUNNER_TEMP/index.android.bundle"
+          bundle="$RUNNER_TEMP/index.android.bundle"
           unzip -p "$apk" assets/index.android.bundle > "$bundle"
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
