@@ -60,7 +60,7 @@ function hasSignature(mimeType: ScreenshotMimeType, bytes: Uint8Array): boolean 
 interface ImageDimensions { width: number; height: number }
 
 function readUint24LE(bytes: Uint8Array, offset: number): number {
-  return bytes[offset]! | (bytes[offset + 1]! << 8) | (bytes[offset + 2]! << 16);
+  return bytes[offset]! + (bytes[offset + 1]! * 0x100) + (bytes[offset + 2]! * 0x10000);
 }
 
 function imageDimensions(mimeType: ScreenshotMimeType, bytes: Uint8Array): ImageDimensions | null {
