@@ -1,6 +1,6 @@
 # ADR-0004: OpenCode as an isolated coding execution engine
 
-- Status: Accepted for a gated integration spike; runtime integration is not yet enabled.
+- Status: Superseded for runtime selection by ADR-0005. OpenCode remains an approved candidate execution engine behind the isolated adapter; runtime integration is not enabled.
 - Date: 2026-12-24
 - Scope: Preview-first; no Production rollout.
 
