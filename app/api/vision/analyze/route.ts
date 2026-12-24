@@ -223,7 +223,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    let selection;
+    let selection: ReturnType<typeof createLocalAgentModelSelection>;
     try {
       selection = createLocalAgentModelSelection();
     } catch {
