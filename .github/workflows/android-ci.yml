@@ -88,6 +88,17 @@ jobs:
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
 
+      - name: Verify lean APK does not request camera or microphone access
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
+          if grep -Eq 'android\.permission\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/apk-permissions.txt"; then
+            cat "$RUNNER_TEMP/apk-permissions.txt"
+            echo "Lean Android APK must not request camera or microphone permissions."
+            exit 1
+          fi
+
       - name: Verify APK embeds the JavaScript bundle and Preview API configuration
         working-directory: apps/android/android
         run: |

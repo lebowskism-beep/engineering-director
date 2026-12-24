@@ -14,9 +14,7 @@
       "package": "com.engineeringdirector.app",
       "versionCode": 1,
       "allowBackup": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ]
+      "permissions": []
     },
     "plugins": [
       [
@@ -26,6 +24,7 @@
         }
       ],
       "@config-plugins/react-native-webrtc",
+      "./plugins/with-android-voice-permission-gate",
       "./plugins/with-android-debug-bundle"
     ]
   }
