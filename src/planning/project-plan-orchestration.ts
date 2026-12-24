@@ -68,6 +68,11 @@ export function createProjectPlanOrchestrationInput(
       options.modelPolicy.requiredCapabilities.length === 0) {
     throw new Error("An explicit model and privacy policy is required.");
   }
+  if (!Array.isArray(plan.safetyGates) || plan.safetyGates.length === 0 ||
+      plan.safetyGates.length > 50 ||
+      plan.safetyGates.some((gate) => typeof gate !== "string" || !gate.trim() || gate.length > 1000)) {
+    throw new Error("Project-plan safety gates must be non-empty, bounded strings.");
+  }
   if (!Array.isArray(plan.phases) || plan.phases.length === 0 ||
       plan.phases.some((phase) => !phase.name.trim() || phase.tasks.length === 0 ||
         phase.tasks.some((task) => !task.trim()) ||
@@ -75,6 +80,10 @@ export function createProjectPlanOrchestrationInput(
         phase.acceptanceCriteria.some((criterion) => !criterion.trim()))) {
     throw new Error("Every project-plan phase must contain tasks and acceptance criteria.");
   }
+
+  // Global safety constraints must survive plan conversion and reach every
+  // eventual worker and independent verifier as explicit acceptance criteria.
+  const safetyAcceptanceCriteria = plan.safetyGates.map((gate) => `Plan safety gate: ${gate}`);
 
   const tasks: OrchestrationTask[] = [];
   let previousPhaseTaskIds: string[] = [];
@@ -96,7 +105,7 @@ export function createProjectPlanOrchestrationInput(
         projectId: options.workspaceId,
         role: resolveRole(phase.name, description),
         objective: `[${phase.name}] ${description}`,
-        acceptanceCriteria: [...phase.acceptanceCriteria],
+        acceptanceCriteria: [...phase.acceptanceCriteria, ...safetyAcceptanceCriteria],
         dependencies: [...previousPhaseTaskIds],
         status: "queued",
         attemptCount: 0,
