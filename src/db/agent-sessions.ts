@@ -192,7 +192,7 @@ export async function registerAgentSession(
          tenant_id, actor_subject, session_id, workspace_id, event_type, details
        ) VALUES (
          $1::uuid, $2, $3::uuid, $4::uuid, 'session.registered',
-         jsonb_build_object('eveSessionId', $5)
+         jsonb_build_object('eveSessionId', $5::text)
        )`,
       [
         input.tenantId,
