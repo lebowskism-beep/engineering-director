@@ -646,7 +646,7 @@ export function AgentWorkspace(props: Props) {
         <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>Attach screenshots</Text>
         </Pressable>
-        <Text style={styles.caption}>PNG, JPEG, WebP. Up to 3 images, 10 MB combined.</Text>
+        <Text style={styles.caption}>PNG, JPEG, WebP. Up to 3 images, 10 MB combined. Avoid passwords and API keys.</Text>
       </View>
       {screenshots.length > 0 ? (
         <View style={styles.screenshotList}>
