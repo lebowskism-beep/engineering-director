@@ -122,6 +122,22 @@ describe("native Neon OAuth PKCE client", () => {
     });
   });
 
+  it("restores a saved session when the auth client is recreated", async () => {
+    const first = createOptions();
+    const firstClient = createNeonMobileAuthClient(first.options);
+    await firstClient.signIn();
+
+    const second = createOptions({
+      secureStore: first.store.store,
+      fetch: vi.fn<typeof globalThis.fetch>(),
+    });
+    const returningClient = createNeonMobileAuthClient(second.options);
+
+    await expect(returningClient.hasSession()).resolves.toBe(true);
+    await expect(returningClient.getAccessToken()).resolves.toBe("preview-access-token");
+    expect(second.fetch).not.toHaveBeenCalled();
+  });
+
   it("rejects a callback with mismatched state before exchanging a code", async () => {
     const context = createOptions({
       openAuthorizationSession: vi.fn(async () => ({
