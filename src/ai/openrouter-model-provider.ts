@@ -12,7 +12,11 @@ export interface OpenRouterAgentModelSelection {
 // OpenRouter selects an available free model for each request. Do not replace
 // this with a paid model alias or silently fall back to a metered model.
 export const OPENROUTER_AGENT_MODEL_ID = "openrouter/free" as const;
-export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
+// The free router currently serves models with context windows up to 200K.
+// Use a conservative 32K working window so agent instructions, tools, memory,
+// and a useful conversation can coexist without assuming every routed model
+// exposes its maximum context size.
+export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 32_000;
 
 function processEnvironment(): OpenRouterAgentModelEnvironment {
   return { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY };
