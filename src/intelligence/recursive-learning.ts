@@ -232,3 +232,48 @@ export type MetaLearningChange =
 export function metaLearningRequiresHumanApproval(change: MetaLearningChange): boolean {
   return ["security_policy", "permissions", "billing_policy", "approval_boundary"].includes(change);
 }
+
+
+export function validateTrainingDataset(examples: TrainingExample[]): string[] {
+  const errors: string[] = [];
+  const byId = new Map<string, TrainingExample>();
+  const sourceSplits = new Map<string, DatasetSplit>();
+  for (const example of examples) {
+    if (byId.has(example.id)) errors.push(`duplicate_example_id:${example.id}`);
+    byId.set(example.id, example);
+    const previousSplit = sourceSplits.get(example.sourceCaseId);
+    if (previousSplit && previousSplit !== example.split) {
+      errors.push(`source_case_split_leakage:${example.sourceCaseId}`);
+    } else {
+      sourceSplits.set(example.sourceCaseId, example.split);
+    }
+    for (const error of validateTrainingExample(example)) errors.push(`${example.id}:${error}`);
+  }
+  for (const example of examples) {
+    for (const parentId of example.derivedFromExampleIds) {
+      const parent = byId.get(parentId);
+      if (parent && parent.split !== example.split) {
+        errors.push(`cross_split_lineage:${example.id}:${parentId}`);
+      }
+    }
+  }
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    const item = byId.get(id);
+    const hasCycle = item?.derivedFromExampleIds.some((parentId) => byId.has(parentId) && visit(parentId)) ?? false;
+    visiting.delete(id);
+    visited.add(id);
+    return hasCycle;
+  };
+  for (const id of byId.keys()) {
+    if (visit(id)) {
+      errors.push(`cyclic_dataset_lineage:${id}`);
+      break;
+    }
+  }
+  return errors;
+}
