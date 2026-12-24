@@ -207,17 +207,31 @@ export async function POST(request: Request): Promise<Response> {
     }, 503);
   }
 
+  const configuredBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
+  const configuredModel = process.env.ED_LOCAL_MODEL_ID;
+  const configuredContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
+  if (
+    process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
+    !configuredBaseUrl ||
+    !configuredModel ||
+    !configuredContextWindow
+  ) {
+    return privateJson({
+      error: "The local vision model is not configured on this server. No hosted provider was contacted.",
+      code: "local_vision_unavailable",
+    }, 503);
+  }
+
   try {
-    const selection = createLocalAgentModelSelection();
-    const configuredBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
-    const configuredModel = process.env.ED_LOCAL_MODEL_ID;
-    if (!configuredBaseUrl || !configuredModel) {
+    let selection;
+    try {
+      selection = createLocalAgentModelSelection();
+    } catch {
       return privateJson({
-        error: "The local vision model is not configured on this server. No hosted provider was contacted.",
+        error: "The local vision model configuration is invalid. No hosted provider was contacted.",
         code: "local_vision_unavailable",
       }, 503);
     }
-
     const endpoint = new URL(configuredBaseUrl);
     const readiness = await probeOllamaModel({
       baseUrl: endpoint.origin,
