@@ -7,9 +7,14 @@ describe("session sandbox provider selection", () => {
     expect(resolveSessionSandboxProvider("", false)).toBe("local");
   });
 
-  it("fails closed on Vercel unless a potentially metered session sandbox is explicitly selected", () => {
+  it("fails closed on Vercel unless a provider is explicitly selected", () => {
     expect(() => resolveSessionSandboxProvider(undefined, true)).toThrow(/disabled by default/);
     expect(() => resolveSessionSandboxProvider("", true)).toThrow(/disabled by default/);
+  });
+
+  it("allows explicit free JustBash selection in both local and hosted runtimes", () => {
+    expect(resolveSessionSandboxProvider("local", false)).toBe("local");
+    expect(resolveSessionSandboxProvider("local", true)).toBe("local");
   });
 
   it("requires explicit selection for Vercel and restricts it to the hosted runtime", () => {
