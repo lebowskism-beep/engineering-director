@@ -325,11 +325,11 @@ async function runBoundedCommand(
   let aborted = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    void sandbox.stop();
+    void sandbox.stop().catch(() => undefined);
   }, timeoutMs);
   const onAbort = () => {
     aborted = true;
-    void sandbox.stop();
+    void sandbox.stop().catch(() => undefined);
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
@@ -403,7 +403,7 @@ export async function runOpenCodeQwenTask(
     networkPolicy: BOOTSTRAP_NETWORK_POLICY,
   });
   let taskError: unknown;
-  const stopOnAbort = () => { void sandbox.stop(); };
+  const stopOnAbort = () => { void sandbox.stop().catch(() => undefined); };
   input.signal?.addEventListener("abort", stopOnAbort, { once: true });
 
   try {
