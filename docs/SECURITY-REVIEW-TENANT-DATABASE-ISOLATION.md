@@ -208,3 +208,33 @@ The implementation is not yet an application authorization boundary:
 - No Preview or Production role, policy, migration, credential, or application-data changes have been made.
 
 Accordingly, the HMAC design has passed a disposable PostgreSQL proof of its tenant-scoped core, but it is not ready for RLS rollout. The next gates are the Neon-specific verifier proof, explicit subject/bootstrap/worker database policies, complete transaction-callsite propagation, and negative tests using the actual restricted runtime role.
+
+ 
+## Candidate verification update (2026-12-24, commit `dcee976adc8ac386b765e2715d68d02b7e0abeaf`)
+
+Both CI workflows completed successfully on the exact candidate commit:
+
+- Platform CI: run [51683878105](https://github.com/lebowskism-beep/engineering-director/actions/runs/51683878105), success. This includes typecheck, unit tests, application builds, the disposable PostgreSQL tenant-context proof, and durable workflow recovery checks.
+- Android CI: run [51683878101](https://github.com/lebowskism-beep/engineering-director/actions/runs/51683878101), success. All 24 job steps completed, including universal and arm64 APK builds, merged-manifest permission checks, embedded Expo config checks, Preview OAuth configuration checks, keyboard mode, and ABI validation.
+
+The Android artifacts were downloaded and independently inspected:
+
+- Universal artifact archive SHA-256: `cb141fe74a3c0939665777b8223b83b0c662da4a1599b61fe571893dc7b4be6e`.
+- arm64 artifact archive SHA-256: `89578d945cc780497619d7c537d8dfca650814b92c5b3d75bd875ca03c54a403`.
+- Both outer ZIPs and nested APK ZIP structures passed integrity checks.
+- Universal APK contains `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`; arm64 APK contains only `arm64-v8a`.
+- Both embedded Expo app configs exclude camera and microphone permissions. CI independently verified the merged manifests also exclude those permissions.
+- Both bundles contain the configured Preview OAuth client ID, auth URL, OAuth redirect URI, and resource audience; neither contains the unverified Preview Vercel API endpoint.
+- These are debug APKs, not release-signed artifacts. Physical-device testing on this exact commit, token refresh, sign-out, and release-signing checks remain open.
+
+The disposable PostgreSQL proof was strengthened on this candidate: a validly signed `subject` envelope and a validly signed `bootstrap` envelope are now explicitly tested against tenant-row access and must be rejected. This prevents a valid signature for a different context kind from being treated as tenant authorization. Platform CI passed with those negative cases.
+
+The transaction-callsite audit also identified injected transaction-runner consumers that are not obvious from direct `withDatabaseTransaction` searches:
+
+- `src/orchestration/durable-orchestration-store.ts`
+- `src/sandbox/sprites/exec-process-adapter.ts`, wired through `agent/providers/sprites-sandbox.ts`
+- `src/intelligence/project-memory-store.ts`
+
+These are additional identity-propagation paths. The inventory is still being reconciled and is not declared complete. Existing authenticated routes, tools, workflow operations, and these injected consumers continue to use context-agnostic or legacy transaction paths. The signed-context implementation is not an active authorization boundary.
+
+No Neon Preview or Production role, schema, extension, policy, credential, migration, or application-data changes were made for this candidate. Neon-specific verifier/key-owner proof, complete context propagation, actual restricted-role integration tests, physical-device verification, and release signing remain outstanding. PR #31 remains draft and unmerged.
