@@ -98,7 +98,7 @@ function validateContext(context: DatabaseIdentityContext): void {
     throw new Error("Database identity context is invalid.");
   }
 
-  if (context.kind === "subject") return;
+  if (context.kind !== "tenant") return;
 
   if (
     !UUID_PATTERN.test(context.tenantId) ||
