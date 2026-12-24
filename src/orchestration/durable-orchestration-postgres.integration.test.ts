@@ -53,6 +53,7 @@ integration("durable orchestration PostgreSQL integration", () => {
   });
 
   afterAll(async () => {
+    await pool.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id = $1::uuid", [tenantId]);
     await pool.query("DELETE FROM app.agent_task_dependencies WHERE tenant_id = $1::uuid", [tenantId]);
     await pool.query("DELETE FROM app.agent_tasks WHERE tenant_id = $1::uuid", [tenantId]);
     await pool.query("DELETE FROM app.agent_orchestrations WHERE tenant_id = $1::uuid", [tenantId]);
@@ -102,6 +103,19 @@ integration("durable orchestration PostgreSQL integration", () => {
         { ...task(leaseTaskId, "Lease fencing task", [], 2), retryable: true },
       ],
     });
+
+    const initialActivity = await pool.query(
+      `SELECT task_id::text AS task_id, event_type, to_status
+       FROM app.agent_task_activity_events
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+       ORDER BY id`,
+      [tenantId, workspaceId, orchestrationId],
+    );
+    expect(initialActivity.rows).toHaveLength(3);
+    expect(initialActivity.rows.every((event) =>
+      event.event_type === "task.created" && event.to_status === "queued"
+    )).toBe(true);
 
     const claimed = await store.claimReadyTasks({
       orchestrationId, tenantId, workspaceId, userSubject,
@@ -181,5 +195,35 @@ integration("durable orchestration PostgreSQL integration", () => {
     const byId = new Map(rows.rows.map((row) => [row.id as string, row]));
     expect(byId.get(rootTaskId)).toMatchObject({ status: "failed", error_code: "integration_failure" });
     expect(byId.get(childTaskId)).toMatchObject({ status: "blocked", error_code: "dependency_failed" });
+
+    const leaseActivity = await pool.query(
+      `SELECT from_status, to_status, event_type, actor_kind, summary, details
+       FROM app.agent_task_activity_events
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid AND task_id = $4::uuid
+       ORDER BY id`,
+      [tenantId, workspaceId, orchestrationId, leaseTaskId],
+    );
+    expect(leaseActivity.rows.map((event) => event.to_status)).toEqual([
+      "queued", "running", "timed-out", "queued", "running", "succeeded",
+    ]);
+    expect(leaseActivity.rows[0]).toMatchObject({
+      event_type: "task.created", actor_kind: "system",
+    });
+    expect(leaseActivity.rows[1]).toMatchObject({
+      event_type: "task.status_changed", actor_kind: "worker",
+      from_status: "ready", to_status: "running",
+    });
+    expect(leaseActivity.rows[2]).toMatchObject({
+      from_status: "running", to_status: "timed-out",
+    });
+    expect(leaseActivity.rows[5]).toMatchObject({
+      from_status: "running", to_status: "succeeded",
+    });
+    expect(leaseActivity.rows.every((event) =>
+      typeof event.summary === "string" &&
+      typeof event.details === "object" &&
+      !("objective" in (event.details as Record<string, unknown>))
+    )).toBe(true);
   });
 });
