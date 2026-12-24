@@ -400,7 +400,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
       );
       setWorkspaces((current) => current.filter((item) => item.workspaceId !== workspace.workspaceId));
       if (workspaceId === workspace.workspaceId) setWorkspaceId("");
-      window.localStorage.removeItem(`ed:selected-workspace:${workspace.tenantId}`);
+      if (window.localStorage.getItem(`ed:selected-workspace:${workspace.tenantId}`) === workspace.workspaceId) {
+        window.localStorage.removeItem(`ed:selected-workspace:${workspace.tenantId}`);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Workspace could not be deleted.");
     }
