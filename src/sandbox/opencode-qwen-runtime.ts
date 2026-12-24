@@ -459,8 +459,7 @@ export async function runOpenCodeQwenTask(
         "git add -N -- . && git diff --no-ext-diff --no-color --binary HEAD -- . ':(exclude)opencode.json'",
       ],
       cwd: projectRoot,
-      timeoutMs: 15_000,
-    });
+    }, 15_000, input.signal);
     if (diffResult.exitCode !== 0) {
       throw new OpenCodeQwenRuntimeError("The isolated workspace diff could not be collected.");
     }
