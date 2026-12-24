@@ -214,7 +214,7 @@ function isUnsafeWorkspacePath(path: string): boolean {
     (part.startsWith(".env.") && ![".env.example", ".env.sample", ".env.template"].includes(part)) ||
     part === "id_rsa" ||
     part === "id_ed25519" ||
-    /\\.(pem|key|p12|pfx|jks)$/i.test(part)
+    /\.(pem|key|p12|pfx|jks)$/i.test(part)
   );
 }
 
