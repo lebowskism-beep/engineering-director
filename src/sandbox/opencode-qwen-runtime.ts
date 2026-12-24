@@ -281,15 +281,13 @@ export function parseOpenCodeQwenUsage(output: string): OpenCodeQwenUsage {
       reasoning: tokens?.reasoning ?? 0,
       cacheRead: cache.read ?? 0,
       cacheWrite: cache.write ?? 0,
-      cost: part?.cost,
     };
     if (
       !Number.isSafeInteger(values.input) || (values.input as number) < 0 ||
       !Number.isSafeInteger(values.output) || (values.output as number) < 0 ||
       !Number.isSafeInteger(values.reasoning) || (values.reasoning as number) < 0 ||
       !Number.isSafeInteger(values.cacheRead) || (values.cacheRead as number) < 0 ||
-      !Number.isSafeInteger(values.cacheWrite) || (values.cacheWrite as number) < 0 ||
-      typeof values.cost !== "number" || !Number.isFinite(values.cost) || values.cost < 0
+      !Number.isSafeInteger(values.cacheWrite) || (values.cacheWrite as number) < 0
     ) {
       throw new OpenCodeQwenRuntimeError("OpenCode returned incomplete token or cost usage; refusing to mark the task complete.");
     }
@@ -298,7 +296,9 @@ export function parseOpenCodeQwenUsage(output: string): OpenCodeQwenUsage {
     usage.reasoningTokens += values.reasoning as number;
     usage.cachedInputTokens += values.cacheRead as number;
     usage.cacheWriteTokens += values.cacheWrite as number;
-    usage.estimatedCostUsd += values.cost;
+    usage.estimatedCostUsd +=
+      ((values.input as number) * 0.24 + (values.cacheRead as number) * 0.15 +
+        (values.cacheWrite as number) * 0.24 + (values.output as number) * 1.8) / 1_000_000;
     usage.steps += 1;
   }
   if (usage.steps < 1) {
