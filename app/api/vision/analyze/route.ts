@@ -2,11 +2,9 @@ import { generateText } from "ai";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
 import { findActiveTenantMembership, isValidTenantId } from "../../../../src/db/tenant-memberships";
 import { withDatabaseTransaction } from "../../../../src/db/transaction";
-import { createLocalAgentModelSelection } from "../../../../src/ai/local-model-provider";
-import { probeOllamaModel } from "../../../../src/ai/local-model-runtime";
+import { createOpenRouterAgentModelSelection } from "../../../../src/ai/openrouter-model-provider";
 import {
   buildScreenshotAnalysisPrompt,
-  hasLocalVisionCapability,
   ScreenshotInputError,
   validateScreenshotImages,
 } from "../../../../src/ai/screenshot-input";
@@ -199,44 +197,17 @@ export async function POST(request: Request): Promise<Response> {
     return privateJson({ error: "A screenshot attachment is invalid." }, 400);
   }
 
-  // Vision uses only the explicitly configured local Ollama model, independently of the text-agent route.
-  const configuredBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
-  const configuredModel = process.env.ED_LOCAL_MODEL_ID;
-  const configuredContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
-  if (
-    process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
-    !configuredBaseUrl ||
-    !configuredModel ||
-    !configuredContextWindow
-  ) {
+  // The OpenRouter free router filters for image-understanding support when images are present.
+  // It routes only to free models; there is no paid fallback.
+  if (!process.env.OPENROUTER_API_KEY?.trim()) {
     return privateJson({
-      error: "The local vision model is not configured on this server. No hosted provider was contacted.",
-      code: "local_vision_unavailable",
+      error: "Free hosted vision is not configured on this server. No model provider was contacted.",
+      code: "vision_provider_unavailable",
     }, 503);
   }
 
   try {
-    let selection: ReturnType<typeof createLocalAgentModelSelection>;
-    try {
-      selection = createLocalAgentModelSelection();
-    } catch {
-      return privateJson({
-        error: "The local vision model configuration is invalid. No hosted provider was contacted.",
-        code: "local_vision_unavailable",
-      }, 503);
-    }
-    const endpoint = new URL(configuredBaseUrl);
-    const readiness = await probeOllamaModel({
-      baseUrl: endpoint.origin,
-      model: configuredModel,
-      apiKey: process.env.ED_LOCAL_MODEL_API_KEY,
-    });
-    if (!readiness.ok || !hasLocalVisionCapability(readiness.capabilities)) {
-      return privateJson({
-        error: "The configured local model must advertise both vision and tool support. No hosted provider was contacted.",
-        code: "vision_capability_unavailable",
-      }, 503);
-    }
+    const selection = createOpenRouterAgentModelSelection();
 
     const result = await generateText({
       model: selection.model,
@@ -261,6 +232,6 @@ export async function POST(request: Request): Promise<Response> {
     return privateJson({ analysis: result.text });
   } catch {
     // Provider errors may contain prompts, model output, or endpoint details. Do not log or echo them.
-    return privateJson({ error: "Screenshot analysis failed. Check the local vision service and try again." }, 502);
+    return privateJson({ error: "Screenshot analysis failed. Check free-model availability and try again." }, 502);
   }
 }
