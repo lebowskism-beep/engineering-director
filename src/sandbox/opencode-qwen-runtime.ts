@@ -4,7 +4,7 @@ import {
   type SnapshotFileInput,
 } from "./workspace-snapshot-archive.js";
 import { workspaceFilePath } from "./workspace-path.js";
-import { containsHighConfidenceSecret } from "./isolated-node-tests.js";
+import { containsHighConfidenceSecret, isSensitiveWorkspacePath } from "./isolated-node-tests.js";
 import { OPEN_WEIGHT_AGENT_MODEL_ID } from "../ai/open-weight-model-provider.js";
 
 export const OPENCODE_QWEN_CLI_VERSION = "2.6.7";
@@ -200,6 +200,7 @@ function getEnvironment(
 }
 
 function isUnsafeWorkspacePath(path: string): boolean {
+  if (isSensitiveWorkspacePath(path)) return true;
   const segments = path.split("/").map((part) => part.toLowerCase());
   return segments.some((part) =>
     part === ".git" ||
@@ -209,7 +210,7 @@ function isUnsafeWorkspacePath(path: string): boolean {
     part === "opencode.json" ||
     part === "opencode.jsonc" ||
     part === ".env" ||
-    part.startsWith(".env.") ||
+    (part.startsWith(".env.") && ![".env.example", ".env.sample", ".env.template"].includes(part)) ||
     part === "id_rsa" ||
     part === "id_ed25519" ||
     /\\.(pem|key|p12|pfx|jks)$/i.test(part)
