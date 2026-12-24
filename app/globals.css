@@ -630,3 +630,84 @@ input, select, textarea, .composer textarea {
 }
 
 .model-cost-note { color: #8a96a0; display: block; font-size: 9px; font-weight: 400; line-height: 1.45; max-width: 230px; }
+
+
+/* Chat-first interface: quiet surfaces, clear hierarchy, and generous reading space. */
+.dashboard-wrap { max-width: 1380px; padding-top: 42px; }
+.workspace-selected { padding: clamp(14px, 2vw, 24px); }
+.workspace-selected-head { margin-bottom: 14px; }
+.chat-panel {
+  background: #fff;
+  border: 1px solid #d7dfe5;
+  border-radius: 14px;
+  box-shadow: 0 3px 14px rgba(35, 51, 65, .045);
+}
+.chat-heading {
+  min-height: 58px;
+  padding: 13px 18px;
+  background: #fff;
+  border-bottom: 1px solid #e5eaee;
+}
+.chat-heading h3 { color: #263541; font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.chat-history {
+  height: min(68vh, 760px);
+  min-height: 440px;
+  max-height: 760px;
+  padding: 24px clamp(16px, 3vw, 36px);
+  gap: 18px;
+  background: #fbfcfd;
+}
+.chat-welcome { margin: auto; max-width: 520px; padding: 36px 18px; }
+.chat-welcome h3 { color: #263541; font-size: 21px; letter-spacing: -.04em; }
+.chat-welcome > p { color: #788590; font-size: 13px; }
+.chat-message {
+  max-width: min(82%, 820px);
+  border-radius: 13px;
+  padding: 14px 16px;
+  box-shadow: none;
+}
+.user-message { background: #eef3f7; border: 1px solid #dce5ec; }
+.assistant-message { background: #fff; border: 1px solid #e5eaee; }
+.message-role { font-size: 9px; letter-spacing: .09em; margin-bottom: 7px; }
+.message-text { color: #33424e; font-size: 13px; line-height: 1.8; }
+.message-event { font-size: 10px; }
+.composer {
+  padding: 16px clamp(14px, 2vw, 22px) 18px;
+  background: #fff;
+  border-top: 1px solid #e5eaee;
+}
+.composer textarea {
+  min-height: 96px;
+  border: 1px solid #d8e0e6;
+  border-radius: 12px;
+  background: #fbfcfd;
+  padding: 14px 15px;
+  font-size: 14px;
+  line-height: 1.65;
+  box-shadow: none;
+}
+.composer textarea:focus {
+  border-color: #91a6b8;
+  box-shadow: 0 0 0 3px rgba(112, 140, 163, .11);
+}
+.composer-footer { padding-top: 12px; }
+.composer-footer .muted { font-size: 10px; }
+.status-pill, .status-pill.working {
+  background: #f2f5f7;
+  border: 1px solid #e0e6eb;
+  color: #667784;
+  box-shadow: none;
+}
+@media (max-width: 760px) {
+  .dashboard-wrap { padding: 24px 12px 36px; }
+  .workspace-selected { padding: 10px; }
+  .chat-history {
+    height: 60vh;
+    min-height: 360px;
+    max-height: 680px;
+    padding: 16px 12px;
+  }
+  .chat-message { max-width: 96%; }
+  .composer { padding: 12px; }
+  .composer textarea { min-height: 88px; }
+}
