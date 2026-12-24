@@ -93,7 +93,7 @@ function approvalPrompt(input: Input): string {
     "Execution controls:",
     `- OpenCode CLI ${OPENCODE_QWEN_CLI_VERSION}, pinned Qwen model, 32k context, 4,096 output-token limit, and 8 agent steps.`,
     "- A fresh, non-persistent, one-vCPU Vercel Sandbox microVM is created for this task.",
-    "- The application-side task budget is capped at $1.00. This is not a provider-side hard cap; the operator must have configured and confirmed that cap separately.",
+    "- The application budget target is $1.00. This is not a hard application or provider spend cap; the operator must configure and confirm a provider-side hard cap separately.",
     "- The VM receives only this repository's registered workspace files. Sensitive paths and high-confidence credential patterns are refused.",
     "- Bootstrap network access is removed before inference. During the task the VM can reach only OpenRouter; the dedicated credential is injected by the egress firewall and is not present inside the VM.",
     "- OpenCode cannot push, commit, change Git remotes, read/edit environment files, use web tools, or access external directories.",
@@ -204,6 +204,18 @@ export default defineTool({
       };
     }
 
+    const leaseRenewalController = new AbortController();
+    let leaseRenewalError: unknown;
+    const signal = ctx.abortSignal
+      ? AbortSignal.any([ctx.abortSignal, leaseRenewalController.signal])
+      : leaseRenewalController.signal;
+    const leaseRenewalTimer = setInterval(() => {
+      void operation.renewBeforeWrite().catch((error: unknown) => {
+        leaseRenewalError = error;
+        leaseRenewalController.abort(error);
+      });
+    }, 60_000);
+
     try {
       const sandbox = await ctx.getSandbox();
       const files: SnapshotFileInput[] = [];
@@ -250,8 +262,12 @@ export default defineTool({
         workspaceRevision: input.workspaceRevision,
         files,
         prompt: input.prompt,
-        signal: ctx.abortSignal,
+        signal,
       });
+      if (leaseRenewalError) {
+        throw new Error("The durable workspace operation lease could not be renewed during OpenCode execution.", { cause: leaseRenewalError });
+      }
+      await operation.renewBeforeWrite();
       const resultRef = {
         status: "completed",
         engine: result.engine,
@@ -278,6 +294,8 @@ export default defineTool({
         // Preserve the original execution error; the lease reconciler owns any lost-operation recovery.
       }
       throw error;
+    } finally {
+      clearInterval(leaseRenewalTimer);
     }
   },
 });
