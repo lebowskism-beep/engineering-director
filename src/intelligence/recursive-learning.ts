@@ -127,6 +127,7 @@ const PROTECTED_ARTIFACTS = new Set<ArtifactKind>([
 export function planCaretakerAction(
   artifact: CaretakerArtifact,
   now: Date,
+  minDisposableAgeDays = 30,
 ): CaretakerAction {
   if (PROTECTED_ARTIFACTS.has(artifact.kind)) return "retain";
   if (!Number.isFinite(Date.parse(artifact.createdAt))) return "quarantine";
@@ -141,10 +142,10 @@ export function planCaretakerAction(
     (artifact.kind === "temporary_output" || artifact.kind === "cache") &&
     artifact.reproducible &&
     artifact.allowlistedForDeletion === true &&
-    now.getTime() - Date.parse(artifact.createdAt) >= 30 * 24 * 60 * 60 * 1000 &&
+    now.getTime() - Date.parse(artifact.createdAt) >= minDisposableAgeDays * 86400000 &&
     (!artifact.lastUsedAt ||
       (Number.isFinite(Date.parse(artifact.lastUsedAt)) &&
-        now.getTime() - Date.parse(artifact.lastUsedAt) >= 30 * 24 * 60 * 60 * 1000))
+        now.getTime() - Date.parse(artifact.lastUsedAt) >= minDisposableAgeDays * 86400000))
   ) {
     return "delete";
   }
@@ -437,7 +438,7 @@ export function buildCaretakerPlan(
   return artifacts.map((artifact) => {
     if (!artifact.id.trim() || seen.has(artifact.id)) throw new Error("duplicate_or_missing_artifact_id");
     seen.add(artifact.id);
-    const action = planCaretakerAction(artifact, now);
+    const action = planCaretakerAction(artifact, now, policy.minDisposableAgeDays);
     const reason =
       PROTECTED_ARTIFACTS.has(artifact.kind) ? "protected_artifact" :
       !Number.isFinite(Date.parse(artifact.createdAt)) ? "invalid_creation_time_quarantined" :
