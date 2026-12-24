@@ -125,6 +125,44 @@ describe("Agent Market", () => {
     }
   });
 
+  it("aborts bidders at the deadline and ignores bids that resolve afterward", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveLate: ((value: {
+        agentId: string;
+        estimatedCostUsd: number;
+        estimatedDurationMs: number;
+        confidence: number;
+      }) => void) | undefined;
+      let receivedSignal: AbortSignal | undefined;
+      const resultPromise = runAgentAuction(
+        task,
+        [candidate("late-bidder")],
+        (_agent, _task, signal) => {
+          receivedSignal = signal;
+          return new Promise((resolve) => { resolveLate = resolve; });
+        },
+        { timeoutMs: 100 },
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      const result = await resultPromise;
+      expect(result.timedOut).toBe(true);
+      expect(receivedSignal?.aborted).toBe(true);
+      expect(result.selectionMethod).toBe("fallback");
+      resolveLate?.({
+        agentId: "late-bidder",
+        estimatedCostUsd: 0,
+        estimatedDurationMs: 1,
+        confidence: 1,
+      });
+      await Promise.resolve();
+      expect(result.selectionMethod).toBe("fallback");
+      expect(result.rankedBids[0]?.bid.estimatedCostUsd).toBe(0.2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("caps the candidate pool at five", async () => {
     const candidates = Array.from({ length: 8 }, (_, index) => candidate(`agent-${index}`));
     const result = await runAgentAuction(task, candidates, async (agent) => ({
