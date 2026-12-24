@@ -102,10 +102,19 @@ describe("GET orchestration task activity", () => {
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid cursors and page sizes", async () => {
+  it("rejects invalid and out-of-range cursors and page sizes", async () => {
     expect((await GET(makeRequest("?after=-1"), context)).status).toBe(400);
+    expect((await GET(makeRequest("?after=9223372036854775808"), context)).status).toBe(400);
     expect((await GET(makeRequest("?limit=51"), context)).status).toBe(400);
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("accepts the maximum signed PostgreSQL bigint cursor", async () => {
+    const response = await GET(makeRequest("?after=9223372036854775807"), context);
+    expect(response.status).toBe(200);
+    expect(mocks.query.mock.calls[1]?.[1]).toEqual([
+      tenantId, workspaceId, orchestrationId, "9223372036854775807", 31,
+    ]);
   });
 
   it("returns not found for an orchestration outside the selected workspace", async () => {

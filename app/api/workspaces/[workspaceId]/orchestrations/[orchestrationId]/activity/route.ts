@@ -63,7 +63,7 @@ export async function GET(
 
   const url = new URL(request.url);
   const after = url.searchParams.get("after");
-  if (after !== null && (!/^[1-9][0-9]{0,17}$/.test(after))) {
+  if (after !== null && (!/^[1-9][0-9]{0,18}$/.test(after) || BigInt(after) > 9223372036854775807n)) {
     return privateJson({ error: "The activity cursor is invalid." }, { status: 400 });
   }
   const limitValue = url.searchParams.get("limit");
