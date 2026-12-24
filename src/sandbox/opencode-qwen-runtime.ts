@@ -497,6 +497,9 @@ export async function runOpenCodeQwenTask(
     }, OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS, input.signal);
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
+    if (containsHighConfidenceSecret(output) || containsHighConfidenceSecret(stderr)) {
+      throw new OpenCodeQwenRuntimeError("OpenCode output contains a high-confidence credential pattern and cannot be returned.");
+    }
     if (execution.exitCode !== 0) {
       throw new OpenCodeQwenRuntimeError(`OpenCode exited with status ${execution.exitCode}: ${stderr.slice(0, 2_000)}`);
     }
