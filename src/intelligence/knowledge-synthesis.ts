@@ -172,6 +172,9 @@ export async function runKnowledgeSynthesisAnalysis(
       timeoutPromise,
     ]);
     if (!Array.isArray(output)) return finish("rejected", [], ["analyzer_output_must_be_array"]);
+    if (output.length > limits.maxInsights) {
+      return finish("rejected", [], ["analyzer_insight_count_exceeded"]);
+    }
     let serialized: string;
     try {
       serialized = JSON.stringify(output);
@@ -180,9 +183,6 @@ export async function runKnowledgeSynthesisAnalysis(
     }
     if (Buffer.byteLength(serialized, "utf8") > limits.maxOutputBytes) {
       return finish("rejected", [], ["analyzer_output_limit_exceeded"]);
-    }
-    if (output.length > limits.maxInsights) {
-      return finish("rejected", [], ["analyzer_insight_count_exceeded"]);
     }
 
     const proposals: SynthesizedInsight[] = [];
