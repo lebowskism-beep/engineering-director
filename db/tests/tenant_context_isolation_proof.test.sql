@@ -150,13 +150,13 @@ CREATE POLICY tenant_context_isolation ON isolation_proof.documents
 -- Assert the role split before exercising the policy as the runtime identity.
 DO $assert_roles$
 BEGIN
-  IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
+  IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolcanlogin
       FROM pg_roles WHERE rolname = 'isolation_proof_runtime') THEN
-    RAISE EXCEPTION 'runtime role has an administrative or RLS-bypass attribute';
+    RAISE EXCEPTION 'runtime role has login, administrative, or RLS-bypass capability';
   END IF;
-  IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
+  IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolcanlogin
       FROM pg_roles WHERE rolname = 'isolation_proof_owner') THEN
-    RAISE EXCEPTION 'verifier owner has an administrative or RLS-bypass attribute';
+    RAISE EXCEPTION 'verifier owner has login, administrative, or RLS-bypass capability';
   END IF;
   IF pg_has_role('isolation_proof_runtime', 'isolation_proof_owner', 'MEMBER') THEN
     RAISE EXCEPTION 'runtime can assume verifier-owner role';
@@ -164,6 +164,9 @@ BEGIN
   IF has_table_privilege('isolation_proof_runtime',
       'isolation_proof_private.context_keys', 'SELECT') THEN
     RAISE EXCEPTION 'runtime can read the signing key';
+  END IF;
+  IF has_schema_privilege('isolation_proof_runtime', 'isolation_proof_private', 'CREATE') THEN
+    RAISE EXCEPTION 'runtime can create objects in the verifier schema';
   END IF;
   IF has_table_privilege('isolation_proof_runtime',
       'isolation_proof.documents', 'TRUNCATE') THEN
