@@ -11,11 +11,14 @@ export function resolveSessionSandboxProvider(
   if (value === undefined || value === "") {
     if (deployed) {
       throw new Error(
-        "The hosted session sandbox is disabled by default. Explicitly select a metered provider with ENGINEERING_DIRECTOR_SANDBOX_PROVIDER only after authorizing its cost.",
+        "The hosted session sandbox is disabled by default. Explicitly select a provider with ENGINEERING_DIRECTOR_SANDBOX_PROVIDER; Vercel and Sprites may be metered.",
       );
     }
     return "local";
   }
+  // JustBash is an in-process interpreter with a virtual filesystem. It does
+  // not provision a hosted microVM and is safe to select explicitly on Vercel.
+  if (value === "local") return "local";
   if (value === "sprites") return "sprites";
   if (value === "vercel") {
     if (!deployed) {
