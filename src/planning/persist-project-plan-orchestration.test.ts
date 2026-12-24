@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DurableOrchestrationStore } from "../orchestration/durable-orchestration-store.js";
+import type { CreateOrchestrationInput, DurableOrchestrationStore } from "../orchestration/durable-orchestration-store.js";
 import { createProjectPlan } from "./project-plan.js";
 import { persistProjectPlanAsOrchestration } from "./persist-project-plan-orchestration.js";
 import type { TaskModelPolicy } from "../orchestration/task-graph.js";
@@ -18,7 +18,7 @@ const policy: TaskModelPolicy = {
 
 describe("persistProjectPlanAsOrchestration", () => {
   it("persists a scoped task graph and reports that execution has not started", async () => {
-    const create = vi.fn(async () => undefined);
+    const create = vi.fn(async (_input: CreateOrchestrationInput) => undefined);
     const store = { create } as unknown as Pick<DurableOrchestrationStore, "create">;
     let sequence = 0;
     const result = await persistProjectPlanAsOrchestration({
