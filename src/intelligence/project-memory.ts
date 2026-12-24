@@ -114,15 +114,30 @@ export interface MemoryContextItem {
   relevance: number;
 }
 
+export type MemoryContextScope = Pick<
+  MemoryRetrievalScope,
+  "tenantId" | "projectId" | "allowedSensitivity"
+>;
+
 export function assembleMemoryContext(
   items: MemoryContextItem[],
   tokenBudget: number,
+  scope: MemoryContextScope,
 ): ProjectMemoryRecord[] {
-  if (!Number.isInteger(tokenBudget) || tokenBudget <= 0) return [];
+  if (
+    !Number.isInteger(tokenBudget) ||
+    tokenBudget <= 0 ||
+    !scope.tenantId.trim() ||
+    !scope.projectId.trim() ||
+    scope.allowedSensitivity.length === 0
+  ) return [];
   const ordered = [...items]
     .filter((item) =>
       Number.isFinite(item.relevance) &&
       item.relevance > 0 &&
+      item.record.tenantId === scope.tenantId &&
+      item.record.projectId === scope.projectId &&
+      scope.allowedSensitivity.includes(item.record.sensitivity) &&
       item.record.status === "active" &&
       validateProjectMemoryRecord(item.record).length === 0
     )

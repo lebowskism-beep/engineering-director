@@ -97,8 +97,39 @@ describe("provenance-aware project memory", () => {
       { record: memory("too-large", { tokenEstimate: 50 }), relevance: 0.5 },
       { record: memory("archived", { status: "archived" }), relevance: 1 },
     ];
-    expect(assembleMemoryContext(items, 40).map((item) => item.id)).toEqual(["high", "medium"]);
-    expect(assembleMemoryContext(items, 0)).toEqual([]);
-    expect(assembleMemoryContext(items, 20).map((item) => item.id)).toEqual(["high"]);
+    expect(assembleMemoryContext(items, 40, {
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      allowedSensitivity: ["project_confidential"],
+    }).map((item) => item.id)).toEqual(["high", "medium"]);
+    expect(assembleMemoryContext(items, 0, {
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      allowedSensitivity: ["project_confidential"],
+    })).toEqual([]);
+    expect(assembleMemoryContext(items, 20, {
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      allowedSensitivity: ["project_confidential"],
+    }).map((item) => item.id)).toEqual(["high"]);
+  });
+
+  it("never mixes tenant, project, or disallowed-sensitivity records into assembled context", () => {
+    const items = [
+      { record: memory("same-scope"), relevance: 1 },
+      { record: memory("other-tenant", { tenantId: "tenant-2" }), relevance: 2 },
+      { record: memory("other-project", { projectId: "project-2" }), relevance: 3 },
+      { record: memory("sensitive", { sensitivity: "sensitive" }), relevance: 4 },
+    ];
+    expect(assembleMemoryContext(items, 100, {
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      allowedSensitivity: ["project_confidential"],
+    }).map((item) => item.id)).toEqual(["same-scope"]);
+    expect(assembleMemoryContext(items, 100, {
+      tenantId: "tenant-1",
+      projectId: "project-1",
+      allowedSensitivity: [],
+    })).toEqual([]);
   });
 });

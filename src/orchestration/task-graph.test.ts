@@ -146,5 +146,17 @@ describe("dependency-aware task orchestration", () => {
       ...freeModel,
       estimatedLatencyMs: 5000,
     }, { ...policy, maxLatencyMs: 1000 })).toBe(false);
+    expect(isModelCompatibleWithPolicy({
+      ...freeModel,
+      estimatedLatencyMs: undefined,
+    }, { ...policy, maxLatencyMs: 1000 })).toBe(false);
+    expect(isModelCompatibleWithPolicy({
+      ...freeModel,
+      estimatedLatencyMs: Number.NaN,
+    }, { ...policy, maxLatencyMs: 1000 })).toBe(false);
+    expect(isModelCompatibleWithPolicy(freeModel, {
+      ...policy,
+      maxLatencyMs: Number.POSITIVE_INFINITY,
+    })).toBe(false);
   });
 });

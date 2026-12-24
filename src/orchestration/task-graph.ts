@@ -181,10 +181,14 @@ export function isModelCompatibleWithPolicy(
   if (!policy.requiredCapabilities.every((capability) => candidate.capabilities.includes(capability))) {
     return false;
   }
-  if (
-    policy.maxLatencyMs !== undefined &&
-    candidate.estimatedLatencyMs !== undefined &&
-    candidate.estimatedLatencyMs > policy.maxLatencyMs
-  ) return false;
+  if (policy.maxLatencyMs !== undefined) {
+    if (!Number.isFinite(policy.maxLatencyMs) || policy.maxLatencyMs <= 0) return false;
+    if (
+      candidate.estimatedLatencyMs === undefined ||
+      !Number.isFinite(candidate.estimatedLatencyMs) ||
+      candidate.estimatedLatencyMs < 0 ||
+      candidate.estimatedLatencyMs > policy.maxLatencyMs
+    ) return false;
+  }
   return true;
 }
