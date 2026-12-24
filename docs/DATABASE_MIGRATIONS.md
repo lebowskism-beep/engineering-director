@@ -4,9 +4,10 @@
 
 - Neon Postgres is connected to the Vercel project through the Marketplace Free plan.
 - The first application migration is `db/migrations/0001_application_foundation.sql`.
-- The migration bundle 0001 through 0009 was applied on 2026-12-24 to the default `main` branch of the legacy `neon-engineer` Neon project due to a Preview/Production environment-variable collision. The isolated Vercel Preview branch remains unmigrated.
+- The migration bundle 0001 through 0009 is applied to the intended isolated Vercel Preview branch `preview/feat/android-native-client-final` in `engineering-director-preview-isolated`. Read-only verification confirmed all nine migration IDs with SHA-256 checksums and 17 application tables; the 16 non-ledger tables are empty. Neon Auth's managed schema remains present.
+- Separate incident: the same bundle was initially applied to the default `main` branch of the legacy `neon-engineer` Neon project because a shared Preview/Production connection variable took precedence. Read-only verification found all 16 non-ledger application tables empty there. No rollback was attempted. The legacy connection variables were removed from Preview scope while preserving Production scope.
 - A request-scoped transaction adapter and Neon Managed Better Auth AuthFn are implemented, but neither has been exercised against the connected Neon database.
-- A guarded, checksum-aware migration runner is implemented. A one-time execution on 2026-12-24 selected the legacy shared `POSTGRES_URL_NON_POOLING` variable and applied all nine migrations to the default `main` branch of the legacy `neon-engineer` project. Post-incident read-only checks found all 16 application tables empty; the only rows in the schema were the nine migration-ledger records. The isolated Preview branch `preview/feat/android-native-client-final` still has no application schema. No rollback was attempted because the migrations are additive and destructive reversal would be unsafe.
+- A guarded, checksum-aware migration runner is implemented. The initial 2026-12-24 execution selected the legacy shared `POSTGRES_URL_NON_POOLING` variable and migrated the legacy `neon-engineer` default branch. After removing that variable's Preview scope and adding a required exact hostname pin, a subsequent execution migrated the intended isolated Preview branch. Both databases have nine checksummed migration records; all 16 non-ledger application tables are empty. No rollback was attempted on the legacy branch because the migrations are additive and destructive reversal would be unsafe.
 - Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
 
 ## Guarded migration command
@@ -21,7 +22,7 @@ A separate migration runner is available as `pnpm db:migrate`. It is intentional
 - It takes a session-level PostgreSQL advisory lock, refuses unknown migration records, and stores a SHA-256 checksum after applying each migration. Missing or changed checksums fail closed for manual reconciliation.
 - The runner never chooses a database target or prints credentials. Its explicit target label is not proof of database identity; the required hostname pin is checked before opening a connection. Production remains an unsupported target.
 
-The migration command has been run against the legacy default `main` branch as described above. The intended isolated Preview branch has not been migrated. CI applies SQL to its disposable PostgreSQL 17 service.
+The migration command has been run against both the legacy default `main` branch (incident described above) and the intended isolated Preview branch. CI applies SQL to its disposable PostgreSQL 17 service.
 
 ## Migration safety requirements
 
@@ -51,7 +52,7 @@ Composite foreign keys bind workspace, session, approval, operation, and members
 
 ## Sprites exec recovery registry
 
-Migrations `0004_sprites_exec_registry.sql` through `0009_sprites_exec_termination_outbox.sql` define tenant-scoped Sprites process identity, lifecycle state, output offset, attach lease, quota, retention, and durable termination intents. They deliberately do not store command text, environment values, stdout/stderr payloads, credentials, or customer files. These migrations were applied to the legacy `main` branch in the incident described above, but have not been applied to the intended isolated Preview branch.
+Migrations `0004_sprites_exec_registry.sql` through `0009_sprites_exec_termination_outbox.sql` define tenant-scoped Sprites process identity, lifecycle state, output offset, attach lease, quota, retention, and durable termination intents. They deliberately do not store command text, environment values, stdout/stderr payloads, credentials, or customer files. These migrations are applied to both the legacy `main` branch (incident described above) and the intended isolated Preview branch. The new application tables are empty in both environments.
 
 The schema alone does not implement atomic claims or offset advancement. A repository adapter must use version-checked SQL updates/transactions and must bind every lookup to the verified tenant and Eve session. Do not use this table as a reason to claim process recovery is complete.
 
