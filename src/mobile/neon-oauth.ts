@@ -268,19 +268,6 @@ export function createNeonMobileAuthClient(options: NeonMobileAuthOptions) {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
-    if (!response.ok) {
-      const errorCode =
-        typeof payload === "object" && payload !== null && "error" in payload &&
-        typeof (payload as { error?: unknown }).error === "string"
-          ? (payload as { error: string }).error
-          : undefined;
-      throw new OAuthTokenRequestError(
-        "Neon Auth rejected the token request.",
-        response.status,
-        errorCode,
-      );
-    }
-    return readTokenResponse(payload, previousRefreshToken, now);
   }
 
   async function refreshAccessToken(): Promise<string | null> {
