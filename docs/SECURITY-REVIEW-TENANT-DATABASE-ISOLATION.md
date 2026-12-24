@@ -134,7 +134,7 @@ The SQL proof uses disposable test keys and test-only schemas. It does not insta
 
 ## Neon Preview role boundary remains open
 
-Read-only inspection of Preview branch `br-soft-lab-bo3vkdfp` reconfirmed that the current `engineering_director` login inherits `neon_superuser`, has effective CREATEDB/CREATEROLE/BYPASSRLS capability, and owns all 29 application tables. RLS remains disabled on those tables. No Preview role, grant, schema, policy, credential, or migration was changed.
+Initial read-only inspection of Preview branch `br-soft-lab-bo3vkdfp` found that the current `engineering_director` login inherits `neon_superuser`, has effective CREATEDB/CREATEROLE/BYPASSRLS capability, and owns all 29 application tables. RLS remains disabled on those tables. The later temporary role probes described below did not alter the existing application role, grants, schemas, policies, credentials, or migrations.
 
 Neon's current role documentation distinguishes schema-scoped `read_write` roles from the default administrative role and documents the API `no_login` attribute. It also warns that a passwordless role created without that setting may still have PostgreSQL `rolcanlogin = true`. Any role provisioning must therefore be verified from `pg_roles` and `pg_auth_members`, not inferred from a tool response. The application runtime role must be separate from the migration identity and must not own protected tables or inherit `neon_superuser`.
 
@@ -150,4 +150,42 @@ The proof establishes a PostgreSQL security pattern, not a deployed application 
 6. Exercise all authenticated routes, tools, workflows, and background jobs under the restricted role, including cross-tenant and revocation tests.
 7. Verify Preview quota, backup/checkpoint, and recovery/rollback before any Preview migration or deployment.
 
-The Platform CI and Android CI workflows both passed on `2d48bb8`. The universal and arm64 Android artifacts were downloaded and independently checked for archive integrity, embedded JavaScript bundle, Preview OAuth configuration, and absence of the unverified Vercel API URL. They remain debug builds; physical-device and release-signing acceptance are still open.
+The Platform CI and Android CI workflows both passed on `84219a98d37b7c6076d2cda8cc051cb9645e0a8b` (runs [51679605199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51679605199) and [51679605223](https://github.com/lebowskism-beep/engineering-director/actions/runs/51679605223)). The universal and arm64 Android artifacts were downloaded and independently checked for archive integrity, ABI contents, DEX and JavaScript bundle presence, Preview OAuth configuration, absence of camera/microphone permission strings, and absence of the unverified Vercel API URL. They remain debug builds; physical-device and release-signing acceptance are still open.
+
+## Neon Preview restricted-role probe completed (2026-12-24)
+
+After both CI workflows passed on exact candidate `84219a9`, temporary roles were created on Preview branch `br-soft-lab-bo3vkdfp` using explicit `access: "read_write"` and `schemas: ["app"]`. The default administrative role mode was not used.
+
+Two role modes were tested:
+
+- A `no_login: true` role was confirmed in `pg_roles` as `rolcanlogin = false`.
+- A `no_login: false` role was confirmed as `rolcanlogin = true`. Its generated password was not retained, displayed, or used.
+
+Both roles had:
+
+- `rolsuper = false`, `rolcreaterole = false`, `rolcreatedb = false`, and `rolbypassrls = false`.
+- No memberships in `pg_auth_members`, including no membership in `neon_superuser`.
+- `USAGE` but not `CREATE` on schema `app`.
+- Zero owned application tables.
+- SELECT, INSERT, UPDATE, and DELETE on all 29 existing `app` tables.
+- No TRUNCATE privilege on any of the 29 tables.
+- USAGE on the single application sequence; no sequence UPDATE privilege.
+
+The aggregate privilege query confirmed 29/29 tables for each ordinary CRUD privilege, 0/29 for TRUNCATE, 0 owned tables, and 1/1 sequence USAGE. It also confirmed RLS is still disabled on all 29 tables.
+
+All three temporary probe roles were deleted after inspection. A subsequent role inventory showed only the original `engineering_director` role, and a direct `pg_roles` query returned no probe roles. No existing role, application grant, schema, policy, credential, migration, or application data was changed.
+
+### Interpretation
+
+Neon supports the required basic restricted-role shape: a schema-scoped runtime role can be created with or without login, without `neon_superuser` membership, without administrative attributes, without table ownership, without schema CREATE, and without TRUNCATE.
+
+This is a useful prerequisite, not an application security boundary yet. Because RLS is currently disabled, the probe role can still access every row in the 29 application tables. **Do not configure the application to use this role until table-specific RLS policies, verifier/key ownership, and actual restricted-role integration tests are complete.** The probe does not prove that the HMAC verifier ownership split, key rotation, or security-definer behavior has been implemented on Neon.
+
+## Updated remaining work before application RLS
+
+1. Provision durable, separately scoped migration, verifier-owner, key-owner, and runtime identities. Verify effective grants and role memberships after every provisioning step.
+2. Implement and test the Neon-specific verifier/key ownership split, including pinned SECURITY DEFINER behavior and key rotation. Do not assume the disposable PostgreSQL proof automatically transfers to Neon.
+3. Complete signed transaction-context propagation for subject, tenant, bootstrap, and worker paths. Preserve live membership checks inside protected transactions.
+4. Finish the call-site inventory across API routes, Eve tools, durable workflows, maintenance jobs, and storage metadata operations. Every protected transaction must use an explicit context.
+5. Add table-specific RLS policies and reduce grants. Test cross-tenant reads and writes, revocation, bootstrap races, worker scope, trigger effects, and no-context denial using the actual restricted runtime role.
+6. Verify the full Preview quota, recovery and rollback path before applying any Preview migration or deployment.
