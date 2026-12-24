@@ -209,10 +209,14 @@ export default defineTool({
     const signal = ctx.abortSignal
       ? AbortSignal.any([ctx.abortSignal, leaseRenewalController.signal])
       : leaseRenewalController.signal;
+    let renewalInFlight: Promise<void> | null = null;
     const leaseRenewalTimer = setInterval(() => {
-      void operation.renewBeforeWrite().catch((error: unknown) => {
+      if (renewalInFlight) return;
+      renewalInFlight = operation.renewBeforeWrite().catch((error: unknown) => {
         leaseRenewalError = error;
         leaseRenewalController.abort(error);
+      }).finally(() => {
+        renewalInFlight = null;
       });
     }, 60_000);
 
@@ -264,6 +268,8 @@ export default defineTool({
         prompt: input.prompt,
         signal,
       });
+      if (renewalInFlight) await renewalInFlight;
+      clearInterval(leaseRenewalTimer);
       if (leaseRenewalError) {
         throw new Error("The durable workspace operation lease could not be renewed during OpenCode execution.", { cause: leaseRenewalError });
       }
