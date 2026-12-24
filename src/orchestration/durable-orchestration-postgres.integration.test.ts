@@ -212,10 +212,10 @@ integration("durable orchestration PostgreSQL integration", () => {
 
     const leaseActivity = await pool.query(
       `SELECT id::text AS id, from_status, to_status, event_type, actor_kind, summary, details
-       FROM app.agent_task_activity_events
+       FROM app.agent_task_activity_events AS activity
        WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
          AND orchestration_id = $3::uuid AND task_id = $4::uuid
-       ORDER BY id`,
+       ORDER BY activity.id`,
       [tenantId, workspaceId, orchestrationId, leaseTaskId],
     );
     expect(leaseActivity.rows.map((event) => event.to_status)).toEqual([
