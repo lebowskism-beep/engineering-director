@@ -4,9 +4,9 @@
 
 - Neon Postgres is connected to the Vercel project through the Marketplace Free plan.
 - The first application migration is `db/migrations/0001_application_foundation.sql`.
-- The migration is committed to Git but **has not been applied** to Neon.
+- The migration bundle 0001 through 0009 was applied on 2026-12-24 to the default `main` branch of the legacy `neon-engineer` Neon project due to a Preview/Production environment-variable collision. The isolated Vercel Preview branch remains unmigrated.
 - A request-scoped transaction adapter and Neon Managed Better Auth AuthFn are implemented, but neither has been exercised against the connected Neon database.
-- A guarded, checksum-aware migration runner is implemented. No runtime least-privilege database role, row-level security policy, or live Neon transaction test is implemented. Read-only inspection on 2026-12-23 found no `app` schema or `app.schema_migrations` table on the connected `engineering-director-preview` project's `preview` branch.
+- A guarded, checksum-aware migration runner is implemented. A one-time execution on 2026-12-24 selected the legacy shared `POSTGRES_URL_NON_POOLING` variable and applied all nine migrations to the default `main` branch of the legacy `neon-engineer` project. Post-incident read-only checks found all 16 application tables empty; the only rows in the schema were the nine migration-ledger records. The isolated Preview branch `preview/feat/android-native-client-final` still has no application schema. No rollback was attempted because the migrations are additive and destructive reversal would be unsafe.
 - Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
 
 ## Guarded migration command
@@ -14,19 +14,20 @@
 A separate migration runner is available as `pnpm db:migrate`. It is intentionally not part of application startup or deployment.
 
 - It accepts `POSTGRES_URL_NON_POOLING` or the Vercel/Neon integration's `DATABASE_URL_UNPOOLED` direct connection variable, preferring the explicit migration variable when both are present; pooled endpoints are rejected.
+- Preview execution additionally requires `MIGRATION_EXPECTED_DATABASE_HOST` to exactly match the hostname in the direct connection URL. This prevents a Preview label from being used with a Production-mapped connection.
 - It requires an explicit `MIGRATION_TARGET=development` or `MIGRATION_TARGET=preview`. Production is rejected by the runner.
 - Without `APPLY_MIGRATIONS=true`, it reports a dry-run plan and does not open a database connection.
 - Applying also requires `MIGRATION_ACK=I_HAVE_VERIFIED_THE_NEON_BRANCH`. Set this only after independently confirming the Neon project, branch, and Vercel environment mapping.
 - It takes a session-level PostgreSQL advisory lock, refuses unknown migration records, and stores a SHA-256 checksum after applying each migration. Missing or changed checksums fail closed for manual reconciliation.
 - The runner never chooses a database target, prints credentials, runs automatically during deploy, or applies migrations to Production.
 
-The migration command has not been run against Neon. Migrations 0001 through 0009 are committed in the PR chain, but no application migration is recorded on the connected Preview project. CI applies the SQL only to its disposable PostgreSQL 17 service.
+The migration command has been run against the legacy default `main` branch as described above. The intended isolated Preview branch has not been migrated. CI applies SQL to its disposable PostgreSQL 17 service.
 
 ## Migration safety requirements
 
 Before applying any migration:
 
-1. Confirm the target Neon project, branch, region, and Vercel environment mapping. Never infer that Preview and Production point to isolated databases merely because they have separate environment-variable targets.
+1. Confirm the target Neon project, branch, region, Vercel environment mapping, and exact endpoint hostname. For Preview, set `MIGRATION_EXPECTED_DATABASE_HOST` to that branch's direct endpoint hostname and require an exact match before opening a database connection. Never infer that Preview and Production point to isolated databases merely because they have separate environment-variable targets.
 
 Neon's Vercel integration documentation says Production uses the branch selected at connection time (or the project default), while Preview deployments receive per-Git-branch `preview/<git-branch>` child branches parented from the default branch. The current Vercel environment-variable inventory does not identify the exact branch mapping, so inspect the Neon Console before selecting a migration target. Reference: https://neon.com/docs/guides/neon-managed-vercel-integration.
 2. Confirm backup/restore capability and take a recoverable checkpoint for any environment containing data.
