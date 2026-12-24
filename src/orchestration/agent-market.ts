@@ -222,17 +222,24 @@ function fallbackBid(profile: AgentMarketProfile): AgentBid {
   };
 }
 
+function profilesWithUniqueIdentity(candidates: AgentMarketProfile[]): AgentMarketProfile[] {
+  const identityCounts = new Map<string, number>();
+  for (const candidate of candidates) {
+    if (typeof candidate?.agentId !== "string") continue;
+    identityCounts.set(candidate.agentId, (identityCounts.get(candidate.agentId) ?? 0) + 1);
+  }
+  return candidates.filter((candidate) =>
+    typeof candidate?.agentId === "string" &&
+    identityCounts.get(candidate.agentId) === 1
+  );
+}
+
 export function rankAgentFallbacks(
   task: AgentMarketTask,
   candidates: AgentMarketProfile[],
 ): ScoredAgentBid[] {
-  const uniqueCandidates = new Map<string, AgentMarketProfile>();
-  for (const candidate of candidates) {
-    if (isEligible(candidate, task) && !uniqueCandidates.has(candidate.agentId)) {
-      uniqueCandidates.set(candidate.agentId, candidate);
-    }
-  }
-  return [...uniqueCandidates.values()]
+  return profilesWithUniqueIdentity(candidates)
+    .filter((candidate) => isEligible(candidate, task))
     .map((candidate) => scoreBid(candidate, task, fallbackBid(candidate)))
     .filter((bid): bid is ScoredAgentBid => bid !== null)
     .sort(compareScores);
@@ -259,7 +266,8 @@ export async function runAgentAuction(
 
   const fallbacks = rankAgentFallbacks(task, candidates);
   const eligibleById = new Map(
-    candidates.filter((candidate) => isEligible(candidate, task))
+    profilesWithUniqueIdentity(candidates)
+      .filter((candidate) => isEligible(candidate, task))
       .map((candidate) => [candidate.agentId, candidate] as const),
   );
   const invited = fallbacks.slice(0, maxCandidates);
