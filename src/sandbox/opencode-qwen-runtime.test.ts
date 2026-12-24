@@ -25,7 +25,7 @@ const task = {
 };
 
 function createHarness() {
-  const commands: Array<{ cmd: string; args: string[]; cwd: string; timeoutMs: number }> = [];
+  const commands: Array<{ cmd: string; args: string[]; cwd: string }> = [];
   const sandbox: OpenCodeQwenSandbox = {
     mkDir: vi.fn(async () => undefined),
     writeFiles: vi.fn(async () => undefined),
@@ -45,7 +45,6 @@ function createHarness() {
       };
     }),
     stop: vi.fn(async () => undefined),
-    delete: vi.fn(async () => undefined),
   };
   const createSandbox = vi.fn(async () => sandbox);
   return { sandbox, createSandbox, commands };
@@ -148,8 +147,8 @@ describe("isolated OpenCode + Qwen runtime", () => {
     }));
 
     const written = (harness.sandbox.writeFiles as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as Array<{ path: string; content: Buffer }>;
-    expect(written.map((file) => file.path)).toContain("/workspace/projects/acme/engineering-app/opencode.json");
-    expect(written.map((file) => file.path)).toContain("/workspace/projects/acme/engineering-app/README.md");
+    expect(written.map((file) => file.path)).toContain("/vercel/sandbox/engineering-director/projects/acme/engineering-app/opencode.json");
+    expect(written.map((file) => file.path)).toContain("/vercel/sandbox/engineering-director/projects/acme/engineering-app/README.md");
     expect(written.map((file) => file.content.toString("utf8")).join("\n")).not.toContain(environment.ED_OPEN_WEIGHT_OPENROUTER_API_KEY);
 
     const update = (harness.sandbox.update as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as {
@@ -166,11 +165,10 @@ describe("isolated OpenCode + Qwen runtime", () => {
       "run", "--auto", "--format", "json", "--model", OPENCODE_QWEN_MODEL_REFERENCE,
       "--agent", "build", task.prompt,
     ]);
-    expect(execution?.cwd).toBe("/workspace/projects/acme/engineering-app");
+    expect(execution?.cwd).toBe("/vercel/sandbox/engineering-director/projects/acme/engineering-app");
     expect(harness.commands.find((command) => command.args[1]?.includes("git init"))?.cwd)
       .toBe("/workspace/projects/acme/engineering-app");
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
-    expect(harness.sandbox.delete).toHaveBeenCalledOnce();
   });
 
   it("rejects secret-bearing workspace paths before creating a sandbox", async () => {
@@ -197,7 +195,6 @@ describe("isolated OpenCode + Qwen runtime", () => {
       createSandbox: harness.createSandbox,
     })).resolves.toMatchObject({ exitCode: 1 });
     expect(harness.sandbox.stop).toHaveBeenCalledOnce();
-    expect(harness.sandbox.delete).toHaveBeenCalledOnce();
   });
 
   it("does not allow the prompt to exceed the bounded request size", async () => {
