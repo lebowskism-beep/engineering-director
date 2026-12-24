@@ -179,6 +179,9 @@ export default function App() {
       const workspaceRequestId = ++workspaceRequestRef.current;
       const available = await apiClient.listWorkspaces(onlyTenant.tenantId);
       if (requestId !== tenantRequestRef.current || workspaceRequestId !== workspaceRequestRef.current) return;
+      if (available.some((workspace) => workspace.tenantId !== onlyTenant.tenantId)) {
+        throw new Error("The server returned a workspace outside the selected organization.");
+      }
       setWorkspaces(available);
       setNotice(available.length === 0
         ? "Your personal organization is ready. Add a GitHub repository below to create your first workspace."
