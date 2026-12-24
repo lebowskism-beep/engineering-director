@@ -1,6 +1,6 @@
 # ADR-0008: Multi-agent orchestration and specialist execution
 
-- Status: Proposed for implementation
+- Status: Partially implemented, not production-integrated
 - Date: 2026-12-24
 - Scope: Engineering Director's primary agent, Eve subagents, model routing, task execution, workspace changes, and approval boundaries.
 
