@@ -180,6 +180,7 @@ describe("guarded SQL migration runner", () => {
     await expect(
       applySqlMigrations({
         connectionString,
+        expectedDatabaseHost: new URL(connectionString).hostname,
         target: "development",
         apply: true,
         migrations: [migration],
