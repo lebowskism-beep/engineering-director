@@ -186,19 +186,27 @@ export default function App() {
         if (active) setScreen("signed-out");
         return;
       }
+      let token: string | null;
       try {
-        const token = await authClient.getAccessToken();
-        if (!active) return;
-        if (!token) {
-          setScreen("signed-out");
-          return;
-        }
-        setScreen("signed-in");
-        if (apiClient) await loadTenants();
+        token = await authClient.getAccessToken();
       } catch (caught) {
         if (active) {
           setError(messageFor(caught));
           setScreen("signed-out");
+        }
+        return;
+      }
+      if (!active) return;
+      if (!token) {
+        setScreen("signed-out");
+        return;
+      }
+      setScreen("signed-in");
+      if (apiClient) {
+        try {
+          await loadTenants();
+        } catch (caught) {
+          if (active) setError(messageFor(caught));
         }
       }
     }
