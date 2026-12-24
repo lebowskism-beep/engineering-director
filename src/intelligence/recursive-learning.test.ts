@@ -15,6 +15,7 @@ import {
   promoteTrainingExperiment,
   type CandidateEvaluation,
   type SynthesizedInsight,
+  type SnapshotManifest,
   type TrainingExample,
 } from "./recursive-learning.js";
 
