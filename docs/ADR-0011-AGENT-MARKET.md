@@ -1,6 +1,6 @@
 # ADR-0011: Time-boxed agent market and task assignment
 
-- Status: Proposed
+- Status: Partially implemented, not integrated with Director or durable scheduler
 - Date: 2026-12-24
 - Scope: Specialist-agent eligibility, competitive bids, assignment scoring, and bounded fallback.
 
