@@ -110,7 +110,15 @@ export async function GET(
                  'attemptCount', task_page.attempt_count,
                  'maxAttempts', task_page.max_attempts
                )
-               ORDER BY task_page.id
+               ORDER BY
+                 CASE task_page.status
+                   WHEN 'running' THEN 0
+                   WHEN 'waiting-for-approval' THEN 1
+                   WHEN 'ready' THEN 2
+                   WHEN 'queued' THEN 3
+                   ELSE 4
+                 END,
+                 task_page.id
              )
              FROM (
                SELECT task.id::text AS id, task.role, task.status,
@@ -119,7 +127,15 @@ export async function GET(
                WHERE task.tenant_id = orchestration.tenant_id
                  AND task.workspace_id = orchestration.workspace_id
                  AND task.orchestration_id = orchestration.id
-               ORDER BY task.id
+               ORDER BY
+                 CASE task.status
+                   WHEN 'running' THEN 0
+                   WHEN 'waiting-for-approval' THEN 1
+                   WHEN 'ready' THEN 2
+                   WHEN 'queued' THEN 3
+                   ELSE 4
+                 END,
+                 task.id
                LIMIT $3
              ) AS task_page
            ), '[]'::jsonb) AS tasks

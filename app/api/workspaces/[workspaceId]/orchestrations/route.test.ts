@@ -83,6 +83,8 @@ describe("GET workspace orchestrations", () => {
     expect(JSON.stringify(payload)).not.toContain("acceptanceCriteria");
     expect(mocks.query.mock.calls[0][0]).toContain("orchestration.tenant_id = $1::uuid");
     expect(mocks.query.mock.calls[0][0]).toContain("orchestration.workspace_id = $2::uuid");
+    expect(mocks.query.mock.calls[0][0]).toContain("WHEN 'running' THEN 0");
+    expect(mocks.query.mock.calls[0][0]).toContain("WHEN 'waiting-for-approval' THEN 1");
     expect(mocks.query.mock.calls[0][1]).toEqual([tenantId, workspaceId, 20, 10]);
   });
 
