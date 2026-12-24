@@ -8,13 +8,27 @@ const PERMISSIONS = [
 
 /**
  * WebRTC's Expo plugin adds camera and microphone permissions by default.
- * The lean Android build disables voice, so remove those permissions from the
- * merged manifest unless voice is explicitly enabled for a dedicated build.
+ * The lean Android build disables voice, so remove those permissions from
+ * both Expo's embedded config and the merged Android manifest unless voice
+ * is explicitly enabled for a dedicated build.
  */
 module.exports = function withAndroidVoicePermissionGate(config) {
   if (VOICE_ENABLED) return config;
 
-  return withAndroidManifest(config, (config) => {
+  const android = config.android ?? {};
+  const gatedConfig = Array.isArray(android.permissions)
+    ? {
+        ...config,
+        android: {
+          ...android,
+          permissions: android.permissions.filter(
+            (permission) => !PERMISSIONS.includes(permission),
+          ),
+        },
+      }
+    : config;
+
+  return withAndroidManifest(gatedConfig, (config) => {
     const manifest = config.modResults.manifest;
     manifest.$ ??= {};
     manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
