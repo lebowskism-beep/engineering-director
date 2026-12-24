@@ -197,5 +197,49 @@ export function createMobileApiClient(options: MobileApiClientOptions) {
         { "x-engineering-director-tenant": tenantId },
       );
     },
+
+    /** Creates an active workspace for a validated GitHub repository. */
+    async createWorkspace(
+      tenantId: string,
+      repository: string,
+      idempotencyKey: string,
+    ): Promise<MobileWorkspace> {
+      if (!tenantId.trim()) {
+        throw new Error("Select an organization before creating a workspace.");
+      }
+      const token = await options.getAccessToken();
+      if (!token || token.trim().length === 0) {
+        throw new MobileApiError("Sign in is required.", 401, "unauthenticated");
+      }
+      const response = await options.fetch(`${baseUrl}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "x-engineering-director-tenant": tenantId,
+          "idempotency-key": idempotencyKey,
+        },
+        body: JSON.stringify({ repository }),
+        redirect: "error",
+      });
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new MobileApiError("The server returned an unreadable response.", response.status);
+      }
+      if (!response.ok) {
+        const message = isRecord(body) && typeof body.error === "string"
+          ? body.error
+          : "The workspace could not be created.";
+        const code = isRecord(body) && typeof body.code === "string" ? body.code : undefined;
+        throw new MobileApiError(message, response.status, code);
+      }
+      if (!isRecord(body) || !("workspace" in body)) {
+        throw new Error("The server returned an invalid workspace response.");
+      }
+      return parseWorkspace(body.workspace);
+    },
   };
 }
