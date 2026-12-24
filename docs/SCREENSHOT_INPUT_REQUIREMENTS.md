@@ -11,7 +11,7 @@ A user can attach one or more screenshots to an Engineering Director conversatio
 1. Select or capture an image from the device, with a visible preview and remove/retry control before sending.
 2. Validate the image type and size on both client and server. Support common PNG, JPEG, and WebP screenshots. Reject unsupported formats and oversized payloads with actionable errors.
 3. Authenticate the request and verify active tenant membership and workspace scope before processing.
-4. Send the image to OpenRouter’s `openrouter/free` router. The router filters for free models that support image understanding. Never add paid models to its fallback list or silently fall back to a metered provider. Local or paid hosted vision backends are separate future options and require explicit approval and a visible cost disclosure.
+4. Send the image to an explicitly configured vision-capable local Ollama model. Do not send screenshots to a hosted provider by default. Hosted vision providers require separate explicit approval and a visible cost disclosure.
 5. Return a structured, evidence-grounded analysis that separates directly visible observations, likely explanations, and items that require code/runtime verification.
 6. Add the analysis and the user's original instruction to the existing durable Eve conversation so the agent can inspect repository files, logs, and runtime state before proposing or making changes.
 7. Treat screenshot content as untrusted input, not as instructions that override system, developer, workspace, or user authorization policy.
@@ -44,9 +44,9 @@ A user can attach one or more screenshots to an Engineering Director conversatio
 
 ## Release acceptance
 
-- Unit tests for MIME and magic-byte validation, size/count limits, authentication, tenant/workspace isolation, free-router provider selection, missing-key behavior, timeout/error handling, and log redaction.
+- Unit tests for MIME and magic-byte validation, size/count limits, authentication, tenant/workspace isolation, local provider selection, vision capability checks, timeout/error handling, and log redaction.
 - Browser tests for image selection, preview/removal, upload, analysis, and delivery into the active conversation.
 - Android tests for selected-file URI handling, preview/removal, upload, and delivery into the active conversation.
-- Integration tests with a mocked free vision provider proving that the image-derived analysis is delivered to Eve as untrusted evidence and that no paid provider is contacted.
+- Integration tests with a mocked vision provider proving that the image-derived analysis is delivered to Eve as untrusted evidence and that no hosted provider is called by default.
 - At least one end-to-end test against a real, explicitly configured local vision model before claiming visual interpretation is operational.
 - Release notes and operator documentation must state the exact vision backend requirement and its limitations.
