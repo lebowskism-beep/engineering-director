@@ -290,7 +290,8 @@ export function createDurableOrchestrationStore(
           task.projectId !== input.workspaceId ||
           task.status !== "queued" ||
           task.attemptCount !== 0 ||
-          task.acceptanceCriteria.length > 30 ||
+          task.acceptanceCriteria.length > 50 ||
+          new TextEncoder().encode(JSON.stringify(task.acceptanceCriteria)).byteLength > 10_000 ||
           task.objective.length > 12000 ||
           task.idempotencyKey.length > 200
         ) {
