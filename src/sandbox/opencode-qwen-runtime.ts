@@ -410,6 +410,8 @@ export async function runOpenCodeQwenTask(
   try {
     if (input.signal?.aborted) throw new OpenCodeQwenRuntimeError("The OpenCode task was cancelled.");
     await sandbox.mkDir(sandboxRoot);
+    await sandbox.mkDir(`${sandboxRoot}/.tools`);
+    await sandbox.mkDir(`${sandboxRoot}/.tools/opencode`);
     await sandbox.mkDir(projectRoot);
     await sandbox.writeFiles([
       {
