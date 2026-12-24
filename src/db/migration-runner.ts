@@ -13,6 +13,13 @@ export interface MigrationPool {
 
 export type MigrationPoolFactory = (connectionString: string) => MigrationPool;
 
+/** Resolve the direct PostgreSQL URL exposed by supported Vercel/Neon integrations. */
+export function resolveMigrationConnectionString(
+  env: Record<string, string | undefined>,
+): string {
+  return env.POSTGRES_URL_NON_POOLING?.trim() || env.DATABASE_URL_UNPOOLED?.trim() || "";
+}
+
 export interface SqlMigration {
   id: string;
   checksum: string;
