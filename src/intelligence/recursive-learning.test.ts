@@ -202,3 +202,68 @@ describe("recursive learning contracts", () => {
     expect(metaLearningRequiresHumanApproval("approval_boundary")).toBe(true);
   });
 });
+
+
+describe("training experiment governance", () => {
+  const experiment = {
+    id: "candidate-2",
+    tenantId: "tenant-1",
+    projectId: "project-1",
+    datasetVersion: "dataset-v1",
+    baseModelId: "qwen-open-weight",
+    baseModelRevision: "rev-abc",
+    method: "qlora" as const,
+    resourceClass: "local" as const,
+    optedIn: true,
+    paidUsageApproved: false,
+    maxCostUsd: 0,
+    maxDurationMinutes: 30,
+    maxComputeUnits: 1,
+    status: "proposed" as const,
+    authorId: "trainer",
+  };
+
+  it("requires explicit opt-in and rejects paid training without approval", () => {
+    expect(validateTrainingExperiment(experiment)).toEqual([]);
+    expect(validateTrainingExperiment({ ...experiment, optedIn: false })).toContain("training_not_opted_in");
+    expect(validateTrainingExperiment({
+      ...experiment,
+      resourceClass: "paid",
+      maxCostUsd: 10,
+    })).toContain("paid_usage_requires_explicit_approval");
+    expect(validateTrainingExperiment({
+      ...experiment,
+      resourceClass: "free_tier",
+      maxCostUsd: 1,
+    })).toContain("non_paid_experiment_must_have_zero_cost_ceiling");
+  });
+
+  it("enforces bounded experiment lifecycle and independent promotion gates", () => {
+    const approved = transitionTrainingExperiment(experiment, "approved");
+    const queued = transitionTrainingExperiment(approved!, "queued");
+    const running = transitionTrainingExperiment(queued!, "running");
+    const evaluating = transitionTrainingExperiment(running!, "evaluating");
+    expect(evaluating?.status).toBe("evaluating");
+    expect(transitionTrainingExperiment(experiment, "running")).toBeNull();
+
+    const evaluation: CandidateEvaluation = {
+      candidateId: experiment.id,
+      baselineId: "baseline-1",
+      evaluatorId: "independent-evaluator",
+      authorId: experiment.authorId,
+      usedIndependentHeldOutData: true,
+      hardSafetyGatesPassed: true,
+      privacyAndBillingGatesPassed: true,
+      criticalRegression: false,
+      baselineScore: 0.8,
+      candidateScore: 0.85,
+      minimumRequiredGain: 0.02,
+    };
+    expect(promoteTrainingExperiment(evaluating!, evaluation)?.status).toBe("promoted");
+    expect(promoteTrainingExperiment(evaluating!, {
+      ...evaluation,
+      hardSafetyGatesPassed: false,
+    })).toBeNull();
+    expect(promoteTrainingExperiment(running!, evaluation)).toBeNull();
+  });
+});
