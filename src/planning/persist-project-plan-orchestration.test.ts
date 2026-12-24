@@ -34,7 +34,8 @@ describe("persistProjectPlanAsOrchestration", () => {
     });
 
     expect(create).toHaveBeenCalledTimes(1);
-    const [input] = create.mock.calls[0] ?? [];
+    const input = create.mock.calls[0]?.[0];
+    if (!input) throw new Error("The durable store was not called with an orchestration input.");
     expect(input).toMatchObject({
       tenantId: "11111111-1111-4111-8111-111111111111",
       workspaceId: "22222222-2222-4222-8222-222222222222",
