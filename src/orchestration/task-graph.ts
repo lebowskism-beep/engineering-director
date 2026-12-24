@@ -56,6 +56,7 @@ export interface OrchestrationTask {
   idempotencyKey: string;
   modelPolicy: TaskModelPolicy;
   assignedModel?: { provider: string; model: string };
+  lease?: { workerId: string; token: string; expiresAt: string };
 }
 
 export interface TaskGraph {

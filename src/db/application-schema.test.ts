@@ -24,6 +24,10 @@ const recursiveLearningMigration = readFileSync(
   new URL("../../db/migrations/0010_project_intelligence_recursive_learning.sql", import.meta.url),
   "utf8",
 );
+const orchestrationLeasesMigration = readFileSync(
+  new URL("../../db/migrations/0011_orchestration_task_leases.sql", import.meta.url),
+  "utf8",
+);
 
 const spritesExecTerminationOutboxMigration = readFileSync(
   new URL("../../db/migrations/0009_sprites_exec_termination_outbox.sql", import.meta.url),
@@ -149,6 +153,18 @@ describe("Sprites durable termination outbox migration contract", () => {
   });
 });
 
+
+describe("orchestration task lease migration contract", () => {
+  it("requires expiring worker leases for running tasks and clears leases otherwise", () => {
+    expect(orchestrationLeasesMigration).toContain("lease_owner text");
+    expect(orchestrationLeasesMigration).toContain("lease_token uuid");
+    expect(orchestrationLeasesMigration).toContain("lease_expires_at timestamptz");
+    expect(orchestrationLeasesMigration).toContain("status = 'running'");
+    expect(orchestrationLeasesMigration).toContain("VALUES ('0011_orchestration_task_leases')");
+    expect(orchestrationLeasesMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(orchestrationLeasesMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+  });
+});
 
 describe("recursive learning persistence migration contract", () => {
   it("creates tenant/workspace-scoped memory and durable task graph tables", () => {
