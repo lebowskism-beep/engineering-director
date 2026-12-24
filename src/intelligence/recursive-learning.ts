@@ -150,6 +150,8 @@ export type DatasetSplit = "train" | "validation" | "test" | "benchmark";
 
 export interface TrainingExample {
   id: string;
+  tenantId: string;
+  projectId: string;
   sourceCaseId: string;
   provenance: EvidenceReference[];
   split: DatasetSplit;
@@ -162,8 +164,18 @@ export interface TrainingExample {
 
 export function validateTrainingExample(example: TrainingExample): string[] {
   const errors: string[] = [];
-  if (!example.id.trim() || !example.sourceCaseId.trim()) errors.push("missing_identity");
+  if (!example.id.trim() || !example.tenantId.trim() || !example.projectId.trim() || !example.sourceCaseId.trim()) errors.push("missing_identity_or_scope");
   if (example.provenance.length === 0) errors.push("missing_provenance");
+  if (example.provenance.some((item) => !item.sourceId.trim() || !Number.isFinite(Date.parse(item.observedAt)))) {
+    errors.push("invalid_provenance");
+  }
+  if (new Set(example.provenance.map((item) => item.sourceId)).size !== example.provenance.length) {
+    errors.push("duplicate_provenance");
+  }
+  if (example.provenance.some((item) => item.kind === "inferred")) errors.push("inferred_provenance_not_trainable");
+  if (new Set(example.derivedFromExampleIds).size !== example.derivedFromExampleIds.length) {
+    errors.push("duplicate_parent_lineage");
+  }
   if (example.containsSecrets) errors.push("contains_secrets");
   if (example.containsSensitivePersonalData) errors.push("contains_sensitive_personal_data");
   if (!example.rightsCleared) errors.push("rights_not_cleared");
@@ -252,8 +264,13 @@ export function validateTrainingDataset(examples: TrainingExample[]): string[] {
   for (const example of examples) {
     for (const parentId of example.derivedFromExampleIds) {
       const parent = byId.get(parentId);
-      if (parent && parent.split !== example.split) {
-        errors.push(`cross_split_lineage:${example.id}:${parentId}`);
+      if (!parent) {
+        errors.push(`missing_parent_lineage:${example.id}:${parentId}`);
+      } else {
+        if (parent.split !== example.split) errors.push(`cross_split_lineage:${example.id}:${parentId}`);
+        if (parent.tenantId !== example.tenantId || parent.projectId !== example.projectId) {
+          errors.push(`cross_scope_lineage:${example.id}:${parentId}`);
+        }
       }
     }
   }
@@ -276,4 +293,95 @@ export function validateTrainingDataset(examples: TrainingExample[]): string[] {
     }
   }
   return errors;
+}
+
+
+export type TrainingMethod =
+  | "lora"
+  | "qlora"
+  | "supervised_fine_tuning"
+  | "preference_optimization"
+  | "distillation"
+  | "continued_pretraining";
+
+export type TrainingResourceClass = "local" | "free_tier" | "paid";
+export type TrainingExperimentStatus =
+  | "proposed"
+  | "approved"
+  | "queued"
+  | "running"
+  | "evaluating"
+  | "promoted"
+  | "rejected"
+  | "cancelled"
+  | "failed";
+
+export interface TrainingExperiment {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  datasetVersion: string;
+  baseModelId: string;
+  baseModelRevision: string;
+  method: TrainingMethod;
+  resourceClass: TrainingResourceClass;
+  optedIn: boolean;
+  paidUsageApproved: boolean;
+  maxCostUsd: number;
+  maxDurationMinutes: number;
+  maxComputeUnits: number;
+  status: TrainingExperimentStatus;
+  authorId: string;
+}
+
+export function validateTrainingExperiment(experiment: TrainingExperiment): string[] {
+  const errors: string[] = [];
+  if (!experiment.id.trim() || !experiment.tenantId.trim() || !experiment.projectId.trim()) {
+    errors.push("missing_experiment_identity_or_scope");
+  }
+  if (!experiment.datasetVersion.trim() || !experiment.baseModelId.trim() || !experiment.baseModelRevision.trim()) {
+    errors.push("missing_model_or_dataset_revision");
+  }
+  if (!experiment.authorId.trim()) errors.push("missing_experiment_author");
+  if (!experiment.optedIn) errors.push("training_not_opted_in");
+  if (experiment.resourceClass === "paid" && !experiment.paidUsageApproved) {
+    errors.push("paid_usage_requires_explicit_approval");
+  }
+  if (experiment.resourceClass !== "paid" && experiment.maxCostUsd !== 0) {
+    errors.push("non_paid_experiment_must_have_zero_cost_ceiling");
+  }
+  if (!Number.isFinite(experiment.maxCostUsd) || experiment.maxCostUsd < 0) {
+    errors.push("invalid_cost_ceiling");
+  }
+  if (!Number.isInteger(experiment.maxDurationMinutes) || experiment.maxDurationMinutes < 1) {
+    errors.push("invalid_duration_ceiling");
+  }
+  if (!Number.isInteger(experiment.maxComputeUnits) || experiment.maxComputeUnits < 1) {
+    errors.push("invalid_compute_ceiling");
+  }
+  return errors;
+}
+
+const EXPERIMENT_TRANSITIONS: Record<TrainingExperimentStatus, TrainingExperimentStatus[]> = {
+  proposed: ["approved", "rejected", "cancelled"],
+  approved: ["queued", "cancelled"],
+  queued: ["running", "cancelled", "failed"],
+  running: ["evaluating", "cancelled", "failed"],
+  evaluating: ["promoted", "rejected", "failed"],
+  promoted: [],
+  rejected: [],
+  cancelled: [],
+  failed: [],
+};
+
+export function transitionTrainingExperiment(
+  experiment: TrainingExperiment,
+  next: TrainingExperimentStatus,
+): TrainingExperiment | null {
+  if (!EXPERIMENT_TRANSITIONS[experiment.status].includes(next)) return null;
+  if (validateTrainingExperiment(experiment).length > 0 && next !== "rejected" && next !== "cancelled") {
+    return null;
+  }
+  if (next === "promoted" || next === "running") return null;
+  return { ...experiment, status: next };
 }
