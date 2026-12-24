@@ -13,13 +13,18 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
 }
 const IDEMPOTENCY_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * Browser cookie-authenticated mutations must be same-origin to prevent CSRF.
+ * Native clients authenticate with an explicit bearer token, which is verified
+ * by authenticateNeonUser below; native fetch implementations may still attach
+ * an Origin header, so Origin alone must not reject a bearer-authenticated call.
+ */
 function sameOriginOrNativeBearer(request: Request): boolean {
+  const authorization = request.headers.get("authorization")?.trim() ?? "";
+  if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
+
   const origin = request.headers.get("origin");
-  if (!origin) {
-    // Native clients have no browser origin. Accept only verified bearer-token
-    // requests; cookie-authenticated cross-origin requests remain rejected.
-    return /^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
-  }
+  if (!origin) return false;
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
