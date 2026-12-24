@@ -85,15 +85,65 @@ function validNonNegative(value: number): boolean {
   return Number.isFinite(value) && value >= 0;
 }
 
+const VALID_ROLES = new Set<SpecialistRole>([
+  "architect", "researcher", "developer", "refactoring-specialist", "debugger",
+  "test-engineer", "security-engineer", "independent-reviewer", "release-engineer",
+]);
+const VALID_CAPABILITIES = new Set<RequiredCapability>([
+  "text", "vision", "tools", "coding", "long-context",
+]);
+
+function validScoreMap<T extends string>(values: Partial<Record<T, number>>): boolean {
+  return Object.values(values).every((value) =>
+    value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1),
+  );
+}
+
+function isValidProfile(profile: AgentMarketProfile): boolean {
+  if (
+    typeof profile.agentId !== "string" || profile.agentId.trim().length === 0 ||
+    profile.agentId.length > 200 || typeof profile.available !== "boolean" ||
+    !Array.isArray(profile.roles) || profile.roles.length === 0 ||
+    !profile.roles.every((role) => VALID_ROLES.has(role)) ||
+    !Array.isArray(profile.capabilities) ||
+    !profile.capabilities.every((capability) => VALID_CAPABILITIES.has(capability)) ||
+    !Array.isArray(profile.billingClasses) ||
+    !profile.billingClasses.every((value) => value === "free-only" || value === "paid-approved") ||
+    !Array.isArray(profile.privacyClasses) ||
+    !profile.privacyClasses.every((value) => ["public", "project-confidential", "sensitive"].includes(value)) ||
+    !validScoreMap(profile.roleExpertise) ||
+    !validScoreMap(profile.successRateByRole) ||
+    !validScoreMap(profile.capabilityProficiency) ||
+    !Object.values(profile.similarTasksCompletedByRole).every((value) =>
+      value === undefined || (Number.isSafeInteger(value) && value >= 0),
+    ) ||
+    !validNonNegative(profile.baselineCostUsd) ||
+    !Number.isFinite(profile.baselineDurationMs) || profile.baselineDurationMs <= 0
+  ) return false;
+  return true;
+}
+
+function isValidTask(task: AgentMarketTask): boolean {
+  return typeof task.id === "string" && task.id.trim().length > 0 && task.id.length <= 200 &&
+    VALID_ROLES.has(task.role) &&
+    validNonNegative(task.budgetUsd) &&
+    Number.isFinite(task.maxDurationMs) && task.maxDurationMs > 0 &&
+    Array.isArray(task.modelPolicy?.requiredCapabilities) &&
+    task.modelPolicy.requiredCapabilities.length > 0 &&
+    task.modelPolicy.requiredCapabilities.every((capability) => VALID_CAPABILITIES.has(capability)) &&
+    (task.modelPolicy.billingClass === "free-only" || task.modelPolicy.billingClass === "paid-approved") &&
+    ["public", "project-confidential", "sensitive"].includes(task.modelPolicy.privacyClass) &&
+    (task.modelPolicy.maxLatencyMs === undefined ||
+      (Number.isFinite(task.modelPolicy.maxLatencyMs) && task.modelPolicy.maxLatencyMs > 0));
+}
+
 function isEligible(profile: AgentMarketProfile, task: AgentMarketTask): boolean {
   const policy = task.modelPolicy;
-  return profile.available &&
+  return isValidProfile(profile) && profile.available &&
     profile.roles.includes(task.role) &&
     policy.requiredCapabilities.every((capability) => profile.capabilities.includes(capability)) &&
     profile.billingClasses.includes(policy.billingClass) &&
     profile.privacyClasses.includes(policy.privacyClass) &&
-    validNonNegative(profile.baselineCostUsd) &&
-    Number.isFinite(profile.baselineDurationMs) && profile.baselineDurationMs > 0 &&
     profile.baselineCostUsd <= task.budgetUsd &&
     profile.baselineDurationMs <= task.maxDurationMs;
 }
@@ -167,8 +217,13 @@ export function rankAgentFallbacks(
   task: AgentMarketTask,
   candidates: AgentMarketProfile[],
 ): ScoredAgentBid[] {
-  return candidates
-    .filter((candidate) => isEligible(candidate, task))
+  const uniqueCandidates = new Map<string, AgentMarketProfile>();
+  for (const candidate of candidates) {
+    if (isEligible(candidate, task) && !uniqueCandidates.has(candidate.agentId)) {
+      uniqueCandidates.set(candidate.agentId, candidate);
+    }
+  }
+  return [...uniqueCandidates.values()]
     .map((candidate) => scoreBid(candidate, task, fallbackBid(candidate)))
     .filter((bid): bid is ScoredAgentBid => bid !== null)
     .sort(compareScores);
@@ -189,12 +244,9 @@ export async function runAgentAuction(
   if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 5) {
     throw new Error("Agent auction candidate limit must be between 1 and 5.");
   }
-  if (
-    !validNonNegative(task.budgetUsd) ||
-    !Number.isFinite(task.maxDurationMs) ||
-    task.maxDurationMs <= 0 ||
-    task.id.length === 0
-  ) throw new Error("Agent market task budget, deadline, or ID is invalid.");
+  if (!isValidTask(task)) {
+    throw new Error("Agent market task or model policy is invalid.");
+  }
 
   const fallbacks = rankAgentFallbacks(task, candidates);
   const eligibleById = new Map(
