@@ -463,6 +463,7 @@ describe("native Neon OAuth PKCE client", () => {
     const auth = createNeonMobileAuthClient(context.options);
 
     const first = auth.getAccessToken();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(15_000);
     await expect(first).rejects.toThrow("Unable to refresh the sign-in session");
     expect(fetch).toHaveBeenCalledOnce();
@@ -470,6 +471,7 @@ describe("native Neon OAuth PKCE client", () => {
     expect(firstSignal.aborted).toBe(true);
 
     const second = auth.getAccessToken();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     await vi.advanceTimersByTimeAsync(15_000);
     await expect(second).rejects.toThrow("Unable to refresh the sign-in session");
     expect(fetch).toHaveBeenCalledTimes(2);
