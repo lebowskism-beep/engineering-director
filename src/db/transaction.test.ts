@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDatabaseTransactionRunner,
+  createDatabaseContextTransactionRunner,
   createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
   getDatabaseDirectConnectionString,
@@ -121,6 +122,54 @@ describe("createDatabaseTransactionRunner", () => {
     await expect(
       runner(async () => "unreachable", { lockTimeoutMs: 0 }),
     ).rejects.toThrow("lockTimeoutMs");
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("createDatabaseContextTransactionRunner", () => {
+  it("sets the signed identity context transaction-locally before protected work", async () => {
+    const { client, factory } = createHarness();
+    const signer = vi.fn(() => ({
+      payload: '{"v":"1","sub":"subject-a"}',
+      signature: "a".repeat(64),
+    }));
+    const runner = createDatabaseContextTransactionRunner(factory, signer);
+    const context = {
+      kind: "tenant" as const,
+      userSubject: "subject-a",
+      tenantId: "10000000-0000-4000-8000-000000000001",
+    };
+    const work = vi.fn(async () => "protected-result");
+
+    await expect(runner(context, work)).resolves.toBe("protected-result");
+
+    expect(signer).toHaveBeenCalledWith(context);
+    expect(client.query.mock.calls).toEqual([
+      ["BEGIN ISOLATION LEVEL SERIALIZABLE"],
+      ["SELECT set_config('statement_timeout', $1, true)", ["5000ms"]],
+      ["SELECT set_config('lock_timeout', $1, true)", ["1500ms"]],
+      [
+        "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+        ['{"v":"1","sub":"subject-a"}', "a".repeat(64)],
+      ],
+      ["COMMIT"],
+    ]);
+    expect(work).toHaveBeenCalledOnce();
+  });
+
+  it("fails before opening a connection when signing configuration is unavailable", async () => {
+    const { factory } = createHarness();
+    const failure = new Error("signing configuration unavailable");
+    const signer = vi.fn(() => { throw failure; });
+    const runner = createDatabaseContextTransactionRunner(factory, signer);
+
+    await expect(
+      runner(
+        { kind: "subject", userSubject: "subject-a" },
+        async () => "unreachable",
+      ),
+    ).rejects.toBe(failure);
     expect(factory).not.toHaveBeenCalled();
   });
 });

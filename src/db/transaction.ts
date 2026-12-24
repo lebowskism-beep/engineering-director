@@ -1,4 +1,9 @@
 import { Pool } from "pg";
+import {
+  signDatabaseIdentityContext,
+  type DatabaseIdentityContext,
+  type SignedDatabaseContext,
+} from "./signed-context.js";
 
 export interface DatabaseTransactionClient {
   query(
@@ -144,7 +149,32 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
   };
 }
 
-const runTransaction = createDatabaseTransactionRunner((connectionString) =>
+
+export function createDatabaseContextTransactionRunner(
+  poolFactory: PoolFactory,
+  signContext: (context: DatabaseIdentityContext) => SignedDatabaseContext =
+    signDatabaseIdentityContext,
+) {
+  const run = createDatabaseTransactionRunner(poolFactory);
+  return async function withDatabaseTransactionContext<T>(
+    context: DatabaseIdentityContext,
+    work: (client: DatabaseTransactionClient) => Promise<T>,
+    options: DatabaseTransactionOptions = {},
+  ): Promise<T> {
+    // Sign before opening a connection so missing/invalid key configuration
+    // fails without consuming a database connection.
+    const signed = signContext(context);
+    return run(async (client) => {
+      await client.query(
+        "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+        [signed.payload, signed.signature],
+      );
+      return work(client);
+    }, options);
+  };
+}
+
+const createPool: PoolFactory = (connectionString) =>
   new Pool({
     connectionString,
     max: 1,
@@ -155,7 +185,11 @@ const runTransaction = createDatabaseTransactionRunner((connectionString) =>
   }),
 );
 
+const runTransaction = createDatabaseTransactionRunner(createPool);
+const runContextTransaction = createDatabaseContextTransactionRunner(createPool);
+
 export const withDatabaseTransaction = runTransaction;
+export const withDatabaseTransactionContext = runContextTransaction;
 
 export type AdvisoryLockResult<T> =
   | { acquired: true; value: T }
