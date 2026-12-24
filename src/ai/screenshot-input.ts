@@ -65,7 +65,7 @@ function readUint24LE(bytes: Uint8Array, offset: number): number {
 
 function imageDimensions(mimeType: ScreenshotMimeType, bytes: Uint8Array): ImageDimensions | null {
   if (mimeType === "image/png") {
-    if (bytes.length < 24 || bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) return null;
+    if (bytes.length < 24 || bytes[8] !== 0 || bytes[9] !== 0 || bytes[10] !== 0 || bytes[11] !== 13 || bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) return null;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
   }
