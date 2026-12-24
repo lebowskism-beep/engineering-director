@@ -46,6 +46,8 @@ export interface OpenHandsExecutionClient {
   sendMessage(conversationId: string, message: string, signal?: AbortSignal): Promise<void>;
   getConversation(conversationId: string, signal?: AbortSignal): Promise<OpenHandsConversation>;
   searchEvents(conversationId: string, pageId?: string, signal?: AbortSignal): Promise<OpenHandsEventPage>;
+  pauseConversation(conversationId: string, signal?: AbortSignal): Promise<void>;
+  archiveConversation(conversationId: string, signal?: AbortSignal): Promise<void>;
   deleteConversation(conversationId: string, signal?: AbortSignal): Promise<void>;
 }
 
@@ -239,6 +241,26 @@ export function createOpenHandsExecutionClient(
         throw new OpenHandsExecutionError("The OpenHands event page is invalid.");
       }
       return result;
+    },
+    async pauseConversation(conversationId, signal) {
+      if (!CONVERSATION_ID.test(conversationId)) {
+        throw new OpenHandsExecutionError("The OpenHands conversation identifier is invalid.");
+      }
+      await request(
+        `/api/conversations/${conversationId}/pause`,
+        { method: "POST" },
+        signal,
+      );
+    },
+    async archiveConversation(conversationId, signal) {
+      if (!CONVERSATION_ID.test(conversationId)) {
+        throw new OpenHandsExecutionError("The OpenHands conversation identifier is invalid.");
+      }
+      await request(
+        `/api/conversations/${conversationId}/archive`,
+        { method: "POST" },
+        signal,
+      );
     },
     async deleteConversation(conversationId, signal) {
       if (!CONVERSATION_ID.test(conversationId)) {
