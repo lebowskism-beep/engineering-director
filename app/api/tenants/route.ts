@@ -162,6 +162,9 @@ export async function POST(request: Request): Promise<Response> {
       const tenants = await withDatabaseTransaction((client) =>
         readTenantOptions(client, auth.identity.userSubject),
       );
+      if (!tenants.some((tenant) => tenant.tenantId === created.tenantId)) {
+        throw new Error("Tenant provisioning did not produce an active membership.");
+      }
       return privateJson(
         { tenants, createdTenantId: created.tenantId },
         { status: created.created ? 201 : 200 },
@@ -172,12 +175,16 @@ export async function POST(request: Request): Promise<Response> {
       const existing = await readTenantOptions(client, auth.identity.userSubject);
       if (existing.length > 0) return existing;
 
-      await createTenantForUser(client, {
+      const created = await createTenantForUser(client, {
         userSubject: auth.identity.userSubject,
         requestKey: FIRST_PERSONAL_TENANT_REQUEST_KEY,
         name: FIRST_PERSONAL_TENANT_NAME,
       });
-      return readTenantOptions(client, auth.identity.userSubject);
+      const tenants = await readTenantOptions(client, auth.identity.userSubject);
+      if (!tenants.some((tenant) => tenant.tenantId === created.tenantId)) {
+        throw new Error("Tenant provisioning did not produce an active membership.");
+      }
+      return tenants;
     });
     return privateJson({ tenants });
   } catch (error) {
