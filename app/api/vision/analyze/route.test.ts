@@ -177,7 +177,8 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("reports incomplete local model configuration as unavailable without contacting a provider", async () => {
+  it("reports incomplete local vision configuration as unavailable even when text uses OpenRouter", async () => {
+    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
     delete process.env.ED_LOCAL_MODEL_PROVIDER;
     const response = await POST(request());
     expect(response.status).toBe(503);
