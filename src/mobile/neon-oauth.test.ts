@@ -446,4 +446,30 @@ describe("native Neon OAuth PKCE client", () => {
     await expect(auth.getAccessToken()).resolves.toBe("preview-access-token");
   });
 
+  it("aborts a stalled token request and allows a fresh retry", async () => {
+    vi.useFakeTimers();
+    const store = createStore(JSON.stringify({
+      version: 1,
+      accessToken: "expired-access-token",
+      refreshToken: "refresh-token",
+      expiresAt: 1_799_999_000_000,
+    }));
+    const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise<Response>(() => {}));
+    const context = createOptions({ secureStore: store.store, fetch });
+    const auth = createNeonMobileAuthClient(context.options);
+
+    const first = auth.getAccessToken();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(first).rejects.toThrow("Unable to refresh the sign-in session");
+    expect(fetch).toHaveBeenCalledOnce();
+    const firstSignal = (fetch.mock.calls[0]?.[1]?.signal) as AbortSignal;
+    expect(firstSignal.aborted).toBe(true);
+
+    const second = auth.getAccessToken();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(second).rejects.toThrow("Unable to refresh the sign-in session");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(((fetch.mock.calls[1]?.[1]?.signal) as AbortSignal).aborted).toBe(true);
+  });
+
 });
