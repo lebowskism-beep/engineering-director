@@ -52,3 +52,37 @@ The 29 tables do not share one uniform tenant key:
 Database-enforced tenant isolation remains a release blocker until the restricted runtime identity and all PostgreSQL isolation tests pass. Application-level tenant filters are valuable defense in depth but are not a substitute for this database boundary.
 
 No Preview database changes, credential changes, migrations, deployments, or Production operations were performed during this review.
+
+
+## Transaction and authentication propagation findings
+
+Inspection of the exact PR head confirms:
+
+- `authenticateNeonUser()` verifies the bearer token and returns the provider subject, but does not establish a PostgreSQL identity context.
+- `neonManagedAuth()` resolves tenant membership in its own database transaction. Workspace selection and optional model preference resolution use additional transactions.
+- The authenticated Eve principal carries tenant and subject attributes. `requireTenantCaller()` and `requireWorkspaceCaller()` read those attributes from the Eve session; they do not themselves establish database context.
+- `withDatabaseTransaction()` currently accepts only a SQL callback and timeout options. It begins a serializable transaction and sets statement/lock timeouts, but does not accept or establish a verified subject, tenant, workspace, or worker identity.
+- Domain operations such as workspace provisioning, agent-session registration, and operation claiming re-check active membership inside the transaction that performs the protected write. That same-transaction check is valuable and must remain during an RLS rollout.
+- Tenant creation is special: when the authenticated subject has no active memberships, `resolveDefaultTenantMembership()` creates the first personal tenant inside a transaction. That path cannot require a pre-existing active tenant.
+- The current transaction runner uses `DATABASE_URL` for ordinary work. The separate advisory-lock runner uses `DATABASE_URL_UNPOOLED`. The migration runner prefers `POSTGRES_URL_NON_POOLING`, then falls back to `DATABASE_URL_UNPOOLED`.
+
+### Consequences for the implementation
+
+1. Do not treat the Eve principal or an earlier middleware membership lookup as a database transaction context. Each protected transaction must establish its own context from trusted server-side identity and must revalidate membership in that transaction where authorization depends on membership.
+2. Add an explicit, discriminated transaction-context type. User contexts carry verified subject plus selected tenant and optional workspace. Bootstrap contexts carry only the verified subject and a narrowly fixed bootstrap capability. Worker contexts must identify a specific service operation and tenant scope. No context means no access to protected application rows.
+3. Do not accept context values from SQL arguments supplied by model tools or request payloads. Derive them from verified auth/session objects or from a separately authenticated worker identity.
+4. A candidate database-verifiable envelope is a short-lived HMAC over a canonical, versioned payload containing subject, tenant, workspace, context kind, audience, issue time, expiry, and nonce. The signing key must be available only to the trusted server process; the verifier must read its key from a private database object that the runtime role cannot read or modify. A fixed, pinned-search-path security-definer function can verify the signature and set transaction-local context. The runtime role must not be able to call any helper that accepts an arbitrary signing key or bypasses signature verification.
+5. Before selecting HMAC as the implementation, prove the required ownership model on disposable PostgreSQL: a narrowly privileged non-login function owner, private key storage, pinned security-definer functions, safe key rotation, and no runtime ability to alter the verifier or read the key. Neon role creation and schema grants must be tested rather than assumed to support this split. If that model cannot be established cleanly, stop and evaluate a supported database-native alternative rather than weakening the signature check.
+6. The HMAC context is defense against spoofable tenant settings and accidental query omissions. It does not protect against compromise of the trusted application process that holds the signing key. Continue parameterized SQL, input validation, same-transaction membership checks, least privilege, and operational secret protection.
+7. Membership revocation must be checked against the live membership row in the protected transaction. A signed context is proof of what the server authenticated, not a permanent membership grant. Keep appropriate row locks or transaction isolation to define the revocation race.
+8. Keep migration execution on its separate identity. Never let ordinary runtime transactions fall back to a migration connection string. The advisory-lock connection must also be the restricted runtime identity, or be replaced with an explicitly scoped lock mechanism.
+
+### Known unresolved design questions
+
+- Whether Neon can create a dedicated non-login verifier role with only the required access and ownership, without inheriting `neon_superuser`.
+- Whether `pgcrypto` can be installed and owned under the intended migration/verifier split on the target Neon plan and branch.
+- How worker and scheduled-job credentials are authenticated and how their task/tenant scopes are minted.
+- Whether every API, agent tool, workflow callback, maintenance job, and storage metadata transaction can be enumerated and routed through the context-aware transaction runner.
+- How user-only lookups (membership discovery and preferences) operate before a tenant is selected without granting broad cross-user visibility.
+
+These questions must be resolved with an executable PostgreSQL prototype and negative tests before adding production RLS policies.
