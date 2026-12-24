@@ -61,6 +61,32 @@ describe("Agent Market", () => {
     expect(result.selectionMethod).toBe("auction");
   });
 
+  it("does not let unverified self-reported history influence reputation or confidence", async () => {
+    const honest = candidate("honest", {
+      successRateByRole: { developer: 0 },
+      similarTasksCompletedByRole: { developer: 0 },
+    });
+    const inflated = candidate("inflated", {
+      successRateByRole: { developer: 1 },
+      similarTasksCompletedByRole: { developer: 1_000_000 },
+    });
+    const result = await runAgentAuction(task, [honest, inflated], async (agent) => ({
+      agentId: agent.agentId,
+      estimatedCostUsd: 0.2,
+      estimatedDurationMs: 2_000,
+      confidence: 0.8,
+    }));
+    const honestBid = result.rankedBids.find((entry) => entry.bid.agentId === "honest");
+    const inflatedBid = result.rankedBids.find((entry) => entry.bid.agentId === "inflated");
+    expect(honestBid).toBeDefined();
+    expect(inflatedBid).toBeDefined();
+    expect(honestBid?.breakdown.historicalPerformance).toBe(0);
+    expect(inflatedBid?.breakdown.historicalPerformance).toBe(0);
+    expect(honestBid?.breakdown.calibratedConfidence).toBe(0.8);
+    expect(inflatedBid?.breakdown.calibratedConfidence).toBe(0.8);
+    expect(honestBid?.score).toBe(inflatedBid?.score);
+  });
+
   it("rejects bids that exceed the hard budget or deadline", async () => {
     const result = await runAgentAuction(task, [candidate("bad-bid")], async () => ({
       agentId: "bad-bid",
