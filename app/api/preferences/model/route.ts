@@ -9,6 +9,7 @@ import {
   setUserModelPreference,
 } from "../../../../src/db/model-preferences";
 import { withDatabaseTransaction } from "../../../../src/db/transaction";
+import { hasActivePaidModelSubscription } from "../../../../src/ai/paid-model-entitlement";
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -52,7 +53,7 @@ export async function GET(request: Request): Promise<Response> {
     const modelId = await withDatabaseTransaction((client) =>
       getUserModelPreference(client, auth.identity.userSubject),
     );
-    return privateJson({ modelId, defaultModelId: DEFAULT_AGENT_MODEL });
+    return privateJson({ modelId, defaultModelId: DEFAULT_AGENT_MODEL, paidModelsEnabled: hasActivePaidModelSubscription() });
   } catch {
     return privateJson({ error: "Your model preference could not be loaded." }, { status: 503 });
   }
@@ -83,6 +84,10 @@ export async function PUT(request: Request): Promise<Response> {
     : undefined;
   if (!isSupportedAgentModel(modelId)) {
     return privateJson({ error: "Choose a supported model." }, { status: 400 });
+  }
+
+  if (!hasActivePaidModelSubscription()) {
+    return privateJson({ error: "Paid models are locked until an active subscription is verified." }, { status: 403 });
   }
 
   try {
