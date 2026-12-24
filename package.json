@@ -19,7 +19,8 @@
     "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline/postgres-workflow",
     "test:postgres-restart": "bash scripts/test-postgres-restart.sh",
     "build:oauth-pages": "next build apps/oauth-pages --webpack",
-    "audit:licenses": "node scripts/audit-dependency-licenses.mjs"
+    "audit:licenses": "node scripts/audit-dependency-licenses.mjs",
+    "test:license-policy": "node --test scripts/license-policy.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.111",

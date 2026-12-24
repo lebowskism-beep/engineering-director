@@ -48,6 +48,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Inventory dependency licenses
         run: pnpm audit:licenses
+      - name: Test dependency license policy classification
+        run: pnpm test:license-policy
       - name: Upload dependency license inventory
         uses: actions/upload-artifact@v7
         with:

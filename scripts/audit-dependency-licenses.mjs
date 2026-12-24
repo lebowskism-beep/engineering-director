@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { getLicenseReviewReasons } from "./license-policy.mjs";
 
 const outputPath = process.env.DEPENDENCY_LICENSE_REPORT ?? "artifacts/dependency-licenses.json";
 const raw = execFileSync("pnpm", ["licenses", "list", "--json"], {
@@ -38,6 +39,12 @@ const unknown = packages.filter(({ license }) =>
   /^licenseref-/i.test(license.trim()) ||
   /see license in/i.test(license),
 );
+const policyReview = packages.flatMap((item) => {
+  const reasons = getLicenseReviewReasons(item.license);
+  return reasons.length > 0
+    ? [{ name: item.name, versions: item.versions, license: item.license, reasons }]
+    : [];
+});
 const report = {
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
@@ -47,6 +54,8 @@ const report = {
   packages,
   needsReview: unknown,
   needsReviewCount: unknown.length,
+  policyReview,
+  policyReviewCount: policyReview.length,
 };
 mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
@@ -55,4 +64,12 @@ if (unknown.length > 0) {
   process.stdout.write(`Packages requiring manual license review: ${unknown.map((item) => `${item.name}@${item.versions.join(",")}`).join(", ")}\n`);
 } else {
   process.stdout.write("No packages with missing or unrecognized license declarations were reported.\n");
+}
+
+if (policyReview.length > 0) {
+  process.stdout.write(
+    `Packages with license policy review flags: ${policyReview.map((item) => `${item.name}@${item.versions.join(",")}`).join(", ")}\n`,
+  );
+} else {
+  process.stdout.write("No copyleft, attribution, or alternative-license review flags were reported.\n");
 }
