@@ -2,7 +2,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 export interface OpenWeightAgentModelEnvironment {
   ED_OPEN_WEIGHT_MODEL_ENABLED?: string;
-  OPENROUTER_API_KEY?: string;
+  ED_OPEN_WEIGHT_OPENROUTER_API_KEY?: string;
 }
 
 export interface OpenWeightAgentModelSelection {
@@ -17,15 +17,16 @@ export const OPEN_WEIGHT_AGENT_CONTEXT_WINDOW_TOKENS = 32_000;
 function processEnvironment(): OpenWeightAgentModelEnvironment {
   return {
     ED_OPEN_WEIGHT_MODEL_ENABLED: process.env.ED_OPEN_WEIGHT_MODEL_ENABLED,
-    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    ED_OPEN_WEIGHT_OPENROUTER_API_KEY: process.env.ED_OPEN_WEIGHT_OPENROUTER_API_KEY,
   };
 }
 
 /**
  * Creates a hosted open-weight Qwen route through OpenRouter.
  * This route is deliberately disabled unless an operator explicitly enables it.
- * It is metered and must use a provider API key with a spending limit configured
- * outside the application. No automatic fallback to another model is performed.
+ * It is metered and must use a dedicated provider API key with a spending limit
+ * configured outside the application. No automatic fallback to another model
+ * or the free-model OpenRouter credential is performed.
  */
 export function createOpenWeightAgentModelSelection(
   environment: OpenWeightAgentModelEnvironment = processEnvironment(),
@@ -35,9 +36,9 @@ export function createOpenWeightAgentModelSelection(
     throw new Error("Hosted open-weight inference is disabled until explicitly enabled by an operator.");
   }
 
-  const apiKey = environment.OPENROUTER_API_KEY?.trim();
-  if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
-    throw new Error("Hosted open-weight inference requires a valid server-side OPENROUTER_API_KEY.");
+  const apiKey = environment.ED_OPEN_WEIGHT_OPENROUTER_API_KEY?.trim();
+  if (!apiKey || apiKey.length > 512 || /[\\r\\n]/.test(apiKey)) {
+    throw new Error("Hosted open-weight inference requires a valid server-side ED_OPEN_WEIGHT_OPENROUTER_API_KEY.");
   }
 
   const safeFetch: typeof globalThis.fetch = (input, init) =>
