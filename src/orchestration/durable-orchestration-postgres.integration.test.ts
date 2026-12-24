@@ -13,9 +13,14 @@ integration("durable orchestration PostgreSQL integration", () => {
   const tenantId = randomUUID();
   const workspaceId = randomUUID();
   const orchestrationId = randomUUID();
-  const rootTaskId = randomUUID();
-  const childTaskId = randomUUID();
-  const leaseTaskId = randomUUID();
+  // Task creation shares one transaction timestamp, so claim ordering falls
+  // through to UUID. Keep the root task first and the independent lease task
+  // last to make this integration scenario deterministic.
+  const [rootTaskId, childTaskId, leaseTaskId] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ].sort();
   const userSubject = `orchestration-integration-${randomUUID()}`;
 
   const withTransaction = async <T>(
