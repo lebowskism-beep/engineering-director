@@ -2,6 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { getWorkspaceDatabaseRevisionState } from "../../src/db/workspaces.js";
 import { createDurableOrchestrationStore } from "../../src/orchestration/durable-orchestration-store.js";
 import { createProjectPlan } from "../../src/planning/project-plan.js";
 import { persistProjectPlanAsOrchestration } from "../../src/planning/persist-project-plan-orchestration.js";
@@ -17,12 +18,21 @@ export default defineTool({
   }),
   async execute(input, ctx) {
     const caller = requireWorkspaceCaller(ctx);
+    const workspace = await withDatabaseTransaction((client) =>
+      getWorkspaceDatabaseRevisionState(client, caller.tenantId, caller.workspaceId, caller.userSubject),
+    );
+    if (!workspace.stable || workspace.leaseValid !== null) {
+      throw new Error("The selected workspace has an active or unresolved operation. Wait for it to finish before queueing a project plan.");
+    }
     const plan = createProjectPlan({
       projectName: input.projectName,
       objective: input.objective,
       repository: input.repository,
       constraints: input.constraints,
     });
+    if (plan.repository !== workspace.repository) {
+      throw new Error("The plan repository must match the selected workspace repository.");
+    }
     const store = createDurableOrchestrationStore(withDatabaseTransaction);
     const persisted = await persistProjectPlanAsOrchestration({
       plan,
