@@ -605,7 +605,7 @@ function AgentConversation({
             : reject(new Error("A screenshot could not be read."));
           reader.onerror = () => reject(new Error("A screenshot could not be read."));
           reader.readAsDataURL(file);
-        }));
+        });
         const separator = dataUrl.indexOf(",");
         if (separator < 0) throw new Error("A screenshot could not be encoded.");
         return {
