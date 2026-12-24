@@ -1,0 +1,60 @@
+# Known Issues and Release Gates
+
+## Deployment and live verification
+
+- The current integrated application has passed CI, but the latest Vercel Preview does not contain the current UI. The most recent READY deployment is an older commit. A fresh Preview deployment was rejected by Vercel's free API deployment limit: more than 100 deployments in 24 hours. Retry after the 24-hour window or resolve the plan limit.
+- Automatic Git deployments are disabled in `vercel.json`. This prevents every repository push from consuming Vercel deployments. GitHub remains the source of truth; Preview deployments must be deliberately requested.
+- Preview deployments remain protected by Vercel SSO. A protected Preview browser test has not yet verified real sign-up/sign-in, cookie/JWT transport, tenant switching, workspace creation, Eve session startup/resume, approval prompts, or hosted sandbox execution.
+- No feature-code merge or production deployment has occurred. The initial project-creation action produced a production-target deployment from the empty `main` baseline; it is not the Engineering Director application.
+- Neon migrations `0001_application_foundation.sql`, `0002_user_model_preferences.sql`, and `0003_workspace_snapshots.sql` are applied and checksum-verified on the isolated `engineering-director-preview` branch only. The Neon primary/production branch remains unchanged. Vercel Preview environment variables are branch-scoped to this Neon branch; secret values were not read.
+- Vercel's AI Gateway project budget is $10/month, includes BYOK spend, and has 50/75/100% alerts. Current spend is $0. A live generation test returned HTTP 403 because Vercel requires a payment card on file to activate its free AI Gateway credits. No charge was incurred; no payment card was added.
+
+## Identity, organizations, and application data
+
+- Neon Managed Better Auth sign-up/sign-in, the same-origin auth proxy, EdDSA JWT/JWKS verification, exact issuer/audience checks, tenant-scoped Eve principals, tenant/workspace APIs, repository picker, model preferences, and browser Eve chat/session recovery are implemented.
+- Real Neon sign-in, cookie/JWT retrieval, JWKS rotation, membership revocation, and the complete browser-to-Eve flow remain unverified against a live protected Preview.
+- First-personal-tenant bootstrap and named organization creation are idempotent and create the owner membership atomically. Users can switch organizations. Invitations, membership administration, role changes, and account settings are not implemented.
+- The request-scoped Neon transaction adapter and membership repositories are covered by unit tests and PostgreSQL CI schema/migration checks, but the application has not yet completed live Neon transaction/fault-injection testing.
+- The application schema is owned by the `app` schema; Neon Managed Better Auth owns its separate `neon_auth` schema. Do not introduce a second self-hosted Better Auth service.
+
+## Workspace concurrency, replay, and quotas
+
+- Neon Object Storage is enabled on the isolated Preview branch with a private `engineering-workspaces` bucket. A branch-scoped `storage:read`/`storage:write` credential is stored in sensitive Vercel Preview variables, and the bounded server-only S3 adapter and approval-gated checkpoint saga are implemented. The bucket remains empty because no live hosted upload has been performed. Migration `0003_workspace_snapshots.sql` is applied and checksum-recorded on the isolated Preview branch; catalog verification confirmed the snapshot table and workspace checkpoint column. Restore is implemented only for an empty session workspace and has not been deployed or live-tested. It has no durable pre-restore safety checkpoint or rollback for partial writes; an interrupted write can leave a partial workspace and active operation until lease expiry/quarantine. Automated reconciliation, unquarantine, and orphan-object garbage collection remain unimplemented. The Preview branch is not deletion-protected on the Free plan; production storage remains untouched.
+
+
+- Workspace file writes, GitHub staging, and approval-gated workspace checkpoint creation use durable PostgreSQL operation claims, actor-bound idempotency, lease renewal, and expired-lease quarantine. Checkpoint commit additionally verifies that the original operation still owns the active workspace lease.
+- Approved test/install snapshot collection checks the approved durable workspace revision and holds a shared workspace-row lock while collecting the immutable in-memory snapshot. The isolated runner consumes that snapshot after the lock is released. Session-local Eve revision state is only a supplemental stale-state detector.
+- The first durable checkpoint workflow is implemented: bounded archive creation, source provenance and high-confidence secret checks, private Neon object storage, read-back hash verification, and Postgres metadata commit. It has not yet been deployed or exercised against the live S3 endpoint. Neon migration `0003_workspace_snapshots` is applied and checksum-verified on the isolated Preview branch only; production is unchanged.
+- Non-empty checkpoint restore, automated recovery of pending/needs-reconciliation intents, workspace unquarantine, and orphan-object garbage collection are not implemented. The first restore increment only targets an empty session workspace; partial writes can require manual reconciliation. An uncertain external side effect intentionally leaves its durable intent and operation lease unresolved; after lease expiry the workspace is quarantined rather than assuming success.
+- Live concurrent PostgreSQL/Neon fault-injection tests have not yet proven overlapping writer exclusion, fencing after lease expiry, interrupted workflow recovery, cancellation, and snapshot consistency in the hosted workflow runtime.
+- Durable operation-ledger coverage does not yet span every external side effect. npm bundle acquisition still has a snapshot-commit-to-reference persistence gap; retries can leave orphaned snapshots or repeat external work.
+- Dependency bundle artifacts are temporary Vercel Sandbox snapshots, not a durable artifact registry. Durable reconciliation, reference tracking, and garbage collection remain open.
+- Workspace aggregate checks are bounded safeguards, not atomic tenant/account budgets. Per-tenant and per-user concurrency, storage, package-download, sandbox-runtime, and spend reservations are not yet enforced transactionally before billable work.
+- Disposable test VMs have 64 GB of ephemeral disk; a smaller disk quota is not currently enforced for untrusted tests.
+
+## Execution and repository support
+
+- A provider-neutral execution contract is implemented, but Vercel remains the only enabled provider. Daytona is the leading alternate candidate, not yet approved or provisioned. Its VM isolation and explicit deny-all egress depend on the exact sandbox type and organization tier; these must be proven before any adapter can handle untrusted code. See `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`.
+
+
+- Disposable execution now goes through a provider-neutral contract. Vercel Sandbox is the only implemented adapter; no alternate execution provider has been provisioned or enabled. The contract is an architectural seam, not evidence that workloads have moved off Vercel.
+
+
+- Dependency acquisition, exact npm CLI provisioning, offline installation, and Node test execution are implemented with explicit human approval, trusted registry acquisition, integrity checks, archive preflight, no lifecycle scripts, and deny-network disposable microVMs.
+- The real npm CLI registry archive and complete approval/acquisition/install/test flow have not yet been exercised in a live hosted microVM. Hosted sandbox execution and approval prompts remain release gates.
+- Only the fixed Node built-in test command is enabled. Arbitrary shell, general project build commands, user-defined npm scripts, third-party test runners, and lifecycle scripts remain disabled.
+- npm lockfile analysis supports npm v2/v3. Workspace file transfer has a 100 KB per-file limit, which excludes many real-world lockfiles and larger source assets.
+- Repository inspection is bounded and read-only. It does not yet automatically enumerate branches/commit history or produce a complete architecture inventory.
+- Persistent project memory and a durable user-facing task ledger are not implemented.
+- Agent tools do not push commits to GitHub, create/merge PRs, or deploy applications. Human review remains required for those actions.
+
+## Verification snapshot
+
+- Latest branch head: `140040dde7d82ca3986c134432c0e024724f9622` (`140040d`) on `feat/product-app`, in open draft PR #26.
+- GitHub Actions run #1940 on the latest head completed successfully. Run #1941 also completed successfully on the same commit. The workflow completed PostgreSQL schema/migration checks, migration dry-run safety, TypeScript typecheck, unit tests, Next.js production build, and Eve/Nitro production build.
+- The code change correcting the Neon S3 SigV4 canonical-header newline is in commit `b8ddfb9`. CI run #1938 on that code commit passed all 437 tests across 56 files plus both production builds. The latest head adds documentation only.
+- The latest Vercel READY deployment is still from older commit `1fbc05c3b640a7ea73287255b2937f53205ef3e7`. It does not contain the current branch head or the SigV4 correction.
+- A fresh Preview deployment was rejected with HTTP 402 because the Hobby team exceeded its 100-deployments-per-day quota. The CLI, Git integration, and API all create deployments and do not provide a legitimate quota bypass. No billing or plan change was made.
+- Existing Preview unauthenticated smoke checks returned HTTP 200 for the homepage and auth session endpoint, and HTTP 401 for tenant, workspace, and model-preference APIs. These checks were against an older deployment and do not prove current-code behavior.
+- Real browser sign-up/sign-in, JWT/cookie transport, tenant switching, workspace creation, Eve session startup/recovery, approval interactions, model invocation, hosted sandbox execution, and live Neon Object Storage upload/download remain unverified.
+- The consolidated implementation remains in draft PR #26. No merge, production database migration, or production deployment has occurred. The isolated Preview Neon branch is separate from production; it is persistent but not deletion-protected on the Free plan.

@@ -1,0 +1,272 @@
+import { createHash } from "node:crypto";
+import type { SessionContext } from "eve/context";
+import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
+import {
+  findWorkspaceAccess,
+  getWorkspaceDatabaseRevision,
+  getWorkspaceDatabaseRevisionState,
+} from "../../src/db/workspaces.js";
+import {
+  claimOperation,
+  completeOperation,
+  renewOperationLease,
+  type OperationFenceInput,
+} from "../../src/db/operations.js";
+import { withDatabaseTransaction } from "../../src/db/transaction.js";
+
+const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
+
+function stableJson(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`).join(",")}}`;
+}
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function requireFenceStatus(
+  result: Awaited<ReturnType<typeof renewOperationLease>>,
+): void {
+  if (result.status !== "renewed") {
+    throw new Error("The workspace write lease is no longer valid. The workspace is blocked until its operation state is reconciled.");
+  }
+}
+
+export type WorkspaceOperation =
+  | { status: "replay"; result: Record<string, unknown> }
+  | {
+      status: "claimed";
+      operationId: string;
+      renewBeforeWrite(): Promise<void>;
+      complete(result: Record<string, unknown>): Promise<void>;
+      fail(errorCode?: string): Promise<void>;
+    };
+
+/**
+ * Claims a durable, replay-safe workspace writer slot before touching the
+ * session sandbox. The Eve call ID is stable across retries of the same tool
+ * call; a new model-issued call receives a distinct operation key.
+ */
+export async function beginWorkspaceOperation(
+  ctx: SessionContext & { callId: string },
+  kind: "write_workspace_file" | "stage_repository_file" | "workspace_snapshot" | "workspace_restore",
+  payload: unknown,
+): Promise<WorkspaceOperation> {
+  const caller = requireWorkspaceCaller(ctx);
+  if (!ctx.callId || ctx.callId.length > 255) {
+    throw new Error("The current Eve tool call has no valid idempotency identity.");
+  }
+
+  const payloadHash = sha256(stableJson(payload));
+  const operationKey = sha256(`${ctx.session.id}\u0000${ctx.callId}\u0000${kind}`);
+
+  let claim: Awaited<ReturnType<typeof claimOperation>>;
+  try {
+    claim = await withDatabaseTransaction(async (client) => {
+    const session = await findRegisteredAgentSession(client, {
+      tenantId: caller.tenantId,
+      workspaceId: caller.workspaceId,
+      userSubject: caller.userSubject,
+      eveSessionId: ctx.session.id,
+    });
+    if (!session) {
+      throw new Error("Register this Eve session to the active workspace before writing files.");
+    }
+    return claimOperation(client, {
+      tenantId: caller.tenantId,
+      workspaceId: caller.workspaceId,
+      userSubject: caller.userSubject,
+      sessionId: session.id,
+      operationKey,
+      payloadHash,
+      kind,
+      approvalId: null,
+      leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
+    });
+  });
+  } catch (error) {
+    const databaseCode = typeof error === "object" && error !== null && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    if (
+      databaseCode === "55P03" ||
+      (error instanceof Error && error.message.toLowerCase().includes("lock timeout"))
+    ) {
+      throw new Error("A workspace snapshot is being collected. Wait for it to finish before making another change.");
+    }
+    throw error;
+  }
+
+  if (claim.status === "terminal") {
+    if (claim.terminalStatus === "succeeded" && claim.resultRef) {
+      return { status: "replay", result: claim.resultRef };
+    }
+    throw new Error("This workspace operation has already ended without a reusable successful result.");
+  }
+  if (claim.status !== "claimed") {
+    const messages = {
+      already_running: "This workspace operation is already running. Wait for it to finish before making another change.",
+      workspace_busy: "Another workspace write is in progress. Wait for it to finish before making another change.",
+      workspace_quarantined: "This workspace is quarantined and cannot be modified.",
+      needs_reconciliation: "A previous workspace write may have been interrupted. The workspace is quarantined pending reconciliation.",
+    } as const;
+    throw new Error(messages[claim.status]);
+  }
+
+  const fence: OperationFenceInput = {
+    tenantId: caller.tenantId,
+    workspaceId: caller.workspaceId,
+    userSubject: caller.userSubject,
+    operationId: claim.operationId,
+    fencingToken: claim.fencingToken,
+  };
+
+  return {
+    status: "claimed",
+    operationId: claim.operationId,
+    async renewBeforeWrite() {
+      const result = await withDatabaseTransaction((client) =>
+        renewOperationLease(client, { ...fence, leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS }),
+      );
+      requireFenceStatus(result);
+    },
+    async complete(result) {
+      const outcome = await withDatabaseTransaction((client) =>
+        completeOperation(client, {
+          ...fence,
+          outcome: "succeeded",
+          resultRef: result,
+        }),
+      );
+      if (
+        outcome.status !== "completed" &&
+        !(outcome.status === "terminal" && outcome.terminalStatus === "succeeded")
+      ) {
+        throw new Error("The workspace write could not be finalized under its current fencing token.");
+      }
+    },
+    async fail(errorCode = "workspace_mutation_failed") {
+      const outcome = await withDatabaseTransaction((client) =>
+        completeOperation(client, {
+          ...fence,
+          outcome: "failed",
+          errorCode,
+        }),
+      );
+      if (
+        outcome.status !== "completed" &&
+        !(outcome.status === "terminal" && outcome.terminalStatus === "failed")
+      ) {
+        throw new Error("The failed workspace operation could not be finalized.");
+      }
+    },
+  };
+}
+
+export async function getCallerWorkspaceDatabaseRevision(
+  ctx: SessionContext,
+): Promise<number> {
+  const caller = requireWorkspaceCaller(ctx);
+  return withDatabaseTransaction((client) =>
+    getWorkspaceDatabaseRevision(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    ),
+  );
+}
+
+/**
+ * Holds a shared database row lock while collecting an immutable workspace
+ * snapshot. Durable writers require an UPDATE lock on the same workspace row,
+ * so they cannot change files until the snapshot has been fully read.
+ */
+export async function withWorkspaceSnapshotLock<T>(
+  ctx: SessionContext,
+  expectedDatabaseRevision: number,
+  collectSnapshot: () => Promise<T>,
+): Promise<T> {
+  if (!Number.isSafeInteger(expectedDatabaseRevision) || expectedDatabaseRevision < 0) {
+    throw new Error("The approved durable workspace revision is invalid.");
+  }
+  const caller = requireWorkspaceCaller(ctx);
+  if (caller.tenantRole === "viewer") {
+    throw new Error("An active workspace member with write access is required to run project code.");
+  }
+  return withDatabaseTransaction(async (client) => {
+    const access = await findWorkspaceAccess(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    );
+    if (!access || access.status !== "active") {
+      throw new Error("The selected workspace is no longer active for this user.");
+    }
+    if (access.role === "viewer") {
+      throw new Error("An active workspace member with write access is required to run project code.");
+    }
+
+    const workspaceResult = await client.query(
+      `SELECT
+         revision::text AS revision,
+         active_operation_id AS "activeOperationId",
+         (lease_expires_at > now()) AS "leaseValid"
+       FROM app.workspaces
+       WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
+       FOR SHARE`,
+      [caller.tenantId, caller.workspaceId],
+    );
+    const workspace = workspaceResult.rows[0] as {
+      revision?: unknown;
+      activeOperationId?: unknown;
+      leaseValid?: unknown;
+    } | undefined;
+    const revision = typeof workspace?.revision === "string"
+      ? Number(workspace.revision)
+      : NaN;
+    if (!Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error("The durable workspace revision could not be verified.");
+    }
+    if (revision !== expectedDatabaseRevision) {
+      throw new Error("The workspace changed after approval. Read a fresh durable revision and request approval again.");
+    }
+    if (workspace?.activeOperationId !== null && workspace?.activeOperationId !== undefined) {
+      if (workspace.leaseValid === true) {
+        throw new Error("Another workspace operation is active. Wait for it to finish before collecting a snapshot.");
+      }
+      throw new Error("A workspace operation lease expired. Reconciliation is required before collecting a snapshot.");
+    }
+
+    const session = await findRegisteredAgentSession(client, {
+      tenantId: caller.tenantId,
+      workspaceId: caller.workspaceId,
+      userSubject: caller.userSubject,
+      eveSessionId: ctx.session.id,
+    });
+    if (!session) {
+      throw new Error("Register the current Eve session before collecting a workspace snapshot.");
+    }
+    return collectSnapshot();
+  }, { statementTimeoutMs: 10_000, lockTimeoutMs: 5_000 });
+}
+
+export async function getCallerWorkspaceDatabaseRevisionState(
+  ctx: SessionContext,
+): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null; repository: string }> {
+  const caller = requireWorkspaceCaller(ctx);
+  return withDatabaseTransaction((client) =>
+    getWorkspaceDatabaseRevisionState(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    ),
+  );
+}

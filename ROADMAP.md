@@ -1,0 +1,133 @@
+# Roadmap
+
+## Phase 0: repository baseline
+- [x] Confirm repository was empty.
+- [x] Establish first recoverable Git commit.
+- [x] Create isolated feature branch.
+
+## Phase 1: safe agent foundation
+- [x] Eve agent definition and operating instructions.
+- [x] Deterministic action classification.
+- [x] Repository target validation.
+- [x] Structured planning tool.
+- [x] Architect and QA reviewer subagents.
+- [x] Project documentation and CI workflow.
+- [x] Verify dependency installation, typecheck, unit tests, and Eve build.
+
+## Phase 2: read-only project inspection
+- [x] Add a fixed-host, GET-only GitHub API adapter.
+- [x] Inspect repository metadata.
+- [x] List repository directory entries with a bounded result.
+- [x] Read bounded UTF-8 text files.
+- [x] Validate repository targets, paths, refs, permissions, and response sizes.
+- [x] Support unauthenticated reads of public repositories; keep optional fine-grained token support for private repositories.
+- [ ] Verify live public-repository inspection in an Eve session.
+- [ ] Verify live private-repository inspection with an optional fine-grained token.
+- [ ] Generate architecture inventory and risk report from inspected evidence.
+
+## Phase 3: controlled workspace and execution
+- [x] Define sandbox trust boundaries, deny-all network policy, and execution evidence contract.
+- [x] Use Eve's native per-session sandbox API for file staging/editing; add the direct Vercel Sandbox SDK only for disposable per-invocation code execution.
+- [x] Configure Vercel Sandbox to use one vCPU and deny-all network; use constrained just-bash locally.
+- [x] Introduce a provider-neutral execution contract and isolate Vercel SDK creation behind one adapter for test execution, dependency bundle creation, snapshot-backed installation, cancellation, and cleanup.
+- [ ] Complete the second-provider evaluation in `docs/ADR-0002-EXECUTION-PROVIDER-PORTABILITY.md`; Daytona is the preferred first adapter candidate, pending verification that the account tier supports VM isolation and explicit deny-all egress. Do not provision an account or enable workloads until security, spend, retention, and quota controls are verified.
+- [ ] Implement and independently validate a second execution provider; do not switch production workloads until it passes the deny-network, filesystem-isolation, resource-limit, cancellation, snapshot, and cleanup conformance suite.
+- [x] Enable private Neon Object Storage on the isolated Preview branch and create the `engineering-workspaces` bucket; the primary/production branch remains unchanged.
+- [x] Remove the Preview branch's seven-day expiration so it can be used for ongoing integration work. The Free plan does not support branch protection, so this branch is persistent but not deletion-protected and is not a durable customer-data target.
+- [x] Add the server-only Neon S3 adapter with branch endpoint validation, path-style SigV4 requests, tenant/workspace content-addressed keys, 25 MB bounds, cancellation, and SHA-256 upload/download verification.
+- [x] Provision and rotate a dedicated `storage:read` + `storage:write` credential scoped to the isolated Preview branch; the replacement credential expires 2027-03-22 and is stored only in encrypted Vercel Preview environment variables for `feat/product-app`.
+- [x] Implement the bounded gzip-compressed workspace snapshot codec, canonical manifest, file digests, source-baseline metadata, and safe decode validation.
+- [x] Implement the Postgres snapshot intent/commit lifecycle and server-side storage saga, including existing-object verification and reconciliation marking after uncertain side effects.
+- [x] Add the approval-gated `checkpoint_workspace` tool using the durable workspace operation lease; it excludes sensitive paths and high-confidence credential patterns.
+- [x] Apply `0003_workspace_snapshots` to the isolated Neon Preview branch and verify the stored migration checksum, snapshot table, latest-checkpoint column, foreign key, and indexes; production remains unchanged.
+- [x] Complete CI verification for the integrated checkpoint workflow: run #1938 on code commit `b8ddfb9` passed PostgreSQL schema/migration checks, TypeScript typecheck, 437 tests across 56 files, and both Next.js and Eve/Nitro production builds. Latest documentation-only head `140040d` also passed runs #1940 and #1941.
+- [x] Apply migration `0003_workspace_snapshots.sql` to the isolated Neon Preview branch and verify its migration record/checksum plus the snapshot table and workspace checkpoint column. The production branch remains untouched.
+- [ ] Deploy current feature-branch head `140040d` to protected Vercel Preview after the Hobby deployment quota resets, then verify real Neon Object Storage PUT/GET/read-back/integrity/delete and checkpoint creation. The current READY deployment is older (`1fbc05c`); the replacement attempt was rejected with HTTP 402 at the 100-deployments-per-day quota. No billing or plan changes were made.
+- [x] Add approval-gated checkpoint restore for the latest committed checkpoint into an empty session workspace, with tenant/repository/revision checks, bounded archive verification, sensitive-path/secret checks, workspace-capacity preflight, file read-back verification, baseline metadata restoration, and a durable fenced operation.
+- [ ] Extend restore to non-empty workspaces with a durable pre-restore safety checkpoint and rollback; implement interrupted-operation reconciliation, workspace unquarantine, orphan-object cleanup, and lifecycle garbage collection. Keep verified npm artifacts on temporary snapshots until a durable artifact registry is designed.
+- [x] Add scoped workspace file read/write tools using `ctx.getSandbox()`.
+- [x] Add path traversal, absolute path, control-character, invalid-segment, NUL-content, and 100 KB size validation.
+- [x] Stage individual GitHub text files into the sandbox at immutable commit SHAs without passing credentials to the VM.
+- [x] Store baseline digests and immutable commit references in trusted Eve session state; re-fetch original source for diffs instead of storing baseline files in the workspace.
+- [x] Add bounded unified diff review using a fixed command and shell-quoted paths.
+- [x] Add unit tests for path validation, staging safety, diff review, and mocked sandbox tool contracts.
+- [x] Add fail-closed aggregate workspace checks (20 MB / 400 files) for writes and repository staging.
+- [ ] Replace best-effort quota checks with concurrency-safe, provider-enforced limits before public multi-user release.
+- [x] Record the concurrency, replay-safety, immutable-snapshot, tenant-ownership, quota, and fault-injection design in `docs/CONCURRENCY_AND_IDEMPOTENCY.md`.
+- [x] Implement database-level workspace operation claims, lease renewal, completion, actor-bound idempotency, fencing-token allocation/checks, expired-lease quarantine, quota finalization, and audit records. Wire durable operation claims, leases, fencing checks, and idempotent replay into workspace file writes and GitHub file staging.
+- [ ] Complete live concurrency/fault-injection verification and extend durable operation recovery, quota reservation, and artifact garbage collection. Workspace file writes, staging, and checkpoint creation use exclusive fenced leases; approved test/install snapshot collection uses a shared row lock. Checkpoint interruption recovery and full fault-injection verification remain open.
+- [x] Create and link the Engineering Director Vercel project to the GitHub repository. The initial project-creation action also produced a production-target deployment of the existing empty `main` baseline; no feature branch was merged or released.
+- [x] Pin the Vercel project runtime to Node 24.x, matching the tested runtime and avoiding automatic selection of Node 26 from the broad `>=24` package engine range.
+- [x] Disable automatic Git-triggered Vercel deployments in `vercel.json`; create Preview deployments deliberately after verification to preserve the deployment quota.
+- [x] Commit `pnpm-lock.yaml` and enforce `pnpm install --frozen-lockfile` in CI.
+- [ ] Complete the live Preview/Eve/sandbox verification listed above after the deployment quota resets. Automatic Git deployments remain disabled in `vercel.json`.
+- [x] Connect Neon through the Vercel Marketplace Free plan and verify database/auth environment variables are present for Preview and Production; secret values remain unread.
+- [x] Confirm Neon project `neon-engineer` is Free plan in `aws-us-east-1`, PostgreSQL 18; the primary `main` branch is the Vercel production branch. Created a separate `engineering-director-preview` branch (`br-morning-bar-bm4iwmge`) with a 0.25 CU endpoint and seven-day expiry; the app's feature Preview environment is scoped to that branch.
+- [x] Apply and verify the initial tenant/workspace/session/approval/operation/quota/audit schema on the isolated Neon Preview branch only; the production branch remains unchanged.
+- [x] Add a guarded, checksum-aware migration runner with a session advisory lock, explicit non-production target, direct-connection requirement, and dry-run default; CI verifies the dry-run path.
+- [x] Applied `0001_application_foundation` and `0002_user_model_preferences` to the isolated Neon Preview branch only; verified all 12 `app` tables and both SHA-256 migration checksums. The primary `main`/production branch was not modified.
+- [x] Add a request-scoped Neon Pool transaction boundary with bounded serializable transactions, statement/lock timeouts, rollback, and deterministic cleanup; mocked lifecycle tests are included.
+- [x] Add a parameterized active-tenant-membership lookup that requires both membership and tenant status to be active.
+- [x] Add Neon Managed Better Auth JWT signature/expiry/subject verification in Eve AuthFn, require an active tenant membership on each route request, and namespace Eve principals by tenant+user.
+- [x] Add a helper that reads tenant identity only from Eve's verified session context, never from model tool arguments.
+- [x] Require Neon Managed Better Auth JWTs to use EdDSA and the exact issuer and audience derived from the configured HTTPS auth base URL; local tests reject wrong issuers and expired tokens.
+- [ ] Verify real Managed Better Auth tokens, JWKS rotation, same-origin cookie/JWT transport, trusted-domain configuration, and tenant switching against the connected Neon Preview branch.
+- [x] Add tenant-scoped repository methods and CI-tested transaction primitives for membership checks, operation idempotency, fencing tokens, and lease claims.
+- [ ] Run the same membership, lease, replay, and fencing tests against live Neon with concurrent fault injection.
+- [x] Implement Neon Managed Better Auth JWT verification in Eve AuthFn using the configured JWKS URL, required subject/expiration claims, and active tenant-membership resolution; preserve Eve's built-in session-member guard.
+- [ ] Enforce tenant ownership for custom routes, workspaces, and resources; test tenant switching and membership revocation.
+- [x] Add bounded static syntax validation for JavaScript, TypeScript, and JSON without executing repository code.
+- [x] Audit shared-sandbox execution and remove the Node test tool because untrusted tests could access baseline and sibling repository files.
+- [x] Build a disposable per-invocation Vercel microVM that receives only the selected repository's tracked working files and cannot access trusted baselines or sibling workspaces.
+- [x] Add read-only Node dependency manifest analysis for package manager declarations, staged lockfiles, dependency requests, Node engine, and install lifecycle script names.
+- [x] Add read-only npm lockfile v2/v3 inspection for tarball origins, integrity metadata shape, local links, and install-script flags.
+- [x] Add a pure npm artifact SRI verifier for already-supplied bytes; trusted artifact acquisition and sandbox transfer remain separate work.
+- [x] Add a narrow dependency-free Node built-in test runner in the disposable microVM with deny-all network, no credentials, 1 vCPU/2 GB memory, 30-second command timeout, and bounded output.
+- [x] Add a read-only npm dependency plan bound to one immutable commit, exact npm version pin, strong SRI, fixed registry origin, and a 100-package cap; require explicit user approval before acquisition.
+- [x] Integrate exact npm CLI metadata resolution, trusted archive acquisition, archive preflight, a separately hashed toolchain record in the immutable bundle manifest, manual safe extraction, exact CLI-version verification, and invocation of the pinned CLI during offline installation.
+- [x] Complete CI for the integrated npm CLI workflow: 373 tests across 49 files, PostgreSQL migration checks, TypeScript typecheck, and production Next.js/Eve build passed in run #51160877655.
+- [ ] Verify the real npm CLI registry archive, approval prompts, and complete acquisition/install flow in a live hosted microVM session.
+- [ ] Enable dependency-bearing execution for general use after live approval/microVM verification, end-to-end workspace/baseline provenance review, durable bundle lifecycle, and account-level spend/concurrency controls are complete.
+- [x] Document the trusted npm acquisition threat model, fixed-origin/no-redirect policy, streaming limits, integrity gate, and separate offline-install requirements.
+- [x] Implement an internal single-artifact trusted downloader primitive with fixed-origin/no-redirect policy, streaming byte cap, timeout/cancellation, and SRI verification; not exposed as an agent tool.
+- [x] Add a pure npm lockfile package selector that derives tarball URL and integrity only from an existing v2/v3 lockfile entry.
+- [x] Add an internal immutable-lockfile broker that fetches package-lock.json at a full commit SHA, derives the selected package URL/hash from the lockfile, downloads it through the fixed-origin verifier, and independently verifies returned bytes.
+- [x] Add an always-approval-gated `acquire_npm_dependency_bundle` tool and `install_npm_dependencies` tool around the internal snapshot-backed npm offline install/test runner. The tools and exact npm CLI toolchain are CI-verified but not live-hosted-verified; live approval-flow verification, durable storage, and account-level quotas remain open.
+- [x] Bind dependency-free and dependency-enabled execution approvals to trusted per-repository workspace revisions; invalidate approvals during and after workspace writes/staging and recheck after complete snapshot collection.
+- [ ] Verify static validation and project inspection in a live Eve session.
+- [ ] Complete independent security review.
+- [x] Pin Eve and its AI SDK peer to explicitly published compatible versions after CI encountered an unavailable peer tarball.
+- [x] Verify the dependency-free and dependency-enabled runner code through CI dependency installation, TypeScript typecheck, unit tests, and Eve build; live hosted approval and microVM execution remain unverified.
+- [x] Add bounded npm tarball preflight using a pinned parser, gzip expansion limits, entry/path/type validation, and no extraction.
+- [x] Add an internal npm v3 graph-acquisition coordinator and Vercel Sandbox snapshot adapter with deny-network execution, content-addressed artifacts, archive preflight, aggregate budgets, and rollback on pre-commit failure.
+- [x] Forward cancellation through the npm bundle acquisition microVM lifecycle, including creation, setup, artifact staging, archive preflight, and snapshot creation; add signal-forwarding regression coverage.
+
+## Phase 5: customer-facing platform
+- [x] Implement the Next.js application shell, Neon Managed Better Auth sign-in/sign-up client and same-origin auth proxy, tenant/workspace APIs, repository workspace picker, and Eve chat interface.
+- [ ] Deploy the current integrated app head to a protected Vercel Preview and complete authenticated browser sign-up/sign-in, JWT retrieval, workspace creation, Eve session startup, approval interactions, and session recovery. Earlier unauthenticated smoke checks passed on an older Preview, but do not verify the current branch head.
+- [x] Add idempotent server-side first-tenant bootstrap: first authenticated access creates a Personal workspace and owner membership atomically; users with one membership are auto-selected and multi-tenant users must explicitly select.
+- [x] Add idempotent tenant-scoped workspace provisioning service with canonical GitHub repository validation, role checks, audit events, and replay-safe creation.
+- [x] Add an idempotent tenant-scoped Eve session registry and `register_current_session` tool that binds the verified Eve principal to the selected active workspace.
+- [x] Add `create_workspace` as an authenticated tenant-scoped Eve tool with a session/repository idempotency key.
+- [x] Automatically select a user's only active workspace; require explicit workspace selection when several exist.
+- [x] Build browser sign-up/sign-in, tenant selection, repository workspace picker, and agent chat shell.
+- [x] Add per-user model selection backed by a server-validated live AI Gateway allowlist (GPT-5.4 Mini, GPT-5.5, Claude Sonnet 5.5) and dynamic Eve model routing.
+- [x] Set an active $10 monthly project AI Gateway budget, including BYOK usage, with 50/75/100% alerts; current spend is $0.
+- [ ] Activate AI Gateway credits by adding a payment card or configure a provider credential, then verify a live model call. Vercel rejected the test call until a payment card is added.
+- [x] Add named organization creation with idempotent tenant provisioning and owner membership.
+- [ ] Add invitations and membership management.
+- [ ] Verify the complete browser-to-Eve flow on a protected Preview deployment.
+- [ ] Extend durable operation-ledger coverage to dependency bundle acquisition, installation, execution, and artifact reference persistence; add reconciliation and garbage collection.
+- [ ] Add role-aware permissions, tenant administration, membership invitations/revocation, and account settings.
+- [ ] Add accessible beginner and advanced engineering workflows with clear plan, approval, execution, test, and review states.
+
+## Phase 4: approvals and durable delivery
+- [ ] Add durable audit records for approval requests, user decisions, tool execution, and results; verify approval prompts end-to-end in a live hosted session.
+- [ ] Add specialist review orchestration and bounded retries.
+- [ ] Add release readiness checks.
+- [ ] Add GitHub write tools behind exact-action human approval.
+- [ ] Add deployment tools behind explicit human approval.
+- [ ] Add evaluations for security, recovery, quality, and interruption handling.
+
+## Release policy
+No production deployment is configured or permitted by default. A human must explicitly authorize any production release. Automatic Git deployments are disabled; GitHub is the source of truth and Preview deployments are created deliberately after verification.

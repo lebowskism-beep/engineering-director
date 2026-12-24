@@ -1,0 +1,106 @@
+# ADR-0002: Execution Provider Portability
+
+- Status: Proposed
+- Date: 2026-12-22
+- Owners: Engineering Director
+- Supersedes: none
+
+## Context
+
+Engineering Director currently uses Vercel for the customer-facing Next.js application, Eve orchestration, and disposable project-code execution. Vercel remains useful for the application and orchestration, but execution-provider limits and deployment/API quotas should not determine the product's workspace lifecycle, concurrency model, or long-running coding capability.
+
+The first portability increment introduces `ExecutionProvider` in `src/sandbox/execution-provider.ts`. Test execution, npm artifact bundle creation, and snapshot-backed offline installation now depend on that contract. The Vercel Sandbox SDK is contained in the Vercel adapter. No second provider is enabled yet.
+
+## Decision
+
+1. Keep Vercel for the current application, preview hosting, and Eve orchestration while it remains operationally useful.
+2. Keep Neon Postgres as the application-owned source of truth for tenants, memberships, workspaces, approvals, operations, audit, and durable references.
+3. Treat all execution infrastructure as replaceable behind `ExecutionProvider`. Provider-specific SDKs and credentials must not leak into agent tools or policy code.
+4. Evaluate Daytona as the first alternate execution adapter. Do not provision an account, create billable resources, or add its SDK until the security and operational evaluation is complete and the user explicitly authorizes any external account/credential setup.
+5. Keep Fly Machines as a self-managed alternative if provider economics, isolation requirements, or portability favor operating our own execution control plane.
+6. Keep E2B as a comparison candidate for pause/resume and sandbox lifecycle behavior, not as a selected provider.
+
+## Candidate assessment
+
+### Daytona: preferred first alternate-adapter candidate
+
+Daytona documents isolated sandbox environments, including Firecracker-based VM sandboxes, filesystem and memory persistence, snapshot workflows, and per-sandbox outbound firewall controls. Its documented firewall option `networkBlockAll` can deny all outbound traffic on eligible organization tiers. The TypeScript SDK 2.x uses the `@daytona/sdk` package and `daytona.v0` API namespace.
+
+Published pay-as-you-go rates at the time of this ADR are $0.0504 per vCPU-hour, $0.0162 per GiB-hour of memory, and $0.000108 per GiB-hour of storage after the first five free GiB. The published page advertises $200 in free compute, but credit eligibility and account limits must be verified before relying on it.
+
+**Blocking questions before implementation:**
+- Confirm the exact VM sandbox creation parameters and that the selected organization tier permits explicit `networkBlockAll: true`.
+- Prove the sandbox is a dedicated VM, not a shared-kernel container, for every untrusted-code execution path.
+- Verify process/command timeout enforcement, cancellation, file-transfer limits, deletion semantics, snapshot behavior, and API idempotency.
+- Establish organization-level and per-tenant quotas, concurrency limits, spend alarms, and hard spending controls.
+- Confirm data location, retention, support, contractual terms, and the provider's treatment of uploaded source code.
+- Verify the maximum disk and resource allocations needed for representative real repositories.
+
+Official references:
+- https://www.daytona.io/docs/en/sandboxes/
+- https://www.daytona.io/docs/en/network-limits/
+- https://www.daytona.io/docs/en/typescript-sdk/
+- https://www.daytona.io/docs/snapshots
+- https://www.daytona.io/pricing
+
+### Fly Machines: self-managed control-plane candidate
+
+Fly Machines use Firecracker microVMs and can be created or destroyed through an API. Persistent volumes are local to one machine/host, are not automatically replicated, and require explicit recovery/replication design. This option offers control over the execution protocol and deployment lifecycle, but Engineering Director would own more orchestration, scheduling, cleanup, security testing, and persistent-workspace operations.
+
+Official references:
+- https://fly.io/machines/
+- https://fly.io/volumes/
+- https://fly.io/pricing/
+
+### E2B: managed sandbox comparison candidate
+
+E2B supports pause/resume and sandbox persistence. Its documented Hobby tier has a one-hour maximum continuous runtime and ten concurrent sandboxes; Pro is published at $150/month with a 24-hour continuous runtime and higher concurrency. Network egress policy and exact plan limits must be validated before use.
+
+Official references:
+- https://docs.e2b.dev/billing
+- https://docs.e2b.dev/sandbox/persistence
+
+## Non-negotiable provider conformance requirements
+
+An alternate provider must pass all of the following before it can receive production workloads:
+
+- Dedicated VM/kernel isolation for untrusted code; container-only execution is insufficient for the current threat model.
+- Outbound network deny-all enforced outside the guest and verified with positive and negative connectivity tests.
+- No application, database, model-provider, GitHub, or tenant credentials injected into untrusted execution environments.
+- Fresh disposable execution environments for test/install jobs, with bounded CPU, memory, disk, wall-clock time, process count, file count, transfer size, and output.
+- Cancellation reaches the provider API and terminates the actual guest process/VM, not just the caller's wait.
+- Cleanup is idempotent and independently reconcilable after caller interruption.
+- Snapshot identifiers and artifact references are durable, tenant-scoped, immutable, and garbage-collectable.
+- Workspace files are copied from a verified immutable snapshot; no host paths or sibling tenant workspaces are exposed.
+- Concurrency and spend reservations are enforced before billable side effects.
+- Fault-injection tests cover retries, timeout, cancellation, network denial, cleanup failure, stale leases, and snapshot consistency.
+
+## Durable workspace storage
+
+Neon Object Storage is available on the existing Neon project region (`aws-us-east-1`) and is enabled on the isolated Preview branch. A private `engineering-workspaces` bucket has been created on that Preview branch only. The Neon Free plan includes 5 GB of object storage per project; paid-plan storage is published at $0.023/GB-month, with no per-operation charge. Egress shares the project's network-transfer allowance.
+
+This makes Neon Object Storage the preferred first durable file layer for workspace snapshots, immutable source bundles, and generated artifacts, while Postgres remains the metadata and authorization source of truth. The S3-compatible interface avoids coupling workspace persistence to Vercel or Daytona.
+
+A dedicated Preview-branch credential with only `storage:read` and `storage:write` scopes is provisioned and injected into encrypted Vercel Preview environment variables scoped to `feat/product-app`; it expires 2027-03-22. The server-only S3 adapter in `src/storage/neon-object-storage.ts` validates the branch endpoint, signs path-style SigV4 requests, enforces content-addressed tenant/workspace keys, bounds archives to 25 MB, propagates cancellation, and verifies SHA-256 on upload/download. The snapshot saga in `src/storage/workspace-snapshot-service.ts` reserves Postgres intent, checks for an existing immutable object before upload, downloads and verifies it, and commits the metadata only after integrity checks. The approval-gated `checkpoint_workspace` tool captures registered workspace text files, checks source provenance and high-confidence secret patterns, and uses the durable workspace operation lease.
+
+The archive is a bounded gzip-compressed JSON envelope (not a tar archive) containing a canonical manifest, file digests, and trusted baseline metadata. The Preview bucket remains empty because the current code has not yet been deployed and exercised against the live storage endpoint. Migration `0003_workspace_snapshots` is applied and checksum-verified on the isolated `engineering-director-preview` branch only (`9e2db2717fe618d16610e40734b33de171aca9a7bac0d80070a599b0f2d0c399`). The primary/production branch remains unchanged. Restore, automated interrupted-operation reconciliation, and object garbage collection are not yet implemented. The Preview branch has no scheduled expiration, but the Free plan does not support branch protection; it is persistent for development, not deletion-protected or a production durability target.
+
+Official references:
+- https://neon.com/docs/storage/overview
+- https://neon.com/docs/introduction/plans
+
+## Consequences
+
+- The initial provider-neutral contract is useful but does not itself remove Vercel as a runtime dependency. Vercel remains the only enabled provider until an alternate adapter is implemented and proven.
+- Persistent user workspaces should ultimately be stored independently of disposable execution VMs. The database records ownership and revisions; object or volume storage holds durable workspace content; disposable VMs receive only bounded, immutable working snapshots.
+- Provider-specific resource IDs must be stored as opaque references with provider identity and tenant ownership. Do not expose raw provider IDs to the model as authority.
+- No migration is complete until a representative real repository can be inspected, edited, dependency-provisioned, tested, interrupted, resumed, and cleaned up with verified isolation and recoverable state.
+
+## Preview storage branch maintenance (2026-12-22)
+
+- The isolated `engineering-director-preview` branch has no scheduled expiration and contains the private `engineering-workspaces` bucket. The bucket is currently empty; no customer data has been uploaded.
+- The branch cannot be protected on the current Neon Free plan. Do not store irreplaceable user data there.
+- The branch is a child of the Vercel Marketplace primary branch. Its dedicated `storage:read` + `storage:write` credential expires 2027-03-22 and is stored in encrypted Vercel Preview variables scoped to `feat/product-app`. It is not exposed to browser code or execution sandboxes and can be revoked independently.
+- The application now contains the branch-bound S3 adapter, archive codec, Postgres snapshot lifecycle repository, persistence saga, and approval-gated checkpoint tool. Automated tests cover archive integrity/bounds, storage requests, lifecycle authorization, operation fencing, and uncertain upload handling.
+- The migration's object-key constraint was corrected after CI exposed malformed SQL and a fixture-ordering issue. It has now been applied to the isolated Preview branch and its checksum and table/column/foreign-key presence were verified. No production schema was modified.
+- No production branch, production bucket, production migration, or production deployment was modified. See https://neon.com/docs/storage/authentication.
