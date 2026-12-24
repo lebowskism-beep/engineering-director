@@ -69,6 +69,8 @@ function readKeyring(env: Record<string, string | undefined>): {
     }
     const key = Buffer.from(encodedKey, "base64url");
     if (
+      encodedKey.length < 43 ||
+      encodedKey.length > 86 ||
       key.byteLength < 32 ||
       key.toString("base64url") !== encodedKey
     ) {
@@ -114,7 +116,11 @@ export function signDatabaseIdentityContext(
   const env = options.env ?? process.env;
   const { activeKeyId, keys } = readKeyring(env);
   const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) {
+  if (
+    !Number.isSafeInteger(nowSeconds) ||
+    nowSeconds < 0 ||
+    !Number.isSafeInteger(nowSeconds + CONTEXT_LIFETIME_SECONDS)
+  ) {
     throw new Error("Database context clock is invalid.");
   }
 

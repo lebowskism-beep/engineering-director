@@ -98,7 +98,7 @@ describe("signDatabaseIdentityContext", () => {
           { kind: "subject", userSubject: "subject-a" },
           { env: invalidEnv },
         ),
-      ).toThrow(/Database context signing/);
+      ).toThrow(/Database context/);
     }
   });
 

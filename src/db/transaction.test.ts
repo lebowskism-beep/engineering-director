@@ -128,6 +128,9 @@ describe("createDatabaseTransactionRunner", () => {
 
 
 describe("createDatabaseContextTransactionRunner", () => {
+  beforeEach(() => { process.env.DATABASE_URL = connectionString; });
+  afterEach(() => { delete process.env.DATABASE_URL; });
+
   it("sets the signed identity context transaction-locally before protected work", async () => {
     const { client, factory } = createHarness();
     const signer = vi.fn(() => ({
