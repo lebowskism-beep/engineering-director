@@ -15,7 +15,7 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(selection.model.modelId).toBe(OPENROUTER_AGENT_MODEL_ID);
     expect(selection.model.modelId).toBe("openrouter/free");
     expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
-    expect(selection.modelContextWindowTokens).toBe(6000);
+    expect(selection.modelContextWindowTokens).toBe(32_000);
   });
 
   it("fails closed when the server-side API key is missing or malformed", () => {
