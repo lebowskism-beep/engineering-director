@@ -226,6 +226,9 @@ function validateTask(input: OpenCodeQwenTaskInput): void {
   ) {
     throw new OpenCodeQwenRuntimeError("The OpenCode task prompt is empty or exceeds the 32 KB limit.");
   }
+  if (containsHighConfidenceSecret(input.prompt)) {
+    throw new OpenCodeQwenRuntimeError("The task prompt contains a high-confidence credential pattern and cannot be sent to the coding runtime.");
+  }
   if (
     !Array.isArray(input.files) ||
     input.files.length < 1 ||
@@ -497,7 +500,10 @@ export async function runOpenCodeQwenTask(
     }, OPENCODE_QWEN_MODEL_RUN_TIMEOUT_MS, input.signal);
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
-    if (containsHighConfidenceSecret(output) || containsHighConfidenceSecret(stderr)) {
+    if (
+      output.includes(apiKey) || stderr.includes(apiKey) ||
+      containsHighConfidenceSecret(output) || containsHighConfidenceSecret(stderr)
+    ) {
       throw new OpenCodeQwenRuntimeError("OpenCode output contains a high-confidence credential pattern and cannot be returned.");
     }
     if (execution.exitCode !== 0) {
@@ -553,7 +559,7 @@ export async function runOpenCodeQwenTask(
       throw new OpenCodeQwenRuntimeError("The isolated workspace diff could not be collected.");
     }
     const diff = await readBounded(diffResult, "stdout", OPENCODE_QWEN_MAX_DIFF_BYTES);
-    if (containsHighConfidenceSecret(diff)) {
+    if (diff.includes(apiKey) || containsHighConfidenceSecret(diff)) {
       throw new OpenCodeQwenRuntimeError("The OpenCode diff contains a high-confidence credential pattern and cannot be returned.");
     }
 
