@@ -1,0 +1,268 @@
+import type {
+  BillingClass,
+  PrivacyClass,
+  RequiredCapability,
+  SpecialistRole,
+  TaskModelPolicy,
+} from "./task-graph.js";
+
+export interface AgentMarketTask {
+  id: string;
+  role: SpecialistRole;
+  modelPolicy: TaskModelPolicy;
+  budgetUsd: number;
+  maxDurationMs: number;
+}
+
+export interface AgentMarketProfile {
+  agentId: string;
+  roles: SpecialistRole[];
+  capabilities: RequiredCapability[];
+  capabilityProficiency: Partial<Record<RequiredCapability, number>>;
+  billingClasses: BillingClass[];
+  privacyClasses: PrivacyClass[];
+  roleExpertise: Partial<Record<SpecialistRole, number>>;
+  successRateByRole: Partial<Record<SpecialistRole, number>>;
+  similarTasksCompletedByRole: Partial<Record<SpecialistRole, number>>;
+  baselineCostUsd: number;
+  baselineDurationMs: number;
+  available: boolean;
+}
+
+export interface AgentBid {
+  agentId: string;
+  estimatedCostUsd: number;
+  estimatedDurationMs: number;
+  confidence: number;
+}
+
+export interface ScoredAgentBid {
+  bid: AgentBid;
+  score: number;
+  breakdown: {
+    expertise: number;
+    historicalPerformance: number;
+    capabilityFit: number;
+    calibratedConfidence: number;
+    costEfficiency: number;
+    speed: number;
+  };
+}
+
+export interface AgentAuctionPolicy {
+  timeoutMs?: number;
+  maxCandidates?: number;
+}
+
+export interface AgentAuctionResult {
+  winner: ScoredAgentBid | null;
+  rankedBids: ScoredAgentBid[];
+  selectionMethod: "auction" | "fallback" | "no-eligible-agent";
+  timedOut: boolean;
+  invitedAgentIds: string[];
+  elapsedMs: number;
+}
+
+export type AgentBidCollector = (
+  candidate: AgentMarketProfile,
+  task: AgentMarketTask,
+  signal: AbortSignal,
+) => Promise<AgentBid | null>;
+
+const WEIGHTS = {
+  expertise: 0.25,
+  historicalPerformance: 0.25,
+  capabilityFit: 0.20,
+  calibratedConfidence: 0.15,
+  costEfficiency: 0.10,
+  speed: 0.05,
+} as const;
+
+const clamp01 = (value: number): number =>
+  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+
+function validNonNegative(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
+function isEligible(profile: AgentMarketProfile, task: AgentMarketTask): boolean {
+  const policy = task.modelPolicy;
+  return profile.available &&
+    profile.roles.includes(task.role) &&
+    policy.requiredCapabilities.every((capability) => profile.capabilities.includes(capability)) &&
+    profile.billingClasses.includes(policy.billingClass) &&
+    profile.privacyClasses.includes(policy.privacyClass) &&
+    validNonNegative(profile.baselineCostUsd) &&
+    validNonNegative(profile.baselineDurationMs) &&
+    profile.baselineCostUsd <= task.budgetUsd &&
+    profile.baselineDurationMs <= task.maxDurationMs;
+}
+
+function scoreBid(
+  profile: AgentMarketProfile,
+  task: AgentMarketTask,
+  bid: AgentBid,
+): ScoredAgentBid | null {
+  if (
+    bid.agentId !== profile.agentId ||
+    !validNonNegative(bid.estimatedCostUsd) ||
+    !Number.isFinite(bid.estimatedDurationMs) ||
+    bid.estimatedDurationMs <= 0 ||
+    !Number.isFinite(bid.confidence) ||
+    bid.confidence < 0 ||
+    bid.confidence > 1 ||
+    bid.estimatedCostUsd > task.budgetUsd ||
+    bid.estimatedDurationMs > task.maxDurationMs
+  ) return null;
+
+  const role = task.role;
+  const expertise = clamp01(profile.roleExpertise[role] ?? 0);
+  const historicalPerformance = clamp01(profile.successRateByRole[role] ?? 0);
+  const similarTasks = Math.max(0, profile.similarTasksCompletedByRole[role] ?? 0);
+  const experienceReliability = similarTasks / (similarTasks + 5);
+  const rawProficiency = task.modelPolicy.requiredCapabilities.map((capability) =>
+    clamp01(profile.capabilityProficiency[capability] ?? 0.5),
+  );
+  const capabilityFit = rawProficiency.length === 0
+    ? 0
+    : rawProficiency.reduce((sum, value) => sum + value, 0) / rawProficiency.length;
+  const calibratedConfidence = clamp01(bid.confidence * (0.5 + 0.5 * experienceReliability));
+  const costEfficiency = task.budgetUsd === 0
+    ? (bid.estimatedCostUsd === 0 ? 1 : 0)
+    : clamp01(1 - bid.estimatedCostUsd / task.budgetUsd);
+  const speed = clamp01(1 - bid.estimatedDurationMs / task.maxDurationMs);
+
+  const breakdown = {
+    expertise,
+    historicalPerformance,
+    capabilityFit,
+    calibratedConfidence,
+    costEfficiency,
+    speed,
+  };
+  const score = Object.entries(WEIGHTS).reduce(
+    (total, [key, weight]) => total + breakdown[key as keyof typeof breakdown] * weight,
+    0,
+  );
+  return { bid: { ...bid }, score, breakdown };
+}
+
+function compareScores(a: ScoredAgentBid, b: ScoredAgentBid): number {
+  return b.score - a.score ||
+    a.bid.estimatedCostUsd - b.bid.estimatedCostUsd ||
+    a.bid.estimatedDurationMs - b.bid.estimatedDurationMs ||
+    a.bid.agentId.localeCompare(b.bid.agentId);
+}
+
+function fallbackBid(profile: AgentMarketProfile): AgentBid {
+  return {
+    agentId: profile.agentId,
+    estimatedCostUsd: profile.baselineCostUsd,
+    estimatedDurationMs: profile.baselineDurationMs,
+    confidence: 0.5,
+  };
+}
+
+export function rankAgentFallbacks(
+  task: AgentMarketTask,
+  candidates: AgentMarketProfile[],
+): ScoredAgentBid[] {
+  return candidates
+    .filter((candidate) => isEligible(candidate, task))
+    .map((candidate) => scoreBid(candidate, task, fallbackBid(candidate)))
+    .filter((bid): bid is ScoredAgentBid => bid !== null)
+    .sort(compareScores);
+}
+
+export async function runAgentAuction(
+  task: AgentMarketTask,
+  candidates: AgentMarketProfile[],
+  collectBid: AgentBidCollector,
+  policy: AgentAuctionPolicy = {},
+): Promise<AgentAuctionResult> {
+  const startedAt = Date.now();
+  const timeoutMs = policy.timeoutMs ?? 2_000;
+  const maxCandidates = policy.maxCandidates ?? 5;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 5_000) {
+    throw new Error("Agent auction timeout must be between 100 and 5000 milliseconds.");
+  }
+  if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 5) {
+    throw new Error("Agent auction candidate limit must be between 1 and 5.");
+  }
+  if (
+    !validNonNegative(task.budgetUsd) ||
+    !Number.isFinite(task.maxDurationMs) ||
+    task.maxDurationMs <= 0 ||
+    task.id.length === 0
+  ) throw new Error("Agent market task budget, deadline, or ID is invalid.");
+
+  const fallbacks = rankAgentFallbacks(task, candidates);
+  const eligibleById = new Map(
+    candidates.filter((candidate) => isEligible(candidate, task))
+      .map((candidate) => [candidate.agentId, candidate] as const),
+  );
+  const invited = fallbacks.slice(0, maxCandidates);
+  if (invited.length === 0) {
+    return {
+      winner: null,
+      rankedBids: [],
+      selectionMethod: "no-eligible-agent",
+      timedOut: false,
+      invitedAgentIds: [],
+      elapsedMs: Date.now() - startedAt,
+    };
+  }
+
+  const controller = new AbortController();
+  const validBids: ScoredAgentBid[] = [];
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const auction = Promise.allSettled(invited.map(async (ranked) => {
+    const candidate = eligibleById.get(ranked.bid.agentId);
+    if (!candidate) return;
+    try {
+      const bid = await collectBid(candidate, task, controller.signal);
+      if (!bid || controller.signal.aborted) return;
+      const scored = scoreBid(candidate, task, bid);
+      if (scored) validBids.push(scored);
+    } catch {
+      // A failed bidder is isolated; other candidates still compete.
+    }
+  }));
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+
+  try {
+    const outcome = await Promise.race([auction.then(() => "complete" as const), deadline]);
+    if (outcome === "timeout") {
+      timedOut = true;
+      controller.abort();
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  const rankedBids = validBids.sort(compareScores);
+  const winner = rankedBids[0] ?? null;
+  if (winner) {
+    return {
+      winner,
+      rankedBids,
+      selectionMethod: "auction",
+      timedOut,
+      invitedAgentIds: invited.map((entry) => entry.bid.agentId),
+      elapsedMs: Date.now() - startedAt,
+    };
+  }
+
+  const fallback = fallbacks[0] ?? null;
+  return {
+    winner: fallback,
+    rankedBids: fallback ? [fallback] : [],
+    selectionMethod: fallback ? "fallback" : "no-eligible-agent",
+    timedOut,
+    invitedAgentIds: invited.map((entry) => entry.bid.agentId),
+    elapsedMs: Date.now() - startedAt,
+  };
+}
