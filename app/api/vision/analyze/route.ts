@@ -1,7 +1,7 @@
 import { generateText } from "ai";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
 import { findActiveTenantMembership, isValidTenantId } from "../../../../src/db/tenant-memberships";
-import { withDatabaseTransaction } from "../../../../src/db/transaction";
+import { withDatabaseAdvisoryLock, withDatabaseTransaction } from "../../../../src/db/transaction";
 import { createLocalAgentModelSelection } from "../../../../src/ai/local-model-provider";
 import { probeOllamaModel } from "../../../../src/ai/local-model-runtime";
 import {
@@ -53,10 +53,10 @@ async function readBoundedBody(request: Request, maximumBytes: number): Promise<
   return new TextDecoder().decode(bytes);
 }
 
-function privateJson(body: unknown, status = 200): Response {
+function privateJson(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(body, {
     status,
-    headers: { "Cache-Control": "private, no-store" },
+    headers: { "Cache-Control": "private, no-store", ...extraHeaders },
   });
 }
 
@@ -216,6 +216,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    const locked = await withDatabaseAdvisoryLock(
+      "vision:tenant:" + tenantId,
+      async () => {
     let selection: ReturnType<typeof createLocalAgentModelSelection>;
     try {
       selection = createLocalAgentModelSelection();
@@ -259,6 +262,16 @@ export async function POST(request: Request): Promise<Response> {
       return privateJson({ error: "The vision model did not return an analysis. Try a clearer screenshot." }, 502);
     }
     return privateJson({ analysis: result.text });
+      },
+    );
+    if (!locked.acquired) {
+      return privateJson(
+        { error: "Screenshot analysis is already running for this organization. Try again shortly.", code: "vision_capacity_busy" },
+        429,
+        { "Retry-After": "5" },
+      );
+    }
+    return locked.value;
   } catch {
     // Provider errors may contain prompts, model output, or endpoint details. Do not log or echo them.
     return privateJson({ error: "Screenshot analysis failed. Check the local vision service and try again." }, 502);
