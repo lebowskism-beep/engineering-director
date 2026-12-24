@@ -7,6 +7,17 @@ import {
 describe("safe agent tool diagnostics", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("classifies tenant and workspace scope failures", () => {
+    expect(classifyToolFailure("register_current_session", {
+      name: "TenantCallerError",
+      code: "tenant_scope_invalid",
+    })).toBe("tenant_scope_invalid");
+    expect(classifyToolFailure("register_current_session", {
+      name: "TenantCallerError",
+      code: "workspace_scope_missing",
+    })).toBe("workspace_scope_missing");
+  });
+
   it("classifies known session registry errors without exposing their messages", () => {
     const error = Object.assign(new Error("private identity detail"), {
       name: "AgentSessionRegistryError",
