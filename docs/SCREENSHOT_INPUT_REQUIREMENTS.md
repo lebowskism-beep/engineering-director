@@ -21,12 +21,12 @@ A user can attach one or more screenshots to an Engineering Director conversatio
 
 - Browser chat: choose, preview, remove, and send screenshots with a message.
 - Native Android chat: launch the system photo picker, preview/remove selected screenshots, and send them with a message. Do not request broad media-library access when the system picker can grant access to selected files only.
-- Multiple screenshots per message, bounded by a documented count and aggregate byte limit.
+- Multiple screenshots per message: at most 3 images, at most 2,000,000 bytes per image, and at most 2,800,000 image bytes combined. The JSON request is capped at 4,000,000 bytes, staying below Vercel's default 4.5 MB Function request-body limit without requiring a paid-plan beta or project-wide override.
 - Accessible controls and clear upload, analysis, and failure states.
 
 ## Security and privacy
 
-- Enforce MIME allowlists, magic-byte validation, per-image and aggregate size limits, and request-body limits server-side.
+- Enforce MIME allowlists, magic-byte validation, 2,000,000-byte per-image and 2,800,000-byte aggregate limits, and a streaming 4,000,000-byte request-body cap server-side. Authenticate before reading streamed content and authorize workspace scope before decoding image bytes.
 - Authenticate with the existing Neon bearer token and independently validate tenant membership and workspace authorization.
 - Require same-origin checks where applicable; native clients use the existing authenticated API boundary.
 - Never trust client-supplied tenant/workspace IDs without server-side membership checks.
