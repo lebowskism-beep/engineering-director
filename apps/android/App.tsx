@@ -489,7 +489,7 @@ export default function App() {
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Saved sign-in is available</Text>
             <Text style={styles.panelText}>
-              Your session remains stored securely on this device. Engineering Director could not refresh it right now. Check your connection and retry. Your saved credentials have not been erased.
+              Your saved sign-in has not been erased. Engineering Director could not confirm the session state or refresh it right now. Check your connection and retry.
             </Text>
             <ActionButton title={busy ? "Restoring session…" : "Retry saved sign-in"} onPress={() => void retrySavedSession()} disabled={busy || !authClient} />
             <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
