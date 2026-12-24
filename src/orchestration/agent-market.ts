@@ -94,9 +94,17 @@ const VALID_CAPABILITIES = new Set<RequiredCapability>([
 ]);
 
 function validScoreMap<T extends string>(values: Partial<Record<T, number>>): boolean {
-  return Object.values(values).every((value) =>
-    value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1),
-  );
+  return values !== null && typeof values === "object" && !Array.isArray(values) &&
+    Object.values(values).every((value) =>
+      value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1),
+    );
+}
+
+function validCountMap<T extends string>(values: Partial<Record<T, number>>): boolean {
+  return values !== null && typeof values === "object" && !Array.isArray(values) &&
+    Object.values(values).every((value) =>
+      value === undefined || (Number.isSafeInteger(value) && value >= 0),
+    );
 }
 
 function isValidProfile(profile: AgentMarketProfile): boolean {
@@ -114,9 +122,7 @@ function isValidProfile(profile: AgentMarketProfile): boolean {
     !validScoreMap(profile.roleExpertise) ||
     !validScoreMap(profile.successRateByRole) ||
     !validScoreMap(profile.capabilityProficiency) ||
-    !Object.values(profile.similarTasksCompletedByRole).every((value) =>
-      value === undefined || (Number.isSafeInteger(value) && value >= 0),
-    ) ||
+    !validCountMap(profile.similarTasksCompletedByRole) ||
     !validNonNegative(profile.baselineCostUsd) ||
     !Number.isFinite(profile.baselineDurationMs) || profile.baselineDurationMs <= 0
   ) return false;
@@ -145,7 +151,8 @@ function isEligible(profile: AgentMarketProfile, task: AgentMarketTask): boolean
     profile.billingClasses.includes(policy.billingClass) &&
     profile.privacyClasses.includes(policy.privacyClass) &&
     profile.baselineCostUsd <= task.budgetUsd &&
-    profile.baselineDurationMs <= task.maxDurationMs;
+    profile.baselineDurationMs <= task.maxDurationMs &&
+    (policy.maxLatencyMs === undefined || profile.baselineDurationMs <= policy.maxLatencyMs);
 }
 
 function scoreBid(
@@ -162,7 +169,9 @@ function scoreBid(
     bid.confidence < 0 ||
     bid.confidence > 1 ||
     bid.estimatedCostUsd > task.budgetUsd ||
-    bid.estimatedDurationMs > task.maxDurationMs
+    bid.estimatedDurationMs > task.maxDurationMs ||
+    (task.modelPolicy.maxLatencyMs !== undefined &&
+      bid.estimatedDurationMs > task.modelPolicy.maxLatencyMs)
   ) return null;
 
   const role = task.role;
