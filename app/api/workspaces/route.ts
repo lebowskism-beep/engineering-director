@@ -18,7 +18,7 @@ function sameOriginOrNativeBearer(request: Request): boolean {
   if (!origin) {
     // Native clients have no browser origin. Accept only verified bearer-token
     // requests; cookie-authenticated cross-origin requests remain rejected.
-    return /^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+    return /^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "");
   }
   try {
     return new URL(origin).origin === new URL(request.url).origin;
