@@ -456,7 +456,7 @@ export function createDurableOrchestrationStore(
         throw new Error("Task and orchestration IDs must be UUIDs.");
       }
       if (typeof input.workerId !== "string" || input.workerId.trim().length < 1 ||
-          input.workerId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(input.workerId)) {
+          input.workerId.length > 200 || /[\u0000-\u001f\u007f]/.test(input.workerId)) {
         throw new Error("Task lease renewal requires a valid worker ID.");
       }
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.leaseToken)) {

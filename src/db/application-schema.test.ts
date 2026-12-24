@@ -162,7 +162,7 @@ describe("orchestration task lease migration contract", () => {
     expect(orchestrationLeasesMigration).toContain("status = 'running'");
     expect(orchestrationLeasesMigration).toContain("VALUES ('0011_orchestration_task_leases')");
     expect(orchestrationLeasesMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
-    expect(orchestrationLeasesMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+    expect(orchestrationLeasesMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 });
 
@@ -211,6 +211,6 @@ describe("recursive learning persistence migration contract", () => {
     expect(recursiveLearningMigration).toContain("BEGIN;");
     expect(recursiveLearningMigration).toContain("VALUES ('0010_project_intelligence_recursive_learning')");
     expect(recursiveLearningMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
-    expect(recursiveLearningMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+    expect(recursiveLearningMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 });
