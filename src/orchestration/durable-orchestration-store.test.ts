@@ -108,6 +108,8 @@ describe("durable orchestration store", () => {
       access(),
       { rows: [{ maxConcurrency: 2, status: "queued" }] },
       { rows: [{ count: 1 }] },
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
       { rows: [{
         id: "40000000-0000-4000-8000-000000000004",
         orchestrationId,
@@ -125,7 +127,7 @@ describe("durable orchestration store", () => {
         modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
         assignedProvider: null,
         assignedModel: null,
-      }], rowCount: 1 },
+      }] },
       { rows: [{ status: "running" }, { status: "queued" }] },
       { rowCount: 1 },
     ]);
@@ -136,7 +138,9 @@ describe("durable orchestration store", () => {
     expect(result[0]).toMatchObject({ status: "running", attemptCount: 1 });
     expect(harness.query.mock.calls[3]?.[0]).toContain("NOT EXISTS");
     expect(harness.query.mock.calls[3]?.[0]).toContain("SKIP LOCKED");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("attempt_count = task.attempt_count + 1");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("SET status = 'ready'");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'running'");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("attempt_count = attempt_count + 1");
   });
 
   it("uses optimistic expected-status transitions and refreshes orchestration lifecycle", async () => {

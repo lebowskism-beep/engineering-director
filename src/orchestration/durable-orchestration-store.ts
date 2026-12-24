@@ -328,7 +328,7 @@ export function createDurableOrchestrationStore(
         const available = Math.min(limit, Math.max(0, config.maxConcurrency - activeCount));
         if (available < 1) return [];
 
-        const claimed = await client.query(
+        const madeReady = await client.query(
           `WITH candidates AS (
              SELECT task.id
              FROM app.agent_tasks AS task
@@ -354,32 +354,52 @@ export function createDurableOrchestrationStore(
              ORDER BY task.created_at ASC, task.id ASC
              LIMIT $4
              FOR UPDATE OF task SKIP LOCKED
-           ),
-           marked_ready AS (
-             UPDATE app.agent_tasks AS task
-             SET status = 'ready', updated_at = now()
-             FROM candidates
-             WHERE task.id = candidates.id
-               AND task.tenant_id = $1::uuid
-               AND task.workspace_id = $2::uuid
-               AND task.orchestration_id = $3::uuid
-             RETURNING task.id
-           ),
-           started AS (
-             UPDATE app.agent_tasks AS task
-             SET status = 'running',
-                 attempt_count = task.attempt_count + 1,
-                 started_at = COALESCE(task.started_at, now()),
-                 updated_at = now()
-             FROM marked_ready
-             WHERE task.id = marked_ready.id
-               AND task.attempt_count < task.max_attempts
-             RETURNING task.id
            )
-           ${TASK_SELECT}
-           INNER JOIN started ON started.id = task.id
-           ORDER BY task.created_at ASC, task.id ASC`,
+           UPDATE app.agent_tasks AS task
+           SET status = 'ready', updated_at = now()
+           FROM candidates
+           WHERE task.id = candidates.id
+             AND task.tenant_id = $1::uuid
+             AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid
+           RETURNING task.id::text AS id`,
           [input.tenantId, input.workspaceId, input.orchestrationId, available],
+        );
+        const readyIds = madeReady.rows
+          .map((row) => (row as { id?: unknown }).id)
+          .filter((id): id is string => typeof id === "string");
+        if (readyIds.length === 0) {
+          await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+          return [];
+        }
+        const started = await client.query(
+          `UPDATE app.agent_tasks
+           SET status = 'running',
+               attempt_count = attempt_count + 1,
+               started_at = COALESCE(started_at, now()),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND id = ANY($4::uuid[])
+             AND status = 'ready'
+             AND attempt_count < max_attempts
+           RETURNING id::text AS id`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, readyIds],
+        );
+        const startedIds = started.rows
+          .map((row) => (row as { id?: unknown }).id)
+          .filter((id): id is string => typeof id === "string");
+        if (startedIds.length === 0) {
+          await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+          return [];
+        }
+        const claimed = await client.query(
+          `${TASK_SELECT}
+           WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid
+             AND task.id = ANY($4::uuid[])
+           ORDER BY task.created_at ASC, task.id ASC`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, startedIds],
         );
         await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
         return claimed.rows.map((row) => mapTask(row as TaskRow));
