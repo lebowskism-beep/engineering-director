@@ -76,6 +76,16 @@ The session sandbox defaults to the local JustBash adapter in local/self-hosted 
 - GitHub Actions for CI.
 - GitHub as the source of truth.
 
+## Portability and dependency policy
+
+Engineering Director prefers open-source, self-hostable, standards-based components when they preserve or improve security, reliability, and product capability. A public SDK does not make its hosted service self-hostable. See `docs/ADR-0006-OPEN-SOURCE-DEPENDENCY-POLICY.md` for the dependency inventory and replacement order.
+
+The main application now has a generic Node.js 24 container build path: see `Dockerfile` and `docs/SELF-HOSTING.md`. CI builds the container without publishing it. This does not yet replace Neon Managed Auth, the hosted execution provider, or the separate OAuth pages service.
+
+CI also generates a dependency license inventory from the frozen pnpm lockfile and publishes it as an artifact. Unknown license declarations are flagged for manual review; the inventory is not a legal opinion or a complete transitive SBOM.
+
+The repository's pnpm 10 pin is updated to 10.34.10 rather than remaining on the initial 10.0.0 release. This is a maintenance/security patch update, not a package-manager migration. The lockfile format remains unchanged.
+
 ## Safety principles
 1. The human owns repositories, data, credentials, budgets, and production decisions.
 2. Routine engineering autonomy is enabled only behind validated tool boundaries.
