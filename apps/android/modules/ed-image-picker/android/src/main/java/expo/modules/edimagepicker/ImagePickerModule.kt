@@ -15,8 +15,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.ByteArrayOutputStream
 
 private const val MAX_SCREENSHOT_COUNT = 3
-private const val MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
-private const val MAX_SCREENSHOT_TOTAL_BYTES = 10 * 1024 * 1024
+private const val MAX_SCREENSHOT_BYTES = 2_000_000
+private const val MAX_SCREENSHOT_TOTAL_BYTES = 2_800_000
 
 /**
  * Uses Android's system Photo Picker. AndroidX provides a system-document-picker
@@ -59,7 +59,7 @@ class ImagePickerModule : Module() {
     val images = uris.map(::readScreenshot)
     val totalBytes = images.sumOf { it["byteLength"] as Int }
     if (totalBytes > MAX_SCREENSHOT_TOTAL_BYTES) {
-      throw IllegalArgumentException("The combined screenshot size must be 10 MB or less.")
+      throw IllegalArgumentException("The combined screenshot size must be 2.8 MB or less.")
     }
     return images
   }
@@ -97,7 +97,7 @@ class ImagePickerModule : Module() {
         if (count < 0) break
         total += count
         if (total > MAX_SCREENSHOT_BYTES) {
-          throw IllegalArgumentException("Each screenshot must be smaller than 5 MB.")
+          throw IllegalArgumentException("Each screenshot must be 2 MB or smaller.")
         }
         output.write(buffer, 0, count)
       }
