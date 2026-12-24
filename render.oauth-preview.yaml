@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: ohio
-    branch: feat/android-native-client
+    branch: feat/android-native-client-final
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build:oauth-pages
     startCommand: pnpm exec next start apps/oauth-pages --hostname 0.0.0.0
     healthCheckPath: /health
@@ -13,8 +13,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: NEXT_PUBLIC_NEON_AUTH_URL
-        value: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
       - key: NEON_AUTH_BASE_URL
-        value: https://ep-weathered-mouse-bn8sh7ti.neonauth.c-10.us-east-2.aws.neon.tech/neondb/auth
+        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
+      - key: NEON_AUTH_JWKS_URL
+        value: https://ep-odd-salad-boltjnb4.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
       - key: NEON_AUTH_COOKIE_SECRET
         generateValue: true
