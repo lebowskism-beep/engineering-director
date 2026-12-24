@@ -37,6 +37,7 @@ export interface OpenCodeQwenTaskInput {
   workspaceRevision: number;
   files: SnapshotFileInput[];
   prompt: string;
+  signal?: AbortSignal;
 }
 
 export interface OpenCodeQwenTaskResult {
@@ -68,6 +69,7 @@ export interface OpenCodeQwenSandbox {
     args: string[];
     cwd: string;
     timeoutMs: number;
+    signal?: AbortSignal;
   }): Promise<OpenCodeQwenCommandResult>;
   stop(): Promise<unknown>;
   delete(): Promise<unknown>;
@@ -81,6 +83,7 @@ export interface OpenCodeQwenDependencies {
     resources: { vcpus: 1 };
     image: "vercel/sandbox/universal";
     networkPolicy: NetworkPolicy;
+    signal?: AbortSignal;
   }) => Promise<OpenCodeQwenSandbox>;
 }
 
@@ -228,6 +231,7 @@ async function createVercelSandbox(options: {
   resources: { vcpus: 1 };
   image: "vercel/sandbox/universal";
   networkPolicy: NetworkPolicy;
+  signal?: AbortSignal;
 }): Promise<OpenCodeQwenSandbox> {
   const sandbox = await Sandbox.create(options as Parameters<typeof Sandbox.create>[0]);
   return sandbox as unknown as OpenCodeQwenSandbox;
@@ -286,6 +290,7 @@ export async function runOpenCodeQwenTask(
     resources: { vcpus: 1 },
     image: "vercel/sandbox/universal",
     networkPolicy: BOOTSTRAP_NETWORK_POLICY,
+    signal: input.signal,
   });
   let taskError: unknown;
 
@@ -313,6 +318,7 @@ export async function runOpenCodeQwenTask(
       ],
       cwd: "/workspace",
       timeoutMs: 120_000,
+      signal: input.signal,
     });
     if (install.exitCode !== 0) {
       const detail = await readBounded(install, "stderr", 16_000);
@@ -334,6 +340,7 @@ export async function runOpenCodeQwenTask(
       ],
       cwd: projectRoot,
       timeoutMs: 15_000,
+      signal: input.signal,
     });
     if (baseline.exitCode !== 0) {
       const detail = await readBounded(baseline, "stderr", 8_000);
@@ -357,6 +364,7 @@ export async function runOpenCodeQwenTask(
       ],
       cwd: projectRoot,
       timeoutMs: OPENCODE_QWEN_TIMEOUT_MS - 30_000,
+      signal: input.signal,
     });
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
