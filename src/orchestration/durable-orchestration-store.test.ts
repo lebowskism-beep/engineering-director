@@ -127,19 +127,26 @@ describe("durable orchestration store", () => {
         modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
         assignedProvider: null,
         assignedModel: null,
+        leaseOwner: "worker-a",
+        leaseToken: "60000000-0000-4000-8000-000000000006",
+        leaseExpiresAt: "2026-12-24T16:00:00.000Z",
       }] },
       { rows: [{ status: "running" }, { status: "queued" }] },
       { rowCount: 1 },
     ]);
     const result = await harness.store.claimReadyTasks({
-      orchestrationId, tenantId, workspaceId, userSubject, limit: 2,
+      orchestrationId, tenantId, workspaceId, userSubject, workerId: "worker-a", limit: 2,
     });
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ status: "running", attemptCount: 1 });
+    expect(result[0]).toMatchObject({
+      status: "running", attemptCount: 1,
+      lease: { workerId: "worker-a", token: "60000000-0000-4000-8000-000000000006" },
+    });
     expect(harness.query.mock.calls[3]?.[0]).toContain("NOT EXISTS");
     expect(harness.query.mock.calls[3]?.[0]).toContain("SKIP LOCKED");
     expect(harness.query.mock.calls[3]?.[0]).toContain("SET status = 'ready'");
     expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'running'");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("lease_token = gen_random_uuid()");
     expect(harness.query.mock.calls[4]?.[0]).toContain("attempt_count = attempt_count + 1");
   });
 
@@ -163,6 +170,9 @@ describe("durable orchestration store", () => {
         modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
         assignedProvider: null,
         assignedModel: null,
+        leaseOwner: "worker-a",
+        leaseToken: "60000000-0000-4000-8000-000000000006",
+        leaseExpiresAt: "2026-12-24T16:00:00.000Z",
       }] },
       { rowCount: 1 },
       { rows: [{ status: "succeeded" }] },
@@ -172,9 +182,12 @@ describe("durable orchestration store", () => {
       taskId: "40000000-0000-4000-8000-000000000004",
       orchestrationId, tenantId, workspaceId, userSubject,
       expectedStatus: "running", nextStatus: "succeeded",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
     });
     expect(result?.status).toBe("succeeded");
     expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = $10::uuid");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_expires_at > now()");
     expect(harness.query.mock.calls[4]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
 
@@ -204,6 +217,7 @@ describe("durable orchestration store", () => {
       taskId: "40000000-0000-4000-8000-000000000004",
       orchestrationId, tenantId, workspaceId, userSubject,
       expectedStatus: "running", nextStatus: "succeeded",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
     })).resolves.toBeNull();
     expect(harness.query).toHaveBeenCalledTimes(2);
   });
@@ -240,4 +254,37 @@ describe("durable orchestration store", () => {
     expect(result?.status).toBe("queued");
     expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('failed', 'timed-out')");
   });
+
+  it("rejects running transitions without a lease token and blocks direct scheduler bypasses", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+    })).rejects.toThrow("current lease token");
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "ready", nextStatus: "running",
+    })).resolves.toBeNull();
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
+  it("recovers only expired leases and fences stale workers by clearing the token", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }] },
+      { rows: [{ status: "timed-out" }, { status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const ids = await harness.store.recoverExpiredTaskLeases({
+      orchestrationId, tenantId, workspaceId, userSubject, limit: 10,
+    });
+    expect(ids).toEqual(["40000000-0000-4000-8000-000000000004"]);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_expires_at <= now()");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("'lease_expired'");
+  });
+
 });
