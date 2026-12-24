@@ -24,6 +24,24 @@ describe("screenshot input validation", () => {
     ]);
   });
 
+  it("reads JPEG frame dimensions before accepting the image", () => {
+    const jpeg = new Uint8Array([0xff,0xd8,0xff,0xc0,0x00,0x0b,0x08,0x03,0xe8,0x03,0xe8,0x01,0x01,0x11,0x00]);
+    expect(validateScreenshotImages([{ mimeType: "image/jpeg", bytes: jpeg }])).toHaveLength(1);
+    const tooLarge = new Uint8Array(jpeg);
+    tooLarge[7] = 0x13; tooLarge[8] = 0x88;
+    expect(() => validateScreenshotImages([{ mimeType: "image/jpeg", bytes: tooLarge }]))
+      .toThrow(/16 megapixels or smaller/);
+  });
+
+  it("reads extended WebP dimensions without signed 32-bit truncation", () => {
+    const webp = new Uint8Array(30);
+    webp.set([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x58], 0);
+    webp[24] = 0x87; webp[25] = 0x13; webp[26] = 0x00;
+    webp[27] = 0x87; webp[28] = 0x13; webp[29] = 0x00;
+    expect(() => validateScreenshotImages([{ mimeType: "image/webp", bytes: webp }]))
+      .toThrow(/16 megapixels or smaller/);
+  });
+
   it("rejects screenshots whose decoded pixel count exceeds the server limit", () => {
     const oversized = new Uint8Array(png);
     oversized[16] = 0x00; oversized[17] = 0x00; oversized[18] = 0x13; oversized[19] = 0x88;
