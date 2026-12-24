@@ -597,8 +597,7 @@ export function AgentWorkspace(props: Props) {
     <View style={styles.panel}>
       <View style={styles.header}>
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>Agent workspace</Text>
-          <Text style={styles.caption}>Authenticated to the selected workspace</Text>
+          <Text style={styles.title}>Engineering Director</Text>
         </View>
         <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>New chat</Text>
