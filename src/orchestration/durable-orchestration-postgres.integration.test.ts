@@ -1,0 +1,146 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import { createDurableOrchestrationStore } from "./durable-orchestration-store.js";
+import type { OrchestrationTask } from "./task-graph.js";
+
+const connectionString = process.env.TEST_DATABASE_URL;
+const integration = describe.skipIf(!connectionString);
+
+integration("durable orchestration PostgreSQL integration", () => {
+  const pool = new Pool({ connectionString, max: 4 });
+  const tenantId = randomUUID();
+  const workspaceId = randomUUID();
+  const orchestrationId = randomUUID();
+  const rootTaskId = randomUUID();
+  const childTaskId = randomUUID();
+  const userSubject = `orchestration-integration-${randomUUID()}`;
+
+  const withTransaction = async <T>(
+    work: (client: DatabaseTransactionClient) => Promise<T>,
+  ): Promise<T> => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      const value = await work(client as unknown as DatabaseTransactionClient);
+      await client.query("COMMIT");
+      return value;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  const store = createDurableOrchestrationStore(withTransaction);
+
+  beforeAll(async () => {
+    await pool.query(
+      "INSERT INTO app.tenants (id, name) VALUES ($1::uuid, $2)",
+      [tenantId, "Orchestration integration test"],
+    );
+    await pool.query(
+      "INSERT INTO app.tenant_memberships (tenant_id, user_subject, role) VALUES ($1::uuid, $2, 'owner')",
+      [tenantId, userSubject],
+    );
+    await pool.query(
+      "INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url) VALUES ($1::uuid, $2::uuid, $3, $4)",
+      [workspaceId, tenantId, userSubject, "https://github.com/example/orchestration-integration"],
+    );
+  });
+
+  afterAll(async () => {
+    await pool.query("DELETE FROM app.agent_task_dependencies WHERE tenant_id = $1::uuid", [tenantId]);
+    await pool.query("DELETE FROM app.agent_tasks WHERE tenant_id = $1::uuid", [tenantId]);
+    await pool.query("DELETE FROM app.agent_orchestrations WHERE tenant_id = $1::uuid", [tenantId]);
+    await pool.query("DELETE FROM app.workspaces WHERE tenant_id = $1::uuid", [tenantId]);
+    await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1::uuid", [tenantId]);
+    await pool.query("DELETE FROM app.tenants WHERE id = $1::uuid", [tenantId]);
+    await pool.end();
+  });
+
+  it("executes dependency blocking and lease fencing against real PostgreSQL", async () => {
+    const task = (
+      id: string,
+      objective: string,
+      dependencies: string[],
+      maxAttempts: number,
+    ): OrchestrationTask => ({
+      id,
+      orchestrationId,
+      tenantId,
+      projectId: workspaceId,
+      role: "researcher",
+      objective,
+      acceptanceCriteria: ["Persist a verified result"],
+      dependencies,
+      status: "queued",
+      attemptCount: 0,
+      maxAttempts,
+      retryable: false,
+      idempotencyKey: `integration-${id}`,
+      modelPolicy: {
+        requiredCapabilities: ["text"],
+        billingClass: "free-only",
+        privacyClass: "project-confidential",
+      },
+    });
+
+    await store.create({
+      id: orchestrationId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      maxConcurrency: 1,
+      planVersion: "postgres-integration-v1",
+      tasks: [
+        task(rootTaskId, "Root task", [], 1),
+        task(childTaskId, "Dependent task", [rootTaskId], 2),
+      ],
+    });
+
+    const claimed = await store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "integration-worker", limit: 1, leaseDurationMs: 60_000,
+    });
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]).toMatchObject({ id: rootTaskId, status: "running", attemptCount: 1 });
+    const leaseToken = claimed[0]?.lease?.token;
+    expect(leaseToken).toMatch(/^[0-9a-f-]{36}$/i);
+    if (!leaseToken) throw new Error("PostgreSQL claim did not return a lease token.");
+
+    const failed = await store.transitionTask({
+      taskId: rootTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "failed", leaseToken,
+      errorCode: "integration_failure",
+    });
+    expect(failed?.status).toBe("failed");
+
+    // A stale worker must not transition the task after its lease was cleared.
+    await expect(store.transitionTask({
+      taskId: rootTaskId, orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded", leaseToken,
+    })).resolves.toBeNull();
+
+    // The real recursive CTE must block the dependent task after its prerequisite
+    // has permanently failed, rather than leaving it queued forever.
+    await expect(store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "integration-worker-2", limit: 1,
+    })).resolves.toHaveLength(0);
+
+    const rows = await pool.query(
+      `SELECT id::text AS id, status, error_code
+       FROM app.agent_tasks
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+       ORDER BY id`,
+      [tenantId, workspaceId, orchestrationId],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id as string, row]));
+    expect(byId.get(rootTaskId)).toMatchObject({ status: "failed", error_code: "integration_failure" });
+    expect(byId.get(childTaskId)).toMatchObject({ status: "blocked", error_code: "dependency_failed" });
+  });
+});
