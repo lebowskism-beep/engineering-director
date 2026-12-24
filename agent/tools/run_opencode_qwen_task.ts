@@ -98,7 +98,7 @@ function approvalPrompt(input: Input): string {
     "- Bootstrap network access is removed before inference. During the task the VM can reach only OpenRouter; the dedicated credential is injected by the egress firewall and is not present inside the VM.",
     "- OpenCode cannot push, commit, change Git remotes, read/edit environment files, use web tools, or access external directories.",
     "- The task returns a bounded diff for review. It does not publish to GitHub, merge, deploy, or modify Production.",
-    "- The microVM is stopped and deleted after the task.",
+    "- The non-persistent microVM is stopped after the task; its filesystem is discarded.",
     "",
     "This action uses metered hosted model inference and sandbox execution. Approve only if you want this task run now.",
   ].join("\n");
