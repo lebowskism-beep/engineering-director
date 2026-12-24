@@ -483,6 +483,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
               </div>
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
           </section>
         ) : (
@@ -528,6 +529,115 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
       </section>
     </main>
+  );
+}
+
+type WorkspaceOrchestrationTask = {
+  id: string;
+  role: string;
+  status: "queued" | "ready" | "running" | "waiting-for-approval" | "succeeded" | "failed" | "blocked" | "cancelled" | "timed-out";
+  attemptCount: number;
+  maxAttempts: number;
+};
+
+type WorkspaceOrchestration = {
+  id: string;
+  status: "queued" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  taskCount: number;
+  tasks: WorkspaceOrchestrationTask[];
+  tasksTruncated: boolean;
+};
+
+function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    async function refresh() {
+      controller = new AbortController();
+      try {
+        const result = await apiRequest<{ orchestrations: WorkspaceOrchestration[] }>(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations`,
+          { signal: controller.signal },
+          tenantId,
+        );
+        if (!active) return;
+        setOrchestrations(result.orchestrations);
+        setLoadError("");
+        setLoaded(true);
+      } catch (reason) {
+        if (!active || controller?.signal.aborted) return;
+        setLoadError(reason instanceof Error ? reason.message : "Orchestration status is unavailable.");
+        setLoaded(true);
+      } finally {
+        if (active) timer = setTimeout(refresh, 12_000);
+      }
+    }
+
+    void refresh();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [tenantId, workspaceId]);
+
+  return (
+    <section className="orchestration-monitor" aria-label="Durable project work">
+      <div className="orchestration-monitor-heading">
+        <div>
+          <p className="eyebrow">WORK QUEUE</p>
+          <h3>Durable project work</h3>
+        </div>
+        <span className="orchestration-refresh">Refreshes every 12 seconds</span>
+      </div>
+      {loadError && <p className="orchestration-error" role="status">{loadError}</p>}
+      {!loaded ? (
+        <p className="muted orchestration-empty">Checking persisted work…</p>
+      ) : orchestrations.length === 0 ? (
+        <p className="muted orchestration-empty">
+          {loadError ? "Durable work could not be confirmed." : "No durable plans have been queued for this workspace."}
+        </p>
+      ) : (
+        <div className="orchestration-list">
+          {orchestrations.map((orchestration) => (
+            <article className="orchestration-card" key={orchestration.id}>
+              <div className="orchestration-card-heading">
+                <span className={`orchestration-state state-${orchestration.status}`}>
+                  <span aria-hidden="true" />
+                  {orchestration.status.replaceAll("_", " ")}
+                </span>
+                <span className="orchestration-count">{orchestration.taskCount} tasks</span>
+              </div>
+              <div className="orchestration-tasks">
+                {orchestration.tasks.map((task) => (
+                  <div className="orchestration-task" key={task.id}>
+                    <span className={`task-state-dot task-${task.status}`} aria-hidden="true" />
+                    <span className="orchestration-task-role">{task.role.replaceAll("-", " ")}</span>
+                    <span className="orchestration-task-status">{task.status.replaceAll("-", " ")}</span>
+                    <span className="orchestration-attempts">{task.attemptCount}/{task.maxAttempts}</span>
+                  </div>
+                ))}
+                {orchestration.tasksTruncated && (
+                  <p className="orchestration-truncated">Showing 20 of {orchestration.taskCount} tasks.</p>
+                )}
+              </div>
+              {orchestration.status === "queued" && (
+                <p className="orchestration-note">Persisted and waiting for a worker. No agent execution has started.</p>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
