@@ -680,6 +680,7 @@ export function AgentWorkspace(props: Props) {
           accessibilityLabel="Message the engineering agent"
           editable={!busy && submittingInteractionId === null}
           returnKeyType="send"
+          blurOnSubmit={false}
           onSubmitEditing={() => void send()}
           placeholder="› Enter command or instruction…"
           placeholderTextColor="#78879B"
