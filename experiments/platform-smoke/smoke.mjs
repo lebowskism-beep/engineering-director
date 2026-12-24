@@ -7,10 +7,11 @@ const requestedTenant = process.env.ED_TENANT_ID ?? "";
 const requestedWorkspace = process.env.ED_WORKSPACE_ID ?? "";
 const timeoutMs = 12_000;
 const results = [];
+let blocked = false;
 
 function record(name, status, detail) {
   results.push({ name, status, detail });
-  const mark = status === "PASS" ? "PASS" : status === "WARN" ? "WARN" : "FAIL";
+  const mark = status === "PASS" ? "PASS" : status === "WARN" ? "WARN" : status === "BLOCKED" ? "BLOCKED" : "FAIL";
   console.log(`[${mark}] ${name}: ${detail}`);
 }
 
@@ -25,6 +26,7 @@ async function request(path, { bearer = true, tenantId, workspaceId, body } = {}
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
+    credentials: "omit",
     redirect: "error",
   });
   let payload = null;
@@ -118,12 +120,14 @@ try {
     record("Workspace scope selected", "WARN", "No active workspace exists; workspace-dependent checks were skipped.");
   }
 } catch (error) {
-  record("Remaining smoke checks", "WARN", error instanceof Error ? error.message : "Test interrupted.");
+  blocked = true;
+  record("Remaining smoke checks", "BLOCKED", error instanceof Error ? error.message : "Test interrupted.");
 }
 
 console.log("");
 const passed = results.filter((item) => item.status === "PASS").length;
 const warned = results.filter((item) => item.status === "WARN").length;
 const failed = results.filter((item) => item.status === "FAIL").length;
-console.log(`Summary: ${passed} passed, ${warned} warnings, ${failed} failed`);
+console.log(`Summary: ${passed} passed, ${warned} warnings, ${failed} failed, ${blocked ? 1 : 0} blocked`);
 if (failed > 0) process.exitCode = 1;
+else if (blocked) process.exitCode = 2;
