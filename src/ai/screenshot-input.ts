@@ -1,6 +1,7 @@
 export const MAX_SCREENSHOT_COUNT = 3;
 export const MAX_SCREENSHOT_BYTES = 2_000_000;
 export const MAX_SCREENSHOT_TOTAL_BYTES = 2_800_000;
+export const MAX_SCREENSHOT_PIXELS = 16_000_000;
 
 export const SCREENSHOT_MIME_TYPES = [
   "image/png",
@@ -27,7 +28,9 @@ export class ScreenshotInputError extends Error {
       | "unsupported_type"
       | "image_too_large"
       | "total_too_large"
-      | "invalid_image_data",
+      | "invalid_image_data"
+      | "image_dimensions_invalid"
+      | "image_dimensions_too_large",
     message: string,
   ) {
     super(message);
@@ -52,6 +55,57 @@ function hasSignature(mimeType: ScreenshotMimeType, bytes: Uint8Array): boolean 
     bytes[2] === 0x46 && bytes[3] === 0x46 &&
     bytes[8] === 0x57 && bytes[9] === 0x45 &&
     bytes[10] === 0x42 && bytes[11] === 0x50;
+}
+
+interface ImageDimensions { width: number; height: number }
+
+function readUint24LE(bytes: Uint8Array, offset: number): number {
+  return bytes[offset]! | (bytes[offset + 1]! << 8) | (bytes[offset + 2]! << 16);
+}
+
+function imageDimensions(mimeType: ScreenshotMimeType, bytes: Uint8Array): ImageDimensions | null {
+  if (mimeType === "image/png") {
+    if (bytes.length < 24 || bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
+  }
+  if (mimeType === "image/jpeg") {
+    let offset = 2;
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xff) return null;
+      while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+      if (offset >= bytes.length) return null;
+      const marker = bytes[offset++]!;
+      if (marker === 0xd9 || marker === 0xda) return null;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > bytes.length) return null;
+      const length = (bytes[offset]! << 8) | bytes[offset + 1]!;
+      if (length < 2 || offset + length > bytes.length) return null;
+      const isFrame = [0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker);
+      if (isFrame) {
+        if (length < 7) return null;
+        return { height: (bytes[offset + 3]! << 8) | bytes[offset + 4]!, width: (bytes[offset + 5]! << 8) | bytes[offset + 6]! };
+      }
+      offset += length;
+    }
+    return null;
+  }
+  if (bytes.length < 16) return null;
+  const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+  if (chunk === "VP8X") {
+    if (bytes.length < 30) return null;
+    return { width: readUint24LE(bytes, 24) + 1, height: readUint24LE(bytes, 27) + 1 };
+  }
+  if (chunk === "VP8L") {
+    if (bytes.length < 25 || bytes[20] !== 0x2f) return null;
+    const b1=bytes[21]!, b2=bytes[22]!, b3=bytes[23]!, b4=bytes[24]!;
+    return { width: 1 + (((b2 & 0x3f) << 8) | b1), height: 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | (b2 >> 6)) };
+  }
+  if (chunk === "VP8 ") {
+    if (bytes.length < 30 || bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return null;
+    return { width: ((bytes[27]! << 8) | bytes[26]!) & 0x3fff, height: ((bytes[29]! << 8) | bytes[28]!) & 0x3fff };
+  }
+  return null;
 }
 
 /** Validate decoded screenshot bytes. Client MIME declarations are never trusted alone. */
@@ -110,6 +164,20 @@ export function validateScreenshotImages(
       throw new ScreenshotInputError(
         "invalid_image_data",
         "The screenshot data does not match its declared image type.",
+      );
+    }
+
+    const dimensions = imageDimensions(mimeType, bytes);
+    if (!dimensions || dimensions.width < 1 || dimensions.height < 1) {
+      throw new ScreenshotInputError(
+        "image_dimensions_invalid",
+        "The screenshot image dimensions could not be validated.",
+      );
+    }
+    if (dimensions.width * dimensions.height > MAX_SCREENSHOT_PIXELS) {
+      throw new ScreenshotInputError(
+        "image_dimensions_too_large",
+        "Each screenshot must be 16 megapixels or smaller.",
       );
     }
 
