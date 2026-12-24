@@ -50,6 +50,9 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
       if (sql.includes("SELECT workspace.status")) {
         return { rows: [{ status: "active", repositoryUrl: "https://github.com/acme/project", activeOperationId: null }], rowCount: 1 };
       }
+      if (sql.includes("hasActiveTasks")) {
+        return { rows: [{ hasActiveTasks: false, hasActiveOperations: false, hasPendingApprovals: false }], rowCount: 1 };
+      }
       return { rows: [{ id: workspaceId }], rowCount: 1 };
     });
     mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => Promise<unknown>) =>
@@ -61,10 +64,11 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     const response = await DELETE(makeRequest({ origin }), { params: Promise.resolve({ workspaceId }) });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ workspaceId, status: "archived" });
-    expect(mocks.query).toHaveBeenCalledTimes(3);
+    expect(mocks.query).toHaveBeenCalledTimes(4);
     expect(mocks.query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF workspace, membership, tenant");
-    expect(mocks.query.mock.calls[1]?.[0]).toContain("status = 'archived'");
-    expect(mocks.query.mock.calls[2]?.[0]).toContain("'workspace.archived'");
+    expect(mocks.query.mock.calls[1]?.[0]).toContain("hasActiveTasks");
+    expect(mocks.query.mock.calls[2]?.[0]).toContain("status = 'archived'");
+    expect(mocks.query.mock.calls[3]?.[0]).toContain("'workspace.archived'");
   });
 
   it("allows a native bearer request with no Origin header", async () => {
@@ -94,6 +98,20 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("active operation") });
     expect(mocks.query).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to archive while durable tasks, operations, or approvals remain active", async () => {
+    mocks.query.mockResolvedValueOnce({
+      rows: [{ status: "active", repositoryUrl: "https://github.com/acme/project", activeOperationId: null }],
+      rowCount: 1,
+    }).mockResolvedValueOnce({
+      rows: [{ hasActiveTasks: true, hasActiveOperations: false, hasPendingApprovals: false }],
+      rowCount: 1,
+    });
+    const response = await DELETE(makeRequest({ origin }), { params: Promise.resolve({ workspaceId }) });
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("active operation") });
+    expect(mocks.query).toHaveBeenCalledTimes(2);
   });
 
   it("returns not found for a workspace outside the selected tenant", async () => {
