@@ -165,7 +165,7 @@ describe("isolated OpenCode + Qwen runtime", () => {
     expect(install?.args).toContain(`@opencode/cli@${OPENCODE_QWEN_CLI_VERSION}`);
     const execution = harness.commands.find((command) => command.cmd.endsWith("/.tools/opencode/node_modules/.bin/opencode"));
     expect(execution?.args).toEqual([
-      "run", "--auto", "--format", "json", "--model", OPENCODE_QWEN_MODEL_REFERENCE,
+      "run", "--standalone", "--auto", "--format", "json", "--model", OPENCODE_QWEN_MODEL_REFERENCE,
       "--agent", "build", task.prompt,
     ]);
     expect(execution?.cwd).toBe("/vercel/sandbox/engineering-director/projects/acme/engineering-app");
