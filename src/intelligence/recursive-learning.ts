@@ -382,6 +382,16 @@ export function transitionTrainingExperiment(
   if (validateTrainingExperiment(experiment).length > 0 && next !== "rejected" && next !== "cancelled") {
     return null;
   }
-  if (next === "promoted" || next === "running") return null;
+  if (next === "promoted") return null;
   return { ...experiment, status: next };
+}
+
+export function promoteTrainingExperiment(
+  experiment: TrainingExperiment,
+  evaluation: CandidateEvaluation,
+): TrainingExperiment | null {
+  if (experiment.status !== "evaluating") return null;
+  if (evaluation.candidateId !== experiment.id || evaluation.authorId !== experiment.authorId) return null;
+  if (!canPromoteCandidate(evaluation)) return null;
+  return { ...experiment, status: "promoted" };
 }
