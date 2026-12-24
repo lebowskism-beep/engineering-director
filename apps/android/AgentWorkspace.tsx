@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   StyleSheet,
   Text,
@@ -176,6 +178,8 @@ export function AgentWorkspace(props: Props) {
   const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const transcriptRef = useRef<ScrollView>(null);
+  const followTranscriptRef = useRef(true);
 
   useEffect(() => {
     let active = true;
@@ -292,6 +296,18 @@ export function AgentWorkspace(props: Props) {
         setError("The voice transcript could not be saved securely on this device.");
       });
   }, [props.storage, props.tenantId, props.workspaceId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
+
+  const handleTranscriptScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    followTranscriptRef.current = distanceFromBottom <= 96;
+  }, []);
+
+  const followTranscript = useCallback(() => {
+    if (followTranscriptRef.current) {
+      transcriptRef.current?.scrollToEnd({ animated: false });
+    }
+  }, []);
 
   const consume = useCallback(async (
     response: { stream(): AsyncIterable<SessionStreamEvent> },
@@ -579,7 +595,15 @@ export function AgentWorkspace(props: Props) {
         </Pressable>
       </View>
 
-      <ScrollView style={styles.transcript} contentContainerStyle={styles.transcriptContent}>
+      <ScrollView
+        ref={transcriptRef}
+        style={styles.transcript}
+        contentContainerStyle={styles.transcriptContent}
+        onContentSizeChange={followTranscript}
+        onScroll={handleTranscriptScroll}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+      >
         {lines.length === 0 ? (
           <Text style={styles.empty}>Describe what you want to build, inspect, or fix. The agent will work in the selected workspace.</Text>
         ) : lines.map((line) => (
@@ -596,13 +620,14 @@ export function AgentWorkspace(props: Props) {
         ))}
       </ScrollView>
 
+      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       <NativeInteractionQueue
         interactions={interactions}
         awaitingSettlementIds={awaitingSettlementIds}
         submittingInteractionId={submittingInteractionId}
         onAnswer={answerInteraction}
       />
-      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
       <LiveVoiceControls
         baseUrl={props.baseUrl}
         tenantId={props.tenantId}
@@ -641,7 +666,6 @@ export function AgentWorkspace(props: Props) {
           ))}
         </View>
       ) : null}
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       <View style={styles.screenshotActions}>
         <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
           <Text style={styles.smallButtonText}>Attach screenshots</Text>
@@ -719,18 +743,18 @@ const styles = StyleSheet.create({
   caption: { color: "#788590", fontSize: 11, marginTop: 4 },
   smallButton: { backgroundColor: "#F7F9FA", borderColor: "#D0D9E0", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   smallButtonText: { color: "#40515F", fontSize: 11, fontWeight: "700" },
-  transcript: { maxHeight: 420, minHeight: 130, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#D5DDE3", backgroundColor: "#F8FAFB" },
-  transcriptContent: { paddingVertical: 12, gap: 10 },
+  transcript: { height: 520, minHeight: 260, maxHeight: 600, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#D5DDE3", backgroundColor: "#F8FAFB" },
+  transcriptContent: { paddingVertical: 14, paddingHorizontal: 12, gap: 12, flexGrow: 1 },
   empty: { color: "#788590", fontSize: 13, lineHeight: 20, paddingVertical: 10 },
   message: { backgroundColor: "#FFFFFF", borderColor: "#D5DDE3", borderWidth: 1, borderRadius: 14, padding: 12, shadowColor: "#536879", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.045, shadowRadius: 5, elevation: 1 },
   userMessage: { backgroundColor: "#EDF3F7", borderColor: "#C8D4DE" },
   activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
   messageRole: { color: "#6F879B", fontSize: 9, fontWeight: "900", letterSpacing: 1, marginBottom: 5 },
-  messageText: { color: "#33414D", fontSize: 13, lineHeight: 20 },
+  messageText: { color: "#33414D", fontSize: 15, lineHeight: 23 },
   activityText: { color: "#89949D", fontSize: 11 },
   status: { color: "#788590", fontSize: 11, marginTop: 10 },
   error: { color: "#B64C52", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#C6D0D8", borderWidth: 1, borderRadius: 12, minHeight: 86, maxHeight: 160, padding: 12, marginTop: 12, textAlignVertical: "top", fontSize: 14 },
+  input: { color: "#26333E", backgroundColor: "#FFFFFF", borderColor: "#C6D0D8", borderWidth: 1, borderRadius: 12, minHeight: 104, maxHeight: 190, padding: 14, marginTop: 10, textAlignVertical: "top", fontSize: 15, lineHeight: 22 },
   actions: { flexDirection: "row", gap: 8, marginTop: 10 },
   sendButton: { flex: 1, backgroundColor: "#718BA2", borderColor: "#637D94", borderWidth: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   sendText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
