@@ -128,7 +128,7 @@ export function selectReadyTasks(graph: TaskGraph, maxConcurrent: number): Orche
   const running = graph.tasks.filter((task) => task.status === "running").length;
   const availableSlots = Math.max(0, maxConcurrent - running);
   if (availableSlots === 0) return [];
-  const byId = new Map(graph.tasks.map((task) => [task.id, task]));
+  const byId = new Map<string, OrchestrationTask>(graph.tasks.map((task) => [task.id, task] as const));
   return graph.tasks
     .filter((task) =>
       task.status === "queued" &&
