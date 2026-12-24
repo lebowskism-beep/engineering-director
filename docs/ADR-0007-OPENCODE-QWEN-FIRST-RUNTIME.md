@@ -19,8 +19,9 @@ OpenHands remains an optional future execution boundary. It is not required for 
 - Configured context ceiling: 32,000 tokens.
 - Configured output ceiling: 4,096 tokens.
 - OpenCode build agent step ceiling: 8.
-- Runtime wall-clock ceiling: 5 minutes.
+- OpenCode model-run ceiling: 5 minutes; disposable sandbox ceiling: 10 minutes.
 - Application budget target: $1.00. It is not a hard application or provider spend limit.
+- Cost estimate uses conservative maximum currently listed OpenRouter route rates of $0.24/M input, $1.80/M output, $0.15/M cache read, and $0.24/M cache write. These are estimates, not provider billing records; pricing can change.
 
 The provider credential is the existing dedicated `ED_OPEN_WEIGHT_OPENROUTER_API_KEY`; it is not the general `OPENROUTER_API_KEY`. The credential is injected by the Vercel Sandbox egress firewall transform for `openrouter.ai`. It must never enter the microVM environment, command arguments, files, OpenCode configuration, or model prompt.
 
@@ -49,7 +50,7 @@ Execution requires all of the following server-side settings:
 
 Every user task must also pass Engineering Director's authenticated workspace authorization and explicit task approval. The tool fails closed if any gate is absent. No fallback model/provider is selected.
 
-The $1.00 application budget target is informational, not an enforced spend ceiling. Model context/output limits, step limit, and timeout bound the task but do not establish a hard cost limit. They do not replace the required provider-side hard spend cap. No live sandbox or inference request is authorized by this ADR.
+The $1.00 application budget target is informational, not an enforced spend ceiling. Token usage is reported and cost is estimated using the conservative rates above. Model context/output limits, step limit, and timeout bound the task but do not establish a hard cost limit. They do not replace the required provider-side hard spend cap. No live sandbox or inference request is authorized by this ADR.
 
 ## Implementation status
 
@@ -64,7 +65,7 @@ The foundation currently:
 - Rejects secret-bearing paths and oversized prompts/output/diffs.
 - Stops and deletes the sandbox in a `finally` path.
 
-The first authenticated Eve tool integration now binds the runtime to the selected tenant workspace, checks registered-file provenance and secret paths, renews the durable workspace operation lease during execution, requests explicit task approval, and returns a bounded diff without applying it. Remaining integration work must stream progress, apply only validated results back to the session workspace, and capture provider usage. It must not be declared ready until a real Preview task is completed after the provider-side cap and dedicated key are explicitly configured and approved.
+The first authenticated Eve tool integration now binds the runtime to the selected tenant workspace, checks registered-file provenance and secret paths, renews the durable workspace operation lease during execution, requests explicit task approval, and returns a bounded diff with parsed token usage and a conservative cost estimate without applying it. Remaining integration work must stream progress and apply only validated results back to the session workspace. It must not be declared ready until a real Preview task is completed after the provider-side cap and dedicated key are explicitly configured and approved.
 
 ## Acceptance criteria
 
