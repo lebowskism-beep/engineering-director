@@ -1,6 +1,6 @@
-import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../../src/db/transaction";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../../src/web/tenant-context";
+import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
+import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../src/db/transaction";
+import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 
