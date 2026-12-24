@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createProjectPlan } from "./project-plan.js";
 import { createProjectPlanOrchestrationInput } from "./project-plan-orchestration.js";
+import type { TaskModelPolicy } from "../orchestration/task-graph.js";
 
 const plan = createProjectPlan({
   projectName: "Example",
@@ -16,10 +17,10 @@ const options = {
   planVersion: "plan-v1",
   maxConcurrency: 3,
   modelPolicy: {
-    requiredCapabilities: ["text"] as const,
-    billingClass: "free-only" as const,
-    privacyClass: "project-confidential" as const,
-  },
+    requiredCapabilities: ["text"],
+    billingClass: "free-only",
+    privacyClass: "project-confidential",
+  } satisfies TaskModelPolicy,
 };
 
 describe("createProjectPlanOrchestrationInput", () => {
