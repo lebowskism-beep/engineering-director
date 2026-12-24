@@ -32,7 +32,9 @@ export interface ClaimReadyTasksInput {
   tenantId: string;
   workspaceId: string;
   userSubject: string;
+  workerId: string;
   limit?: number;
+  leaseDurationMs?: number;
 }
 
 export interface TransitionOrchestrationTaskInput {
@@ -43,6 +45,7 @@ export interface TransitionOrchestrationTaskInput {
   userSubject: string;
   expectedStatus: TaskStatus;
   nextStatus: TaskStatus;
+  leaseToken?: string;
   errorCode?: string;
 }
 
@@ -54,11 +57,20 @@ export interface RetryOrchestrationTaskInput {
   userSubject: string;
 }
 
+export interface RecoverExpiredTaskLeasesInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  limit?: number;
+}
+
 export interface DurableOrchestrationStore {
   create(input: CreateOrchestrationInput): Promise<void>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
+  recoverExpiredTaskLeases(input: RecoverExpiredTaskLeasesInput): Promise<string[]>;
 }
 
 interface TaskRow {
@@ -78,6 +90,9 @@ interface TaskRow {
   modelPolicy: OrchestrationTask["modelPolicy"];
   assignedProvider: string | null;
   assignedModel: string | null;
+  leaseOwner: string | null;
+  leaseToken: string | null;
+  leaseExpiresAt: string | null;
 }
 
 const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
@@ -117,6 +132,9 @@ function mapTask(row: TaskRow): OrchestrationTask {
     ...(row.assignedProvider && row.assignedModel
       ? { assignedModel: { provider: row.assignedProvider, model: row.assignedModel } }
       : {}),
+    ...(row.leaseOwner && row.leaseToken && row.leaseExpiresAt
+      ? { lease: { workerId: row.leaseOwner, token: row.leaseToken, expiresAt: row.leaseExpiresAt } }
+      : {}),
   };
 }
 
@@ -143,7 +161,10 @@ const TASK_SELECT = `SELECT
   task.idempotency_key AS "idempotencyKey",
   task.model_policy AS "modelPolicy",
   task.assigned_provider AS "assignedProvider",
-  task.assigned_model AS "assignedModel"
+  task.assigned_model AS "assignedModel",
+  task.lease_owner AS "leaseOwner",
+  task.lease_token::text AS "leaseToken",
+  task.lease_expires_at::text AS "leaseExpiresAt"
 FROM app.agent_tasks AS task`;
 
 async function requireWorkspaceWriteAccess(
@@ -297,9 +318,17 @@ export function createDurableOrchestrationStore(
     async claimReadyTasks(input): Promise<OrchestrationTask[]> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.orchestrationId)) throw new Error("Orchestration ID must be a UUID.");
+      if (typeof input.workerId !== "string" || input.workerId.trim().length < 1 || input.workerId.length > 200 ||
+          /[\u0000-\u001f\u007f]/.test(input.workerId)) {
+        throw new Error("Task claims require a valid worker ID.");
+      }
       const limit = input.limit ?? 2;
+      const leaseDurationMs = input.leaseDurationMs ?? 60_000;
       if (!Number.isInteger(limit) || limit < 1 || limit > 32) {
         throw new RangeError("Task claim limit must be between 1 and 32.");
+      }
+      if (!Number.isInteger(leaseDurationMs) || leaseDurationMs < 1_000 || leaseDurationMs > 900_000) {
+        throw new RangeError("Task lease duration must be between 1000 and 900000 milliseconds.");
       }
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
@@ -377,6 +406,9 @@ export function createDurableOrchestrationStore(
            SET status = 'running',
                attempt_count = attempt_count + 1,
                started_at = COALESCE(started_at, now()),
+               lease_owner = $5,
+               lease_token = gen_random_uuid(),
+               lease_expires_at = now() + ($6::integer * interval '1 millisecond'),
                updated_at = now()
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
              AND orchestration_id = $3::uuid
@@ -384,7 +416,7 @@ export function createDurableOrchestrationStore(
              AND status = 'ready'
              AND attempt_count < max_attempts
            RETURNING id::text AS id`,
-          [input.tenantId, input.workspaceId, input.orchestrationId, readyIds],
+          [input.tenantId, input.workspaceId, input.orchestrationId, readyIds, input.workerId, leaseDurationMs],
         );
         const startedIds = started.rows
           .map((row) => (row as { id?: unknown }).id)
@@ -411,6 +443,11 @@ export function createDurableOrchestrationStore(
       if (!isValidTenantId(input.orchestrationId) || !isValidTenantId(input.taskId)) {
         throw new Error("Task and orchestration IDs must be UUIDs.");
       }
+      if (input.expectedStatus === "running" &&
+          (typeof input.leaseToken !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.leaseToken))) {
+        throw new Error("Running task transitions require the current lease token.");
+      }
+      if (input.nextStatus === "running" || input.nextStatus === "ready") return null;
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
         const selected = await client.query(
@@ -435,16 +472,22 @@ export function createDurableOrchestrationStore(
            SET status = $5,
                attempt_count = $6,
                error_code = $7,
+               lease_owner = NULL,
+               lease_token = NULL,
+               lease_expires_at = NULL,
                started_at = CASE WHEN $5 = 'running' THEN now() ELSE started_at END,
                completed_at = CASE WHEN $8 THEN now() ELSE NULL END,
                updated_at = now()
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
              AND orchestration_id = $3::uuid AND id = $4::uuid
              AND status = $9
+             AND ($10::uuid IS NULL OR lease_token = $10::uuid)
+             AND (status <> 'running' OR lease_expires_at > now())
            RETURNING id`,
           [
             input.tenantId, input.workspaceId, input.orchestrationId, input.taskId,
             updated.status, updated.attemptCount, input.errorCode ?? null, completed, current.status,
+            input.leaseToken ?? null,
           ],
         );
         if (changed.rowCount !== 1) return null;
@@ -473,7 +516,8 @@ export function createDurableOrchestrationStore(
         if (!updated) return null;
         const changed = await client.query(
           `UPDATE app.agent_tasks
-           SET status = 'queued', completed_at = NULL, error_code = NULL, updated_at = now()
+           SET status = 'queued', completed_at = NULL, error_code = NULL,
+               lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, updated_at = now()
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
              AND orchestration_id = $3::uuid AND id = $4::uuid
              AND status IN ('failed', 'timed-out')`,
@@ -482,6 +526,48 @@ export function createDurableOrchestrationStore(
         if (changed.rowCount !== 1) return null;
         await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
         return updated;
+      });
+    },
+
+    async recoverExpiredTaskLeases(input): Promise<string[]> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) throw new Error("Orchestration ID must be a UUID.");
+      const limit = input.limit ?? 50;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+        throw new RangeError("Lease recovery limit must be between 1 and 500.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const recovered = await client.query(
+          `WITH expired AS (
+             SELECT id
+             FROM app.agent_tasks
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+               AND orchestration_id = $3::uuid
+               AND status = 'running' AND lease_expires_at <= now()
+             ORDER BY lease_expires_at ASC, id ASC
+             LIMIT $4
+             FOR UPDATE SKIP LOCKED
+           )
+           UPDATE app.agent_tasks AS task
+           SET status = 'timed-out',
+               error_code = 'lease_expired',
+               lease_owner = NULL,
+               lease_token = NULL,
+               lease_expires_at = NULL,
+               completed_at = now(),
+               updated_at = now()
+           FROM expired
+           WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
+             AND task.orchestration_id = $3::uuid AND task.id = expired.id
+           RETURNING task.id::text AS id`,
+          [input.tenantId, input.workspaceId, input.orchestrationId, limit],
+        );
+        const ids = recovered.rows
+          .map((row) => (row as { id?: unknown }).id)
+          .filter((id): id is string => typeof id === "string");
+        await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, input.orchestrationId);
+        return ids;
       });
     },
   };
