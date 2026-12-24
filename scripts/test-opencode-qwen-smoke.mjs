@@ -126,6 +126,7 @@ try {
 
   const run = spawnSync("opencode", [
     "run",
+    "--standalone",
     "--auto",
     "--format",
     "json",
