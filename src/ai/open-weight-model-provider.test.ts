@@ -10,14 +10,14 @@ import {
 describe("hosted open-weight agent model provider", () => {
   it("is disabled unless explicitly enabled", () => {
     expect(() => createOpenWeightAgentModelSelection({
-      OPENROUTER_API_KEY: "test-key",
+      ED_OPEN_WEIGHT_OPENROUTER_API_KEY: "test-key",
     })).toThrow(/disabled/);
   });
 
   it("selects the pinned Qwen model through the fixed OpenRouter endpoint", () => {
     const selection = createOpenWeightAgentModelSelection({
       ED_OPEN_WEIGHT_MODEL_ENABLED: "true",
-      OPENROUTER_API_KEY: "test-key",
+      ED_OPEN_WEIGHT_OPENROUTER_API_KEY: "test-key",
     });
 
     expect(selection.model.provider).toBe("openrouter-open-weight.chat");
@@ -29,11 +29,11 @@ describe("hosted open-weight agent model provider", () => {
   it("rejects missing or malformed server credentials", () => {
     expect(() => createOpenWeightAgentModelSelection({
       ED_OPEN_WEIGHT_MODEL_ENABLED: "true",
-    })).toThrow(/OPENROUTER_API_KEY/);
+    })).toThrow(/ED_OPEN_WEIGHT_OPENROUTER_API_KEY/);
     expect(() => createOpenWeightAgentModelSelection({
       ED_OPEN_WEIGHT_MODEL_ENABLED: "true",
-      OPENROUTER_API_KEY: "bad\nkey",
-    })).toThrow(/OPENROUTER_API_KEY/);
+      ED_OPEN_WEIGHT_OPENROUTER_API_KEY: "bad\nkey",
+    })).toThrow(/ED_OPEN_WEIGHT_OPENROUTER_API_KEY/);
   });
 
   it("keeps the API key on the fixed HTTPS provider endpoint and supports tool calls", async () => {
@@ -65,7 +65,7 @@ describe("hosted open-weight agent model provider", () => {
     });
     const selection = createOpenWeightAgentModelSelection({
       ED_OPEN_WEIGHT_MODEL_ENABLED: "true",
-      OPENROUTER_API_KEY: "test-key",
+      ED_OPEN_WEIGHT_OPENROUTER_API_KEY: "test-key",
     }, fetch);
     const execute = vi.fn(async ({ path }: { path: string }) => ({ path, inspected: true }));
     const result = await generateText({
