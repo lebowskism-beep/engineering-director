@@ -61,6 +61,10 @@ describe("createProjectPlanOrchestrationInput", () => {
       task.modelPolicy.billingClass === "free-only" &&
       task.modelPolicy.privacyClass === "project-confidential",
     )).toBe(true);
+    expect(input.tasks.every((task) =>
+      task.acceptanceCriteria.includes("Plan safety gate: Do not deploy") &&
+      task.acceptanceCriteria.includes("Plan safety gate: No production deployment without explicit human authorization."),
+    )).toBe(true);
     expect(new Set(input.tasks.map((task) => task.idempotencyKey)).size).toBe(input.tasks.length);
   });
 
@@ -89,6 +93,12 @@ describe("createProjectPlanOrchestrationInput", () => {
       ...options,
       idFactory: () => sequence++ === 0 ? duplicateId : duplicateId,
     })).toThrow("Orchestration and task identifiers must be unique UUIDs.");
+  });
+
+  it("rejects malformed project-plan safety gates", () => {
+    const invalidPlan = { ...plan, safetyGates: ["", "x".repeat(1001)] };
+    expect(() => createProjectPlanOrchestrationInput(invalidPlan, options))
+      .toThrow("Project-plan safety gates must be non-empty, bounded strings.");
   });
 
   it("rejects empty phase acceptance criteria", () => {
