@@ -78,6 +78,23 @@ describe("Neon workspace object storage", () => {
     expect(storageError.message).not.toContain("secret provider detail");
   });
 
+  it("cancels provider error responses after the diagnostic byte limit", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("<Error><Code>SlowDown</Code></Error>" + "x".repeat(16_384)));
+      },
+      cancel() { cancelled = true; },
+    });
+    const fetchMock = vi.fn(async () => new Response(stream, { status: 503 }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("bounded error test");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const error = await storage.putArchive({ objectKey: objectKeyFor(body), body, sha256: digest }).catch((value: unknown) => value);
+    expect(error).toMatchObject({ status: 503, s3Code: "SlowDown" });
+    expect(cancelled).toBe(true);
+  });
+
   it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {
     expect(() => createNeonObjectStorage({
       ...config,
