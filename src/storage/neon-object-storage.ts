@@ -83,15 +83,21 @@ function signRequest(input: {
   accessKeyId: string;
   secretAccessKey: string;
   payloadHash: string;
+  contentType?: string;
   now: Date;
 }): Record<string, string> {
-  const amzDate = input.now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const amzDate = input.now.toISOString().replace(/[:-]|\\.\\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
-  const canonicalHeaders =
-    `host:${input.url.host.toLowerCase()}\n` +
-    `x-amz-content-sha256:${input.payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalHeaderEntries = [
+    ...(input.contentType ? [["content-type", input.contentType] as const] : []),
+    ["host", input.url.host.toLowerCase()] as const,
+    ["x-amz-content-sha256", input.payloadHash] as const,
+    ["x-amz-date", amzDate] as const,
+  ];
+  const canonicalHeaders = canonicalHeaderEntries
+    .map(([name, value]) => `${name}:${value}\\n`)
+    .join("");
+  const signedHeaders = canonicalHeaderEntries.map(([name]) => name).join(";");
   const canonicalRequest = [
     input.method,
     input.url.pathname,
@@ -99,14 +105,14 @@ function signRequest(input: {
     canonicalHeaders,
     signedHeaders,
     input.payloadHash,
-  ].join("\n");
+  ].join("\\n");
   const scope = `${dateStamp}/${input.region}/s3/aws4_request`;
   const stringToSign = [
     "AWS4-HMAC-SHA256",
     amzDate,
     scope,
     sha256(Buffer.from(canonicalRequest, "utf8")),
-  ].join("\n");
+  ].join("\\n");
   const dateKey = hmac(`AWS4${input.secretAccessKey}`, dateStamp);
   const regionKey = hmac(dateKey, input.region);
   const serviceKey = hmac(regionKey, "s3");
@@ -116,6 +122,7 @@ function signRequest(input: {
     .digest("hex");
 
   return {
+    ...(input.contentType ? { "content-type": input.contentType } : {}),
     "x-amz-content-sha256": input.payloadHash,
     "x-amz-date": amzDate,
     authorization:
