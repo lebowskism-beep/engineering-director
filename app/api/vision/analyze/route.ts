@@ -205,10 +205,13 @@ export async function POST(request: Request): Promise<Response> {
   const configuredModel = process.env.ED_LOCAL_MODEL_ID;
   const configuredContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
   if (
-    process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
-    !configuredBaseUrl ||
-    !configuredModel ||
-    !configuredContextWindow
+    process.env.ED_OPEN_WEIGHT_VISION_ENABLED !== "true" &&
+    (
+      process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
+      !configuredBaseUrl ||
+      !configuredModel ||
+      !configuredContextWindow
+    )
   ) {
     return privateJson({
       error: "The local vision model is not configured on this server. No hosted provider was contacted.",
