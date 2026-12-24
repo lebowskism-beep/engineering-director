@@ -77,6 +77,14 @@ jobs:
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
 
+      - name: Verify APK embeds the JavaScript bundle
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
+          bundle_bytes=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
+          test "$bundle_bytes" -gt 0
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
