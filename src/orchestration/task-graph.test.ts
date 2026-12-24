@@ -6,6 +6,7 @@ import {
   taskAttemptIdempotencyKey,
   transitionTask,
   validateTaskGraph,
+  type ModelCandidate,
   type OrchestrationTask,
   type TaskGraph,
 } from "./task-graph.js";
@@ -119,12 +120,12 @@ describe("dependency-aware task orchestration", () => {
 
   it("enforces capability, privacy, latency, and free-only billing constraints", () => {
     const policy = task("a").modelPolicy;
-    const freeModel = {
+    const freeModel: ModelCandidate = {
       provider: "groq",
       model: "openai/gpt-oss-120b",
-      capabilities: ["text", "tools"] as const,
+      capabilities: ["text", "tools"],
       billing: "free" as const,
-      privacyClasses: ["public", "project-confidential"] as const,
+      privacyClasses: ["public", "project-confidential"],
       estimatedLatencyMs: 900,
     };
     expect(isModelCompatibleWithPolicy(freeModel, policy)).toBe(true);
