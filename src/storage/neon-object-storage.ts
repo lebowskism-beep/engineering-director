@@ -217,6 +217,7 @@ export function createNeonObjectStorage(
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       payloadHash,
+      ...(body ? { contentType: "application/gzip" } : {}),
       now: now(),
     });
     if (body) headers["content-type"] = "application/gzip";
