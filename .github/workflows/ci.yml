@@ -92,6 +92,10 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Install pinned OpenCode CLI for non-billable protocol smoke test
+        run: npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.6.7
+      - name: Verify OpenCode CLI against a local mock Qwen endpoint
+        run: node scripts/test-opencode-qwen-smoke.mjs
       - name: Build Eve/Nitro application
         run: pnpm exec eve build --skip-sandbox-prewarm
         env:
