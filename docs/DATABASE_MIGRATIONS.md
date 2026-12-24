@@ -51,7 +51,7 @@ Composite foreign keys bind workspace, session, approval, operation, and members
 
 ## Sprites exec recovery registry
 
-Migrations `0004_sprites_exec_registry.sql` through `0009_sprites_exec_termination_outbox.sql` define tenant-scoped Sprites process identity, lifecycle state, output offset, attach lease, quota, retention, and durable termination intents. They deliberately do not store command text, environment values, stdout/stderr payloads, credentials, or customer files. These migrations are committed but have not been applied to Neon.
+Migrations `0004_sprites_exec_registry.sql` through `0009_sprites_exec_termination_outbox.sql` define tenant-scoped Sprites process identity, lifecycle state, output offset, attach lease, quota, retention, and durable termination intents. They deliberately do not store command text, environment values, stdout/stderr payloads, credentials, or customer files. These migrations were applied to the legacy `main` branch in the incident described above, but have not been applied to the intended isolated Preview branch.
 
 The schema alone does not implement atomic claims or offset advancement. A repository adapter must use version-checked SQL updates/transactions and must bind every lookup to the verified tenant and Eve session. Do not use this table as a reason to claim process recovery is complete.
 
