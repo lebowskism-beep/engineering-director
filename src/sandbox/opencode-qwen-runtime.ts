@@ -41,6 +41,16 @@ export interface OpenCodeQwenTaskInput {
   signal?: AbortSignal;
 }
 
+export interface OpenCodeQwenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  estimatedCostUsd: number;
+  steps: number;
+}
+
 export interface OpenCodeQwenTaskResult {
   engine: "opencode";
   provider: "openrouter";
@@ -50,6 +60,7 @@ export interface OpenCodeQwenTaskResult {
   exitCode: number;
   output: string;
   stderr: string;
+  usage: OpenCodeQwenUsage;
   diff: string;
   durationLimitMs: number;
   applicationBudgetTargetUsd: number;
@@ -135,9 +146,17 @@ export function createOpenCodeQwenConfig(): Record<string, unknown> {
           [OPENCODE_QWEN_MODEL_ID]: {
             name: "Qwen 3.5 35B A3B",
             modelID: OPEN_WEIGHT_AGENT_MODEL_ID,
+            capabilities: { tools: true, input: ["text"], output: ["text"] },
             limit: {
               context: 32_000,
               output: 4_096,
+            },
+            // Conservative ceiling across the providers currently listed by OpenRouter.
+            // The provider-side spend cap remains the actual hard limit.
+            cost: {
+              input: 0.24,
+              output: 1.8,
+              cache: { read: 0.15, write: 0.24 },
             },
           },
         },
@@ -224,6 +243,68 @@ function validateTask(input: OpenCodeQwenTaskInput): void {
     workspaceRevision: input.workspaceRevision,
     files: input.files,
   });
+}
+
+export function parseOpenCodeQwenUsage(output: string): OpenCodeQwenUsage {
+  const usage: OpenCodeQwenUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cachedInputTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: 0,
+    steps: 0,
+  };
+  for (const line of output.split("\\n")) {
+    if (!line.trim()) continue;
+    let event: unknown;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      throw new OpenCodeQwenRuntimeError("OpenCode emitted an invalid JSONL event; usage cannot be verified.");
+    }
+    if (typeof event !== "object" || event === null || !("type" in event) || event.type !== "step_finish") {
+      continue;
+    }
+    const part = "part" in event && typeof event.part === "object" && event.part !== null
+      ? event.part as Record<string, unknown>
+      : undefined;
+    const tokens = part?.tokens && typeof part.tokens === "object"
+      ? part.tokens as Record<string, unknown>
+      : undefined;
+    const cache = tokens?.cache && typeof tokens.cache === "object"
+      ? tokens.cache as Record<string, unknown>
+      : {};
+    const values = {
+      input: tokens?.input,
+      output: tokens?.output,
+      reasoning: tokens?.reasoning ?? 0,
+      cacheRead: cache.read ?? 0,
+      cacheWrite: cache.write ?? 0,
+      cost: part?.cost,
+    };
+    if (
+      !Number.isSafeInteger(values.input) || (values.input as number) < 0 ||
+      !Number.isSafeInteger(values.output) || (values.output as number) < 0 ||
+      !Number.isSafeInteger(values.reasoning) || (values.reasoning as number) < 0 ||
+      !Number.isSafeInteger(values.cacheRead) || (values.cacheRead as number) < 0 ||
+      !Number.isSafeInteger(values.cacheWrite) || (values.cacheWrite as number) < 0 ||
+      typeof values.cost !== "number" || !Number.isFinite(values.cost) || values.cost < 0
+    ) {
+      throw new OpenCodeQwenRuntimeError("OpenCode returned incomplete token or cost usage; refusing to mark the task complete.");
+    }
+    usage.inputTokens += values.input as number;
+    usage.outputTokens += values.output as number;
+    usage.reasoningTokens += values.reasoning as number;
+    usage.cachedInputTokens += values.cacheRead as number;
+    usage.cacheWriteTokens += values.cacheWrite as number;
+    usage.estimatedCostUsd += values.cost;
+    usage.steps += 1;
+  }
+  if (usage.steps < 1) {
+    throw new OpenCodeQwenRuntimeError("OpenCode returned no completed usage events; task cost cannot be verified.");
+  }
+  return usage;
 }
 
 async function createVercelSandbox(options: {
@@ -369,6 +450,7 @@ export async function runOpenCodeQwenTask(
     });
     const output = await readBounded(execution, "stdout", OPENCODE_QWEN_MAX_OUTPUT_BYTES);
     const stderr = await readBounded(execution, "stderr", 64_000);
+    const usage = parseOpenCodeQwenUsage(output);
 
     const diffResult = await sandbox.runCommand({
       cmd: "bash",
@@ -393,6 +475,7 @@ export async function runOpenCodeQwenTask(
       exitCode: execution.exitCode,
       output,
       stderr,
+      usage,
       diff,
       durationLimitMs: OPENCODE_QWEN_TIMEOUT_MS,
       applicationBudgetTargetUsd: OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
