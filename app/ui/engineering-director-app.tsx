@@ -374,8 +374,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <label className="model-select">
             <span>Model for new sessions</span>
             <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
-              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label} · PAID API</option>)}
             </select>
+            <small className="model-cost-note">All listed models use paid provider API billing. Free local Ollama requires separate self-hosted configuration and is not a selectable entry here.</small>
           </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
