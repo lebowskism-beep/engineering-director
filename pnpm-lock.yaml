@@ -35,6 +35,9 @@ importers:
       just-bash:
         specifier: ^3.6.5
         version: 3.6.5
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       next:
         specifier: 16.5.3
         version: 16.5.3(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -57,6 +60,9 @@ importers:
         specifier: ^4.1.12
         version: 4.6.7
     devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.5
