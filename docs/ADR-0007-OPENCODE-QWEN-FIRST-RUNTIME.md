@@ -75,7 +75,7 @@ The first authenticated Eve tool integration now binds the runtime to the select
 - The sandbox cannot reach any other network host during inference.
 - The task cannot read another tenant's workspace or any application secrets.
 - Push, commit, remote changes, environment-file access, web tools, and external-directory access are hard-denied.
-- Cancellation, timeout, and every failure path stop and delete the microVM.
+- Cancellation, timeout, and every failure path stop the microVM and discard its filesystem.
 - Returned diffs are bounded and tied to the original immutable source commit and workspace revision.
 - Provider usage and spend are captured; the provider-side hard cap is active.
 - No GitHub write, merge, deployment, migration, or production mutation occurs without existing explicit approval.
