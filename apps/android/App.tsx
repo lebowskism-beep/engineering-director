@@ -26,7 +26,7 @@ import {
 } from "../../src/mobile/api-client";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
 import { AgentWorkspace } from "./AgentWorkspace";
-import { withTimeout } from "../../src/mobile/session-restore.js";
+import { withTimeout } from "../../src/mobile/session-restore";
 
 WebBrowser.maybeCompleteAuthSession();
 
