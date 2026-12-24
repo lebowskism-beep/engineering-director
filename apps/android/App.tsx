@@ -26,6 +26,7 @@ import {
 } from "../../src/mobile/api-client";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
 import { AgentWorkspace } from "./AgentWorkspace";
+import { withTimeout, SessionRestoreTimeoutError } from "../../src/mobile/session-restore.js";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -196,17 +197,21 @@ export default function App() {
       }
       let token: string | null;
       try {
-        token = await authClient.getAccessToken();
+        token = await withTimeout(authClient.getAccessToken(), 8_000, "Session restoration timed out. Check your connection and retry.");
       } catch (caught) {
         if (active) {
           setError(messageFor(caught));
-          let hasSavedSession = false;
-          try {
-            hasSavedSession = await authClient.hasSession();
-          } catch {
-            // Keep the original restoration error; secure-store failures are not treated as a valid session.
+          if (caught instanceof SessionRestoreTimeoutError) {
+            setScreen("session-error");
+          } else {
+            let hasSavedSession = false;
+            try {
+              hasSavedSession = await withTimeout(authClient.hasSession(), 3_000, "Saved-session check timed out.");
+            } catch {
+              // Keep the original restoration error.
+            }
+            setScreen(hasSavedSession ? "session-error" : "signed-out");
           }
-          setScreen(hasSavedSession ? "session-error" : "signed-out");
         }
         return;
       }
@@ -236,7 +241,7 @@ export default function App() {
     setError(null);
     setNotice(null);
     try {
-      const token = await authClient.getAccessToken();
+      const token = await withTimeout(authClient.getAccessToken(), 8_000, "Session restoration timed out. Check your connection and retry.");
       if (!token) {
         setScreen("signed-out");
         setNotice("Your saved sign-in has expired. Sign in again to continue.");
