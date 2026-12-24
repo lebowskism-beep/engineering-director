@@ -9,6 +9,7 @@ import {
   resolveAgentModelRoutingMode,
 } from "./lib/direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../src/ai/local-model-provider.js";
+import { hasActivePaidModelSubscription } from "../src/ai/paid-model-entitlement.js";
 
 export default defineAgent({
   model: defineDynamic(async (ctx) => {
@@ -25,6 +26,9 @@ export default defineAgent({
     const routingMode = resolveAgentModelRoutingMode();
     if (routingMode === "local") {
       return createVerifiedLocalAgentModelSelection();
+    }
+    if (!hasActivePaidModelSubscription()) {
+      throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
     }
     if (routingMode === "direct") {
       return createDirectAgentModelSelection(modelId);
