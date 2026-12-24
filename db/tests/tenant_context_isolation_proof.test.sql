@@ -114,9 +114,9 @@ BEGIN
   END IF;
 
   context_claims := payload_text::jsonb;
-  IF jsonb_typeof(context_claims) <> 'object'
-     OR context_claims->>'v' <> '1'
-     OR context_claims->>'aud' <> 'engineering-director-db'
+  IF jsonb_typeof(context_claims) IS DISTINCT FROM 'object'
+     OR context_claims->>'v' IS DISTINCT FROM '1'
+     OR context_claims->>'aud' IS DISTINCT FROM 'engineering-director-db'
      OR context_claims->>'sub' IS NULL
      OR length(context_claims->>'sub') NOT BETWEEN 1 AND 255
      OR context_claims->>'tenant' IS NULL
@@ -126,7 +126,8 @@ BEGIN
 
   issued_at := (context_claims->>'iat')::bigint;
   expires_at := (context_claims->>'exp')::bigint;
-  IF issued_at > extract(epoch FROM statement_timestamp())::bigint + 30
+  IF issued_at IS NULL OR expires_at IS NULL
+     OR issued_at > extract(epoch FROM statement_timestamp())::bigint + 30
      OR expires_at <= extract(epoch FROM statement_timestamp())::bigint
      OR expires_at <= issued_at
      OR expires_at - issued_at > 300 THEN
