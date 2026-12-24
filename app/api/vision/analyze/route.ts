@@ -199,14 +199,7 @@ export async function POST(request: Request): Promise<Response> {
     return privateJson({ error: "A screenshot attachment is invalid." }, 400);
   }
 
-  // Image interpretation must never silently fall back to a metered provider.
-  if (process.env.ENGINEERING_DIRECT_MODEL_ROUTING !== "local") {
-    return privateJson({
-      error: "Screenshot analysis is not configured. A local vision-capable Ollama model must be enabled. No hosted provider was contacted.",
-      code: "local_vision_unavailable",
-    }, 503);
-  }
-
+  // Vision uses only the explicitly configured local Ollama model, independently of the text-agent route.
   const configuredBaseUrl = process.env.ED_LOCAL_MODEL_BASE_URL;
   const configuredModel = process.env.ED_LOCAL_MODEL_ID;
   const configuredContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
