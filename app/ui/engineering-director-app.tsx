@@ -265,13 +265,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
+  const [paidModelsEnabled, setPaidModelsEnabled] = useState(false);
   const [modelError, setModelError] = useState("");
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ modelId: string }>("/api/preferences/model")
+    apiRequest<{ modelId: string; paidModelsEnabled: boolean }>("/api/preferences/model")
       .then((result) => {
-        if (active && isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+        if (!active) return;
+        setPaidModelsEnabled(result.paidModelsEnabled === true);
+        if (isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
       })
       .catch((reason) => {
         if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
@@ -280,7 +283,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   }, []);
 
   async function updateModelPreference(value: string) {
-    if (!isSupportedAgentModel(value) || modelSaving) return;
+    if (!isSupportedAgentModel(value) || modelSaving || !paidModelsEnabled) return;
     const previous = modelId;
     setModelId(value);
     setModelSaving(true);
@@ -374,9 +377,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <label className="model-select">
             <span>Model for new sessions</span>
             <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
-              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label} · PAID API</option>)}
+              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id} disabled={!paidModelsEnabled}>{model.label} · PAID · {paidModelsEnabled ? "ACTIVE" : "SUBSCRIPTION REQUIRED"}</option>)}
             </select>
-            <small className="model-cost-note">All listed models use paid provider API billing. Free local Ollama requires separate self-hosted configuration and is not a selectable entry here.</small>
+            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."} Free local Ollama requires separate self-hosted configuration.</small>
           </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
