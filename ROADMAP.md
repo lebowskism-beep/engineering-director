@@ -22,7 +22,48 @@ This section supersedes older aspirational and historical checklist entries belo
 - [ ] Complete independent security review, dependency/license review, release packaging, and a release-readiness report that identifies any remaining limitations.
 - [ ] Run end-to-end acceptance against an authorized Preview environment. Deployment is permitted only after provider usage and free-tier limits are checked; where live credentials, physical hardware, or account authorization are unavailable, record the gate as blocked rather than inferred complete.
 
-## Current verified checkpoint
+## Lean release cutline
+
+The release is a dependable engineering workflow, not a showcase of every experimental subsystem. This cutline supersedes older aspirational checklist items below when they conflict.
+
+### Release-critical
+1. Browser and Android clients with authenticated session lifecycle, tenant/workspace authorization, and reliable reconnect.
+2. Core Eve coding workflow: repository inspection, planning, tool execution, streaming, cancellation, approvals, and recoverable task state.
+3. Secure screenshot input in both clients. The browser and Android attachment flows and the authenticated local-vision route are implemented and covered by automated tests. A real configured local vision-model end-to-end run is still required.
+4. Tenant isolation, authorization/revocation, bounded execution, auditability, and approval enforcement.
+5. Free-by-default/self-hosted operation, durable persistence, backup/restore, and a tested private Android distribution path.
+6. Independent security/dependency review and evidence-based release report.
+
+### Explicitly deferred or cut from this release
+- Public app-store publication and store-review work: cut; distribute privately.
+- Unreal and Godot integrations: post-release.
+- Voice and speech interfaces: optional experiments, off by default, not release gates. Remove them if they materially increase build, privacy, or operational risk.
+- Multi-agent teams, committee review, and elaborate market bidding: defer. First complete reliable single-agent assignment and outcome measurement.
+- Fine-tuning, LoRA/QLoRA, distillation, and training jobs: retain governance and experiment contracts; defer execution until a measurable benchmark/use case and verified non-billable compute exist.
+- Vector/semantic search: defer until lexical retrieval is measured and shown insufficient.
+- Sprites execution: opt-in prototype only; no customer workloads until provider conformance, isolation, interruption recovery, and live security tests pass.
+- Optional paid providers, hosted vision, paid infrastructure, and quota upgrades: not part of the default release; no activation without separate cost approval.
+
+### Completion order
+1. Close authentication, tenant/workspace, session-resume, cancellation, and approval E2E gaps.
+2. Close durable execution side-effect, recovery, quota, and orphan-cleanup gaps.
+3. Run browser and Android screenshot-flow tests, then a real local vision-model acceptance test.
+4. Complete self-hosted database/object-storage wiring, migration review, backup/restore, and authorized Preview acceptance.
+5. Complete physical-device acceptance, App Link, protected signing, private-distribution procedures, independent security/dependency review, and release report.
+
+Do not remove security, privacy, tenant isolation, evidence provenance, cost controls, or recovery safeguards to shorten the schedule. If a deferred feature blocks a core milestone, disable or remove that feature rather than weakening a release-critical boundary.
+
+## Current continuation checkpoint (2026-12-24)
+
+- Branch head: `aef3923e78a38e1bf250c52b50b8f374750d9c3a`.
+- PR #31 is open and draft. Its head matches the branch. It remains unmerged.
+- Platform CI run [51620828520](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828520) passed on this exact head.
+- Android CI run [51620828724](https://github.com/lebowskism-beep/engineering-director/actions/runs/51620828724) passed on this exact head, including the Android job. This is CI/debug-build evidence, not physical-device acceptance or release-signing evidence.
+- Browser and Android screenshot selection, preview/removal, authenticated upload, tenant/workspace authorization, local vision capability checks, and delivery of image-derived evidence into Eve are present in source. Route and input validation tests exist. Real local-model end-to-end verification remains outstanding.
+- The Neon Preview branch has not had application migrations applied. Vercel Preview environment variables are not configured. Object storage exists but has not been exercised by application upload/read-back. No Preview deployment, storage write, or production change is authorized by this checkpoint.
+- The prior checkpoint below is historical and must not be used as current branch or CI evidence.
+
+## Historical verified checkpoint (superseded by 2026-12-24 checkpoint)
 
 - Current continuation branch: `feat/android-native-client-final`; latest application-code verification head: `b4edc3646f7ccf3cff27a09f156050f0b15f7d4e`. Documentation-only follow-up commit `ab815cb2947d6db9a96efb664959f2e509679913` corrects the Preview migration state in `TESTING.md`; its CI is pending. PR #31 remains open, draft, and unmerged. PR #29 is superseded; PR #26 remains the draft parent; PR #30 is deferred post-release.
 - Platform CI [run 51461578901](https://github.com/lebowskism-beep/engineering-director/actions/runs/51461578901) passed on application-code head `b4edc3646f7ccf3cff27a09f156050f0b15f7d4e`, including TypeScript, unit tests, PostgreSQL schema/migration checks, Next.js/Eve builds, self-hosted OAuth build, application smoke test, durable Postgres Workflow evaluation, and process-restart recovery.
