@@ -100,16 +100,21 @@ function canonicalRecord(record: SnapshotSourceRecord): string {
 }
 
 function validRecord(record: SnapshotSourceRecord, tenantId: string, projectId: string): boolean {
-  return typeof record.id === "string" && record.id.trim().length > 0 &&
+  return record !== null && typeof record === "object" &&
+    typeof record.id === "string" && record.id.trim().length > 0 &&
     record.tenantId === tenantId && record.projectId === projectId &&
     ["project_memory", "architecture_decision", "task_outcome", "code_change", "test_evidence", "operational_event"].includes(record.kind) &&
-    Number.isFinite(Date.parse(record.observedAt));
+    typeof record.observedAt === "string" && Number.isFinite(Date.parse(record.observedAt));
 }
 
 export function createKnowledgeSnapshot(input: CreateKnowledgeSnapshotInput): KnowledgeSnapshot {
   const maxRecords = input.maxRecords ?? DEFAULT_MAX_RECORDS;
   const maxBytes = input.maxBytes ?? DEFAULT_MAX_BYTES;
-  if (!input.snapshotId.trim() || !input.tenantId.trim() || !input.projectId.trim()) {
+  if (
+    typeof input.snapshotId !== "string" || !input.snapshotId.trim() ||
+    typeof input.tenantId !== "string" || !input.tenantId.trim() ||
+    typeof input.projectId !== "string" || !input.projectId.trim()
+  ) {
     throw new Error("snapshot_identity_and_scope_required");
   }
   if (!Number.isFinite(Date.parse(input.createdAt))) throw new Error("invalid_snapshot_created_at");
@@ -123,18 +128,28 @@ export function createKnowledgeSnapshot(input: CreateKnowledgeSnapshotInput): Kn
     throw new Error("snapshot_record_count_out_of_range");
   }
 
-  const records = [...input.records].sort((a, b) => a.id.localeCompare(b.id));
-  const ids = new Set<string>();
+  const records = [...input.records];
   for (const record of records) {
     if (!validRecord(record, input.tenantId, input.projectId)) {
       throw new Error("snapshot_record_invalid_or_out_of_scope");
     }
+  }
+  records.sort((a, b) => a.id.localeCompare(b.id));
+  const ids = new Set<string>();
+  for (const record of records) {
     if (ids.has(record.id)) throw new Error("snapshot_duplicate_record_id");
     ids.add(record.id);
   }
 
   const jsonl = records.map(canonicalRecord).join("\n") + "\n";
   if (Buffer.byteLength(jsonl, "utf8") > maxBytes) throw new Error("snapshot_byte_limit_exceeded");
+  if (
+    input.parentSnapshotIds !== undefined &&
+    (!Array.isArray(input.parentSnapshotIds) ||
+      input.parentSnapshotIds.some((id) => typeof id !== "string" || !id.trim()))
+  ) {
+    throw new Error("invalid_parent_snapshot_ids");
+  }
   const manifest: SnapshotManifest = {
     schemaVersion: 1,
     snapshotId: input.snapshotId,
