@@ -19,7 +19,7 @@ describe("Nemotron free hosted agent model provider", () => {
   it("fails closed when the server-side OpenRouter key is missing or malformed", () => {
     expect(() => createNemotronAgentModelSelection({})).toThrow("OPENROUTER_API_KEY");
     expect(() => createNemotronAgentModelSelection({ OPENROUTER_API_KEY: "  " })).toThrow("OPENROUTER_API_KEY");
-    expect(() => createNemotronAgentModelSelection({ OPENROUTER_API_KEY: "bad\\nkey" })).toThrow("OPENROUTER_API_KEY");
+    expect(() => createNemotronAgentModelSelection({ OPENROUTER_API_KEY: "bad\nkey" })).toThrow("OPENROUTER_API_KEY");
   });
 
   it("streams from the fixed :free model and never follows redirects", async () => {
@@ -30,7 +30,7 @@ describe("Nemotron free hosted agent model provider", () => {
           `data: ${JSON.stringify({ id: "nemotron-stream", object: "chat.completion.chunk", created: 1, model: NEMOTRON_AGENT_MODEL_ID, choices: [{ index: 0, delta: { content: "Hello from NVIDIA Nemotron." }, finish_reason: null }] })}`,
           `data: ${JSON.stringify({ id: "nemotron-stream", object: "chat.completion.chunk", created: 1, model: NEMOTRON_AGENT_MODEL_ID, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}`,
           "data: [DONE]", "", "",
-        ].join("\\n\\n"),
+        ].join("\n\n"),
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
