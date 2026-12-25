@@ -131,7 +131,7 @@ describe("run_command", () => {
     expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
   });
 
-  it("blocks revoked or inactive workspace membership before provider access", async () => {
+  it("blocks missing or inactive workspace access before provider access", async () => {
     mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValueOnce(
       new mocks.WorkspaceAccessError(),
     );
@@ -139,6 +139,18 @@ describe("run_command", () => {
 
     await expect(definition.execute({ command: "touch protected.txt" }, ctx))
       .rejects.toThrow("write access");
+    expect(ctx.getSandbox).not.toHaveBeenCalled();
+    expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
+  });
+
+  it("blocks tenant-membership verification failures before provider access", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValueOnce(
+      new Error("The selected tenant membership is no longer active."),
+    );
+    const ctx = context();
+
+    await expect(definition.execute({ command: "touch protected.txt" }, ctx))
+      .rejects.toThrow("selected tenant membership");
     expect(ctx.getSandbox).not.toHaveBeenCalled();
     expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
   });
