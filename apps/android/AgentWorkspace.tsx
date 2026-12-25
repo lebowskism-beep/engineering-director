@@ -874,7 +874,7 @@ export function AgentWorkspace(props: Props) {
           </Pressable>
         </View>
       </View>
-      {busy ? <View style={styles.workingStatus}><Text style={styles.status}>{status}</Text><WorkingDots /></View> : <Text style={styles.status}>{status}</Text>}
+      {busy ? <View style={styles.workingStatus}><Text style={styles.status}>{status.replace(/[.…]+$/, "")}</Text><WorkingDots /></View> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
       <FlatList
@@ -944,7 +944,7 @@ export function AgentWorkspace(props: Props) {
         />
         <View style={styles.composerActions}>
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
-            <Text style={styles.sendText}>{busy ? "Working…" : "Send"}</Text>
+            <Text style={styles.sendText}>{busy ? "Working" : "Send"}</Text>
           </Pressable>
           {busy ? (
             <Pressable accessibilityRole="button" disabled={!sessionId} onPress={() => void cancel()} style={[styles.cancelButton, !sessionId && styles.disabled]}>
