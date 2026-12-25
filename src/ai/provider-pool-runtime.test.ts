@@ -73,7 +73,7 @@ describe("provider pool runtime", () => {
     expect(selection.provider).toBe("gemini");
   });
 
-  it("uses Cloudflare only for small tasks that do not need tool calling", () => {
+  it("uses Cloudflare Gemma 4 for small tasks including tool calling", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token" };
     const selection = createProviderPoolModelSelection({
       taskStepId,
@@ -81,13 +81,13 @@ describe("provider pool runtime", () => {
       dataClassification: "public",
       isAuthorizedInternalOwner: false,
       singleOwnerInternalDeployment: false,
-      requiresToolCalling: false,
+      requiresToolCalling: true,
     }, env);
     expect(selection.provider).toBe("cloudflare");
     expect(selection.modelId).toBe("@cf/google/gemma-4-26b-a4b-it");
   });
 
-  it("stops instead of silently selecting a model that cannot call tools", () => {
+  it("keeps Cloudflare eligible for tool tasks because Gemma 4 supports function calling", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token" };
     expect(() => createProviderPoolModelSelection({
       taskStepId,
