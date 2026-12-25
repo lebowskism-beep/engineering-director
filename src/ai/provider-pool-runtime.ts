@@ -1,0 +1,142 @@
+import {
+  FREE_AGENT_MODELS,
+  type FreeAgentModelId,
+} from "./model-catalog.js";
+import {
+  createFreeProviderModelSelection,
+  type FreeProviderEnvironment,
+  type FreeProviderModelSelection,
+  type PoolModelId,
+} from "./free-provider-models.js";
+import {
+  selectProviderPoolRoute,
+  type AgentTaskTier,
+  type DataClassification,
+  type ProviderPoolCandidate,
+  type ProviderPoolId,
+} from "./provider-pool.js";
+import { createGroqAgentModelSelection } from "./groq-model-provider.js";
+
+export interface ProviderPoolEnvironment extends FreeProviderEnvironment {
+  GROQ_API_KEY?: string;
+}
+
+export interface ProviderPoolRuntimeRequest {
+  taskStepId: string;
+  tier: AgentTaskTier;
+  dataClassification: DataClassification;
+  isAuthorizedInternalOwner: boolean;
+  singleOwnerInternalDeployment: boolean;
+  requiresToolCalling: boolean;
+}
+
+export interface ProviderPoolModelSelection {
+  provider: ProviderPoolId;
+  modelId: string;
+  model: FreeProviderModelSelection["model"];
+  modelContextWindowTokens: number;
+  disclosure: string;
+  fallbackIndex: number;
+}
+
+function geminiQuotaConfigured(environment: ProviderPoolEnvironment): boolean {
+  const values = [
+    environment.GEMINI_FLASH_LITE_RPD_CAP,
+    environment.GEMINI_FLASH_LITE_RPM_CAP,
+    environment.GEMINI_FLASH_LITE_TPM_CAP,
+    environment.GEMINI_FLASH_RPD_CAP,
+    environment.GEMINI_FLASH_RPM_CAP,
+    environment.GEMINI_FLASH_TPM_CAP,
+  ];
+  return values.every((value) => typeof value === "string" && /^\d+$/.test(value) && Number(value) > 0);
+}
+
+function candidate(
+  provider: ProviderPoolId,
+  modelId: string,
+  ready: boolean,
+  supportsToolCalling: boolean,
+  internalEvaluationOnly = false,
+): ProviderPoolCandidate {
+  return {
+    provider,
+    modelId,
+    availability: ready ? "ready" : "unavailable",
+    supportsToolCalling,
+    ...(internalEvaluationOnly ? { internalEvaluationOnly: true } : {}),
+  };
+}
+
+function buildCandidates(
+  request: ProviderPoolRuntimeRequest,
+  environment: ProviderPoolEnvironment,
+): ProviderPoolCandidate[] {
+  const groqReady = Boolean(environment.GROQ_API_KEY?.trim());
+  const geminiReady = Boolean(environment.GEMINI_API_KEY?.trim()) && geminiQuotaConfigured(environment);
+  const nvidiaReady = Boolean(environment.NVIDIA_API_KEY?.trim()) &&
+    environment.NVIDIA_INTERNAL_EVALUATION_ENABLED === "true" &&
+    request.isAuthorizedInternalOwner && request.singleOwnerInternalDeployment;
+  const cloudflareReady = Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
+    Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
+
+  const groqModel = request.tier === "small"
+    ? "openai/gpt-oss-20b"
+    : request.tier === "compact"
+      ? "qwen/qwen3.8-27b"
+      : "openai/gpt-oss-120b";
+  const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+  return [
+    candidate("nvidia-nim", "nvidia/nemotron-3.5-lightning-30b-a3b", nvidiaReady, true, true),
+    candidate("gemini", geminiModel, geminiReady, true),
+    candidate("groq", groqModel, groqReady, true),
+    candidate("cloudflare", "@cf/meta/llama-3.2-1b-instruct", cloudflareReady, false),
+  ];
+}
+
+/**
+ * Builds the actual model from the same deterministic policy used in tests.
+ * The returned provider and disclosure must be attached to the task event
+ * stream/UI before generation so a fallback is never silent.
+ */
+export function createProviderPoolModelSelection(
+  request: ProviderPoolRuntimeRequest,
+  environment: ProviderPoolEnvironment = process.env,
+): ProviderPoolModelSelection {
+  const candidates = buildCandidates(request, environment);
+  const route = selectProviderPoolRoute({
+    tier: request.tier,
+    dataClassification: request.dataClassification,
+    isAuthorizedInternalOwner: request.isAuthorizedInternalOwner,
+    singleOwnerInternalDeployment: request.singleOwnerInternalDeployment,
+    requiresToolCalling: request.requiresToolCalling,
+    candidates,
+  });
+
+  if (route.provider === "groq") {
+    const modelId = route.modelId as FreeAgentModelId;
+    const selection = createGroqAgentModelSelection(modelId, request.taskStepId, environment);
+    return {
+      provider: route.provider,
+      modelId,
+      model: selection.model,
+      modelContextWindowTokens: selection.modelContextWindowTokens,
+      disclosure: route.disclosure,
+      fallbackIndex: route.fallbackIndex,
+    };
+  }
+
+  const modelId = route.modelId as PoolModelId;
+  const selection = createFreeProviderModelSelection(modelId, request.taskStepId, {
+    dataClassification: request.dataClassification,
+    isAuthorizedInternalOwner: request.isAuthorizedInternalOwner,
+    singleOwnerInternalDeployment: request.singleOwnerInternalDeployment,
+  }, environment);
+  return {
+    provider: selection.provider,
+    modelId: selection.modelId,
+    model: selection.model,
+    modelContextWindowTokens: selection.modelContextWindowTokens,
+    disclosure: selection.disclosure,
+    fallbackIndex: route.fallbackIndex,
+  };
+}
