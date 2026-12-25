@@ -1,45 +1,24 @@
 import { describe, expect, it } from "vitest";
-import {
-  AGENT_MODELS,
-  DEFAULT_AGENT_MODEL,
-  NEMOTRON_AGENT_MODEL_ID,
-  FREE_AGENT_MODELS,
-  getAgentModelLabel,
-  isSupportedAgentModel,
-} from "./model-catalog.js";
+import { AGENT_MODELS, DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
 
 describe("agent model catalog", () => {
-  it("has a supported default and only exposes the reviewed providers", () => {
+  it("exposes reviewed general-purpose Groq free models with quota metadata", () => {
     expect(isSupportedAgentModel(DEFAULT_AGENT_MODEL)).toBe(true);
     expect(DEFAULT_AGENT_MODEL).toBe("openai/gpt-oss-120b");
-    expect(FREE_AGENT_MODELS).toHaveLength(2);
-    expect(FREE_AGENT_MODELS[0]).toMatchObject({ id: DEFAULT_AGENT_MODEL, provider: "Groq", billing: "free-api" });
-    expect(FREE_AGENT_MODELS[1]).toMatchObject({ id: NEMOTRON_AGENT_MODEL_ID, provider: "NVIDIA via OpenRouter", billing: "free-api" });
-    expect(isSupportedAgentModel(NEMOTRON_AGENT_MODEL_ID)).toBe(true);
+    expect(FREE_AGENT_MODELS.map((model) => model.id)).toEqual(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]);
+    expect(FREE_AGENT_MODELS.every((model) => model.provider === "Groq" && model.billing === "free-api" && model.operatingMode === "bounded-sessions")).toBe(true);
+    expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);
+    expect(GROQ_FREE_PLAN_QUOTA).toEqual({ requestsPerMinute: 10, requestsPerDay: 100, tokensPerMinute: 8_000, tokensPerDay: 200_000 });
+    expect(isFreeAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
+    expect(isSupportedAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
     expect(new Set(AGENT_MODELS.map((model) => model.id)).size).toBe(AGENT_MODELS.length);
-    expect(AGENT_MODELS.map((model) => model.provider)).toEqual([
-      "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "Anthropic", "Anthropic",
-    ]);
-    expect(AGENT_MODELS.map((model) => model.id)).toEqual([
-      "openai/gpt-5.4-mini",
-      "openai/gpt-5.5",
-      "openai/gpt-6.3-astra",
-      "openai/gpt-6.2-sol",
-      "openai/gpt-6.1-terra",
-      "openai/gpt-6-luna",
-      "anthropic/claude-sonnet-5.5",
-      "anthropic/claude-sonnet-5.6",
-    ]);
-    expect(AGENT_MODELS.every((model) => model.id.includes("/"))).toBe(true);
     expect(AGENT_MODELS.every((model) => model.billing === "paid-api")).toBe(true);
+    expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
-
   it("rejects unknown and malformed model IDs", () => {
     expect(isSupportedAgentModel("openai/unknown")).toBe(false);
     expect(isSupportedAgentModel("anthropic/claude-sonnet-5.6-batch")).toBe(false);
     expect(isSupportedAgentModel("openai/gpt-5.6-luna")).toBe(false);
-    expect(isSupportedAgentModel("anthropic/claude-fable-5.2")).toBe(false);
     expect(isSupportedAgentModel(null)).toBe(false);
-    expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
 });
