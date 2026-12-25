@@ -259,8 +259,17 @@ export function AgentWorkspace(props: Props) {
       let savedId: string | null = null;
       try {
         savedId = await props.storage.getItemAsync(activeSessionStorageKey);
-      } catch {
-        // Continue with a device-local draft transcript if the session pointer is unavailable.
+      } catch (caught) {
+        // A storage read failure is not equivalent to an empty store. Do not silently
+        // present a fresh conversation, which could cause the user to duplicate work.
+        if (active) {
+          setStatus("Unable to check your saved agent session.");
+          setError(caught instanceof Error
+            ? `Secure session storage could not be read: ${caught.message}`
+            : "Secure session storage could not be read. Your server-side session has not been deleted.");
+          setVoiceTranscriptReady(true);
+        }
+        return;
       }
       if (!active) return;
 
