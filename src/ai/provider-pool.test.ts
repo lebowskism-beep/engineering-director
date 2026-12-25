@@ -9,7 +9,7 @@ const candidates: ProviderPoolCandidate[] = [
 ];
 
 describe("provider pool policy", () => {
-  it("prioritizes Nemotron for reasoning only in single-owner internal evaluation", () => {
+  it("prioritizes the preferred NIM reasoning model only in single-owner internal evaluation", () => {
     const result = selectProviderPoolRoute({
       tier: "reasoning",
       dataClassification: "non-sensitive",
