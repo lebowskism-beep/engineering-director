@@ -75,7 +75,7 @@ export function createDatabaseWorkspaceTransactionRunner(
         await installIdentityContext(client, {
           kind: "tenant",
           userSubject: scope.userSubject,
-          tenantId: scope.tenantId,
+          tenantId,
           workspaceId: scope.workspaceId,
         });
         return work(client, access);

@@ -49,7 +49,7 @@ describe("GET orchestration task activity", () => {
         details: { role: "developer", attempt: 1 }, occurredAt: "2026-12-24T12:00:00.000Z",
       }], rowCount: 1 };
     });
-    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown) => Promise<unknown>) =>
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
       work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
     );
   });
