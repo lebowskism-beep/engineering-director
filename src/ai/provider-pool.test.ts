@@ -51,8 +51,8 @@ describe("provider pool policy", () => {
       singleOwnerInternalDeployment: false,
       candidates: candidates.map((item) => item.provider === "groq" ? { ...item, availability: "quota-exhausted" } : item),
     });
-    expect(result.provider).toBe("gemini");
-    expect(result.disclosure).toContain("improve Google products");
+    expect(result.provider).toBe("cloudflare");
+    expect(result.disclosure).toContain("10,000 Neurons/day");
   });
 
   it("stops cleanly when all candidates are disabled or ineligible", () => {
