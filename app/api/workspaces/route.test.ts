@@ -135,6 +135,30 @@ describe("workspace API cache policy", () => {
     });
   });
 
+  it("rejects oversized streamed workspace creation without a Content-Length header", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(4097));
+      },
+    });
+    const streamed = new Request(endpoint, {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer native-access-token",
+        ...validCreateHeaders,
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(streamed);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.createWorkspaceForUser).not.toHaveBeenCalled();
+  });
+
   it("rejects cross-origin cookie-authenticated workspace creation", async () => {
     const response = await POST(request("POST", {
       url: "https://api.example.test/api/workspaces",
