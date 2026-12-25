@@ -29,7 +29,7 @@ export interface OpenRouterFreeQuota {
 let localQuotaDay = "";
 let localQuotaRemaining: number | null = null;
 let reservationQueue: Promise<void> = Promise.resolve();
-let blockedUntil = 0;
+const blockedUntilByKey = new Map<string, number>();
 
 export async function readOpenRouterFreeQuota(
   apiKey: string,
@@ -98,17 +98,22 @@ export function createOpenRouterAgentModelSelection(
     const isInferenceRequest = url.startsWith("https://openrouter.ai/api/v1/chat/completions") &&
       (init?.method ?? "POST").toUpperCase() === "POST";
     if (isInferenceRequest) {
-      if (Date.now() < blockedUntil) throw new Error("OpenRouter rate limit is active. AutoDev paused requests instead of retrying.");
-      await reserveFreeRequest(apiKey, upstreamFetch);
+      if (Date.now() < (blockedUntilByKey.get(apiKey) ?? 0)) throw new Error("OpenRouter rate limit is active. AutoDev paused requests instead of retrying.");
+      try {
+        await reserveFreeRequest(apiKey, upstreamFetch);
+      } catch (error) {
+        blockedUntilByKey.set(apiKey, Date.now() + 60_000);
+        throw error;
+      }
     }
     const response = await upstreamFetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
       const resetHeader = response.headers.get("x-ratelimit-reset");
       const resetTime = resetHeader ? Date.parse(resetHeader) : Number.NaN;
-      blockedUntil = Math.max(blockedUntil, Number.isFinite(resetTime) && resetTime > Date.now()
+      blockedUntilByKey.set(apiKey, Math.max(blockedUntilByKey.get(apiKey) ?? 0, Number.isFinite(resetTime) && resetTime > Date.now()
         ? resetTime
-        : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000));
+        : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000)));
       // Capture only upstream quota metadata. Never log prompts, image data, or credentials.
       console.warn("[openrouter] free-model request rate-limited", {
         retryAfter: response.headers.get("retry-after"),
