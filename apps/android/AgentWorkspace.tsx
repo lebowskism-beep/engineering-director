@@ -7,6 +7,7 @@ import {
   Easing,
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -470,10 +471,33 @@ export function AgentWorkspace(props: Props) {
   }, []);
 
   const followTranscript = useCallback(() => {
-    if (followTranscriptRef.current) {
-      transcriptRef.current?.scrollToEnd({ animated: false });
-    }
+    if (!followTranscriptRef.current) return;
+    // Wait for FlatList to commit the new content and calculate its final
+    // viewport before scrolling. This also covers restored snapshots whose
+    // rows arrive after the first layout pass.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (followTranscriptRef.current) {
+          transcriptRef.current?.scrollToEnd({ animated: false });
+        }
+      });
+    });
   }, []);
+
+  useEffect(() => {
+    // Keyboard resizing changes the transcript viewport without changing its
+    // data. Re-apply bottom-follow after Android finishes the resize.
+    const show = Keyboard.addListener("keyboardDidShow", followTranscript);
+    const hide = Keyboard.addListener("keyboardDidHide", followTranscript);
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [followTranscript]);
+
+  useEffect(() => {
+    followTranscript();
+  }, [lines, followTranscript]);
 
   const consume = useCallback(async (
     response: { deliveryId: string; stream(): AsyncIterable<SessionStreamEvent> },
