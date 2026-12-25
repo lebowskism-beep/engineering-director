@@ -1024,7 +1024,7 @@ function AgentConversation({
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
-          <p className="muted model-quota" role="note">Provider pool selects a model by task tier, verified free quota, tool support, and data policy. Every provider has a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
+          <p className="muted model-quota" role="note">When pool routing is enabled, the server selects by task tier, verified free quota, tool support, and data policy. Every free-provider call requires a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
           {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
           {activeModelDisclosure && <p className="muted model-quota" role="note">{activeModelDisclosure}</p>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
