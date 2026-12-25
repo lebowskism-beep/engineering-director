@@ -119,8 +119,10 @@ BEGIN
        OR p_tokens_per_day IS NOT NULL
        OR p_neurons_per_day IS NOT NULL
        OR p_daily_window IS DISTINCT FROM 'america-los-angeles'
-       OR p_requests_per_minute > CASE WHEN p_model_id = 'gemini-3.5-flash-lite' THEN 15 ELSE 5 END
-       OR p_requests_per_day > CASE WHEN p_model_id = 'gemini-3.5-flash-lite' THEN 500 ELSE 20 END
+       OR (p_model_id = 'gemini-3.5-flash-lite' AND p_requests_per_minute > 15)
+       OR (p_model_id = 'gemini-3.8-flash' AND p_requests_per_minute > 5)
+       OR (p_model_id = 'gemini-3.5-flash-lite' AND p_requests_per_day > 500)
+       OR (p_model_id = 'gemini-3.8-flash' AND p_requests_per_day > 20)
        OR p_tokens_per_minute > 250000 THEN
       RAISE EXCEPTION 'Gemini quota policy exceeds reviewed free-tier ceilings';
     END IF;
