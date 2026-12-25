@@ -46,7 +46,7 @@ describe("OpenRouter free hosted agent model provider", () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const quota = await readOpenRouterFreeQuota("quota-test-key", withQuota(fetch, 7));
     expect(quota).toMatchObject({ used: 43, limit: 50, remaining: 7 });
-    expect(quota.resetAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$/);
+    expect(quota.resetAt).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
 
     const selection = createOpenRouterAgentModelSelection(
       { OPENROUTER_API_KEY: "exhausted-test-key" },
@@ -72,7 +72,7 @@ describe("OpenRouter free hosted agent model provider", () => {
   it("fails closed when the server-side API key is missing or malformed", () => {
     expect(() => createOpenRouterAgentModelSelection({})).toThrow("OPENROUTER_API_KEY");
     expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "  " })).toThrow("OPENROUTER_API_KEY");
-    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "bad\\nkey" })).toThrow("OPENROUTER_API_KEY");
+    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "bad\nkey" })).toThrow("OPENROUTER_API_KEY");
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
@@ -83,7 +83,7 @@ describe("OpenRouter free hosted agent model provider", () => {
           `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: { content: "Hello from OpenRouter." }, finish_reason: null }] })}`,
           `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}`,
           "data: [DONE]", "", "",
-        ].join("\\n\\n"),
+        ].join("\n\n"),
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
