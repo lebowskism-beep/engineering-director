@@ -256,7 +256,10 @@ function validatePublishInput(input: DraftPullRequestInput): {
     if (
       !file.path || file.path.length > 500 || file.path.startsWith("/") ||
       file.path.includes("\\") || /[\u0000-\u001f\u007f]/.test(file.path) ||
-      file.path.split("/").some((segment) => !segment || segment === "." || segment === ".." || segment.toLowerCase() === ".git")
+      file.path.split("/").some((segment) =>
+        !segment || segment === "." || segment === ".." || segment.includes(":") ||
+        [".git", ".engineering-director"].includes(segment.toLowerCase())
+      )
     ) {
       throw new Error("The workspace snapshot contains an unsafe repository path.");
     }
@@ -364,12 +367,33 @@ export async function createDraftPullRequestFromWorkspace(
       throw new Error("GitHub did not create a valid source commit.");
     }
 
-    await requestJson(fetchImpl, token, repositoryPath + "/git/refs", "POST", {
-      ref: "refs/heads/" + input.branchName,
-      sha: commit.sha,
-    });
-    branchCommitSha = commit.sha;
-    branchCreated = true;
+    try {
+      await requestJson(fetchImpl, token, repositoryPath + "/git/refs", "POST", {
+        ref: "refs/heads/" + input.branchName,
+        sha: commit.sha,
+      });
+      branchCommitSha = commit.sha;
+      branchCreated = true;
+    } catch (error) {
+      const racedRef = await requestJson(fetchImpl, token, refPath).catch(() => null);
+      const racedSha = (racedRef?.object as Record<string, unknown> | undefined)?.sha;
+      if (typeof racedSha !== "string" || !/^[a-f0-9]{40}$/i.test(racedSha)) throw error;
+      const racedCommit = await requestJson(fetchImpl, token, repositoryPath + "/git/commits/" + racedSha);
+      const racedParents = Array.isArray(racedCommit.parents) ? racedCommit.parents : [];
+      const sameTask = racedParents.some((parent) =>
+        Boolean(parent) && typeof parent === "object" &&
+        (parent as Record<string, unknown>).sha === input.baseCommitSha.toLowerCase()
+      );
+      const racedTreeSha = (racedCommit.tree as Record<string, unknown> | undefined)?.sha;
+      if (
+        !sameTask ||
+        racedCommit.message !== input.commitMessage.trim() ||
+        racedTreeSha !== tree.sha
+      ) {
+        throw new Error("Another publish attempt created this branch with different work. AutoDev will not overwrite it.");
+      }
+      branchCommitSha = racedSha;
+    }
   }
 
   const pullRequestBody = [
