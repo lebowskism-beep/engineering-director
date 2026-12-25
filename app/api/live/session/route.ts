@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../../src/security/read-bounded-request-text.js";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
 import {
   findActiveTenantMembership,
@@ -46,19 +50,16 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse("A JSON WebRTC offer is required.", 415);
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_LIVE_SESSION_REQUEST_LENGTH) {
-    return errorResponse("The WebRTC offer is too large.", 413);
-  }
-
   let rawBody: string;
   try {
-    rawBody = await request.text();
-  } catch {
-    return errorResponse("A valid JSON WebRTC offer is required.", 400);
-  }
-  if (rawBody.length > MAX_LIVE_SESSION_REQUEST_LENGTH) {
-    return errorResponse("The WebRTC offer is too large.", 413);
+    rawBody = await readBoundedRequestText(request, MAX_LIVE_SESSION_REQUEST_LENGTH);
+  } catch (error) {
+    return errorResponse(
+      error instanceof RequestBodyTooLargeError
+        ? "The WebRTC offer is too large."
+        : "A valid JSON WebRTC offer is required.",
+      error instanceof RequestBodyTooLargeError ? 413 : 400,
+    );
   }
 
   let identity: { userSubject: string } | null;
