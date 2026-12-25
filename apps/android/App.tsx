@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   subtitle: { color: "#77848F", fontSize: 12, marginTop: 4 },
   hero: { marginBottom: 24 },
   eyebrow: { color: "#6F879B", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
-  title: { color: "#202B35", fontSize: 31, lineHeight: 37, fontWeight: "800", letterSpacing: -0.8, maxWidth: 420 },
+  title: { color: "#202B35", fontFamily: "sans-serif-condensed", fontSize: 34, lineHeight: 38, fontWeight: "900", letterSpacing: -0.8, maxWidth: 420 },
   body: { color: "#687681", fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 520 },
   panel: { backgroundColor: "#FBFCFD", borderColor: "#CAD4DC", borderWidth: 1, borderRadius: 20, padding: 18, marginBottom: 14, shadowColor: "#536879", shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.075, shadowRadius: 16, elevation: 2 },
   panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
