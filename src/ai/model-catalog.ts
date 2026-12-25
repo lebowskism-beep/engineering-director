@@ -1,5 +1,3 @@
-export const DEFAULT_AGENT_MODEL = "qwen/qwen3.8-27b" as const;
-
 export const GROQ_FREE_PLAN_QUOTA = {
   requestsPerMinute: 10,
   requestsPerDay: 100,
