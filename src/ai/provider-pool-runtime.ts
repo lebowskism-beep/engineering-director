@@ -131,7 +131,7 @@ export function createProviderPoolModelSelection(
     freeAndAttested: item.availability === "ready",
     // No provider is permitted to receive sensitive inputs until exact free-tier
     // data-use terms have been reviewed and admitted into this allowlist.
-    allowedDataClasses: item.provider === "groq" || item.provider === "cloudflare"
+    allowedDataClasses: item.provider === "cloudflare"
       ? ["public-synthetic", "private-code"]
       : ["public-synthetic"],
     supportsToolCalling: item.supportsToolCalling === true,
