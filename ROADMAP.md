@@ -32,7 +32,7 @@ Explicit approval remains required for Preview deployment, Production changes/de
 - Do not add unrelated features while the current release is incomplete. Prioritize finishing, testing, hardening, and documenting existing core functionality.
 - Windows, Linux, and Android are supported targets. Do not add macOS build, CI, packaging, or support work.
 - The normal operating path must remain free. Paid hosting, providers, model usage, or resource tiers may be documented as optional upgrades only. No paid usage or provisioning without explicit approval for that specific cost.
-- Preview/staging deployment is authorized by the user only when release gates pass and the current free-tier quota/usage balance is verified. Production deployment remains gated on full release acceptance and a verified rollback path. No paid upgrades, overages, billing changes, or paid provisioning without separate approval.
+- Preview/staging deployment requires separate explicit user approval, and must occur only after release gates pass, current free-tier quota/usage headroom is verified, and a rollback path is demonstrated. Production deployment remains gated on full release acceptance, a verified rollback path, and separate explicit production authorization. No paid upgrades, overages, billing changes, or paid provisioning without separate approval.
 
 ## Post-FWRC platform evolution
 
