@@ -277,18 +277,24 @@ BEGIN
     RAISE EXCEPTION 'Groq RPM limit did not block the eleventh request';
   END IF;
 
-  -- A different Groq model has an independent per-model budget.
-  RESET ROLE;
-  SET ROLE ed_table_owner;
-  DELETE FROM app.provider_quota_reservations WHERE provider_id = 'groq';
-  RESET ROLE;
-  SET ROLE ed_runtime_login;
+END;
+$rpm$;
+RESET ROLE;
+
+-- Clear the first model's test reservations, then prove a second model has
+-- its own independent RPM budget using the normal restricted runtime role.
+SET ROLE ed_table_owner;
+DELETE FROM app.provider_quota_reservations WHERE provider_id = 'groq';
+RESET ROLE;
+SET ROLE ed_runtime_login;
+DO $rpm_model_isolation$
+BEGIN
   PERFORM * FROM app.reserve_provider_quota(
     'groq', 'qwen/qwen3.8-27b', 'model', repeat('d', 64),
     100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
   );
 END;
-$rpm$;
+$rpm_model_isolation$;
 RESET ROLE;
 
 -- Cloudflare's 10,000-Neuron ceiling is provider-account-wide, not per model.
