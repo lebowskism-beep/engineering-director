@@ -29,6 +29,7 @@ export interface OpenRouterFreeQuota {
 let localQuotaDay = "";
 let localQuotaRemaining: number | null = null;
 let reservationQueue: Promise<void> = Promise.resolve();
+const localMinuteReservations: number[] = [];
 const blockedUntilByKey = new Map<string, number>();
 
 export async function readOpenRouterFreeQuota(
@@ -66,9 +67,13 @@ async function reserveFreeRequest(apiKey: string, fetchImpl: typeof globalThis.f
     const day = new Date().toISOString().slice(0, 10);
     const quota = await readOpenRouterFreeQuota(apiKey, fetchImpl);
     if (day !== localQuotaDay) { localQuotaDay = day; localQuotaRemaining = quota.remaining; }
+    const now = Date.now();
+    while (localMinuteReservations.length > 0 && localMinuteReservations[0]! <= now - 60_000) localMinuteReservations.shift();
+    if (localMinuteReservations.length >= 19) throw new Error("AutoDev is pacing requests below OpenRouter's 20-per-minute free-model limit.");
     const remaining = Math.min(localQuotaRemaining ?? quota.remaining, quota.remaining);
     if (remaining <= 0) throw new Error("AutoDev has reached today's OpenRouter free-model request limit. No paid fallback is enabled.");
     localQuotaRemaining = remaining - 1;
+    localMinuteReservations.push(now);
   } finally { release(); }
 }
 
