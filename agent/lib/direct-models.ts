@@ -44,7 +44,8 @@ export type AgentModelRoutingMode =
   | "local"
   | "direct"
   | "gateway"
-  | "groq";
+  | "groq"
+  | "pool";
 
 /**
  * Fail closed when no model route is explicitly configured.
@@ -57,11 +58,12 @@ export function resolveAgentModelRoutingMode(
     value === "local" ||
     value === "direct" ||
     value === "gateway" ||
-    value === "groq"
+    value === "groq" ||
+    value === "pool"
   ) {
     return value;
   }
   throw new Error(
-    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (Groq-hosted GPT-OSS), direct (metered OpenAI/Anthropic SDK), or gateway (metered Vercel AI Gateway).",
+    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (direct Groq free-plan route), pool (policy-controlled free provider pool), direct (metered OpenAI/Anthropic SDK), or gateway (metered Vercel AI Gateway).",
   );
 }
