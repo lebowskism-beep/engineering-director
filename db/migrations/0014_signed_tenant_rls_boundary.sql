@@ -50,7 +50,7 @@ BEGIN
       'ed_worker_runtime',
       'ed_worker_login'
     )
-      AND (rolsuper OR rolcreatedb OR rolbypassrls)
+      AND (rolsuper OR rolcreatedb OR rolbypassrls OR rolreplication)
   ) THEN
     RAISE EXCEPTION
       'Existing tenant-boundary roles must be non-superuser, NOCREATEDB, and NOBYPASSRLS before migration';
@@ -1044,6 +1044,24 @@ BEGIN
       AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR NOT rolcanlogin)
   ) THEN
     RAISE EXCEPTION 'A runtime login has administrative or RLS-bypass capability, or cannot log in';
+  END IF;
+
+  IF (
+    SELECT pg_get_userbyid(nspowner)
+    FROM pg_namespace
+    WHERE nspname = 'app'
+  ) IS DISTINCT FROM 'ed_table_owner'
+     OR (
+       SELECT pg_get_userbyid(nspowner)
+       FROM pg_namespace
+       WHERE nspname = 'app_private'
+     ) IS DISTINCT FROM 'ed_context_verifier'
+     OR (
+       SELECT pg_get_userbyid(nspowner)
+       FROM pg_namespace
+       WHERE nspname = 'app_keys'
+     ) IS DISTINCT FROM 'ed_context_key_owner' THEN
+    RAISE EXCEPTION 'Application/private/key schema ownership is incorrect';
   END IF;
 
   IF NOT pg_has_role('ed_runtime_login', 'ed_runtime', 'MEMBER')
