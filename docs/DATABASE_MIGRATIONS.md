@@ -73,7 +73,7 @@ The initial migration does not itself provide:
 
 - a transactional writer/lease implementation or fencing enforcement;
 - automatic idempotency reconciliation after interrupted external side effects;
-- row-level security or least-privilege runtime roles;
+- row-level security or least-privilege runtime roles in the initial migration set (0001–0011); migration `0014_signed_tenant_rls_boundary.sql` adds forced RLS and restricted runtime roles, verified on the authorized Preview branch. Production has not been migrated or accepted for this boundary;
 - append-only audit enforcement through database grants;
 - Live Neon Managed Better Auth token/JWKS verification or browser sign-in integration;
 - backup verification, migration rollback, or live Neon integration tests.
