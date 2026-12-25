@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   ActivityIndicator,
   Animated,
   Easing,
@@ -158,6 +159,22 @@ function projectPendingInteractions(view: SessionView): Interaction[] {
   return openInteractions(view).filter((item) => item.request.kind !== "sign-in");
 }
 
+function eventIdentity(event: SessionStreamEvent): string | null {
+  const meta = eventRecord(event).meta;
+  if (typeof meta !== "object" || meta === null) return null;
+  const id = (meta as Record<string, unknown>).id;
+  return typeof id === "string" ? id : null;
+}
+
+function snapshotEventIdentities(events: readonly SessionStreamEvent[]): Set<string> {
+  const identities = new Set<string>();
+  for (const event of events) {
+    const id = eventIdentity(event);
+    if (id) identities.add(id);
+  }
+  return identities;
+}
+
 function activityFor(event: SessionStreamEvent): string | null {
   const data = dataRecord(event);
   switch (event.type) {
@@ -278,6 +295,8 @@ export function AgentWorkspace(props: Props) {
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const transcriptRef = useRef<ScrollViewInstance | null>(null);
   const followTranscriptRef = useRef(true);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const foregroundSnapshotInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -371,6 +390,8 @@ export function AgentWorkspace(props: Props) {
         const session = client.sessions.attach(savedId);
         const snapshot = await session.snapshot();
         if (!active) return;
+        const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+        seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
         const received = snapshot.events as unknown as ReceivedEvent[];
         viewRef.current = foldEvents(emptySessionView(), received);
         lifecycleRef.current = createInteractionLifecycle(received);
@@ -391,6 +412,41 @@ export function AgentWorkspace(props: Props) {
     void restore();
     return () => { active = false; };
   }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active" || foregroundSnapshotInFlightRef.current) return;
+      foregroundSnapshotInFlightRef.current = true;
+      void (async () => {
+        try {
+          const snapshot = await client.sessions.attach(sessionId).snapshot();
+          if (!active) return;
+          const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+          seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
+          const received = snapshot.events as unknown as ReceivedEvent[];
+          viewRef.current = foldEvents(emptySessionView(), received);
+          lifecycleRef.current = createInteractionLifecycle(received);
+          setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+          setInteractions(projectPendingInteractions(viewRef.current));
+          setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+          setStatus(busyRef.current
+            ? "Conversation synchronized. The agent is still processing."
+            : "Conversation synchronized.");
+        } catch {
+          if (active) setError("The conversation could not be refreshed after returning to the app.");
+        } finally {
+          foregroundSnapshotInFlightRef.current = false;
+        }
+      })();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+      foregroundSnapshotInFlightRef.current = false;
+    };
+  }, [client, sessionId]);
 
   useEffect(() => {
     if (!voiceTranscriptReady || !voiceTranscriptScope) return;
@@ -417,7 +473,7 @@ export function AgentWorkspace(props: Props) {
   }, []);
 
   const consume = useCallback(async (
-    response: { stream(): AsyncIterable<SessionStreamEvent> },
+    response: { deliveryId: string; stream(): AsyncIterable<SessionStreamEvent> },
     onProgress?: (message: string) => void,
   ) => {
     const replyChunks: string[] = [];
@@ -425,6 +481,7 @@ export function AgentWorkspace(props: Props) {
     let interactionRequired = false;
     let interactionSettled = false;
     let turnSettled = false;
+    let deliverySettled = false;
     const pendingEvents: SessionStreamEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -435,10 +492,20 @@ export function AgentWorkspace(props: Props) {
       }
       if (pendingEvents.length === 0) return;
       const batch = pendingEvents.splice(0, pendingEvents.length);
-      const receivedBatch = batch as unknown as ReceivedEvent[];
+      const freshBatch = batch.filter((event) => {
+        const id = eventIdentity(event);
+        if (!id) return true;
+        if (seenEventIdsRef.current.has(id)) return false;
+        seenEventIdsRef.current.add(id);
+        return true;
+      });
+      if (freshBatch.length === 0) return;
+
+      const receivedBatch = freshBatch as unknown as ReceivedEvent[];
       viewRef.current = foldEvents(viewRef.current, receivedBatch);
       let lifecycleChanged = false;
-      for (const event of batch) {
+      for (const event of freshBatch) {
+        const data = dataRecord(event);
         const received = event as unknown as ReceivedEvent;
         if (
           event.type === "response.submitted" ||
@@ -447,8 +514,47 @@ export function AgentWorkspace(props: Props) {
           event.type === "interaction.settled"
         ) lifecycleChanged = true;
         applyInteractionLifecycleEvent(received, lifecycleRef.current);
+
+        if (event.type === "content.delta" && typeof data.delta === "string") {
+          replyChunks.push(data.delta);
+        }
+        if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
+          completedReplyText = data.value;
+        }
+        if (event.type === "interaction.opened") interactionRequired = true;
+        if (event.type === "interaction.settled") interactionSettled = true;
+        if (event.type === "turn.settled") turnSettled = true;
+        const progress = activityFor(event);
+        if (progress) onProgress?.(progress);
+
+        if (event.type === "interaction.opened") {
+          const request = data.request;
+          const kind = typeof request === "object" && request !== null
+            ? (request as Record<string, unknown>).kind
+            : undefined;
+          setStatus(kind === "sign-in"
+            ? "Sign-in required. Complete this connection in the web client."
+            : "Waiting for your decision.");
+        }
+        if (event.type === "response.submitted") {
+          setStatus("Response sent. Waiting for the agent service to confirm it.");
+        }
+        if (event.type === "interaction.settled") {
+          const outcome = data.outcome;
+          setStatus(typeof outcome === "string"
+            ? `Agent request settled: ${outcome}.`
+            : "Agent request settled.");
+        }
+        if (event.type === "turn.settled") {
+          setStatus("Turn ended. Confirming delivery state…");
+        }
+        if (event.type === "delivery.settled" && data.deliveryId === response.deliveryId) {
+          deliverySettled = true;
+          setStatus("Ready for your next instruction.");
+        }
       }
-      setLines((current) => applyEventBatch(current, batch));
+
+      setLines((current) => applyEventBatch(current, freshBatch));
       if (lifecycleChanged) {
         setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
         setInteractions(projectPendingInteractions(viewRef.current));
@@ -456,19 +562,6 @@ export function AgentWorkspace(props: Props) {
     };
 
     for await (const event of response.stream()) {
-      const data = dataRecord(event);
-      if (event.type === "content.delta" && typeof data.delta === "string") {
-        replyChunks.push(data.delta);
-      }
-      if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
-        completedReplyText = data.value;
-      }
-      if (event.type === "interaction.opened") interactionRequired = true;
-      if (event.type === "interaction.settled") interactionSettled = true;
-      if (event.type === "turn.settled") turnSettled = true;
-      const progress = activityFor(event);
-      if (progress) onProgress?.(progress);
-
       pendingEvents.push(event);
       if (pendingEvents.length >= 8) {
         flushPending();
@@ -476,40 +569,18 @@ export function AgentWorkspace(props: Props) {
         // Preserve progressive rendering for low-volume streams while coalescing bursts.
         flushTimer = setTimeout(flushPending, 50);
       }
-      if (event.type === "interaction.opened") {
-        const request = data.request;
-        const kind = typeof request === "object" && request !== null
-          ? (request as Record<string, unknown>).kind
-          : undefined;
-        setStatus(kind === "sign-in"
-          ? "Sign-in required. Complete this connection in the web client."
-          : "Waiting for your decision.");
-      }
-      if (event.type === "response.submitted") {
-        setStatus("Response sent. Waiting for the agent service to confirm it.");
-      }
-      if (event.type === "interaction.settled") {
-        const outcome = data.outcome;
-        setStatus(typeof outcome === "string"
-          ? `Agent request settled: ${outcome}.`
-          : "Agent request settled.");
-      }
 
-      // Bound React work by coalescing adjacent text deltas and committing at most
-      // once per small event batch instead of once per streamed token.
-      if (pendingEvents.length >= 8 || event.type === "turn.settled") flushPending();
-      if (event.type === "turn.settled") {
-        setStatus("Ready for your next instruction.");
-        // turn.settled is the authoritative terminal event for this delivery.
+      if (event.type === "turn.settled") flushPending();
+      if (event.type === "delivery.settled" && dataRecord(event).deliveryId === response.deliveryId) {
+        flushPending();
         break;
       }
     }
 
     flushPending();
     const replyText = completedReplyText ?? replyChunks.join("");
-    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
+    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled, deliverySettled };
   }, []);
-
   const sendMessage = useCallback(async (
     message: string,
     voiceDelegationId?: string,
@@ -605,6 +676,8 @@ export function AgentWorkspace(props: Props) {
         setStatus("Response stream ended. Checking the saved session…");
         try {
           const snapshot = await session.snapshot();
+          const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+          seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
           const received = snapshot.events as unknown as ReceivedEvent[];
           viewRef.current = foldEvents(emptySessionView(), received);
           lifecycleRef.current = createInteractionLifecycle(received);
@@ -759,6 +832,7 @@ export function AgentWorkspace(props: Props) {
       pendingVoiceControllerRef.current = null;
       viewRef.current = emptySessionView();
       lifecycleRef.current = createInteractionLifecycle();
+      seenEventIdsRef.current = new Set();
       setAwaitingSettlementIds([]);
       setInteractions([]);
       setSessionId(null);
