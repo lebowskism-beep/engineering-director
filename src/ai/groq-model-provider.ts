@@ -1,5 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type { FreeAgentModelId } from "./model-catalog.js";
+import type { GroqAgentModelId } from "./model-catalog.js";
 import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
 import type { ProviderQuotaResponseMetadata } from "./provider-quota-ledger.js";
 import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
@@ -30,7 +30,7 @@ function processEnvironment(): GroqAgentModelEnvironment {
  * limits and durably reserved before outbound network I/O.
  */
 export function createGroqAgentModelSelection(
-  modelId: FreeAgentModelId,
+  modelId: GroqAgentModelId,
   taskId: string,
   environment: GroqAgentModelEnvironment = processEnvironment(),
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
