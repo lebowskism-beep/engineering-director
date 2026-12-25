@@ -4,6 +4,7 @@ import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
 import { createProviderPoolModelSelection } from "../../src/ai/provider-pool-runtime.js";
 import type { AgentTaskTier } from "../../src/ai/provider-pool.js";
+import { classifyTaskStep } from "../../src/ai/task-routing-policy.js";
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
@@ -56,16 +57,20 @@ export async function resolveAgentModelSelection(
     if (process.env.VERCEL_ENV === "production" || !singleOwnerInternalDeployment || !isAuthorizedInternalOwner) {
       throw new Error("Free provider routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
     }
-    const dataClassification = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION === "non-sensitive"
-      ? "non-sensitive"
+    const configuredDataClass = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION;
+    const taskStep = classifyTaskStep(ctx.turn?.input, turnId);
+    taskStep.dataClass = configuredDataClass === "public-synthetic" || configuredDataClass === "private-code"
+      ? configuredDataClass
       : "sensitive";
+    const dataClassification = taskStep.dataClass === "sensitive" ? "sensitive" : "non-sensitive";
     const selection = createProviderPoolModelSelection({
       taskStepId: turnId,
+      taskStep,
       tier: preferredNvidiaModelId ? "reasoning" : inferAgentTaskTier(ctx.turn?.input),
       dataClassification,
       isAuthorizedInternalOwner,
       singleOwnerInternalDeployment,
-      requiresToolCalling: true,
+      requiresToolCalling: taskStep.requirements.toolCalling,
       preferredGroqModelId: preferredGroqModel,
       ...(preferredNvidiaModelId ? { preferredNvidiaModelId } : {}),
     });
