@@ -88,7 +88,7 @@ DECLARE
   latest_remaining_requests integer;
   latest_remaining_tokens integer;
   latest_quota_observed_at timestamptz;
-  usage record;
+  quota_usage record;
   new_request_key uuid;
 BEGIN
   IF p_idempotency_key IS NULL OR p_idempotency_key !~ '^[a-f0-9]{64}$'
@@ -218,23 +218,23 @@ BEGIN
       AND latest_quota_observed_at IS NOT NULL AND r.reserved_at > latest_quota_observed_at)::integer AS requests_after_snapshot,
     coalesce(sum(r.estimated_tokens) FILTER (WHERE r.reserved_at >= tokens_window_start
       AND latest_quota_observed_at IS NOT NULL AND r.reserved_at > latest_quota_observed_at), 0)::integer AS tokens_after_snapshot
-  INTO usage
+  INTO quota_usage
   FROM app.provider_quota_reservations r
   WHERE r.provider_id = p_provider_id
     AND (p_quota_scope = 'provider' OR r.model_id = p_model_id)
     AND r.reserved_at >= least(window_start, requests_window_start, tokens_window_start);
 
-  IF (p_requests_per_minute IS NOT NULL AND usage.rpm >= p_requests_per_minute)
-     OR (p_requests_per_day IS NOT NULL AND usage.rpd >= p_requests_per_day)
-     OR (p_tokens_per_minute IS NOT NULL AND usage.tpm + p_estimated_tokens > p_tokens_per_minute)
-     OR (p_tokens_per_day IS NOT NULL AND usage.tpd + p_estimated_tokens > p_tokens_per_day)
-     OR (p_neurons_per_day IS NOT NULL AND usage.npd + p_estimated_neurons > p_neurons_per_day)
+  IF (p_requests_per_minute IS NOT NULL AND quota_usage.rpm >= p_requests_per_minute)
+     OR (p_requests_per_day IS NOT NULL AND quota_usage.rpd >= p_requests_per_day)
+     OR (p_tokens_per_minute IS NOT NULL AND quota_usage.tpm + p_estimated_tokens > p_tokens_per_minute)
+     OR (p_tokens_per_day IS NOT NULL AND quota_usage.tpd + p_estimated_tokens > p_tokens_per_day)
+     OR (p_neurons_per_day IS NOT NULL AND quota_usage.npd + p_estimated_neurons > p_neurons_per_day)
      OR (p_provider_id = 'groq' AND latest_requests_reset_at > now()
        AND latest_remaining_requests IS NOT NULL
-       AND latest_remaining_requests - usage.requests_after_snapshot <= 0)
+       AND latest_remaining_requests - quota_usage.requests_after_snapshot <= 0)
      OR (p_provider_id = 'groq' AND latest_tokens_reset_at > now()
        AND latest_remaining_tokens IS NOT NULL
-       AND latest_remaining_tokens - usage.tokens_after_snapshot < p_estimated_tokens) THEN
+       AND latest_remaining_tokens - quota_usage.tokens_after_snapshot < p_estimated_tokens) THEN
     RAISE EXCEPTION '% free quota exhausted or insufficient; task must stop at its durable checkpoint', p_provider_id;
   END IF;
 
