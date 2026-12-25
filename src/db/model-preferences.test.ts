@@ -26,9 +26,9 @@ describe("user model preferences", () => {
     await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBe("qwen/qwen3.8-27b");
   });
 
-  it("fails closed when stored preference is not in the model allowlist", async () => {
+  it("ignores a stale or unsupported stored preference instead of substituting a default", async () => {
     const client = createClient([{ modelId: "provider/unreviewed-model" }]);
-    await expect(getUserModelPreference(client.asClient, "user-123")).rejects.toThrow("not supported");
+    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBeNull();
   });
 
   it("upserts only allowlisted model IDs", async () => {
