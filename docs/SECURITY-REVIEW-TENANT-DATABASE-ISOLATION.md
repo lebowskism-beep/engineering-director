@@ -504,3 +504,19 @@ A source review of the relevant API and agent call paths found the formerly unsc
 The focused tests assert that the signed workspace scope is passed to the transaction boundary. The exact-head CI run above passed the unit tests and typecheck. Other reviewed protected paths use the tenant-, workspace-, or worker-scoped transaction runners; bootstrap and subject-owned paths use their explicit signed context types.
 
 This work retains the database execution boundary and existing application membership checks. It does not add product-facing user administration or expand the frozen FWRC scope. For this single-operator product, further end-user role or membership features remain out of scope unless a concrete product requirement is approved.
+
+
+### Neon documentation cross-check (2026-12-25)
+
+A further static comparison against Neon's current documentation narrows the remaining compatibility questions:
+
+- Neon documents that SQL-created roles do not inherit `neon_superuser`. On PostgreSQL 16+, a role creator receives ADMIN on roles it creates but does not automatically receive SET ROLE permission. Neon documents `GRANT target_role TO CURRENT_USER` as the way to enable that role switch; the grant does not replace the new owner's required schema `CREATE` privilege. Migration 0014 now explicitly grants each owner role to the migration identity and separately grants/revokes the temporary database/schema `CREATE` privileges.
+- Neon documents `pgcrypto` as a supported extension and provides `CREATE EXTENSION IF NOT EXISTS pgcrypto` as its installation path. Its absence in the inspected Preview catalog is therefore an uninstalled prerequisite, not evidence that Neon lacks support for the extension.
+- These documentation matches improve confidence in the candidate's design, but they are not execution evidence. The exact migration still needs to be run on an isolated Neon branch with the intended migration login, followed by catalog assertions for role membership, object/schema ownership, effective grants, extension installation, and restricted runtime/worker behavior.
+
+References:
+- Neon role membership and `SET ROLE` behavior: https://neon.com/docs/manage/roles
+- Neon PostgreSQL compatibility and SQL-created role privileges: https://neon.com/docs/reference/compatibility
+- Neon `pgcrypto` installation: https://neon.com/docs/extensions/pgcrypto
+
+No Neon branch, role, extension, schema, policy, key, credential, or environment was changed during this documentation review.
