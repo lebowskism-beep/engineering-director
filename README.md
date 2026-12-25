@@ -6,6 +6,8 @@ Engineering Director is the current development identity for **AutoDev**, an aut
 
 ## Current status
 
+> **Authority note:** The detailed implementation and environment statements below are historical inventory, not a current release certification or authorization to deploy/migrate. Use [Canonical Project Context](docs/PROJECT-CONTEXT.md) for the reconstructed status and safety constraints, then verify the exact source SHA, CI, and live environment before acting.
+
 Latest verified continuation: `feat/android-native-client-final`, application-code head `a5cf867b2ec980155b75fa17a9ac53e44230806c`, with documentation evidence updates through `ff36447b4771320c9d87eb06a5b73a0d707f815b`. Platform CI passed 672 tests across 81 files (run 51446492408); Android debug APK build and upload passed (run 51446492479). The debug APK SHA-256 is `9faaab238394ea8f5e4ff1a20df233e0e63444cb5de64c435a579ba60f109850`. This is not a signed release build or physical-device validation.
 
 The core web application, Eve agent, tenant/workspace APIs, Android client, local-model routing, and safety boundaries are implemented. Platform CI passes 672 tests across 81 files, plus TypeScript, database checks against disposable PostgreSQL, application builds, smoke tests, and durable workflow restart recovery. Android debug APK build and artifact integrity verification passed on the current application-code head. Physical-device, live browser, live Neon application-schema, and hosted Eve verification remain open.
