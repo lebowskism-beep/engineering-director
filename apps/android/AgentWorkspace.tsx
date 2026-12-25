@@ -919,7 +919,7 @@ export function AgentWorkspace(props: Props) {
             line.role === "activity" ? styles.activityMessage : null,
           ]}>
             <Text style={[styles.messageRole, line.role === "user" ? styles.userRole : line.role === "activity" ? styles.activityRole : styles.assistantRole]}>
-              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ ENGINEERING DIRECTOR"}
+              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ AUTODEV"}
             </Text>
             <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{renderTerminalText(line.text, line.role)}</Text>
           </View>
