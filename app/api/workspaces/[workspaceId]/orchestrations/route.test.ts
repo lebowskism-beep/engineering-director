@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+  TenantSelectionError: mocks.TenantSelectionError,
   query: vi.fn(),
 }));
 
@@ -178,10 +179,13 @@ describe("GET workspace orchestrations", () => {
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
-  it("requires an active workspace", async () => {
-    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(new mocks.WorkspaceAccessError());
+  it("preserves tenant-selection errors from the signed membership lookup", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(
+      new mocks.TenantSelectionError("invalid_tenant", "The selected tenant is invalid."),
+    );
     const response = await GET(makeRequest(), context);
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "invalid_tenant" });
     expect(mocks.query).not.toHaveBeenCalled();
   });
 

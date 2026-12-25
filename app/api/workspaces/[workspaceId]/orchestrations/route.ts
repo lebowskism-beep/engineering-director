@@ -1,5 +1,8 @@
 import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth";
-import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../src/db/workspace-transaction";
+import {
+  withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError,
+} from "../../../../../src/db/workspace-transaction";
 import { TenantSelectionError } from "../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -64,82 +67,82 @@ export async function GET(
     const result = await withAuthenticatedWorkspaceTransaction(
       { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER), workspaceId },
       async (client, access) => {
-      const rows = await client.query(
-        `SELECT
-           orchestration.id::text AS id,
-           orchestration.status,
-           orchestration.created_at::text AS "createdAt",
-           orchestration.started_at::text AS "startedAt",
-           orchestration.completed_at::text AS "completedAt",
-           (
-             SELECT count(*)::integer
-             FROM app.agent_tasks AS count_task
-             WHERE count_task.tenant_id = orchestration.tenant_id
-               AND count_task.workspace_id = orchestration.workspace_id
-               AND count_task.orchestration_id = orchestration.id
-           ) AS "taskCount",
-           (
-             SELECT count(*)::integer
-             FROM app.agent_tasks AS active_task
-             WHERE active_task.tenant_id = orchestration.tenant_id
-               AND active_task.workspace_id = orchestration.workspace_id
-               AND active_task.orchestration_id = orchestration.id
-               AND active_task.status = 'running'
-           ) AS "runningTaskCount",
-           (
-             SELECT count(*)::integer
-             FROM app.agent_tasks AS ready_task
-             WHERE ready_task.tenant_id = orchestration.tenant_id
-               AND ready_task.workspace_id = orchestration.workspace_id
-               AND ready_task.orchestration_id = orchestration.id
-               AND ready_task.status = 'ready'
-           ) AS "readyTaskCount",
-           COALESCE((
-             SELECT jsonb_agg(
-               jsonb_build_object(
-                 'id', task_page.id,
-                 'role', task_page.role,
-                 'status', task_page.status,
-                 'attemptCount', task_page.attempt_count,
-                 'maxAttempts', task_page.max_attempts
+        const rows = await client.query(
+          `SELECT
+             orchestration.id::text AS id,
+             orchestration.status,
+             orchestration.created_at::text AS "createdAt",
+             orchestration.started_at::text AS "startedAt",
+             orchestration.completed_at::text AS "completedAt",
+             (
+               SELECT count(*)::integer
+               FROM app.agent_tasks AS count_task
+               WHERE count_task.tenant_id = orchestration.tenant_id
+                 AND count_task.workspace_id = orchestration.workspace_id
+                 AND count_task.orchestration_id = orchestration.id
+             ) AS "taskCount",
+             (
+               SELECT count(*)::integer
+               FROM app.agent_tasks AS active_task
+               WHERE active_task.tenant_id = orchestration.tenant_id
+                 AND active_task.workspace_id = orchestration.workspace_id
+                 AND active_task.orchestration_id = orchestration.id
+                 AND active_task.status = 'running'
+             ) AS "runningTaskCount",
+             (
+               SELECT count(*)::integer
+               FROM app.agent_tasks AS ready_task
+               WHERE ready_task.tenant_id = orchestration.tenant_id
+                 AND ready_task.workspace_id = orchestration.workspace_id
+                 AND ready_task.orchestration_id = orchestration.id
+                 AND ready_task.status = 'ready'
+             ) AS "readyTaskCount",
+             COALESCE((
+               SELECT jsonb_agg(
+                 jsonb_build_object(
+                   'id', task_page.id,
+                   'role', task_page.role,
+                   'status', task_page.status,
+                   'attemptCount', task_page.attempt_count,
+                   'maxAttempts', task_page.max_attempts
+                 )
+                 ORDER BY
+                   CASE task_page.status
+                     WHEN 'running' THEN 0
+                     WHEN 'waiting-for-approval' THEN 1
+                     WHEN 'ready' THEN 2
+                     WHEN 'queued' THEN 3
+                     ELSE 4
+                   END,
+                   task_page.id
                )
-               ORDER BY
-                 CASE task_page.status
-                   WHEN 'running' THEN 0
-                   WHEN 'waiting-for-approval' THEN 1
-                   WHEN 'ready' THEN 2
-                   WHEN 'queued' THEN 3
-                   ELSE 4
-                 END,
-                 task_page.id
-             )
-             FROM (
-               SELECT task.id::text AS id, task.role, task.status,
-                      task.attempt_count, task.max_attempts
-               FROM app.agent_tasks AS task
-               WHERE task.tenant_id = orchestration.tenant_id
-                 AND task.workspace_id = orchestration.workspace_id
-                 AND task.orchestration_id = orchestration.id
-               ORDER BY
-                 CASE task.status
-                   WHEN 'running' THEN 0
-                   WHEN 'waiting-for-approval' THEN 1
-                   WHEN 'ready' THEN 2
-                   WHEN 'queued' THEN 3
-                   ELSE 4
-                 END,
-                 task.id
-               LIMIT $3
-             ) AS task_page
-           ), '[]'::jsonb) AS tasks
-         FROM app.agent_orchestrations AS orchestration
-         WHERE orchestration.tenant_id = $1::uuid
-           AND orchestration.workspace_id = $2::uuid
-         ORDER BY orchestration.created_at DESC, orchestration.id DESC
-         LIMIT $4`,
-        [access.tenantId, workspaceId, MAX_TASKS_PER_ORCHESTRATION, MAX_ORCHESTRATIONS],
-      );
-      return { orchestrations: rows.rows };
+               FROM (
+                 SELECT task.id::text AS id, task.role, task.status,
+                        task.attempt_count, task.max_attempts
+                 FROM app.agent_tasks AS task
+                 WHERE task.tenant_id = orchestration.tenant_id
+                   AND task.workspace_id = orchestration.workspace_id
+                   AND task.orchestration_id = orchestration.id
+                 ORDER BY
+                   CASE task.status
+                     WHEN 'running' THEN 0
+                     WHEN 'waiting-for-approval' THEN 1
+                     WHEN 'ready' THEN 2
+                     WHEN 'queued' THEN 3
+                     ELSE 4
+                   END,
+                   task.id
+                 LIMIT $3
+               ) AS task_page
+             ), '[]'::jsonb) AS tasks
+           FROM app.agent_orchestrations AS orchestration
+           WHERE orchestration.tenant_id = $1::uuid
+             AND orchestration.workspace_id = $2::uuid
+           ORDER BY orchestration.created_at DESC, orchestration.id DESC
+           LIMIT $4`,
+          [access.tenantId, workspaceId, MAX_TASKS_PER_ORCHESTRATION, MAX_ORCHESTRATIONS],
+        );
+        return { orchestrations: rows.rows };
     });
 
     const orchestrations = result.orchestrations.map((value) => {
