@@ -336,7 +336,7 @@ Both Android artifacts from run 51700579803 were downloaded and independently in
 - Both outer archives and nested APK ZIP structures passed integrity checks. Both APKs contain the Android manifest, 21 DEX files, app config, and a non-empty embedded JavaScript bundle. CI passed the compiled-manifest checks for absence of CAMERA and RECORD_AUDIO and the configured Preview OAuth values.
 - These are debuggable OAuth-only test APKs. The application API base URL remains unset, so they do not verify Android tenant/workspace APIs, Eve operations, or storage. They are not release-signed or physical-device-validated artifacts. Both GitHub artifacts expire 2027-01-08.
 
-### Current Preview blocker remains unchanged
+### Historical Preview blocker at the 2026-12-25 candidate checkpoint
 
 The read-only Preview inspection recorded for this candidate shows 29 application tables, migrations 0001–0011 applied and 0012–0013 unapplied, and all 29 tables owned by the `engineering_director` login. That role has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, and `neon_superuser` membership. RLS and FORCE RLS remain disabled. Separate restricted runtime, migration-owner, verifier-owner, and key-owner identities have not been established, and Vercel Preview lacks `DATABASE_CONTEXT_ACTIVE_KEY_ID` and `DATABASE_CONTEXT_SIGNING_KEYS`. No secret values were decrypted.
 
