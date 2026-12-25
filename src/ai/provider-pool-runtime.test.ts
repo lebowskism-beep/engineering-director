@@ -41,10 +41,10 @@ describe("provider pool runtime", () => {
       requiresToolCalling: true,
     }, { ...geminiEnvironment, GROQ_API_KEY: "groq-test-key", GROQ_FREE_PLAN_CONFIRMED: "true" });
     expect(selection.provider).toBe("groq");
-    expect(selection.modelId).toBe("openai/gpt-oss-120b");
+    expect(selection.modelId).toBe("qwen/qwen3.8-27b");
   });
 
-  it("selects NVIDIA Nemotron only for an explicitly authorized single-owner evaluation", () => {
+  it("selects Kimi K3.1 Pro only for an explicitly authorized single-owner evaluation", () => {
     const selection = createProviderPoolModelSelection({
       taskStepId,
       tier: "reasoning",
@@ -75,7 +75,7 @@ describe("provider pool runtime", () => {
     expect(selection.provider).toBe("gemini");
   });
 
-  it("uses Cloudflare Gemma 4 for small tasks including tool calling", () => {
+  it("uses Cloudflare Qwen 3.8 for small tasks including tool calling", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" };
     const selection = createProviderPoolModelSelection({
       taskStepId,
@@ -86,10 +86,10 @@ describe("provider pool runtime", () => {
       requiresToolCalling: true,
     }, env);
     expect(selection.provider).toBe("cloudflare");
-    expect(selection.modelId).toBe("@cf/google/gemma-4-26b-a4b-it");
+    expect(selection.modelId).toBe("@cf/qwen/qwen3.8-27b");
   });
 
-  it("keeps Cloudflare eligible for tool tasks because Gemma 4 supports function calling", () => {
+  it("keeps Cloudflare eligible for tool tasks because Qwen 3.8 supports function calling", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" };
     expect(() => createProviderPoolModelSelection({
       taskStepId,
