@@ -48,10 +48,10 @@ describe("Groq quota policy adapter", () => {
 
   it("records submit, response, and ambiguous states through the generic ledger", async () => {
     await markGroqQuotaReservation("00000000-0000-4000-8000-000000000001", "submitted");
-    await markGroqQuotaReservation("00000000-0000-4000-8000-000000000001", "response_received", "provider-123");
+    await markGroqQuotaReservation("00000000-0000-4000-8000-000000000001", "response_received", { providerRequestId: "provider-123", requestsResetAt: "2026-12-25T12:00:00.000Z" });
     await markGroqQuotaReservation("00000000-0000-4000-8000-000000000001", "ambiguous");
     expect(mocks.updateProviderQuotaReservation).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000001", "submitted", undefined);
-    expect(mocks.updateProviderQuotaReservation).toHaveBeenNthCalledWith(2, "00000000-0000-4000-8000-000000000001", "response_received", "provider-123");
+    expect(mocks.updateProviderQuotaReservation).toHaveBeenNthCalledWith(2, "00000000-0000-4000-8000-000000000001", "response_received", { providerRequestId: "provider-123", requestsResetAt: "2026-12-25T12:00:00.000Z" });
     expect(mocks.updateProviderQuotaReservation).toHaveBeenNthCalledWith(3, "00000000-0000-4000-8000-000000000001", "ambiguous", undefined);
   });
 });
