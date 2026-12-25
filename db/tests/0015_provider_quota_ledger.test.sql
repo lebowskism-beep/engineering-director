@@ -34,6 +34,18 @@ BEGIN
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
       AND column_name = 'tokens_reset_at'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
+      AND column_name = 'remaining_requests'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
+      AND column_name = 'remaining_tokens'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
+      AND column_name = 'quota_observed_at'
   ) THEN
     RAISE EXCEPTION 'Groq reset-header checkpoint columns were not created';
   END IF;
@@ -93,7 +105,7 @@ BEGIN
 
   SELECT app.update_provider_quota_reservation(
     request_id, 'response_received', 'ci-provider-request',
-    now() + interval '2 hours', now() + interval '5 seconds'
+    now() + interval '2 hours', now() + interval '30 seconds', 0, 0
   ) INTO updated;
   IF updated IS NOT TRUE THEN RAISE EXCEPTION 'Groq response checkpoint was not recorded'; END IF;
 
@@ -127,6 +139,9 @@ BEGIN
     WHERE provider_request_id = 'ci-provider-request'
       AND requests_reset_at IS NOT NULL
       AND tokens_reset_at IS NOT NULL
+      AND remaining_requests = 0
+      AND remaining_tokens = 0
+      AND quota_observed_at IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'Groq response reset headers were not persisted';
   END IF;
@@ -134,6 +149,23 @@ END;
 $reset_metadata$;
 RESET ROLE;
 
+
+
+SET ROLE ed_runtime_login;
+DO $provider_remaining$
+BEGIN
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'groq', 'openai/gpt-oss-120b', 'model', repeat('7', 64),
+      100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
+    );
+    RAISE EXCEPTION 'provider-reported zero remaining quota was ignored';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%free quota exhausted or insufficient%' THEN RAISE; END IF;
+  END;
+END;
+$provider_remaining$;
+RESET ROLE;
 
 -- Groq daily requests and TPM windows use the reset durations returned by
 -- response headers. These seeded rows would exhaust rolling-24h/rolling-1m
@@ -147,7 +179,7 @@ INSERT INTO app.provider_quota_reservations (
 SELECT
   gen_random_uuid(), 'groq', 'qwen/qwen3.8-27b', lpad(to_hex(g), 64, '0'),
   0, 0, 'response_received', now() + interval '2 hours',
-  now() + interval '5 seconds', now() - interval '23 hours'
+  now() + interval '30 seconds', now() - interval '23 hours'
 FROM generate_series(1, 100) AS g;
 INSERT INTO app.provider_quota_reservations (
   id, provider_id, model_id, idempotency_key, estimated_tokens, estimated_neurons,
@@ -155,7 +187,7 @@ INSERT INTO app.provider_quota_reservations (
 ) VALUES (
   gen_random_uuid(), 'groq', 'qwen/qwen3.8-27b', repeat('9', 64),
   8000, 0, 'response_received', now() + interval '2 hours',
-  now() + interval '5 seconds', now() - interval '58 seconds'
+  now() + interval '30 seconds', now() - interval '58 seconds'
 );
 RESET ROLE;
 SET ROLE ed_runtime_login;
