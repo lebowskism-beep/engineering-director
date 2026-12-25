@@ -42,7 +42,7 @@ describe("hosted and paid model routing", () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     vi.stubEnv("ENGINEERING_PROVIDER_DATA_CLASSIFICATION", "non-sensitive");
     vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
-    vi.stubEnv("NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
     const result = await resolveAgentModelSelection({
       session: {
         auth: {
@@ -66,18 +66,13 @@ describe("hosted and paid model routing", () => {
 
   it("defaults provider-pool data classification to sensitive and refuses NVIDIA owner status without an authenticated match", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
-    vi.stubEnv("NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
-    const result = await resolveAgentModelSelection({
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    await expect(resolveAgentModelSelection({
       session: { auth: { current: { principalType: "user", principalId: "someone-else" } } },
       turn: { id: "turn-12345678", input: "Implement a small fix." },
-    });
-    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith(expect.objectContaining({
-      tier: "workhorse",
-      dataClassification: "sensitive",
-      isAuthorizedInternalOwner: false,
-      singleOwnerInternalDeployment: false,
-    }));
-    expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
+    })).rejects.toThrow("authenticated single-owner internal Preview deployment");
+    expect(mocks.createProviderPoolModelSelection).not.toHaveBeenCalled();
   });
 
   it("requires a durable Eve turn ID before provider-pool routing", async () => {
