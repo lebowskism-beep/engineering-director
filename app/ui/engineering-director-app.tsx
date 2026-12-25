@@ -824,7 +824,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   );
 }
 
-function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange }: { tenantId: string; workspaceId: string; modelId: FreeAgentModelId; modelSaving: boolean; onModelChange: (value: string) => Promise<void> }) {
+function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange }: { tenantId: string; workspaceId: string; modelId: FreeAgentModelId | null; modelSaving: boolean; onModelChange: (value: string) => Promise<void> }) {
   const storageKey = `ed:chat:${tenantId}:${workspaceId}`;
   const [saved, setSaved] = useState<SavedChat | null>(null);
 
@@ -863,7 +863,7 @@ function AgentConversation({
   workspaceId: string;
   storageKey: string;
   saved: SavedChat;
-  modelId: FreeAgentModelId;
+  modelId: FreeAgentModelId | null;
   modelSaving: boolean;
   onModelChange: (value: string) => Promise<void>;
 }) {
@@ -1022,7 +1022,7 @@ function AgentConversation({
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
+          <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
           <p className="muted model-quota" role="note">When pool routing is enabled, the server selects by task tier, verified free quota, tool support, and data policy. Every free-provider call requires a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
           {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
           {activeModelDisclosure && <p className="muted model-quota" role="note">{activeModelDisclosure}</p>}
