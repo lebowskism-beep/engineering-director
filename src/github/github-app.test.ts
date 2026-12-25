@@ -158,6 +158,59 @@ describe("GitHub App publishing adapter", () => {
     expect(setup.fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("reuses an exact matching branch and finds its existing draft PR on retry", async () => {
+    const existingSha = "f".repeat(40);
+    const expectedTreeSha = "e".repeat(40);
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init = {}) => {
+      const url = String(input);
+      if (url.endsWith("/repos/acme/widget/installation")) return jsonResponse({ id: 77 });
+      if (url.endsWith("/app/installations/77/access_tokens")) {
+        return jsonResponse({ token: "installation-token", permissions: { contents: "write", pull_requests: "write" } });
+      }
+      if (url.endsWith("/repos/acme/widget")) return jsonResponse({ default_branch: "main" });
+      if (url.endsWith("/repos/acme/widget/branches/main")) return jsonResponse({ commit: { sha: targetSha } });
+      if (url.endsWith("/repos/acme/widget/compare/" + baseSha + "..." + targetSha)) return jsonResponse({ status: "ahead" });
+      if (url.endsWith("/repos/acme/widget/git/commits/" + baseSha)) return jsonResponse({ tree: { sha: treeSha } });
+      if (url.endsWith("/repos/acme/widget/git/trees")) return jsonResponse({ sha: expectedTreeSha });
+      if (url.includes("/git/ref/heads/autodev%2Ftest-branch")) {
+        return jsonResponse({ object: { sha: existingSha } });
+      }
+      if (url.endsWith("/repos/acme/widget/git/commits/" + existingSha)) {
+        return jsonResponse({
+          message: "feat: publish workspace changes",
+          tree: { sha: expectedTreeSha },
+          parents: [{ sha: baseSha }],
+        });
+      }
+      if (url.endsWith("/repos/acme/widget/pulls") && init.method === "POST") {
+        return jsonResponse({ message: "A pull request already exists" }, 422);
+      }
+      if (url.includes("/repos/acme/widget/pulls?")) {
+        return jsonResponse([{
+          number: 42,
+          html_url: "https://github.com/acme/widget/pull/42",
+          draft: true,
+        }]);
+      }
+      throw new Error("Unexpected URL: " + url);
+    });
+    const options = await testOptions(fetchImpl);
+    const result = await createDraftPullRequestFromWorkspace({
+      repository: "acme/widget",
+      baseCommitSha: baseSha,
+      branchName: "autodev/test-branch",
+      commitMessage: "feat: publish workspace changes",
+      pullRequestTitle: "feat: generated implementation",
+      pullRequestBody: "Implements the requested change.",
+      files: [{ path: "src/index.ts", content: "export const value = 42;\\n" }],
+    }, options);
+    expect(result.pullRequestNumber).toBe(42);
+    expect(result.commitSha).toBe(existingSha);
+    expect(fetchImpl.mock.calls.some(([url, init]) =>
+      String(url).endsWith("/repos/acme/widget/git/refs") && init?.method === "POST"
+    )).toBe(false);
+  });
+
   it("fails closed when the App installation does not grant both write permissions", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
