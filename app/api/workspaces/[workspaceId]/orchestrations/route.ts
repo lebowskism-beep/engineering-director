@@ -1,7 +1,6 @@
 import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth";
-import { findWorkspaceAccess } from "../../../../../src/db/workspaces";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../../src/db/transaction";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../../src/web/tenant-context";
+import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../src/db/workspace-transaction";
+import { TenantSelectionError } from "../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_ORCHESTRATIONS = 10;
@@ -62,15 +61,9 @@ export async function GET(
   }
 
   try {
-    const result = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client, identity.userSubject, request.headers.get(TENANT_HEADER),
-      );
-      const workspace = await findWorkspaceAccess(
-        client, membership.tenantId, workspaceId, identity.userSubject,
-      );
-      if (!workspace || workspace.status !== "active") return { kind: "not-found" as const };
-
+    const result = await withAuthenticatedWorkspaceTransaction(
+      { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER), workspaceId },
+      async (client, access) => {
       const rows = await client.query(
         `SELECT
            orchestration.id::text AS id,
@@ -144,14 +137,10 @@ export async function GET(
            AND orchestration.workspace_id = $2::uuid
          ORDER BY orchestration.created_at DESC, orchestration.id DESC
          LIMIT $4`,
-        [membership.tenantId, workspaceId, MAX_TASKS_PER_ORCHESTRATION, MAX_ORCHESTRATIONS],
+        [access.tenantId, workspaceId, MAX_TASKS_PER_ORCHESTRATION, MAX_ORCHESTRATIONS],
       );
-      return { kind: "ok" as const, orchestrations: rows.rows };
+      return { orchestrations: rows.rows };
     });
-
-    if (result.kind === "not-found") {
-      return privateJson({ error: "The active workspace was not found." }, { status: 404 });
-    }
 
     const orchestrations = result.orchestrations.map((value) => {
       const row = value as Record<string, unknown>;
@@ -207,6 +196,7 @@ export async function GET(
       limits: { orchestrations: MAX_ORCHESTRATIONS, tasksPerOrchestration: MAX_TASKS_PER_ORCHESTRATION },
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessError) return privateJson({ error: "The active workspace was not found." }, { status: 404 });
     return tenantErrorResponse(error) ??
       privateJson({ error: "Workspace orchestration status could not be loaded." }, { status: 503 });
   }
