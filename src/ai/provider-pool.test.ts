@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { getProviderPoolRouteOrder, selectProviderPoolRoute, type ProviderPoolCandidate } from "./provider-pool.js";
 
 const candidates: ProviderPoolCandidate[] = [
-  { provider: "nvidia-nim", modelId: "nvidia/nemotron-3.5-lightning-30b-a3b", availability: "ready", internalEvaluationOnly: true },
-  { provider: "gemini", modelId: "gemini-3.5-flash-lite", availability: "ready", dataUseDisclosure: "provider-product-improvement" },
-  { provider: "groq", modelId: "openai/gpt-oss-120b", availability: "ready" },
-  { provider: "cloudflare", modelId: "@cf/meta/llama-3.2-1b-instruct", availability: "ready" },
+  { provider: "nvidia-nim", modelId: "nvidia/nemotron-3.5-lightning-30b-a3b", availability: "ready", internalEvaluationOnly: true, supportsToolCalling: true },
+  { provider: "gemini", modelId: "gemini-3.5-flash-lite", availability: "ready", dataUseDisclosure: "provider-product-improvement", supportsToolCalling: true },
+  { provider: "groq", modelId: "openai/gpt-oss-120b", availability: "ready", supportsToolCalling: true },
+  { provider: "cloudflare", modelId: "@cf/meta/llama-3.2-1b-instruct", availability: "ready", supportsToolCalling: false },
 ];
 
 describe("provider pool policy", () => {
@@ -63,6 +63,18 @@ describe("provider pool policy", () => {
       singleOwnerInternalDeployment: false,
       candidates: candidates.map((item) => ({ ...item, availability: "disabled" as const })),
     })).toThrow("Work is preserved");
+  });
+
+  it("does not select a small model without tool support for an agentic tool task", () => {
+    const result = selectProviderPoolRoute({
+      tier: "small",
+      dataClassification: "public",
+      isAuthorizedInternalOwner: false,
+      singleOwnerInternalDeployment: false,
+      requiresToolCalling: true,
+      candidates,
+    });
+    expect(result.provider).toBe("groq");
   });
 
   it("keeps provider priority explicit and testable", () => {
