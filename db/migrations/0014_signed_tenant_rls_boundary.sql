@@ -94,7 +94,7 @@ CREATE OR REPLACE FUNCTION app_private.verified_context()
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE
   payload_text text;
@@ -223,7 +223,7 @@ CREATE OR REPLACE FUNCTION app_private.context_has_active_membership(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE
   allowed boolean;
@@ -246,7 +246,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_tenant(target_tenant uuid)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -264,7 +264,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_tenant_directory(target_te
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -288,7 +288,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_workspace(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb; active_workspace boolean;
 BEGIN
@@ -323,7 +323,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_workspace_directory(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -347,7 +347,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_workspace_insert(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -371,7 +371,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_workspace_update(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -390,7 +390,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_subject(target_subject tex
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -407,7 +407,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_bootstrap()
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -422,7 +422,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_bootstrap_subject(target_s
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -442,7 +442,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_membership(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -466,7 +466,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_bootstrap_tenant(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -487,7 +487,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_tenant_user(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -508,7 +508,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_quota(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE claims jsonb;
 BEGIN
@@ -529,7 +529,7 @@ CREATE OR REPLACE FUNCTION app_private.context_allows_sprites_session(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, app_private
+SET search_path = pg_catalog, app_private, pg_temp
 AS $function$
 DECLARE
   claims jsonb;
@@ -639,19 +639,19 @@ GRANT INSERT ON app.agent_task_activity_events TO ed_function_owner;
 ALTER FUNCTION app.prune_expired_sprites_exec_output_chunks(uuid, integer)
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.prune_expired_sprites_exec_output_chunks(uuid, integer)
-  SET search_path = pg_catalog, app;
+  SET search_path = pg_catalog, app, pg_temp;
 ALTER FUNCTION app.reserve_sprites_exec_output_bytes()
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.reserve_sprites_exec_output_bytes()
-  SET search_path = pg_catalog, app;
+  SET search_path = pg_catalog, app, pg_temp;
 ALTER FUNCTION app.release_sprites_exec_output_bytes()
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.release_sprites_exec_output_bytes()
-  SET search_path = pg_catalog, app;
+  SET search_path = pg_catalog, app, pg_temp;
 ALTER FUNCTION app.record_agent_task_activity()
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.record_agent_task_activity()
-  SET search_path = pg_catalog, app;
+  SET search_path = pg_catalog, app, pg_temp;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 
 -- Verify the exact table inventory before enforcing policies. A new application
@@ -1014,7 +1014,7 @@ BEGIN
       AND p.prosecdef
       AND (
         pg_get_userbyid(p.proowner) <> 'ed_function_owner'
-        OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, app'])
+        OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, app, pg_temp'])
       )
   ) THEN
     RAISE EXCEPTION 'An application SECURITY DEFINER function has unsafe ownership or search_path';
@@ -1028,7 +1028,7 @@ BEGIN
       AND p.proname = 'verified_context'
       AND p.prosecdef
       AND pg_get_userbyid(p.proowner) = 'ed_context_verifier'
-      AND p.proconfig @> ARRAY['search_path=pg_catalog, app_private']
+      AND p.proconfig @> ARRAY['search_path=pg_catalog, app_private, pg_temp']
   ) THEN
     RAISE EXCEPTION 'Signed context verifier ownership or pinned search_path is incorrect';
   END IF;

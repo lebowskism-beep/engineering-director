@@ -77,7 +77,7 @@ CREATE FUNCTION isolation_proof_private.context_allows(target_tenant uuid)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, isolation_proof_private
+SET search_path = pg_catalog, isolation_proof_private, pg_temp
 AS $function$
 DECLARE
   payload_text text;
@@ -249,7 +249,7 @@ BEGIN
       AND function.proname = 'context_allows'
       AND owner_role.rolname = 'isolation_proof_owner'
       AND function.prosecdef
-      AND function.proconfig @> ARRAY['search_path=pg_catalog, isolation_proof_private']
+      AND function.proconfig @> ARRAY['search_path=pg_catalog, isolation_proof_private, pg_temp']
   ) THEN
     RAISE EXCEPTION 'verifier ownership, SECURITY DEFINER, or pinned search_path is incorrect';
   END IF;
