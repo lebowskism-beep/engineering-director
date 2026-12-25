@@ -45,7 +45,6 @@ export type AgentModelRoutingMode =
   | "direct"
   | "gateway"
   | "groq"
-  | "openrouter"
   | "open-weight";
 
 /**
@@ -67,6 +66,6 @@ export function resolveAgentModelRoutingMode(
     return value;
   }
   throw new Error(
-    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (hosted Groq), openrouter (free-model router), open-weight (metered hosted Qwen, separately disabled by default), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
+    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (free-tier hosted Groq), open-weight (metered hosted Qwen, separately disabled by default), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
   );
 }
