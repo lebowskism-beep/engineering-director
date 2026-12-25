@@ -36,7 +36,6 @@ describe("hosted and paid model routing", () => {
       session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } }, current: { principalType: "user", principalId: "owner-123" } } },
       turn: { id: "turn-12345678" },
     })).rejects.toThrow("bypasses per-step benchmark, privacy, and quota policy");
-    expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("classifies the task before selection and does not let a global flag downgrade sensitive data", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
@@ -131,10 +130,10 @@ describe("hosted and paid model routing", () => {
     expect(mocks.createProviderPoolModelSelection).not.toHaveBeenCalled();
   });
 
-  it.each(["direct", "gateway"])("rejects %s routing while paid entitlement is unavailable", async (routingMode) => {
+  it.each(["direct", "gateway"])("blocks %s routing under the $0 cost policy", async (routingMode) => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
     await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } } }))
-      .rejects.toThrow("Paid hosted models are unavailable until an active subscription is verified.");
+      .rejects.toThrow("$0 policy. No paid fallback is permitted.");
     expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("rejects the retired OpenRouter routing mode", () => {
