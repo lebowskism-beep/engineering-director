@@ -207,3 +207,41 @@ This section supersedes earlier Preview-environment statements above where they 
 - The current branch requires fresh CI artifacts and a current-build physical-device test.
 - Live authenticated tenant/workspace API operations, cross-tenant denial, actual object-storage PUT/GET/HEAD/DELETE, live model routing, and hosted execution remain unverified.
 - Preview rollback has not been demonstrated. Production remains untouched. PR #31 must not be merged, and the project must not be called a Fully Working Release Candidate until every critical gate in `docs/FULLY-WORKING-RELEASE-CANDIDATE.md` has recorded passing evidence.
+
+## Current candidate and Preview re-audit (2026-12-25, exact candidate `f435eaa38149f3d70e212d36f981ed6269a4579d`)
+
+This is the newest read-only infrastructure and CI checkpoint. It supersedes earlier statements in this file about the current branch head, deployment age, and CI state. Older sections remain historical records.
+
+### Exact-head CI and Android artifacts
+
+- Platform CI [run 51692651687](https://github.com/lebowskism-beep/engineering-director/actions/runs/51692651687) passed on `f435eaa38149f3d70e212d36f981ed6269a4579d`.
+- Android CI [run 51692651704](https://github.com/lebowskism-beep/engineering-director/actions/runs/51692651704) passed on the same exact commit, including both Gradle debug builds, manifest permission checks, embedded bundle/Preview configuration checks, arm64 ABI verification, and artifact uploads.
+- Universal debug artifact archive SHA-256: `73328926e442d38152102921bc395fe13c0f706cbb9c518aeca91c77142a6e05`. Contained APK SHA-256: `cfec160652184ee81889e25ab3ae4b1edc77af9cdae60611fb0baaa0c60c1a1a`.
+- arm64 debug artifact archive SHA-256: `ed4259e0a7c07d5b8699af0fcdc24e9cb8f55a5e1b6b2a664cd4c0a4fe51b3ed`. Contained APK SHA-256: `03909d8f918818c834b2c8552a6c36c65b2d5b3cb7986f110b48a4c00f7e669b`.
+- Both archives and nested APK ZIPs passed integrity checks. Both APKs contain `AndroidManifest.xml`, `assets/app.config`, `assets/index.android.bundle`, and 21 DEX files. Their embedded JS bundle is identical (SHA-256 `153c51ebd67e0896d9334b3b2109f8e5c78f70dc168328e68e3b2f7df497c76a`). The arm64 APK contains only `arm64-v8a` native libraries; the universal APK contains `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
+- These are debug APKs, not release-signed artifacts. The Android Preview configuration intentionally leaves `EXPO_PUBLIC_API_BASE_URL` unset, so these artifacts exercise hosted Neon OAuth but are not end-to-end app clients. They do not prove tenant/workspace API, Eve session, orchestration, or storage behavior from Android. Physical-device acceptance, token refresh/sign-out on-device, verified Android App Links, and release signing remain open.
+
+### Current isolated Neon Preview branch
+
+Read-only inspection of project `still-sun-84911556`, branch `br-soft-lab-bo3vkdfp` (`preview/feat/android-native-client-final`), database `neondb`, found:
+
+- The `app` schema contains 29 application tables. The migration ledger records `0001` through `0011` only. Current candidate source includes migrations `0012_durable_task_activity_events` and `0013_unverified_worker_actor_attribution`; neither is applied to this Preview branch.
+- All 29 application tables are owned by login role `engineering_director`. That role is not superuser, but has `CREATEROLE`, `CREATEDB`, `BYPASSRLS`, inherits `neon_superuser`, and is the only Postgres role listed for the branch.
+- RLS and FORCE RLS are disabled on all 29 application tables. The current Preview branch therefore does not have the restricted runtime identity or database-enforced tenant boundary required for release.
+- No separate restricted runtime, migration-owner, verifier-owner, or key-owner role is present. The signed-context workspace transaction helper remains unwired into application callsites; the disposable PostgreSQL proof is not evidence that the equivalent Neon role/key boundary is established.
+- The branch's single read-write compute is 0.25 CU with autosuspend disabled and was active during this inspection. At the project usage snapshot, configured project quotas were: compute 8,125 / 72,000 seconds; active time 32,112 / 288,000 seconds; data transfer 9,943,528 / 1,073,741,824 bytes; written data 0 / 536,870,912 bytes. These are project-level Neon quota figures only. They do not establish remaining Vercel/Render plan quotas or a safe deployment/rollback window.
+- No Preview migrations, role changes, RLS policies, credential changes, storage writes, or application-data changes were performed during this audit.
+
+### Deployment and service alignment
+
+- The latest branch-associated Vercel deployment inspected is READY at `engineering-director-2khy2j711-kung-fu-drew.vercel.app`, deployment `dpl_5j7GfPMDamy7EZ18ik7ACc8c7xDv`, built from `a9fa3aa5577065073a54e866ddc8c2021e28c960`. GitHub comparison shows that commit is 169 commits behind `f435eaa38149f3d70e212d36f981ed6269a4579d`; it is not deployment evidence for the current candidate.
+- Branch-scoped Vercel Preview variables for `feat/android-native-client-final` now include database, Neon Auth, and private object-storage configuration. Secret values were not decrypted. The presence of variables does not establish that the currently deployed Vercel revision uses the candidate code or that live authenticated flows pass.
+- The Render OAuth bridge service tracking `feat/android-native-client-final` has `autoDeploy=no` and `autoDeployTrigger=off`. The older OAuth service tracking `feat/android-native-client` has auto-deploy enabled but is suspended. No Render deploy was triggered.
+- Do not deploy the current candidate or apply migrations until the Neon restricted-role/verifier design is proven on the actual branch, migration target and rollback are verified, Vercel/Render quota headroom is established, and the deployed revision can be tied to the exact candidate.
+
+### Release position
+
+- PR #31 remains open, draft, and unmerged.
+- Platform and Android CI are **CI verified** on the exact candidate. Android debug APK archives are independently integrity-checked.
+- The candidate is not an FWRC. Database-enforced tenant isolation, current-head Preview deployment, authenticated browser/Android end-to-end acceptance, physical-device acceptance, live object-storage operations, release signing/App Links, and operational rollback remain blocked or unverified.
+- Production remains untouched. No paid provider usage, billing change, deployment, migration, RLS activation, or PR merge was performed during this continuation.
