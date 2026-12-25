@@ -9,7 +9,7 @@ import {
 
 describe("Groq free hosted agent model provider", () => {
   it("uses the fixed Groq endpoint and reviewed model with a conservative context", () => {
-    const selection = createGroqAgentModelSelection({ GROQ_API_KEY: "test-key" });
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" });
 
     expect(selection.model.provider).toBe("groq.chat");
     expect(selection.model.modelId).toBe(GROQ_AGENT_MODEL_ID);
@@ -18,9 +18,9 @@ describe("Groq free hosted agent model provider", () => {
   });
 
   it("fails closed when the server-side API key is missing or malformed", () => {
-    expect(() => createGroqAgentModelSelection({})).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection({ GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection({ GROQ_API_KEY: "bad\nkey" })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, {})).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "bad\nkey" })).toThrow("GROQ_API_KEY");
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
@@ -35,7 +35,7 @@ describe("Groq free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
-    const selection = createGroqAgentModelSelection({ GROQ_API_KEY: "test-key" }, fetch);
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch);
 
     const result = streamText({
       model: selection.model,
