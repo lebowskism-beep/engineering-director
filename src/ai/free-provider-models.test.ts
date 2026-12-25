@@ -12,6 +12,7 @@ describe("direct free provider adapters", () => {
       { dataClassification: "non-sensitive", isAuthorizedInternalOwner: true, singleOwnerInternalDeployment: true },
       {
         GEMINI_API_KEY: "test-gemini-key",
+        GEMINI_FREE_TIER_CONFIRMED: "true",
         GEMINI_FLASH_LITE_RPD_CAP: "500",
         GEMINI_FLASH_LITE_RPM_CAP: "10",
         GEMINI_FLASH_LITE_TPM_CAP: "100000",
@@ -24,10 +25,11 @@ describe("direct free provider adapters", () => {
 
   it("rejects Gemini when live account quota values are absent or exceed conservative research ceilings", () => {
     const access = { dataClassification: "public" as const, isAuthorizedInternalOwner: true, singleOwnerInternalDeployment: true };
-    expect(() => createFreeProviderModelSelection("gemini-3.5-flash-lite", taskStepId, access, { GEMINI_API_KEY: "key" }))
+    expect(() => createFreeProviderModelSelection("gemini-3.5-flash-lite", taskStepId, access, { GEMINI_API_KEY: "key", GEMINI_FREE_TIER_CONFIRMED: "true" }))
       .toThrow("GEMINI_FLASH_LITE_RPD_CAP");
     expect(() => createFreeProviderModelSelection("gemini-3.8-flash", taskStepId, access, {
       GEMINI_API_KEY: "key",
+      GEMINI_FREE_TIER_CONFIRMED: "true",
       GEMINI_FLASH_RPD_CAP: "21",
       GEMINI_FLASH_RPM_CAP: "10",
       GEMINI_FLASH_TPM_CAP: "100000",
@@ -43,7 +45,7 @@ describe("direct free provider adapters", () => {
   });
 
   it("enforces NVIDIA's internal evaluation and single-owner gates", () => {
-    const environment = { NVIDIA_API_KEY: "test-nvidia-key", NVIDIA_INTERNAL_EVALUATION_ENABLED: "true" };
+    const environment = { NVIDIA_API_KEY: "test-nvidia-key", NVIDIA_FREE_TRIAL_CONFIRMED: "true", NVIDIA_INTERNAL_EVALUATION_ENABLED: "true" };
     expect(() => createFreeProviderModelSelection(
       "nvidia/nemotron-3.5-lightning-30b-a3b",
       taskStepId,
@@ -65,7 +67,7 @@ describe("direct free provider adapters", () => {
       "@cf/google/gemma-4-26b-a4b-it",
       taskStepId,
       { dataClassification: "public", isAuthorizedInternalOwner: false, singleOwnerInternalDeployment: false },
-      { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "test-cloudflare-token" },
+      { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "test-cloudflare-token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" },
     );
     expect(selection.provider).toBe("cloudflare");
     expect(selection.model.modelId).toBe("@cf/google/gemma-4-26b-a4b-it");
@@ -77,7 +79,7 @@ describe("direct free provider adapters", () => {
       "@cf/google/gemma-4-26b-a4b-it",
       "short",
       { dataClassification: "public", isAuthorizedInternalOwner: false, singleOwnerInternalDeployment: false },
-      { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "token" },
+      { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" },
     )).toThrow("durable workflow task-step ID");
   });
 });
