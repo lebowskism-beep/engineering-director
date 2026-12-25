@@ -419,7 +419,7 @@ export function AgentWorkspace(props: Props) {
     if (!sessionId) return;
     let active = true;
     const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState !== "active" || foregroundSnapshotInFlightRef.current) return;
+      if (nextState !== "active" || (!busyRef.current && submittingInteractionId === null) || foregroundSnapshotInFlightRef.current) return;
       foregroundSnapshotInFlightRef.current = true;
       void (async () => {
         try {
@@ -448,7 +448,7 @@ export function AgentWorkspace(props: Props) {
       subscription.remove();
       foregroundSnapshotInFlightRef.current = false;
     };
-  }, [client, sessionId]);
+  }, [client, sessionId, submittingInteractionId]);
 
   useEffect(() => {
     if (!voiceTranscriptReady || !voiceTranscriptScope) return;
