@@ -65,7 +65,7 @@ describe("Neon Managed Auth route cache policy and diagnostics", () => {
     const privateEmail = "private@example.test";
     const privatePassword = "never-log-this-password";
     mocks.handlers.POST.mockResolvedValueOnce(new Response(
-      JSON.stringify({ message: "provider diagnostic detail" }),
+      JSON.stringify({ code: "PROVIDER_UNAVAILABLE", message: "provider diagnostic detail" }),
       { status: 503, headers: { "content-type": "application/json" } },
     ));
 
@@ -82,6 +82,7 @@ describe("Neon Managed Auth route cache policy and diagnostics", () => {
         method: "POST",
         path: "/api/auth/sign-in/email",
         status: 503,
+        providerCode: "PROVIDER_UNAVAILABLE",
       },
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain(privateEmail);
