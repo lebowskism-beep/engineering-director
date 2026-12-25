@@ -84,11 +84,14 @@ function buildCandidates(
       ? "qwen/qwen3.8-27b"
       : "openai/gpt-oss-120b");
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+  const nvidiaModels = request.tier === "reasoning"
+    ? ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"]
+    : ["z-ai/glm-5.3-flash", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"];
   return [
-    candidate("nvidia-nim", "nvidia/nemotron-3.5-lightning-30b-a3b", nvidiaReady, true, true),
+    ...nvidiaModels.map((modelId) => candidate("nvidia-nim", modelId, nvidiaReady, true, true)),
     candidate("gemini", geminiModel, geminiReady, true),
     candidate("groq", groqModel, groqReady, true),
-    candidate("cloudflare", "@cf/google/gemma-4-26b-a4b-it", cloudflareReady, true),
+    candidate("cloudflare", "@cf/qwen/qwen3.8-27b", cloudflareReady, true),
   ];
 }
 
