@@ -426,8 +426,13 @@ export function AgentWorkspace(props: Props) {
     let interactionSettled = false;
     let turnSettled = false;
     const pendingEvents: SessionStreamEvent[] = [];
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
     const flushPending = () => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       if (pendingEvents.length === 0) return;
       const batch = pendingEvents.splice(0, pendingEvents.length);
       const receivedBatch = batch as unknown as ReceivedEvent[];
@@ -465,6 +470,12 @@ export function AgentWorkspace(props: Props) {
       if (progress) onProgress?.(progress);
 
       pendingEvents.push(event);
+      if (pendingEvents.length >= 8) {
+        flushPending();
+      } else if (flushTimer === null) {
+        // Preserve progressive rendering for low-volume streams while coalescing bursts.
+        flushTimer = setTimeout(flushPending, 50);
+      }
       if (event.type === "interaction.opened") {
         const request = data.request;
         const kind = typeof request === "object" && request !== null
