@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProviderQuotaFetch, parseProviderRemaining, parseProviderResetDuration } from "./provider-quota-fetch.js";
+import { createProviderQuotaFetch, parseProviderRemaining, parseProviderResetDuration, type ProviderQuotaFetchOptions } from "./provider-quota-fetch.js";
 
 type MockFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type ReserveInput = Parameters<NonNullable<ProviderQuotaFetchOptions["reserve"]>>[0];
 
 const policy = {
   providerId: "gemini" as const,
@@ -25,7 +26,7 @@ describe("provider quota-aware fetch", () => {
   });
 
   it("reserves and marks submitted before sending, then records provider response", async () => {
-    const reserve = vi.fn(async () => ({
+    const reserve = vi.fn(async (_input: ReserveInput) => ({
       requestKey: "00000000-0000-4000-8000-000000000001",
       idempotencyKey: "a".repeat(64),
       estimatedTokens: 2_000,
@@ -78,7 +79,7 @@ describe("provider quota-aware fetch", () => {
   });
 
   it("marks a network timeout ambiguous and never performs an automatic retry", async () => {
-    const reserve = vi.fn(async () => ({
+    const reserve = vi.fn(async (_input: ReserveInput) => ({
       requestKey: "00000000-0000-4000-8000-000000000002",
       idempotencyKey: "b".repeat(64),
       estimatedTokens: 100,
@@ -104,7 +105,7 @@ describe("provider quota-aware fetch", () => {
   });
 
   it("marks a mid-stream interruption ambiguous and keeps the reservation charged", async () => {
-    const reserve = vi.fn(async () => ({
+    const reserve = vi.fn(async (_input: ReserveInput) => ({
       requestKey: "00000000-0000-4000-8000-000000000003",
       idempotencyKey: "c".repeat(64),
       estimatedTokens: 100,
@@ -140,7 +141,7 @@ describe("provider quota-aware fetch", () => {
   });
 
   it("does not call a provider when quota reservation fails", async () => {
-    const reserve = vi.fn(async () => { throw new Error("quota exhausted"); });
+    const reserve = vi.fn(async (_input: ReserveInput) => { throw new Error("quota exhausted"); });
     const mark = vi.fn(async () => undefined);
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response("unused"));
     const fetch = createProviderQuotaFetch({
