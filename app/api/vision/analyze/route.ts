@@ -1,7 +1,12 @@
 import { generateText } from "ai";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
-import { findActiveTenantMembership, isValidTenantId } from "../../../../src/db/tenant-memberships";
-import { withDatabaseAdvisoryLock, withDatabaseTransaction } from "../../../../src/db/transaction";
+import { isValidTenantId } from "../../../../src/db/tenant-memberships";
+import { withDatabaseAdvisoryLock } from "../../../../src/db/transaction";
+import {
+  withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError,
+} from "../../../../src/db/workspace-transaction";
+import { TenantSelectionError } from "../../../../src/web/tenant-context";
 import { createLocalAgentModelSelection } from "../../../../src/ai/local-model-provider";
 import { createOpenWeightAgentModelSelection } from "../../../../src/ai/open-weight-model-provider";
 import { probeOllamaModel } from "../../../../src/ai/local-model-runtime";
@@ -159,32 +164,19 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const authorized = await withDatabaseTransaction(async (client) => {
-      const membership = await findActiveTenantMembership(client, tenantId, identity!.userSubject);
-      if (!membership) return false;
-      const result = await client.query(
-        `SELECT workspace.id
-         FROM app.workspaces AS workspace
-         INNER JOIN app.tenant_memberships AS membership
-           ON membership.tenant_id = workspace.tenant_id
-         INNER JOIN app.tenants AS tenant
-           ON tenant.id = workspace.tenant_id
-         WHERE workspace.id = $1::uuid
-           AND workspace.tenant_id = $2::uuid
-           AND workspace.status = 'active'
-           AND membership.user_subject = $3
-           AND membership.status = 'active'
-           AND tenant.status = 'active'
-         LIMIT 1
-         FOR SHARE OF workspace, membership, tenant`,
-        [workspaceId, tenantId, identity!.userSubject],
-      );
-      return result.rows.length === 1;
-    });
-    if (!authorized) {
+    await withAuthenticatedWorkspaceTransaction(
+      { userSubject: identity.userSubject, tenantId, workspaceId },
+      async () => true,
+    );
+  } catch (error) {
+    if (error instanceof WorkspaceAccessError) {
       return privateJson({ error: "You do not have access to the selected workspace." }, 403);
     }
-  } catch {
+    if (error instanceof TenantSelectionError) {
+      const status = error.code === "tenant_selection_required" ? 409
+        : error.code === "invalid_tenant" ? 400 : 403;
+      return privateJson({ error: error.message, code: error.code }, status);
+    }
     return privateJson({ error: "Workspace access could not be verified." }, 503);
   }
 
