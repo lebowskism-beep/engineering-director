@@ -1,11 +1,9 @@
 import { isFreeAgentModel, isSupportedAgentModel } from "../../src/ai/model-catalog.js";
-import { createDirectAgentModelSelection, resolveAgentModelRoutingMode } from "./direct-models.js";
+import { resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
-import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
 import { createProviderPoolModelSelection } from "../../src/ai/provider-pool-runtime.js";
 import type { AgentTaskTier } from "../../src/ai/provider-pool.js";
 import { classifyTaskStep } from "../../src/ai/task-routing-policy.js";
-import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
 interface AgentModelSelectionContext {
@@ -78,32 +76,8 @@ export async function resolveAgentModelSelection(
     };
   }
   if (routingMode === "groq") {
-    if (!preferredGroqModel) throw new Error("Groq routing requires an explicit model selection; no model is the default.");
-    const taskStepId = ctx.turn?.id;
-    if (typeof taskStepId !== "string" || taskStepId.length < 8 || taskStepId.length > 200) {
-      throw new Error("Free provider routing requires the durable Eve turn ID for idempotent request checkpointing.");
-    }
-    const currentCaller = ctx.session.auth.current;
-    const ownerPrincipalId = process.env.ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID;
-    if (
-      process.env.VERCEL_ENV === "production" ||
-      process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT !== "true" ||
-      currentCaller?.principalType !== "user" ||
-      typeof ownerPrincipalId !== "string" ||
-      ownerPrincipalId.length === 0 ||
-      currentCaller.principalId !== ownerPrincipalId
-    ) {
-      throw new Error("Free Groq routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
-    }
-    return createGroqAgentModelSelection(preferredGroqModel, taskStepId);
+    throw new Error("Direct Groq routing bypasses per-step benchmark, privacy, and quota policy. Use policy-controlled pool routing; no model is selected by default.");
   }
-  if (!hasActivePaidModelSubscription()) {
-    throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
+  if (routingMode === "direct" || routingMode === "gateway") {
+    throw new Error("Metered hosted inference is disabled by the $0 policy. No paid fallback is permitted.");
   }
-  if (routingMode === "direct") {
-    if (!isSupportedAgentModel(selectedModel)) throw new Error("Direct routing requires an explicit reviewed model selection; no model is the default.");
-    return createDirectAgentModelSelection(selectedModel);
-  }
-  if (!isSupportedAgentModel(selectedModel)) throw new Error("Gateway routing requires an explicit reviewed model selection; no model is the default.");
-  return selectedModel;
-}
