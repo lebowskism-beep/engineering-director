@@ -55,6 +55,10 @@ Compute endpoint: `ep-dark-night-bopev3ad`
 - Neon retains platform-managed `cloud_admin` ADMIN OPTION memberships from `engineering_director` to the two application logins with `SET OPTION=false`. They do not allow the application logins to assume administrative or owner roles; the available SQL identity cannot revoke grants from the managed grantor.
 - The private `engineering-workspaces` Preview bucket exists and currently contains zero objects. Real upload/read-back/integrity/deletion and restore acceptance remain outstanding.
 
+## Production database boundary
+
+Neon's default branch is named `preview` (`br-morning-pond-boov0e71`) and is marked by Neon as the Vercel production branch through restricted-action metadata. Read-only schema inspection found the provider-managed `neon_auth` schema and an empty `public` schema; no application `app` schema or application migration ledger is present. Vercel Production environment variables exist, but no Production database migration or application deployment has been performed in this continuation. This branch must not be treated as a ready application database. Production migration planning, backup/restore proof, and full FWRC acceptance must precede any Production schema or deployment change.
+
 ## Vercel Preview deployment
 
 Project: `engineering-director` (`prj_RrlhYIEplfOEOs3QzwCbsGyM1plI`)  
