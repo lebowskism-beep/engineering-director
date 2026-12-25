@@ -25,6 +25,12 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(selection.model.modelId).toBe("nvidia/nemotron-3.5-lightning:free");
     expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
     expect(selection.modelContextWindowTokens).toBe(128_000);
+    const alternate = createOpenRouterAgentModelSelection(
+      { OPENROUTER_API_KEY: "alternate-model-key" },
+      undefined,
+      "z-ai/glm-5.3:free",
+    );
+    expect(alternate.modelContextWindowTokens).toBe(32_000);
   });
 
   it("reads the provider-reported free quota and blocks inference at zero", async () => {
