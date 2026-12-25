@@ -77,10 +77,10 @@ function createQuotaAwareFetch(
  */
 export function createGroqAgentModelSelection(
   modelId: FreeAgentModelId,
+  taskId: string,
   environment: GroqAgentModelEnvironment = processEnvironment(),
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   reserve: GroqQuotaReserver = reserveGroqQuota,
-  taskId: string,
 ): GroqAgentModelSelection {
   if (!taskId || taskId.length > 200) {
     throw new Error("Groq routing requires a stable authenticated task/session ID for request idempotency.");
