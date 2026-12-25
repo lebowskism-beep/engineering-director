@@ -35,6 +35,16 @@ export async function reserveProviderQuota(
   const { policy } = input;
   const estimatedTokens = input.estimatedTokens ?? 0;
   const estimatedNeurons = input.estimatedNeurons ?? 0;
+  const configuredLimits = [
+    policy.requestsPerMinute,
+    policy.requestsPerDay,
+    policy.tokensPerMinute,
+    policy.tokensPerDay,
+    policy.neuronsPerDay,
+  ].filter((limit): limit is number => limit !== undefined);
+  if (configuredLimits.length === 0 || configuredLimits.some((limit) => !Number.isSafeInteger(limit) || limit < 1)) {
+    throw new Error("Provider quota policy is missing a valid hard limit; inference is blocked.");
+  }
   if (!/^[a-f0-9]{64}$/.test(input.idempotencyKey)) {
     throw new Error("A stable SHA-256 task-step idempotency key is required; inference is blocked.");
   }
