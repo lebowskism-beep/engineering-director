@@ -8,9 +8,14 @@ export const GROQ_FREE_PLAN_QUOTA = {
 } as const;
 
 export const FREE_AGENT_MODELS = [
-  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free, fallback only)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Secondary fallback only, not a primary autonomous coding model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them." },
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
+ ] as const;
+
+export const GROQ_FALLBACK_MODELS = [
+  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free, fallback only)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Secondary fallback only. Not exposed as a primary model preference. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide." },
 ] as const;
+export type GroqFallbackModelId = (typeof GROQ_FALLBACK_MODELS)[number]["id"];
+export type GroqAgentModelId = FreeAgentModelId | GroqFallbackModelId;
 
 export const GROQ_SPECIALIZED_MODELS = [] as const;
 
@@ -36,7 +41,7 @@ export const AGENT_MODELS = [
   { id: "anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6", provider: "Anthropic", billing: "paid-api", description: "Latest Sonnet model for coding, tool use, and long-horizon agent work." },
 ] as const;
 export type AgentModelId = FreeAgentModelId | (typeof AGENT_MODELS)[number]["id"];
-const AGENT_MODEL_IDS: ReadonlySet<string> = new Set([...FREE_AGENT_MODELS, ...AGENT_MODELS].map((model) => model.id));
+const AGENT_MODEL_IDS: ReadonlySet<string> = new Set([...FREE_AGENT_MODELS, ...GROQ_FALLBACK_MODELS, ...AGENT_MODELS].map((model) => model.id));
 const FREE_AGENT_MODEL_IDS: ReadonlySet<string> = new Set(FREE_AGENT_MODELS.map((model) => model.id));
 export function isSupportedAgentModel(value: unknown): value is AgentModelId {
   return typeof value === "string" && AGENT_MODEL_IDS.has(value);
@@ -45,11 +50,12 @@ export function isFreeAgentModel(value: unknown): value is FreeAgentModelId {
   return typeof value === "string" && FREE_AGENT_MODEL_IDS.has(value);
 }
 export function getAgentModelLabel(value: string): string {
-  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? PROVIDER_POOL_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
+  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_FALLBACK_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? PROVIDER_POOL_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
 }
 
 export function getAgentModelDisclosure(value: string): string | undefined {
   return FREE_AGENT_MODELS.find((model) => model.id === value)?.description ??
+    GROQ_FALLBACK_MODELS.find((model) => model.id === value)?.description ??
     GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.description ??
     PROVIDER_POOL_MODELS.find((model) => model.id === value)?.description;
 }
