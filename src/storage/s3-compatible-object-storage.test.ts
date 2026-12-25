@@ -1,0 +1,176 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { createS3CompatibleObjectStorage, type S3CompatibleObjectStorageConfig } from "./neon-object-storage.js";
+
+const config: S3CompatibleObjectStorageConfig = {
+  endpoint: "https://account-id.r2.cloudflarestorage.com",
+  region: "us-east-1",
+  bucket: "engineering-workspaces",
+  accessKeyId: "nak_test_access",
+  secretAccessKey: "nsk_test_secret",
+};
+function objectKeyFor(body: Buffer): string {
+  const digest = createHash("sha256").update(body).digest("hex");
+  return (
+    "tenants/11000000-0000-4000-8000-000000000001/workspaces/33000000-0000-4000-8000-000000000003/snapshots/" +
+    digest +
+    ".snapshot.gz"
+  );
+}
+const objectKey = objectKeyFor(Buffer.from("placeholder"));
+const now = () => new Date("2026-12-22T21:00:00.000Z");
+
+describe("S3-compatible workspace object storage", () => {
+  it("uploads only integrity-checked archives using signed path-style requests", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("archive bytes");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const targetKey = objectKeyFor(body);
+    const controller = new AbortController();
+
+    await storage.putArchive({ objectKey: targetKey, body, sha256: digest, signal: controller.signal });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [input, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(input.toString()).toBe(`https://account-id.r2.cloudflarestorage.com/engineering-workspaces/${targetKey}`);
+    expect(init.method).toBe("PUT");
+    expect(init.redirect).toBe("error");
+    expect(new Headers(init.headers).get("x-amz-content-sha256")).toBe(digest);
+    expect(new Headers(init.headers).get("x-amz-date")).toBe("20261222T210000Z");
+    expect(new Headers(init.headers).get("content-type")).toBe("application/gzip");
+    expect(new Headers(init.headers).get("authorization")).toContain(
+      "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date",
+    );
+    expect(new Headers(init.headers).get("authorization")).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=nak_test_access\/20261222\/us-east-1\/s3\/aws4_request,/,
+    );
+    expect(new Headers(init.headers).get("authorization")).toMatch(/Signature=[0-9a-f]{64}$/);
+    expect(Buffer.from(init.body as Uint8Array).equals(body)).toBe(true);
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it("extracts a safe S3 error code without exposing the provider response body", async () => {
+    const body = Buffer.from("temporary archive bytes");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const targetKey = objectKeyFor(body);
+    const fetchMock = vi.fn(async () => new Response(
+      "<Error><Code>SignatureDoesNotMatch</Code><Message>secret provider detail</Message></Error>",
+      { status: 403, headers: { "content-type": "application/xml" } },
+    ));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    const result = await storage.putArchive({
+      objectKey: targetKey,
+      body,
+      sha256: digest,
+    }).catch((error: unknown) => error);
+
+    expect(result).toBeInstanceOf(Error);
+    const storageError = result as Error & { status?: number; s3Code?: string | null };
+    expect(storageError).toMatchObject({
+      status: 403,
+      s3Code: "SignatureDoesNotMatch",
+    });
+    expect(storageError.message).toBe("Workspace archive upload failed (HTTP 403).");
+    expect(storageError.message).not.toContain("secret provider detail");
+  });
+
+  it("cancels provider error responses after the diagnostic byte limit", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("<Error><Code>SlowDown</Code></Error>" + "x".repeat(16_384)));
+      },
+      cancel() { cancelled = true; },
+    });
+    const fetchMock = vi.fn(async () => new Response(stream, { status: 503 }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("bounded error test");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const error = await storage.putArchive({ objectKey: objectKeyFor(body), body, sha256: digest }).catch((value: unknown) => value);
+    expect(error).toMatchObject({ status: 503, s3Code: "SlowDown" });
+    expect(cancelled).toBe(true);
+  });
+
+  it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {
+    expect(() => createS3CompatibleObjectStorage({
+      ...config,
+      endpoint: "https://example.com",
+    })).toThrow("not configured correctly");
+    expect(() => createS3CompatibleObjectStorage({
+      ...config,
+      region: "us-east-2",
+    })).toThrow("not configured correctly");
+    expect(() => createS3CompatibleObjectStorage({ ...config, bucket: "Invalid_Bucket" })).toThrow("not configured correctly");
+    expect(() => createS3CompatibleObjectStorage({
+      ...config,
+      endpoint: "http://example.com:9090",
+    }, { allowLoopbackHttpForTests: true })).toThrow("not configured correctly");
+    expect(() => createS3CompatibleObjectStorage({
+      ...config,
+      endpoint: "http://127.0.0.1:9091",
+    }, { allowLoopbackHttpForTests: true })).toThrow("not configured correctly");
+
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    await expect(storage.deleteArchive("../outside")).rejects.toThrow("object key is invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized and mismatched archive bytes before upload", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("not the declared digest");
+
+    await expect(storage.putArchive({
+      objectKey,
+      body,
+      sha256: "0".repeat(64),
+    })).rejects.toThrow("integrity checks");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("downloads bounded objects and verifies the declared content length", async () => {
+    const body = Buffer.from("archive bytes");
+    const targetKey = objectKeyFor(body);
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(body), {
+      status: 200,
+      headers: { "content-length": String(body.byteLength), etag: '"archive-etag"' },
+    }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    const result = await storage.getArchive(targetKey);
+
+    expect(result?.body.equals(body)).toBe(true);
+    expect(result?.contentLength).toBe(body.byteLength);
+    expect(result?.etag).toBe('"archive-etag"');
+  });
+
+
+  it("rejects downloaded bytes whose digest does not match the immutable key", async () => {
+    const expected = Buffer.from("expected archive");
+    const targetKey = objectKeyFor(expected);
+    const tampered = Buffer.from("tampered archive");
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(tampered), {
+      status: 200,
+      headers: { "content-length": String(tampered.byteLength) },
+    }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    await expect(storage.getArchive(targetKey)).rejects.toThrow("does not match its immutable object key");
+  });
+
+  it("treats missing objects as absent and makes deletion idempotent", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 404 })
+        : new Response(null, { status: 404 }),
+    );
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    await expect(storage.getArchive(objectKey)).resolves.toBeNull();
+    await expect(storage.headArchive(objectKey)).resolves.toBeNull();
+    await expect(storage.deleteArchive(objectKey)).resolves.toBeUndefined();
+  });
+});
