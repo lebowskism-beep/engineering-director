@@ -167,6 +167,51 @@ END;
 $provider_remaining$;
 RESET ROLE;
 
+-- NIM's conservative 400-call ceiling is shared across every enabled model.
+SET ROLE ed_table_owner;
+INSERT INTO app.provider_quota_reservations (
+  id, provider_id, model_id, idempotency_key, estimated_tokens,
+  estimated_neurons, status, reserved_at, updated_at
+)
+SELECT
+  gen_random_uuid(), 'nvidia-nim',
+  CASE WHEN g % 3 = 0 THEN 'moonshotai/kimi-k3.1-pro'
+       WHEN g % 3 = 1 THEN 'z-ai/glm-5.3-flash'
+       ELSE 'nvidia/nemotron-3-ultra-550b-a55b' END,
+  lpad(to_hex(g), 64, '0'), 1, 0, 'response_received',
+  now() - interval '1 hour', now()
+FROM generate_series(1, 399) AS g;
+RESET ROLE;
+SET ROLE ed_runtime_login;
+DO $nvidia_provider_scope$
+DECLARE
+  accepted uuid;
+  blocked boolean := false;
+BEGIN
+  SELECT request_key INTO accepted FROM app.reserve_provider_quota(
+    'nvidia-nim', 'moonshotai/kimi-k3.1-pro', 'provider', repeat('1', 64),
+    100, 0, 40, 400, NULL, NULL, NULL, 'rolling-24h'
+  );
+  IF accepted IS NULL THEN RAISE EXCEPTION 'NVIDIA 400th shared-account request was not accepted'; END IF;
+
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'nvidia-nim', 'nvidia/nemotron-3-ultra-550b-a55b', 'provider', repeat('2', 64),
+      100, 0, 40, 400, NULL, NULL, NULL, 'rolling-24h'
+    );
+    RAISE EXCEPTION 'NVIDIA 401st request across a different model was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM LIKE '%free quota exhausted or insufficient%' THEN
+      blocked := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'NVIDIA provider-wide daily hard stop did not fire'; END IF;
+END;
+$nvidia_provider_scope$;
+RESET ROLE;
+
 -- Groq daily requests and TPM windows use the reset durations returned by
 -- response headers. These seeded rows would exhaust rolling-24h/rolling-1m
 -- counters, but are outside the provider-reported current windows.
