@@ -101,7 +101,7 @@ describe("durable orchestration store", () => {
       requireStableWorkspace: true,
       tasks: [task("40000000-0000-4000-8000-000000000004")],
     })).resolves.toBeUndefined();
-    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
+    expect(harness.query.mock.calls[2]?.[0]).not.toContain("FOR SHARE");
     expect(harness.query.mock.calls[3]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
   });
 

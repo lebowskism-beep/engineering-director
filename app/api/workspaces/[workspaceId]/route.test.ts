@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   withAuthenticatedTenantTransaction: vi.fn(),
   setDatabaseTransactionIdentityContext: vi.fn(),
-  membership: { tenantId, userSubject, role: "owner" as "owner" | "admin" | "member" | "viewer" },
+  membership: { tenantId: "10000000-0000-4000-8000-000000000001", userSubject: "neon-user-subject-123", role: "owner" as "owner" | "admin" | "member" | "viewer" },
   query: vi.fn(),
 }));
 

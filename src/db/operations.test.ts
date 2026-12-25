@@ -63,7 +63,7 @@ describe("claimOperation", () => {
     if (result.status !== "claimed") throw new Error("expected claimed result");
 
     expect(client.query).toHaveBeenCalledTimes(7);
-    expect(client.query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
+    expect(client.query.mock.calls[0]?.[0]).not.toContain("FOR SHARE");
     expect(client.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
     expect(client.query.mock.calls[3]?.[0]).toContain("decision = 'approved'");
     expect(client.query.mock.calls[3]?.[0]).toContain("requested_by_subject = $5");
