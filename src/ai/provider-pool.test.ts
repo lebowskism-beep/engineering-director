@@ -66,7 +66,7 @@ describe("provider pool policy", () => {
     })).toThrow("Work is preserved");
   });
 
-  it("allows Cloudflare Gemma 4 for small tool-capable tasks", () => {
+  it("allows Cloudflare Qwen 3.8 for small tool-capable tasks", () => {
     const result = selectProviderPoolRoute({
       tier: "small",
       dataClassification: "public",
