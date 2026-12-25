@@ -450,7 +450,7 @@ export default function App() {
             getAccessToken={getMobileAccessToken}
             tenantId={selectedTenant.tenantId}
             workspaceId={selectedWorkspace.workspaceId}
-            fetch={expoFetch}
+            fetch={expoFetchWithoutBrotli}
             storage={mobileChatStorage}
           />
         </View>
