@@ -115,7 +115,8 @@ export function createFreeProviderModelSelection(
   if (!taskStepId || taskStepId.length < 8 || taskStepId.length > 200) {
     throw new Error("Free provider routing requires a durable workflow task-step ID.");
   }
-  if ((modelId.startsWith("gemini-") || modelId.startsWith("nvidia/")) && access.dataClassification === "sensitive") {
+  const isNvidiaNimModel = modelId === "moonshotai/kimi-k3.1-pro" || modelId === "z-ai/glm-5.3-flash" || modelId === "nvidia/nemotron-3-ultra-550b-a55b";
+  if ((modelId.startsWith("gemini-") || isNvidiaNimModel) && access.dataClassification === "sensitive") {
     throw new Error("This provider's free-tier data terms prohibit confidential inputs; choose a provider approved for sensitive data.");
   }
 
