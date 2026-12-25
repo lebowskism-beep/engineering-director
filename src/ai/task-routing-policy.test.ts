@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   CODING_BENCHMARK_BAR,
   CODING_BENCHMARK_VERSION,
+  GOLDEN_CODING_BENCHMARK_CASES,
   classifyTaskStep,
   createTaskStepSpec,
   selectTaskModel,
+  planRateLimitFallback,
   type CodingBenchmarkEvidence,
   type TaskRoutingCandidate,
 } from "./task-routing-policy.js";
@@ -169,6 +171,64 @@ describe("per-step evidence-gated model routing", () => {
     expect(result.score).toHaveProperty("quality");
     expect(result.score).toHaveProperty("quotaHeadroom");
     expect(result.score).toHaveProperty("contextFit");
+  });
+
+
+  it("defines golden synthetic benchmark coverage for every task type", () => {
+    expect(new Set(GOLDEN_CODING_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(7);
+    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("planted-defect-fix"))).toBe(true);
+    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("tool-call-reliability"))).toBe(true);
+    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("structured-output"))).toBe(true);
+  });
+
+  it("plans rate-limit fallback at the checkpoint without replaying completed side effects", () => {
+    const fallback = candidate("fallback-model", { provider: "cloudflare", family: "qwen-cloudflare" });
+    const limited = candidate("limited-model", { cooldownUntil: new Date(Date.now() + 60_000).toISOString() });
+    const cooldownUntil = new Date(Date.now() + 60_000).toISOString();
+    const plan = planRateLimitFallback({
+      step,
+      candidates: [limited, fallback],
+      limitedModelId: "limited-model",
+      cooldownUntil,
+      checkpoint: {
+        checkpointId: step.checkpointId,
+        nextUncompletedStepId: "step-unfinished-02",
+        completedStepIds: ["step-finished-01"],
+        completedSideEffectKeys: ["publish:commit-abc"],
+      },
+      fallbackAttempts: 0,
+      maxFallbacks: 2,
+    });
+    expect(plan.status).toBe("switch");
+    expect(plan.toModelId).toBe("fallback-model");
+    expect(plan.resumeCheckpointId).toBe(step.checkpointId);
+    expect(plan.replayStepId).toBe("step-unfinished-02");
+    expect(plan.completedStepIds).toEqual(["step-finished-01"]);
+    expect(plan.completedSideEffectKeys).toEqual(["publish:commit-abc"]);
+    expect(plan.idempotencyKey).toBe(step.idempotencyKey);
+    expect(plan.fallbackAttempt).toBe(1);
+  });
+
+  it("stops at the fallback cap and preserves checkpoint state", () => {
+    const cooldownUntil = new Date(Date.now() + 60_000).toISOString();
+    const plan = planRateLimitFallback({
+      step,
+      candidates: [candidate("limited-model")],
+      limitedModelId: "limited-model",
+      cooldownUntil,
+      checkpoint: {
+        checkpointId: step.checkpointId,
+        nextUncompletedStepId: "step-unfinished-02",
+        completedStepIds: ["step-finished-01"],
+        completedSideEffectKeys: ["write:workspace-file"],
+      },
+      fallbackAttempts: 2,
+      maxFallbacks: 2,
+    });
+    expect(plan.status).toBe("stopped");
+    expect(plan.reason).toBe("fallback-cap");
+    expect(plan.completedSideEffectKeys).toEqual(["write:workspace-file"]);
+    expect(plan.resumeCheckpointId).toBe(step.checkpointId);
   });
 
   it("rejects safety-specialized models from general coding", () => {
