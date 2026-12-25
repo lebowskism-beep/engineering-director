@@ -52,6 +52,15 @@ const oauthRedirectUri = process.env.EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI ?? "";
 const oauthPageOrigin = process.env.EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN ?? "";
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
 const appCallbackUri = "engineeringdirector://oauth/callback";
+// Expo's Android fetch currently advertises Brotli although its bundled
+// OkHttp decoder can fail to initialize it on some devices. Keep API traffic
+// uncompressed until the native Brotli path is validated across supported phones.
+const expoFetchWithoutBrotli: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  headers.set("Accept-Encoding", "identity");
+  return expoFetch(input, { ...init, headers });
+};
+
 const mobileChatStorage = {
   getItemAsync: SecureStore.getItemAsync,
   setItemAsync: SecureStore.setItemAsync,
@@ -86,7 +95,7 @@ if (authUrl && oauthClientId && oauthResource && oauthRedirectUri && oauthPageOr
           return digest.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
         },
       },
-      fetch: expoFetch,
+      fetch: expoFetchWithoutBrotli,
       openAuthorizationSession: async (
         authorizationUrl: string,
         returnUrl: string,
@@ -108,7 +117,7 @@ const apiClient = apiBaseUrl && authClient
   ? createMobileApiClient({
       baseUrl: apiBaseUrl,
       getAccessToken: () => authClient!.getAccessToken(),
-      fetch: expoFetch,
+      fetch: expoFetchWithoutBrotli,
     })
   : null;
 
@@ -396,7 +405,7 @@ export default function App() {
           tenantId: selectedTenant.tenantId,
           workspaceId: workspace.workspaceId,
         }),
-        fetch: expoFetch,
+        fetch: expoFetchWithoutBrotli,
       });
       await agent.health();
       if (requestId === workspaceRequestRef.current) {
