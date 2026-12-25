@@ -1102,7 +1102,7 @@ function AgentConversation({
 export function EngineeringDirectorApp() {
   const session = authClient.useSession();
   if (session.isPending) {
-    return <div className="center-state"><span className="brand-mark">ED</span><p>Connecting your account…</p></div>;
+    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
   }
   if (!session.data?.user) return <AuthScreen />;
   return <WorkspaceDashboard email={session.data.user.email} />;
