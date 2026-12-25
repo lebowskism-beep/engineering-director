@@ -59,9 +59,12 @@ export function createDatabaseWorkspaceTransactionRunner(
     return runContextTransaction(
       { kind: "subject", userSubject: scope.userSubject },
       async (client) => {
-        const tenantId = scope.tenantId ?? (
-          await resolveTenant(client, scope.userSubject)
-        ).tenantId;
+        const membership = await resolveTenant(
+          client,
+          scope.userSubject,
+          scope.tenantId,
+        );
+        const tenantId = membership.tenantId;
         const access = await lookupWorkspaceAccess(
           client,
           tenantId,
