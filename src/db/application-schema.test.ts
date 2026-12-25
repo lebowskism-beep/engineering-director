@@ -214,3 +214,81 @@ describe("recursive learning persistence migration contract", () => {
     expect(recursiveLearningMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 });
+
+
+const taskActivityMigration = readFileSync(
+  new URL("../../db/migrations/0012_durable_task_activity_events.sql", import.meta.url),
+  "utf8",
+);
+const unverifiedWorkerAttributionMigration = readFileSync(
+  new URL("../../db/migrations/0013_unverified_worker_actor_attribution.sql", import.meta.url),
+  "utf8",
+);
+
+describe("durable task activity migration contract", () => {
+  it("binds activity rows to the exact tenant, workspace, orchestration, and task", () => {
+    expect(taskActivityMigration).toContain("CREATE TABLE app.agent_task_activity_events");
+    expect(taskActivityMigration).toContain(
+      "FOREIGN KEY (tenant_id, workspace_id, orchestration_id, task_id)",
+    );
+    expect(taskActivityMigration).toContain(
+      "REFERENCES app.agent_tasks (tenant_id, workspace_id, orchestration_id, id)",
+    );
+    expect(taskActivityMigration).toContain(
+      "CHECK (event_type IN ('task.created', 'task.status_changed'))",
+    );
+    expect(taskActivityMigration).toContain("octet_length(details::text) <= 2048");
+  });
+
+  it("protects activity rows against ordinary update, delete, and truncate operations", () => {
+    expect(taskActivityMigration).toContain(
+      "REVOKE UPDATE, DELETE, TRUNCATE ON app.agent_task_activity_events FROM PUBLIC",
+    );
+    expect(taskActivityMigration).toContain(
+      "BEFORE UPDATE OR DELETE ON app.agent_task_activity_events",
+    );
+    expect(taskActivityMigration).toContain(
+      "BEFORE TRUNCATE ON app.agent_task_activity_events",
+    );
+    expect(taskActivityMigration).toContain(
+      "ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_row_mutation",
+    );
+    expect(taskActivityMigration).toContain(
+      "ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_truncate",
+    );
+    expect(taskActivityMigration).toContain("USING ERRCODE = '55000'");
+  });
+
+  it("records task creation and status transitions in the same migration", () => {
+    expect(taskActivityMigration).toContain(
+      "AFTER INSERT ON app.agent_tasks",
+    );
+    expect(taskActivityMigration).toContain(
+      "AFTER UPDATE OF status ON app.agent_tasks",
+    );
+    expect(taskActivityMigration).toContain("OLD.status IS DISTINCT FROM NEW.status");
+    expect(taskActivityMigration).toContain(
+      "VALUES ('0012_durable_task_activity_events')",
+    );
+    expect(taskActivityMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(taskActivityMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+  });
+
+  it("does not label a lease-owner string as an authenticated worker identity", () => {
+    expect(unverifiedWorkerAttributionMigration).toContain(
+      "A lease-owner label is not an authenticated worker principal",
+    );
+    expect(unverifiedWorkerAttributionMigration).toContain(
+      "'task.status_changed', 'system', NULL",
+    );
+    expect(unverifiedWorkerAttributionMigration).toContain(
+      "'task.created', 'system', NULL",
+    );
+    expect(unverifiedWorkerAttributionMigration).not.toContain("NEW.lease_owner");
+    expect(unverifiedWorkerAttributionMigration).not.toContain("OLD.lease_owner");
+    expect(unverifiedWorkerAttributionMigration).toContain(
+      "VALUES ('0013_unverified_worker_actor_attribution')",
+    );
+    expect(unverifiedWorkerAttributionMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+});
