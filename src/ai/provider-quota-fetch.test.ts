@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProviderQuotaFetch, parseProviderResetDuration } from "./provider-quota-fetch.js";
+import { createProviderQuotaFetch, parseProviderRemaining, parseProviderResetDuration } from "./provider-quota-fetch.js";
 
 const policy = {
   providerId: "gemini" as const,
@@ -16,6 +16,10 @@ describe("provider quota-aware fetch", () => {
     expect(parseProviderResetDuration("2m59.56s")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(parseProviderResetDuration("7.66s")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(parseProviderResetDuration("invalid")).toBeUndefined();
+    expect(parseProviderResetDuration("1d1s", 86_400)).toBeUndefined();
+    expect(parseProviderRemaining("12")).toBe(12);
+    expect(parseProviderRemaining("0")).toBe(0);
+    expect(parseProviderRemaining("unknown")).toBeUndefined();
   });
 
   it("reserves and marks submitted before sending, then records provider response", async () => {
@@ -28,7 +32,13 @@ describe("provider quota-aware fetch", () => {
     const mark = vi.fn(async () => undefined);
     const fetchImpl = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok", {
       status: 200,
-      headers: { "x-request-id": "provider-request-1", "x-ratelimit-reset-requests": "2m59.56s", "x-ratelimit-reset-tokens": "7.66s" },
+      headers: {
+        "x-request-id": "provider-request-1",
+        "x-ratelimit-reset-requests": "2m59.56s",
+        "x-ratelimit-reset-tokens": "7.66s",
+        "x-ratelimit-remaining-requests": "90",
+        "x-ratelimit-remaining-tokens": "7000",
+      },
     }));
     const fetch = createProviderQuotaFetch({
       policy,
@@ -59,6 +69,8 @@ describe("provider quota-aware fetch", () => {
         providerRequestId: "provider-request-1",
         requestsResetAt: expect.any(String),
         tokensResetAt: expect.any(String),
+        remainingRequests: 90,
+        remainingTokens: 7000,
       }),
     );
   });
