@@ -1,4 +1,9 @@
-import { Pool } from "@neondatabase/serverless";
+import { Pool } from "pg";
+import {
+  signDatabaseIdentityContext,
+  type DatabaseIdentityContext,
+  type SignedDatabaseContext,
+} from "./signed-context.js";
 
 export interface DatabaseTransactionClient {
   query(
@@ -51,6 +56,26 @@ export function getDatabaseConnectionString(
   return connectionString;
 }
 
+/** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
+export function getDatabaseDirectConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const connectionString = env.DATABASE_URL_UNPOOLED;
+  if (!connectionString) {
+    throw new Error("Database advisory locks require DATABASE_URL_UNPOOLED.");
+  }
+  let parsed: URL;
+  try { parsed = new URL(connectionString); }
+  catch { throw new Error("The direct PostgreSQL connection URL is invalid."); }
+  if (
+    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
+    !parsed.hostname || !parsed.username || !parsed.password ||
+    parsed.hostname.toLowerCase().includes("-pooler")
+  ) {
+    throw new Error("Database advisory locks require a valid direct, non-pooled PostgreSQL connection.");
+  }
+  return connectionString;
+}
 function validateTimeout(name: string, value: number): number {
   if (!Number.isInteger(value) || value < 1 || value > MAX_TIMEOUT_MS) {
     throw new RangeError(`${name} must be an integer between 1 and ${MAX_TIMEOUT_MS}.`);
@@ -124,7 +149,125 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
   };
 }
 
-const runTransaction = createDatabaseTransactionRunner((connectionString) =>
+
+/**
+ * Installs a newly signed identity context on an existing transaction.
+ *
+ * This is used when a subject-only transaction resolves and verifies an
+ * active tenant membership, then needs to narrow subsequent statements to
+ * that tenant without opening a second transaction.
+ */
+export async function setDatabaseTransactionIdentityContext(
+  client: DatabaseTransactionClient,
+  context: DatabaseIdentityContext,
+  signContext: (context: DatabaseIdentityContext) => SignedDatabaseContext =
+    signDatabaseIdentityContext,
+): Promise<void> {
+  const signed = signContext(context);
+  await client.query(
+    "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+    [signed.payload, signed.signature],
+  );
+}
+
+export function createDatabaseContextTransactionRunner(
+  poolFactory: PoolFactory,
+  signContext: (context: DatabaseIdentityContext) => SignedDatabaseContext =
+    signDatabaseIdentityContext,
+) {
+  const run = createDatabaseTransactionRunner(poolFactory);
+  return async function withDatabaseTransactionContext<T>(
+    context: DatabaseIdentityContext,
+    work: (client: DatabaseTransactionClient) => Promise<T>,
+    options: DatabaseTransactionOptions = {},
+  ): Promise<T> {
+    // Sign before opening a connection so missing/invalid key configuration
+    // fails without consuming a database connection.
+    const signed = signContext(context);
+    return run(async (client) => {
+      await setDatabaseTransactionIdentityContext(client, context, () => signed);
+      return work(client);
+    }, options);
+  };
+}
+
+const createPool: PoolFactory = (connectionString) =>
+  new Pool({
+    connectionString,
+    max: 1,
+    maxUses: 1,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 1_000,
+    allowExitOnIdle: true,
+  });
+
+const runTransaction = createDatabaseTransactionRunner(createPool);
+const runContextTransaction = createDatabaseContextTransactionRunner(createPool);
+
+export const withDatabaseTransaction = runTransaction;
+export const withDatabaseTransactionContext = runContextTransaction;
+
+export type AdvisoryLockResult<T> =
+  | { acquired: true; value: T }
+  | { acquired: false };
+
+/**
+ * Runs work while holding a PostgreSQL session advisory lock.
+ * The dedicated one-connection pool is closed after the callback, ensuring
+ * that a failed unlock cannot leak the lock into a reused request pool.
+ */
+export function createDatabaseAdvisoryLockRunner(poolFactory: PoolFactory) {
+  return async function withDatabaseAdvisoryLock<T>(
+    lockKey: string,
+    work: () => Promise<T>,
+  ): Promise<AdvisoryLockResult<T>> {
+    if (lockKey.length < 1 || lockKey.length > 200) {
+      throw new RangeError("lockKey must contain between 1 and 200 characters.");
+    }
+    const connectionString = getDatabaseDirectConnectionString();
+    const pool = poolFactory(connectionString);
+    let client: DatabaseTransactionClient | undefined;
+    let acquired = false;
+    let workFailed = false;
+    let workCompleted = false;
+    try {
+      client = await pool.connect();
+      const result = await client.query(
+        "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+        [lockKey],
+      );
+      acquired = (result.rows[0] as { acquired?: boolean } | undefined)?.acquired === true;
+      if (!acquired) return { acquired: false };
+      try {
+        const value = await work();
+        workCompleted = true;
+        return { acquired: true, value };
+      } catch (error) {
+        workFailed = true;
+        throw error;
+      }
+    } finally {
+      if (client && acquired) {
+        try {
+          await client.query(
+            "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+            [lockKey],
+          );
+        } catch {
+          // Closing the dedicated pool below releases any remaining session lock.
+        }
+      }
+      client?.release();
+      try {
+        await pool.end();
+      } catch (error) {
+        if (!workFailed && !workCompleted) throw error;
+      }
+    }
+  };
+}
+
+const runAdvisoryLock = createDatabaseAdvisoryLockRunner((connectionString) =>
   new Pool({
     connectionString,
     max: 1,
@@ -135,4 +278,4 @@ const runTransaction = createDatabaseTransactionRunner((connectionString) =>
   }),
 );
 
-export const withDatabaseTransaction = runTransaction;
+export const withDatabaseAdvisoryLock = runAdvisoryLock;

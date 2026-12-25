@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDatabaseTransactionRunner,
+  createDatabaseContextTransactionRunner,
+  setDatabaseTransactionIdentityContext,
+  createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
+  getDatabaseDirectConnectionString,
   type DatabaseTransactionClient,
 } from "./transaction.js";
 
@@ -9,7 +13,7 @@ const connectionString = "postgresql://app:secret@localhost:5432/engineering_dir
 
 function createHarness() {
   const client = {
-    query: vi.fn(async (_query: string, _values?: unknown[]) => ({ rows: [], rowCount: 0 })),
+    query: vi.fn(async (_query: string, _values?: unknown[]) => ({ rows: [] as unknown[], rowCount: 0 })),
     release: vi.fn(),
   };
   const pool = {
@@ -120,5 +124,148 @@ describe("createDatabaseTransactionRunner", () => {
       runner(async () => "unreachable", { lockTimeoutMs: 0 }),
     ).rejects.toThrow("lockTimeoutMs");
     expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("setDatabaseTransactionIdentityContext", () => {
+  it("replaces the transaction-local signed context without opening another transaction", async () => {
+    const { client } = createHarness();
+    const context = { kind: "tenant" as const, userSubject: "subject-a", tenantId: "10000000-0000-4000-8000-000000000001" };
+    const signed = { payload: '{"kind":"tenant"}', signature: "b".repeat(64) };
+    const signer = vi.fn(() => signed);
+
+    await setDatabaseTransactionIdentityContext(client, context, signer);
+
+    expect(signer).toHaveBeenCalledWith(context);
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenCalledWith(
+      "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+      [signed.payload, signed.signature],
+    );
+  });
+
+  it("does not issue SQL when the replacement context cannot be signed", async () => {
+    const { client } = createHarness();
+    const failure = new Error("signing configuration unavailable");
+    const signer = vi.fn(() => { throw failure; });
+
+    await expect(
+      setDatabaseTransactionIdentityContext(
+        client,
+        { kind: "subject", userSubject: "subject-a" },
+        signer,
+      ),
+    ).rejects.toBe(failure);
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDatabaseContextTransactionRunner", () => {
+  beforeEach(() => { process.env.DATABASE_URL = connectionString; });
+  afterEach(() => { delete process.env.DATABASE_URL; });
+
+  it("sets the signed identity context transaction-locally before protected work", async () => {
+    const { client, factory } = createHarness();
+    const signer = vi.fn(() => ({
+      payload: '{"v":"1","sub":"subject-a"}',
+      signature: "a".repeat(64),
+    }));
+    const runner = createDatabaseContextTransactionRunner(factory, signer);
+    const context = {
+      kind: "tenant" as const,
+      userSubject: "subject-a",
+      tenantId: "10000000-0000-4000-8000-000000000001",
+    };
+    const work = vi.fn(async () => "protected-result");
+
+    await expect(runner(context, work)).resolves.toBe("protected-result");
+
+    expect(signer).toHaveBeenCalledWith(context);
+    expect(client.query.mock.calls).toEqual([
+      ["BEGIN ISOLATION LEVEL SERIALIZABLE"],
+      ["SELECT set_config('statement_timeout', $1, true)", ["5000ms"]],
+      ["SELECT set_config('lock_timeout', $1, true)", ["1500ms"]],
+      [
+        "SELECT set_config('app.context_payload', $1, true), set_config('app.context_signature', $2, true)",
+        ['{"v":"1","sub":"subject-a"}', "a".repeat(64)],
+      ],
+      ["COMMIT"],
+    ]);
+    expect(work).toHaveBeenCalledOnce();
+  });
+
+  it("fails before opening a connection when signing configuration is unavailable", async () => {
+    const { factory } = createHarness();
+    const failure = new Error("signing configuration unavailable");
+    const signer = vi.fn(() => { throw failure; });
+    const runner = createDatabaseContextTransactionRunner(factory, signer);
+
+    await expect(
+      runner(
+        { kind: "subject", userSubject: "subject-a" },
+        async () => "unreachable",
+      ),
+    ).rejects.toBe(failure);
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDatabaseAdvisoryLockRunner", () => {
+  beforeEach(() => { process.env.DATABASE_URL_UNPOOLED = connectionString; });
+  afterEach(() => { delete process.env.DATABASE_URL_UNPOOLED; });
+
+  it("holds a tenant-scoped session lock for work and releases it", async () => {
+    const { client, pool, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const work = vi.fn(async () => "analysis");
+    await expect(runner("vision:tenant:a", work)).resolves.toEqual({ acquired: true, value: "analysis" });
+    expect(work).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenLastCalledWith("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["vision:tenant:a"]);
+    expect(client.release).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("does not execute work when the lock is already held", async () => {
+    const { client, pool, factory } = createHarness();
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const work = vi.fn(async () => "unreachable");
+    await expect(runner("vision:tenant:a", work)).resolves.toEqual({ acquired: false });
+    expect(work).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+
+  it("releases the lock when work throws", async () => {
+    const { client, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    const failure = new Error("inference failed");
+    await expect(runner("vision:tenant:a", async () => { throw failure; })).rejects.toBe(failure);
+    expect(client.query).toHaveBeenLastCalledWith("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["vision:tenant:a"]);
+  });
+
+  it("does not discard completed work if pool cleanup reports an error", async () => {
+    const { client, pool, factory } = createHarness();
+    client.query.mockImplementation(async (query) => ({ rows: query.includes("pg_try_advisory_lock") ? [{ acquired: true }] : [], rowCount: 1 }));
+    pool.end.mockRejectedValue(new Error("pool close failed"));
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    await expect(runner("vision:tenant:a", async () => "analysis")).resolves.toEqual({ acquired: true, value: "analysis" });
+  });
+
+  it("rejects invalid lock keys before opening a connection", async () => {
+    const { factory } = createHarness();
+    const runner = createDatabaseAdvisoryLockRunner(factory);
+    await expect(runner("", async () => undefined)).rejects.toThrow("lockKey");
+    expect(factory).not.toHaveBeenCalled();
+  });
+});
+
+describe("direct database connection configuration", () => {
+  it("requires an explicitly configured non-pooled endpoint for session locks", () => {
+    expect(getDatabaseDirectConnectionString({ DATABASE_URL_UNPOOLED: connectionString })).toBe(connectionString);
+    expect(() => getDatabaseDirectConnectionString({ DATABASE_URL: connectionString })).toThrow("DATABASE_URL_UNPOOLED");
+    expect(() => getDatabaseDirectConnectionString({ DATABASE_URL_UNPOOLED: "postgresql://app:secret@host-pooler.example/db" })).toThrow("direct, non-pooled");
   });
 });

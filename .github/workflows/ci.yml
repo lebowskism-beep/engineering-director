@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
-    branches: ["main", "feat/**"]
-  pull_request:
     branches: ["main"]
+  pull_request:
+    branches: ["main", "feat/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -30,34 +35,143 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/engineering_director_test
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
         with:
-          version: 10.0.0
+          version: 10.34.10
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Inventory dependency licenses
+        run: pnpm audit:licenses
+      - name: Test dependency license policy classification
+        run: pnpm test:license-policy
+      - name: Upload dependency license inventory
+        uses: actions/upload-artifact@v7
+        with:
+          name: engineering-director-dependency-licenses
+          path: artifacts/dependency-licenses.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install --yes postgresql-client
-      - name: Apply and verify application schema
+      - name: Bootstrap Workflow Postgres schema
+        run: pnpm exec bootstrap
+        env:
+          WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
+      - name: Apply and verify application schema migrations 0001-0013
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0003_workspace_snapshots.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
+          # Assert 0002 recorded itself before 0003's legacy compatibility insert.
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0002_user_model_preferences.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0003_workspace_snapshots.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0004_sprites_exec_registry.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0005_sprites_exec_output_ledger.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0006_sprites_exec_invocation_identity.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0007_sprites_exec_output_quota.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0008_sprites_exec_tenant_quota_retention.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_sprites_exec_termination_outbox.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_project_intelligence_recursive_learning.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_orchestration_task_leases.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_durable_task_activity_events.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0013_unverified_worker_actor_attribution.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0003_workspace_snapshots.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0004_sprites_exec_registry.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0005_sprites_exec_output_ledger.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0006_sprites_exec_invocation_identity.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0007_sprites_exec_output_quota.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0008_sprites_exec_tenant_quota_retention.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0009_sprites_exec_termination_outbox.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0010_project_intelligence_recursive_learning.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0011_orchestration_task_leases.test.sql
+      - name: Prove signed tenant context and forced RLS on disposable Postgres
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/tenant_context_isolation_proof.test.sql
+      - name: Verify concurrent tenant output quota reservations
+        run: node scripts/test-sprites-output-quota-concurrency.mjs
       - name: Verify migration command dry-run safety
-        run: MIGRATION_TARGET=development POSTGRES_URL_NON_POOLING="$TEST_DATABASE_URL" pnpm db:migrate
+        run: MIGRATION_TARGET=development MIGRATION_EXPECTED_DATABASE_HOST=localhost POSTGRES_URL_NON_POOLING="$TEST_DATABASE_URL" pnpm db:migrate
+      - name: Check live local Ollama harness syntax
+        run: node --check scripts/eval-local-ollama.mjs
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
-      - name: Build Next.js application
-        run: pnpm build
+      - name: Install pinned OpenCode CLI for non-billable protocol smoke test
+        run: npm install --global @opencode/cli@2.6.7
+      - name: Verify OpenCode CLI against a local mock Qwen endpoint
+        run: node scripts/test-opencode-qwen-smoke.mjs
       - name: Build Eve/Nitro application
         run: pnpm exec eve build --skip-sandbox-prewarm
+        env:
+          WORKFLOW_TARGET_WORLD: "@workflow/world-postgres"
+          EVE_MOCK_MODEL: "1"
+      - name: Build Next.js application
+        run: pnpm build
+      - name: Build portable self-hosted container
+        run: docker build --tag engineering-director:ci .
+      - name: Build and verify self-hosted OAuth pages
+        env:
+          NEXT_PUBLIC_NEON_AUTH_URL: https://preview-auth.invalid/neondb/auth
+        run: |
+          pnpm build:oauth-pages
+          node scripts/test-oauth-pages-server.mjs
+      - name: Configure ephemeral encrypted Workflow test runtime
+        run: |
+          key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
+          eval_auth_token="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          encryption_keys="$(node -e 'process.stdout.write(JSON.stringify([{ id: "ci", from: "2020-01-01T00:00:00Z", key: process.argv[1] }]))' "$key")"
+          echo "::add-mask::$key"
+          echo "::add-mask::$eval_auth_token"
+          echo "::add-mask::$encryption_keys"
+          {
+            printf 'WORKFLOW_TARGET_WORLD=%s\n' '@workflow/world-postgres'
+            printf 'EVE_MOCK_MODEL=%s\n' '1'
+            printf 'WORKFLOW_POSTGRES_URL=%s\n' "$TEST_DATABASE_URL"
+            printf 'WORKFLOW_POSTGRES_JOB_PREFIX=%s\n' 'engineering_director_ci_'
+            printf 'WORKFLOW_POSTGRES_WORKER_CONCURRENCY=%s\n' '2'
+            printf 'WORKFLOW_POSTGRES_MAX_POOL_SIZE=%s\n' '4'
+            printf 'WORKFLOW_POSTGRES_ENCRYPTION_KEYS=%s\n' "$encryption_keys"
+            printf 'EVE_EVAL_AUTH_TOKEN=%s\n' "$eval_auth_token"
+          } >> "$GITHUB_ENV"
+      - name: Smoke test self-hosted Next.js and Eve
+        env:
+          EVE_NEXT_PRODUCTION_PORT: 4274
+        run: |
+          set -euo pipefail
+          pnpm start --hostname 127.0.0.1 --port 3000 > /tmp/engineering-director-next.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:3000/eve/v1/health; then
+              flow_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:3000/.well-known/workflow/v1/flow || true)"
+              if [[ "$flow_status" != "404" ]]; then
+                cat /tmp/engineering-director-next.log
+                echo "Internal Workflow flow route must not be reachable through the public Next.js origin (got HTTP $flow_status)."
+                exit 1
+              fi
+              echo "Internal Workflow flow route is not exposed through the public Next.js origin."
+              exit 0
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/engineering-director-next.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/engineering-director-next.log
+          echo "Self-hosted Eve health route did not become ready."
+          exit 1
+      - name: Run durable Postgres Workflow eval
+        run: pnpm eval:offline
+        env:
+          EVE_MOCK_MODEL: "1"
+      - name: Verify Postgres workflow recovery after process restart
+        run: pnpm test:postgres-restart
+        env:
+          EVE_MOCK_MODEL: "1"

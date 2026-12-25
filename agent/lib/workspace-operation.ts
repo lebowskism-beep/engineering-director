@@ -14,6 +14,7 @@ import {
   type OperationFenceInput,
 } from "../../src/db/operations.js";
 import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
 
@@ -58,6 +59,9 @@ export async function beginWorkspaceOperation(
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
+  if (caller.tenantRole === "viewer") {
+    throw new Error("An active workspace member with write access is required to modify workspace files or checkpoints.");
+  }
   if (!ctx.callId || ctx.callId.length > 255) {
     throw new Error("The current Eve tool call has no valid idempotency identity.");
   }
@@ -269,4 +273,17 @@ export async function getCallerWorkspaceDatabaseRevisionState(
       caller.userSubject,
     ),
   );
+}
+
+
+/** Confirms a tool argument is bound to the caller's currently authorized workspace. */
+export async function requireCallerWorkspaceRepository(
+  ctx: SessionContext,
+  repository: string,
+): Promise<void> {
+  const requestedRepository = parseRepositoryTarget(repository).canonical;
+  const workspace = await getCallerWorkspaceDatabaseRevisionState(ctx);
+  if (workspace.repository !== requestedRepository) {
+    throw new Error("The requested repository does not match the caller's selected workspace.");
+  }
 }

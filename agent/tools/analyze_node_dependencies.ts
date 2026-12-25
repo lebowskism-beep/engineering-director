@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 import { analyzeNodeDependencyManifest } from "../../src/sandbox/dependency-manifest.js";
 
 const LOCKFILE_NAMES = [
@@ -18,6 +19,7 @@ export default defineTool({
   }),
   async execute({ repository }, ctx) {
     const manifestTarget = workspaceFilePath(repository, "package.json");
+    await requireCallerWorkspaceRepository(ctx, manifestTarget.repository);
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: manifestTarget.path });
     if (content === null) {

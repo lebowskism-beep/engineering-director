@@ -1,15 +1,17 @@
 import { defineAgent, defineDynamic } from "eve";
-import {
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-} from "../src/ai/model-catalog.js";
+import { resolveAgentModelSelection } from "./lib/dynamic-model-selection.js";
 
 export default defineAgent({
-  model: defineDynamic((ctx) => {
-    const selectedModel = ctx.session.auth.initiator?.attributes.modelId;
-    return isSupportedAgentModel(selectedModel)
-      ? selectedModel
-      : DEFAULT_AGENT_MODEL;
-  }),
+  model: defineDynamic(async (ctx) => resolveAgentModelSelection(ctx)),
+  experimental: {
+    workflow: {
+      ...(process.env.WORKFLOW_TARGET_WORLD === "@workflow/world-postgres"
+        ? { world: "@workflow/world-postgres" }
+        : {}),
+    },
+  },
+  compaction: {
+    threshold: 0.75,
+  },
   defaultTools: false,
 });

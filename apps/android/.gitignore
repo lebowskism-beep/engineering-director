@@ -1,0 +1,9 @@
+node_modules/
+android/
+dist/
+.expo/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks

@@ -54,9 +54,11 @@ vi.mock("../../src/db/transaction.js", () => ({
 }));
 
 import {
+  beginWorkspaceOperation,
   getCallerWorkspaceDatabaseRevision,
   getCallerWorkspaceDatabaseRevisionState,
   withWorkspaceSnapshotLock,
+  requireCallerWorkspaceRepository,
 } from "./workspace-operation.js";
 
 const ctx = { session: { id: "eve-session-abc" } } as never;
@@ -71,6 +73,21 @@ describe("workspace snapshot coordination", () => {
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
     });
+  });
+
+  it("blocks viewers from claiming any workspace mutation before database access", async () => {
+    mock.requireWorkspaceCaller.mockReturnValue({
+      ...mock.caller,
+      tenantRole: "viewer",
+    });
+    await expect(
+      beginWorkspaceOperation(
+        { session: { id: "eve-session-abc" }, callId: "call-viewer-write" } as never,
+        "write_workspace_file",
+        { path: "README.md" },
+      ),
+    ).rejects.toThrow("write access");
+    expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
   });
 
   it("holds a shared workspace-row lock while the immutable snapshot is collected", async () => {
@@ -123,6 +140,12 @@ describe("workspace snapshot coordination", () => {
     });
     await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("write access");
     expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("binds read tools to the caller's selected durable workspace repository", async () => {
+    await expect(requireCallerWorkspaceRepository(ctx, "acme/engineering-director")).resolves.toBeUndefined();
+    await expect(requireCallerWorkspaceRepository(ctx, "other/private-repo")).rejects.toThrow("does not match");
+    expect(mock.getWorkspaceDatabaseRevisionState).toHaveBeenCalledTimes(2);
   });
 
   it("returns the durable workspace revision for the verified caller", async () => {

@@ -2,7 +2,7 @@
 
 ## Current implementation status
 
-Neon Postgres and Neon Managed Better Auth are connected. Migrations `0001_application_foundation.sql` and `0002_user_model_preferences.sql` are applied and checksum-verified on the isolated `engineering-director-preview` Neon branch. The Neon primary/production branch has not been modified.
+Neon Postgres and Neon Managed Better Auth are connected. Migrations `0001_application_foundation.sql` through `0009_sprites_exec_termination_outbox.sql` are committed, and the guarded migration runner is implemented, but no application migration has been applied to the connected Neon Preview project. Read-only inspection on 2026-12-23 found only the provider-owned `neon_auth` schema; `app.schema_migrations` and application tables are absent. CI uses disposable PostgreSQL and does not prove live Neon readiness.
 
 The application has a request-scoped transactional database adapter and a customer AuthFn. It verifies Neon Managed Better Auth EdDSA JWTs against the configured JWKS, issuer, and audience; resolves active tenant membership; derives a tenant-scoped Eve principal; and enforces workspace selection and membership. Eve's built-in session-member guard remains enabled. The browser sign-up/sign-in and API flows are implemented, but live browser authentication, cookie/JWT transport, key rotation, and hosted Eve session behavior have not yet been verified end to end.
 
@@ -112,7 +112,7 @@ Record approval requested, approval decision, operation claim, side effect commi
 
 ## Implementation sequence
 
-1. **Completed:** connect Neon Managed Better Auth and Neon Postgres; apply and checksum-verify the application schema on the isolated Preview branch.
+1. **Partially completed:** connect Neon Managed Better Auth and Neon Postgres; commit the application schema and guarded migration runner. **Remaining:** verify the exact Preview target and apply migrations only after explicit authorization, then verify schema and checksums read-only.
 2. **Completed in code and CI:** transactional database adapter, tenant-scoped identity, durable workspace operation ledger, fencing leases, and audit events.
 3. **Completed in code and unit tests:** durable workspace revisions, approved snapshot row-lock barrier, immutable test/install snapshots, and stale-approval rejection.
 4. **Remaining:** live Neon concurrency/fault-injection verification and browser sign-in/session tests.

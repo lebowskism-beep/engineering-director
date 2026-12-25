@@ -38,11 +38,15 @@ describe("Neon workspace object storage", () => {
     expect(init.redirect).toBe("error");
     expect(new Headers(init.headers).get("x-amz-content-sha256")).toBe(digest);
     expect(new Headers(init.headers).get("x-amz-date")).toBe("20261222T210000Z");
+    expect(new Headers(init.headers).get("content-type")).toBe("application/gzip");
+    expect(new Headers(init.headers).get("authorization")).toContain(
+      "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date",
+    );
     expect(new Headers(init.headers).get("authorization")).toMatch(
       /^AWS4-HMAC-SHA256 Credential=nak_test_access\/20261222\/us-east-1\/s3\/aws4_request,/,
     );
     expect(new Headers(init.headers).get("authorization")).toContain(
-      "Signature=058aec267a2520ef0d7fd4965c51d58aef22ffb2646e009813a0fdefb686be50",
+      "Signature=26b3b1ca61db984066548d1dfb6e42a87d70dfe8206729f3b3cec533f8a1fb76",
     );
     expect(Buffer.from(init.body as Uint8Array).equals(body)).toBe(true);
     expect(init.signal).toBe(controller.signal);
@@ -72,6 +76,23 @@ describe("Neon workspace object storage", () => {
     });
     expect(storageError.message).toBe("Workspace archive upload failed (HTTP 403).");
     expect(storageError.message).not.toContain("secret provider detail");
+  });
+
+  it("cancels provider error responses after the diagnostic byte limit", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("<Error><Code>SlowDown</Code></Error>" + "x".repeat(16_384)));
+      },
+      cancel() { cancelled = true; },
+    });
+    const fetchMock = vi.fn(async () => new Response(stream, { status: 503 }));
+    const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    const body = Buffer.from("bounded error test");
+    const digest = createHash("sha256").update(body).digest("hex");
+    const error = await storage.putArchive({ objectKey: objectKeyFor(body), body, sha256: digest }).catch((value: unknown) => value);
+    expect(error).toMatchObject({ status: 503, s3Code: "SlowDown" });
+    expect(cancelled).toBe(true);
   });
 
   it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {

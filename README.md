@@ -4,13 +4,19 @@ An autonomous full-stack software engineering agent with explicit safety boundar
 
 ## Current status
 
-Phase 1 established the safe Eve agent foundation. Phase 2 adds read-only GitHub inspection, including unauthenticated access to public repositories. Phase 3 adds scoped workspace operations, immutable-commit staging, trusted session-state baselines, bounded diffs, isolated Node tests, and human-approved npm acquisition and offline installation/test workflows. Phase 5 now includes a Next.js customer-facing app with Neon Managed Better Auth sign-in, organization creation and selection, tenant/workspace APIs, repository selection, an Eve chat interface, and per-user model selection across GPT-5.4 Mini, GPT-5.5, and Claude Sonnet 5.5. Both application schema migrations are applied and checksum-verified on the isolated Neon Preview branch. CI run #51160877655 passed 373 tests across 49 files, PostgreSQL migration checks, TypeScript typecheck, and the production Next.js/Eve build. Live browser and hosted Eve verification remain pending.
+Latest verified application-code head: `3c50dc76dac01ee5a6ab4b9747d447372cef7020` (2026-12-25). Platform CI [run 51703587268](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587268) and Android native client CI [run 51703587282](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587282) both completed successfully on that exact head. In addition to the signed workspace-transaction adoption for screenshot analysis and the optional Sprites command path, this head adds bounded streaming request-body reads with UTF-8 validation and byte limits, and applies them to live voice-session, model-preference, tenant-provisioning, and workspace-provisioning endpoints. Regression tests cover over-limit streamed bodies, cancellation, UTF-8 byte accounting, invalid UTF-8, and empty bodies; route tests cover the integrated handlers. The Android workflow built universal and arm64-only debug APKs and passed merged-manifest permission and Preview configuration checks. Both artifacts were downloaded and independently inspected. Universal artifact ID `17816441850`, archive SHA-256 `e43d630092f3b3910a138921e59b0c8a8754f7c5c73164323ecae98a02bb6a74`; APK SHA-256 `afdbd66d94d5ec38a8feb9b004426179c6b974b24240ab3c23ef8c507c426b9e` (195,024,105 bytes; four ABIs). arm64 artifact ID `17815139801`, archive SHA-256 `18e360120359f31516a34168a87914f343c6ba9a5913cdd48aa958fff48c7dc2`; APK SHA-256 `e09a0fbdbc6462ab9207edfad856ca235b3e471b2c1b00cb215737255068baea` (61,733,618 bytes; arm64-v8a only). Both archives match GitHub artifact digests; both APK ZIP structures passed integrity checks and contain the Android manifest, 21 DEX files, and the embedded JavaScript bundle. These are debuggable OAuth-only test APKs, not release-signed or physical-device-validated builds; the API base URL remains intentionally unset, so they do not verify Android tenant/workspace APIs, Eve operations, or storage. Artifacts expire 2027-01-08.
+
+The Sprites command authorization change and regression tests are verified by the two exact-head CI runs above. This verifies automated repository checks, not live Sprites execution or the Neon Preview database trust boundary. PR #31 remains open, draft, and unmerged.
+The core web application, Eve agent, tenant/workspace APIs, Android client, local-model routing, and safety boundaries are implemented. Platform CI covers TypeScript, unit tests, PostgreSQL-backed transaction integration, disposable-database migration checks, application builds, smoke tests, and durable workflow restart recovery. Android CI builds and uploads debug APKs. Physical-device, live browser, hosted Eve, end-to-end Android API, and Preview security-boundary verification remain open.
+
+The connected Neon Preview branch has an application schema with 29 `app` tables; migrations 0001–0011 are applied, while 0012 and 0013 are not. All 29 application tables are owned by the `engineering_director` role. That role has `BYPASSRLS`, can create roles and databases, and is a member of `neon_superuser`; RLS and FORCE RLS are disabled on the application tables. No separate restricted runtime, migration-owner, verifier-owner, or key-owner role has been established. Vercel Preview is missing `DATABASE_CONTEXT_ACTIVE_KEY_ID` and `DATABASE_CONTEXT_SIGNING_KEYS`. Secret values were not decrypted. The private `engineering-workspaces` object-storage bucket exists on the inspected Neon Preview branch and currently contains zero objects or folders. Branch-scoped `storage:read` and `storage:write` credentials exist, but the application runtime is not wired to them and no application upload/read-back/integrity/delete test has been run. **Do not enable RLS, apply further migrations, change database roles, or deploy until restricted runtime privileges and independent signing-key/verifier ownership are proven.** CI's disposable PostgreSQL tests do not establish the Preview trust boundary.
 
 Implemented capabilities and internal components:
 - Create a structured engineering plan.
 - Provide a responsive Next.js sign-in/sign-up experience using Neon Managed Better Auth through a same-origin server proxy.
 - List a user's active organizations, bootstrap a Personal workspace, and create/list tenant-scoped GitHub repository workspaces through authenticated APIs.
 - Start and resume Eve agent conversations from the browser, preserve session state locally, and render approval/input prompts.
+- Use the native Expo/React Native Android client for Neon OAuth PKCE sign-in, secure token persistence, organization/workspace listing, and authenticated Eve transport.
 - Select a reviewed GPT or Claude model for new sessions; the preference is stored per user and enforced by a server-side allowlist.
 - Classify proposed actions against a deterministic approval policy.
 - Validate and normalize GitHub repository targets.
@@ -34,7 +40,7 @@ Implemented capabilities and internal components:
 - Install and test from a verified dependency-bundle snapshot through a separate agent-facing tool with always-required human approval. It rechecks source provenance and every artifact SHA-256, safely extracts the separately hash-bound npm CLI archive, verifies the exact CLI version and Node engine compatibility, invokes that pinned CLI for `npm ci --offline --ignore-scripts`, and then runs only the fixed Node test command. Live hosted verification and general build commands are not yet enabled.
 - Preflight verified npm tarballs without extracting them: enforce compressed/expanded size limits, entry-count and path-depth bounds, package-root paths, and reject links, special files, traversal, duplicate/case-colliding paths, and malformed archives.
 - Maintain an explicit trusted dependency-acquisition design that keeps downloads outside the untrusted sandbox and separates artifact verification from installation.
-- Create an approval-gated durable workspace checkpoint from registered text files. The flow verifies source provenance, refuses sensitive paths and high-confidence credential patterns, writes a content-addressed archive to private Neon Object Storage, verifies the uploaded bytes, and records the checkpoint in Postgres. Restore and automated recovery are still under development.
+- Create an approval-gated durable workspace checkpoint from registered text files. The code path verifies source provenance, refuses sensitive paths and high-confidence credential patterns, and is designed to write a content-addressed archive to private Neon Object Storage and record it in Postgres. The connected Preview project currently has no storage bucket or application schema, so live checkpoint persistence is not available or verified. Restore and automated recovery are still under development.
 - Project-code execution is limited to fixed Node test commands in fresh disposable microVMs. Both the dependency-free runner and dependency-enabled runner require fresh human approval. The dependency-free runner blocks projects with npm dependencies; the dependency-enabled runner requires a source-bound plan and verified bundle snapshot. Both run without network access or credentials. Lifecycle scripts are disabled during installation, and no arbitrary shell or general project build scripts are exposed.
 
 Public GitHub repositories can be inspected without credentials. For private repositories or a higher API rate limit, optionally configure `GITHUB_READ_TOKEN` with a fine-grained token granting Metadata: read-only and Contents: read-only permissions, restricted to intended repositories. The token remains in the trusted Eve runtime and is never passed to the sandbox.
@@ -47,21 +53,39 @@ Arbitrary shell, general project builds, user-defined package-manager commands, 
 
 Neon Postgres and Neon Managed Better Auth are connected through the Vercel Marketplace integration. The application has a tenant-scoped AuthFn, a request-scoped transactional database adapter, an initial application schema migration, and fenced operation claim/lease/finalization primitives.
 
-The initial application schema and the per-user model-preference migration are applied and checksum-verified on the isolated Neon Preview branch only; the primary/production branch is unchanged. The guarded `pnpm db:migrate` command defaults to dry run, refuses Production and pooled endpoints, and requires an explicit non-production target plus a branch-verification acknowledgement before applying anything. CI tests the migration against disposable PostgreSQL 17 and tests the migration command's dry-run path; this is not a live Neon test.
+The initial application schema and migrations 0001–0011 are present in the connected Neon Preview branch; migrations 0012 and 0013 remain unapplied. The guarded `pnpm db:migrate` command defaults to dry run, refuses Production and pooled endpoints, and requires an explicit non-production target plus a branch-verification acknowledgement before applying anything. CI tests migrations against disposable PostgreSQL 17 and tests the dry-run path; this is not a live Neon security test. Preview currently lacks the restricted runtime role and separate signing-key/verifier ownership required before RLS can safely be enabled.
 
 The first authenticated request now idempotently creates a server-side Personal workspace tenant and owner membership when the user has no active tenant. Users can also create named organizations, become their owner, and switch organizations. A tenant-scoped workspace provisioning service validates GitHub repositories, enforces viewer restrictions, and records idempotent workspace creation/audit state. The customer-facing Next.js frontend includes sign-up/sign-in, organization and workspace selection, repository connection, per-user model preferences, and an Eve chat interface with session recovery and approval prompts. The API verifies Neon EdDSA JWTs against the configured issuer and audience and resolves tenant membership server-side. Invitations and membership management are not implemented. Live Neon sign-in, cookie/JWT transport, JWKS rotation, and hosted Eve session verification remain release gates. AuthFn automatically selects the only active workspace, or requires an explicit selection when several exist. The `register_current_session` tool binds the verified Eve principal to that workspace before repository operations. Workspace writes and staging now use durable operation leases and fencing tokens; approved test/install snapshot collection checks the durable workspace revision and holds a shared database-row lock while collecting an immutable snapshot. Live concurrent PostgreSQL/Neon fault-injection testing, replay reconciliation, artifact garbage collection, and atomic account-level quotas remain release gates.
 
 See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and `docs/CONCURRENCY_AND_IDEMPOTENCY.md` for the architecture and release gates.
 
+## Model routing and cost
+
+Model routing is fail-closed. Set `ENGINEERING_DIRECT_MODEL_ROUTING=local` to use an operator-managed Ollama model without hosted inference charges. Set `direct` only to opt into metered OpenAI/Anthropic provider SDK calls, or `gateway` only to opt into the metered Vercel AI Gateway. If the mode is unset or invalid, agent model calls stop with a configuration error instead of silently sending prompts to a hosted provider. Provider credentials remain server-only. Hosted voice is separately disabled by default.
+
+## Execution and sandbox cost
+
+The session sandbox defaults to the local JustBash adapter in local/self-hosted runtimes. A Vercel runtime fails closed unless the operator explicitly selects a hosted provider through `ENGINEERING_DIRECTOR_SANDBOX_PROVIDER`. Disposable microVM execution for untrusted project tests and npm workflows is disabled unless the operator explicitly sets `ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel` in the hosted Vercel runtime. Vercel Sandbox and Sprites may incur usage charges; they are optional upgrades, not the default operating path. With no provider selected, execution tools fail closed rather than silently provisioning hosted resources.
+
 ## Technology
 - Vercel Eve for durable agent sessions, typed tools, specialist agents, and native session sandboxes.
 - Next.js and React for the customer-facing web application.
 - Neon Managed Better Auth for identity and Neon Postgres for tenant-scoped application data.
-- Vercel Sandbox SDK for disposable per-invocation microVM execution.
+- Optional, explicitly enabled Vercel Sandbox adapter for disposable per-invocation microVM execution.
 - TypeScript and Zod for typed contracts and validation.
 - Vitest for deterministic unit tests.
 - GitHub Actions for CI.
 - GitHub as the source of truth.
+
+## Portability and dependency policy
+
+Engineering Director prefers open-source, self-hostable, standards-based components when they preserve or improve security, reliability, and product capability. A public SDK does not make its hosted service self-hostable. See `docs/ADR-0006-OPEN-SOURCE-DEPENDENCY-POLICY.md` for the dependency inventory and replacement order.
+
+The main application now has a generic Node.js 24 container build path: see `Dockerfile` and `docs/SELF-HOSTING.md`. CI builds the container without publishing it. This does not yet replace Neon Managed Auth, the hosted execution provider, or the separate OAuth pages service.
+
+CI also generates a dependency license inventory from the frozen pnpm lockfile and publishes it as an artifact. Unknown license declarations are flagged for manual review; the inventory is not a legal opinion or a complete transitive SBOM.
+
+The repository's pnpm 10 pin is updated to 10.34.10 rather than remaining on the initial 10.0.0 release. This is a maintenance/security patch update, not a package-manager migration. The lockfile format remains unchanged.
 
 ## Safety principles
 1. The human owns repositories, data, credentials, budgets, and production decisions.
@@ -69,6 +93,6 @@ See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and 
 3. Destructive operations, production changes, external spending, credential changes, and sensitive data export require explicit approval.
 4. Irreversible actions are blocked until recovery is verified.
 5. Every claim of success must be backed by observed tool output.
-6. No production deployment is configured or permitted by default. Automatic Vercel Git deployments are disabled in `vercel.json`; Preview deployments are created deliberately after verification.
+6. Preview/staging deployment is gated on verified acceptance, free-tier quota headroom, and a tested rollback path. Production deployment remains gated on full release acceptance and rollback readiness. Vercel Git deployments are disabled in `vercel.json`; do not deploy automatically.
 
 See `ROADMAP.md` for the implementation sequence.

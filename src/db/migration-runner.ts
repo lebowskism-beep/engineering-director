@@ -13,6 +13,13 @@ export interface MigrationPool {
 
 export type MigrationPoolFactory = (connectionString: string) => MigrationPool;
 
+/** Resolve the direct PostgreSQL URL exposed by supported Vercel/Neon integrations. */
+export function resolveMigrationConnectionString(
+  env: Record<string, string | undefined>,
+): string {
+  return env.POSTGRES_URL_NON_POOLING?.trim() || env.DATABASE_URL_UNPOOLED?.trim() || "";
+}
+
 export interface SqlMigration {
   id: string;
   checksum: string;
@@ -21,6 +28,7 @@ export interface SqlMigration {
 
 export interface ApplyMigrationsInput {
   connectionString: string;
+  expectedDatabaseHost?: string;
   target: string;
   apply: boolean;
   migrations: SqlMigration[];
@@ -41,7 +49,7 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     throw new Error("Database migrations are restricted to explicitly selected development or preview targets.");
   }
   if (!input.connectionString) {
-    throw new Error("POSTGRES_URL_NON_POOLING is required for database migrations.");
+    throw new Error("POSTGRES_URL_NON_POOLING or DATABASE_URL_UNPOOLED is required for database migrations.");
   }
 
   let parsed: URL;
@@ -58,6 +66,14 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     parsed.hostname.toLowerCase().includes("-pooler")
   ) {
     throw new Error("Migrations require a valid direct, non-pooled PostgreSQL connection.");
+  }
+
+  const expectedDatabaseHost = input.expectedDatabaseHost?.trim().toLowerCase();
+  if (!expectedDatabaseHost) {
+    throw new Error("Migrations require an explicit expected database host.");
+  }
+  if (parsed.hostname.toLowerCase() !== expectedDatabaseHost) {
+    throw new Error("The direct PostgreSQL connection host does not match the expected database host.");
   }
 
   if (input.migrations.length === 0) {

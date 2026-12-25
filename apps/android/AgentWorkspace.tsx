@@ -1,0 +1,811 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import type { SessionStreamEvent } from "eve/client";
+import {
+  emptySessionView,
+  foldEvents,
+  openInteractions,
+  type Answer,
+  type Interaction,
+  type ReceivedEvent,
+  type SessionView,
+} from "eve/events";
+import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
+import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
+import ImagePicker, { type PickedScreenshot } from "./modules/ed-image-picker";
+import {
+  applyInteractionLifecycleEvent,
+  createInteractionLifecycle,
+} from "../../src/mobile/interaction-lifecycle";
+import { NativeInteractionQueue } from "./NativeInteractionQueue";
+import { LiveVoiceControls } from "./LiveVoiceControls";
+import { OfflineSpeechControls } from "./OfflineSpeechControls";
+import { handleLiveVoiceTask } from "./voice-task-handler";
+import type { LiveVoiceController } from "./LiveVoiceSession";
+import { mobileSessionStorageKey, mobileVoiceTranscriptStorageKey } from "../../src/mobile/session-storage";
+import { isLiveVoiceId, type LiveVoiceId } from "../../src/voice/voice-catalog";
+import {
+  appendLiveVoiceTaskContext,
+  appendTranscriptFragment,
+  formatLiveVoiceTaskContext,
+  parseStoredVoiceTranscript,
+  type LiveTranscriptDelta,
+} from "../../src/mobile/live-voice-protocol";
+
+const VOICE_STORAGE_KEY = "engineering-director.android.voice.v1";
+// Voice is deferred from the lean release. It mounts only when explicitly enabled in a build.
+const VOICE_FEATURES_ENABLED = process.env.EXPO_PUBLIC_ENABLE_VOICE === "true";
+
+type ChatLine = {
+  id: string;
+  role: "user" | "assistant" | "activity";
+  text: string;
+};
+
+type ScreenshotDraft = PickedScreenshot & { id: string };
+
+type Props = {
+  baseUrl: string;
+  getAccessToken: () => Promise<string | null>;
+  tenantId: string;
+  workspaceId: string;
+  fetch: typeof globalThis.fetch;
+  storage: {
+    getItemAsync(key: string): Promise<string | null>;
+    setItemAsync(key: string, value: string): Promise<void>;
+    deleteItemAsync(key: string): Promise<void>;
+  };
+};
+
+const TERMINAL_TOKEN = /(\x1b\[[0-9;]*m|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60[^\x60]*\x60|\b(?:const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|true|false|null|undefined|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)\b|\b\d+(?:\.\d+)?\b|(?:https?:\/\/|\/)[^\s]+|\b(?:ERROR|WARN|WARNING|INFO|DEBUG|SUCCESS|FAILED|PASS)\b)/gi;
+function terminalColor(token: string): string {
+  if (/^(ERROR|FAILED)$/i.test(token)) return "#FF5F6D";
+  if (/^(WARN|WARNING)$/i.test(token)) return "#FFD75F";
+  if (/^(SUCCESS|PASS)$/i.test(token)) return "#5FFF87";
+  if (/^(INFO|DEBUG)$/i.test(token)) return "#5FD7FF";
+  if (/^(const|let|var|function|return|if|else|await|async|throw|new|class|export|import|from|SELECT|INSERT|UPDATE|DELETE|WHERE|JOIN|AND|OR)$/i.test(token)) return "#D787FF";
+  if (/^(true|false|null|undefined)$/i.test(token)) return "#FF87D7";
+  if (/^["'\x60]/.test(token)) return "#A8FF60";
+  if (/^\d/.test(token)) return "#FFAF5F";
+  if (/^(https?:\/\/|\/)/.test(token)) return "#5FFFFF";
+  return "";
+}
+function renderTerminalText(value: string, role: ChatLine["role"]) {
+  const baseColor = role === "user" ? "#5FD7FF" : role === "activity" ? "#FFD75F" : "#E8F1FF";
+  return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
+    <Text key={index} style={{ color: terminalColor(part) || baseColor }}>{part}</Text>
+  ));
+}
+
+function eventRecord(event: SessionStreamEvent): Record<string, unknown> {
+  return event as unknown as Record<string, unknown>;
+}
+
+function dataRecord(event: SessionStreamEvent): Record<string, unknown> {
+  const value = eventRecord(event).data;
+  return typeof value === "object" && value !== null
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function eventPosition(event: SessionStreamEvent): string {
+  const meta = eventRecord(event).meta;
+  if (typeof meta === "object" && meta !== null) {
+    const position = (meta as Record<string, unknown>).position;
+    if (typeof position === "object" && position !== null) {
+      const value = position as Record<string, unknown>;
+      if (typeof value.line === "number" && typeof value.index === "number") {
+        return `${value.line}:${value.index}`;
+      }
+    }
+  }
+  return event.type;
+}
+
+function projectPendingInteractions(view: SessionView): Interaction[] {
+  return openInteractions(view).filter((item) => item.request.kind !== "sign-in");
+}
+
+function activityFor(event: SessionStreamEvent): string | null {
+  const data = dataRecord(event);
+  switch (event.type) {
+    case "call.requested":
+      return typeof data.name === "string" ? `Requested tool: ${data.name}` : "Agent requested a tool.";
+    case "call.started":
+      return typeof data.name === "string" ? `Running tool: ${data.name}` : "Running a tool.";
+    case "call.settled":
+      return "Tool finished.";
+    case "task.started":
+      return "Agent task started.";
+    case "interaction.opened": {
+      const request = typeof data.request === "object" && data.request !== null
+        ? data.request as Record<string, unknown>
+        : {};
+      return request.kind === "sign-in"
+        ? "The agent needs you to sign in. Complete this connection in the web client."
+        : "The agent needs your approval or input.";
+    }
+    case "interaction.settled":
+      return typeof data.outcome === "string"
+        ? `Your response was recorded: ${data.outcome}.`
+        : "The agent request was settled.";
+    case "turn.settled":
+      return "Turn finished.";
+    case "session.ended":
+      return "Session ended.";
+    default:
+      return null;
+  }
+}
+
+function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
+  const data = dataRecord(event);
+  if (event.type === "content.delta" && typeof data.delta === "string") {
+    const partId = typeof data.partId === "string" ? data.partId : "reply";
+    const id = `assistant:${partId}`;
+    const existing = lines.find((line) => line.id === id);
+    if (existing) {
+      return lines.map((line) => line.id === id ? { ...line, text: line.text + data.delta as string } : line);
+    }
+    return [...lines, { id, role: "assistant", text: data.delta }];
+  }
+
+  if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
+    const partId = typeof data.partId === "string" ? data.partId : "reply";
+    const id = `assistant:${partId}`;
+    const existing = lines.some((line) => line.id === id);
+    if (existing) {
+      return lines.map((line) => line.id === id ? { ...line, text: data.value as string } : line);
+    }
+    return [...lines, { id, role: "assistant", text: data.value }];
+  }
+
+  const activity = activityFor(event);
+  if (!activity) return lines;
+  return [...lines, { id: `activity:${eventPosition(event)}`, role: "activity", text: activity }];
+}
+
+export function AgentWorkspace(props: Props) {
+  const [lines, setLines] = useState<ChatLine[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const activeSessionStorageKey = mobileSessionStorageKey(props.tenantId, props.workspaceId);
+  const [draft, setDraft] = useState("");
+  const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
+  const [voiceId, setVoiceId] = useState<LiveVoiceId>("marin");
+  const [voiceTranscript, setVoiceTranscript] = useState<LiveTranscriptDelta[]>([]);
+  const [voiceTranscriptScope, setVoiceTranscriptScope] = useState<string | null>(null);
+  const [voiceTranscriptReady, setVoiceTranscriptReady] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("Your conversation is stored by the agent service.");
+  const [error, setError] = useState<string | null>(null);
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
+  const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
+  const [awaitingSettlementIds, setAwaitingSettlementIds] = useState<string[]>([]);
+  const viewRef = useRef<SessionView>(emptySessionView());
+  const lifecycleRef = useRef(createInteractionLifecycle());
+  const busyRef = useRef(false);
+  const voiceControllerRef = useRef<LiveVoiceController | null>(null);
+  const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
+  const pendingVoiceDelegationRef = useRef<string | null>(null);
+  const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const transcriptRef = useRef<ScrollViewInstance | null>(null);
+  const followTranscriptRef = useRef(true);
+
+  useEffect(() => {
+    let active = true;
+    void props.storage.getItemAsync(VOICE_STORAGE_KEY).then((saved) => {
+      if (active && isLiveVoiceId(saved)) setVoiceId(saved);
+    }).catch(() => {
+      // The default voice remains available if secure preference storage is unavailable.
+    });
+    return () => { active = false; };
+  }, [props.storage]);
+
+  const changeVoice = useCallback((nextVoice: LiveVoiceId) => {
+    setVoiceId(nextVoice);
+    void props.storage.setItemAsync(VOICE_STORAGE_KEY, nextVoice).catch(() => {
+      setError("The voice preference could not be saved. It will reset to the default next time.");
+    });
+  }, [props.storage]);
+
+  const handleVoiceTranscript = useCallback((fragment: LiveTranscriptDelta) => {
+    setVoiceTranscript((current) => appendTranscriptFragment(current, fragment));
+  }, []);
+
+  const appendVoiceTaskContext = useCallback((content: string) => {
+    setVoiceTranscript((current) => appendLiveVoiceTaskContext(current, content));
+    const formatted = formatLiveVoiceTaskContext(content);
+    if (formatted) voiceControllerRef.current?.sendSessionContext(formatted);
+  }, []);
+
+  const client = useMemo(() => createEngineeringDirectorMobileClient({
+    baseUrl: props.baseUrl,
+    getAccessToken: props.getAccessToken,
+    getScope: async () => ({
+      tenantId: props.tenantId,
+      workspaceId: props.workspaceId,
+    }),
+    fetch: props.fetch,
+  }), [props.baseUrl, props.getAccessToken, props.tenantId, props.workspaceId, props.fetch]);
+
+  useEffect(() => {
+    let active = true;
+    setSessionId(null);
+    setLines([]);
+    setInteractions([]);
+    setAwaitingSettlementIds([]);
+    setStatus("Restoring your saved agent session…");
+    setError(null);
+    viewRef.current = emptySessionView();
+    lifecycleRef.current = createInteractionLifecycle();
+    setVoiceTranscriptReady(false);
+    setVoiceTranscriptScope(null);
+    setVoiceTranscript([]);
+
+    async function restore() {
+      let savedId: string | null = null;
+      try {
+        savedId = await props.storage.getItemAsync(activeSessionStorageKey);
+      } catch {
+        // Continue with a device-local draft transcript if the session pointer is unavailable.
+      }
+      if (!active) return;
+
+      const transcriptScope = savedId ?? "draft";
+      try {
+        const savedTranscript = await props.storage.getItemAsync(
+          mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, transcriptScope),
+        );
+        if (!active) return;
+        setVoiceTranscript(parseStoredVoiceTranscript(savedTranscript));
+      } catch {
+        if (active) setVoiceTranscript([]);
+      }
+      if (!active) return;
+      setVoiceTranscriptScope(transcriptScope);
+
+      if (!savedId) {
+        setStatus("Ready for your next instruction.");
+        setVoiceTranscriptReady(true);
+        return;
+      }
+
+      try {
+        const session = client.sessions.attach(savedId);
+        const snapshot = await session.snapshot();
+        if (!active) return;
+        const received = snapshot.events as unknown as ReceivedEvent[];
+        viewRef.current = foldEvents(emptySessionView(), received);
+        lifecycleRef.current = createInteractionLifecycle(received);
+        setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+        setInteractions(projectPendingInteractions(viewRef.current));
+        setSessionId(savedId);
+        setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+        setStatus("Restored your saved agent session.");
+      } catch {
+        if (active) {
+          setStatus("Ready to start a new conversation.");
+          setError("The saved conversation could not be restored. Your server-side session has not been deleted.");
+        }
+      } finally {
+        if (active) setVoiceTranscriptReady(true);
+      }
+    }
+    void restore();
+    return () => { active = false; };
+  }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId]);
+
+  useEffect(() => {
+    if (!voiceTranscriptReady || !voiceTranscriptScope) return;
+    const key = mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, voiceTranscriptScope);
+    const serialized = JSON.stringify(voiceTranscript);
+    transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
+      .catch(() => undefined)
+      .then(() => props.storage.setItemAsync(key, serialized))
+      .catch(() => {
+        setError("The voice transcript could not be saved securely on this device.");
+      });
+  }, [props.storage, props.tenantId, props.workspaceId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
+
+  const handleTranscriptScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    followTranscriptRef.current = distanceFromBottom <= 96;
+  }, []);
+
+  const followTranscript = useCallback(() => {
+    if (followTranscriptRef.current) {
+      transcriptRef.current?.scrollToEnd({ animated: false });
+    }
+  }, []);
+
+  const consume = useCallback(async (
+    response: { stream(): AsyncIterable<SessionStreamEvent> },
+    onProgress?: (message: string) => void,
+  ) => {
+    let replyText = "";
+    let interactionRequired = false;
+    let interactionSettled = false;
+    let turnSettled = false;
+
+    for await (const event of response.stream()) {
+      const received = event as unknown as ReceivedEvent;
+      const data = dataRecord(event);
+      if (event.type === "content.delta" && typeof data.delta === "string") replyText += data.delta;
+      if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
+        replyText = data.value;
+      }
+      if (event.type === "interaction.opened") interactionRequired = true;
+      if (event.type === "interaction.settled") interactionSettled = true;
+      if (event.type === "turn.settled") turnSettled = true;
+      const progress = activityFor(event);
+      if (progress) onProgress?.(progress);
+
+      viewRef.current = foldEvents(viewRef.current, [received]);
+      applyInteractionLifecycleEvent(received, lifecycleRef.current);
+      setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+      setInteractions(projectPendingInteractions(viewRef.current));
+      setLines((current) => applyEvent(current, event));
+      if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
+      if (event.type === "interaction.opened") {
+        const request = data.request;
+        const kind = typeof request === "object" && request !== null
+          ? (request as Record<string, unknown>).kind
+          : undefined;
+        setStatus(kind === "sign-in"
+          ? "Sign-in required. Complete this connection in the web client."
+          : "Waiting for your decision.");
+      }
+      if (event.type === "response.submitted") {
+        setStatus("Response sent. Waiting for the agent service to confirm it.");
+      }
+      if (event.type === "interaction.settled") {
+        const outcome = data.outcome;
+        setStatus(typeof outcome === "string"
+          ? `Agent request settled: ${outcome}.`
+          : "Agent request settled.");
+      }
+    }
+
+    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
+  }, []);
+
+  const sendMessage = useCallback(async (
+    message: string,
+    voiceDelegationId?: string,
+    onProgress?: (message: string) => void,
+    screenshotsToAnalyze: readonly PickedScreenshot[] = [],
+  ) => {
+    const normalized = message.trim();
+    if (!normalized) throw new Error("Enter an instruction before sending.");
+    if (busyRef.current || submittingInteractionId !== null) {
+      throw new Error("The agent is already processing a request.");
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    setLines((current) => [...current, {
+      id: `user:${Date.now()}`,
+      role: "user",
+      text: screenshotsToAnalyze.length > 0
+        ? `${normalized} [${screenshotsToAnalyze.length} screenshot(s) attached]`
+        : normalized,
+    }]);
+    setStatus(screenshotsToAnalyze.length > 0 ? "Analyzing screenshots…" : "Sending to the agent…");
+
+    let screenshotAnalysisCompleted = false;
+    try {
+      let agentMessage = normalized;
+      if (screenshotsToAnalyze.length > 0) {
+        const token = await props.getAccessToken();
+        if (!token) throw new Error("Your sign-in has expired. Sign in again.");
+        const response = await props.fetch(
+          `${props.baseUrl.replace(/\/+$/, "")}/api/vision/analyze`,
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+              "x-engineering-director-tenant": props.tenantId,
+              "x-engineering-director-workspace": props.workspaceId,
+            },
+            body: JSON.stringify({
+              instruction: normalized,
+              images: screenshotsToAnalyze.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
+            }),
+          },
+        );
+        const payload = await response.json().catch(() => ({})) as { analysis?: string; error?: string };
+        if (!response.ok || typeof payload.analysis !== "string" || !payload.analysis.trim()) {
+          throw new Error(payload.error ?? "Screenshot analysis could not be completed.");
+        }
+        agentMessage = buildScreenshotEvidenceMessage(normalized, payload.analysis);
+        screenshotAnalysisCompleted = true;
+      }
+
+      let session;
+      let response;
+      if (sessionId) {
+        session = client.sessions.attach(sessionId);
+        response = await session.send(agentMessage);
+      } else {
+        const created = await client.sessions.create({ message: agentMessage });
+        session = created.session;
+        response = created.delivery;
+        viewRef.current = emptySessionView();
+        lifecycleRef.current = createInteractionLifecycle();
+        setInteractions([]);
+        setAwaitingSettlementIds([]);
+        setSessionId(session.id);
+        setVoiceTranscriptScope(session.id);
+        transcriptWriteQueueRef.current = transcriptWriteQueueRef.current
+          .catch(() => undefined)
+          .then(() => props.storage.deleteItemAsync(mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, "draft")))
+          .catch(() => {
+            setError("The previous voice transcript draft could not be cleared from this device.");
+          });
+        await props.storage.setItemAsync(activeSessionStorageKey, session.id);
+      }
+      setStatus("Agent is working…");
+      const result = await consume(response, onProgress);
+      if (voiceDelegationId && result.interactionRequired) {
+        pendingVoiceDelegationRef.current = voiceDelegationId;
+      }
+      return result;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The agent request failed.");
+      setStatus(screenshotsToAnalyze.length > 0
+        ? screenshotAnalysisCompleted
+          ? "Screenshot analysis completed, but the agent message could not be delivered."
+          : "Screenshot analysis could not be completed. Your message was not sent."
+        : "Connection interrupted. Your server-side session may still be running.");
+      throw caught;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [activeSessionStorageKey, client, consume, props.baseUrl, props.fetch, props.getAccessToken, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId]);
+
+  const pickScreenshots = useCallback(async () => {
+    if (busy || submittingInteractionId !== null || busyRef.current) return;
+    setError(null);
+    try {
+      const selected = await ImagePicker.pickImagesAsync();
+      if (selected.length === 0) return;
+      const combined = [...screenshots, ...selected];
+      if (combined.length > 3) throw new Error("Attach no more than 3 screenshots at once.");
+      if (combined.some((item) => item.byteLength < 1 || item.byteLength > 2_000_000)) {
+        throw new Error("Each screenshot must be 2 MB or smaller and cannot be empty.");
+      }
+      if (combined.reduce((sum, item) => sum + item.byteLength, 0) > 2_800_000) {
+        throw new Error("The combined screenshot size must be 2.8 MB or less.");
+      }
+      const additions = selected.map((item, index) => ({ ...item, id: `${item.uri}:${item.byteLength}:${Date.now()}:${index}` }));
+      setScreenshots((current) => [...current, ...additions]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The screenshots could not be selected.");
+    }
+  }, [busy, screenshots, submittingInteractionId]);
+
+  const send = useCallback(async () => {
+    const message = draft.trim();
+    if ((!message && screenshots.length === 0) || busy || submittingInteractionId !== null) return;
+    try {
+      await sendMessage(message || "Please inspect the attached screenshots.", undefined, undefined, screenshots);
+      setDraft("");
+      setScreenshots([]);
+    } catch {
+      // The shared sender has already surfaced the error in the workspace.
+    }
+  }, [busy, draft, screenshots, sendMessage, submittingInteractionId]);
+
+  const handleVoiceTask = useCallback((
+    message: string,
+    delegationId: string,
+  ) => handleLiveVoiceTask({
+    message,
+    delegationId,
+    hasOpenInteractions: openInteractions(viewRef.current).length > 0,
+    pendingVoiceDelegationRef,
+    pendingVoiceControllerRef,
+    voiceController: voiceControllerRef.current,
+    appendVoiceTaskContext,
+    sendMessage,
+  }), [appendVoiceTaskContext, sendMessage]);
+
+  const setVoiceController = useCallback((controller: LiveVoiceController | null) => {
+    voiceControllerRef.current = controller;
+    setVoiceActive(controller !== null);
+  }, []);
+
+  const answerInteraction = useCallback(async (answer: Answer) => {
+    if (!sessionId || submittingInteractionId !== null || busy) return;
+    setSubmittingInteractionId(answer.interactionId);
+    setError(null);
+    setStatus("Sending your response…");
+    try {
+      const session = client.sessions.attach(sessionId);
+      const delivery = await session.respond([answer]);
+      setStatus("Response submitted. Waiting for authoritative confirmation…");
+      const pendingDelegationId = pendingVoiceDelegationRef.current;
+      const pendingVoiceController = pendingVoiceControllerRef.current;
+      const result = await consume(
+        delivery,
+        pendingDelegationId
+          ? (progress) => {
+              appendVoiceTaskContext("Progress after approval: " + progress);
+            }
+          : undefined,
+      );
+      if (pendingDelegationId && result.interactionSettled) {
+        pendingVoiceController?.sendCommentary(
+          pendingDelegationId,
+          result.replyText || "Your response was recorded. The agent is continuing.",
+        );
+      }
+      if (pendingDelegationId && result.turnSettled) {
+        appendVoiceTaskContext("Task completed after approval: " + (result.replyText || "The agent confirmed its turn is complete."));
+        pendingVoiceDelegationRef.current = null;
+        pendingVoiceControllerRef.current = null;
+      } else if (pendingDelegationId && result.interactionSettled) {
+        appendVoiceTaskContext("The agent accepted the approval response and is continuing work.");
+      }
+    } catch (caught) {
+      if (pendingVoiceDelegationRef.current) {
+        appendVoiceTaskContext("Approval response processing was interrupted. The current task state is uncertain; check the workspace.");
+      }
+      setError(caught instanceof Error ? caught.message : "Your response could not be submitted.");
+      setStatus("The request remains pending unless the agent service confirms otherwise.");
+    } finally {
+      setSubmittingInteractionId(null);
+    }
+  }, [appendVoiceTaskContext, busy, client, consume, sessionId, submittingInteractionId]);
+
+  const cancel = useCallback(async () => {
+    if (!sessionId || !busy) return;
+    try {
+      const session = client.sessions.attach(sessionId);
+      const cancellation = await session.cancel();
+      await cancellation.result();
+      setStatus("Cancellation requested. Waiting for the agent to settle.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Cancellation could not be requested.");
+    }
+  }, [busy, client, sessionId]);
+
+  const newSession = useCallback(async () => {
+    if (busy || submittingInteractionId !== null || voiceActive) return;
+    try {
+      await transcriptWriteQueueRef.current.catch(() => undefined);
+      const oldScope = voiceTranscriptScope ?? sessionId ?? "draft";
+      await props.storage.deleteItemAsync(mobileVoiceTranscriptStorageKey(props.tenantId, props.workspaceId, oldScope));
+      await props.storage.deleteItemAsync(activeSessionStorageKey);
+      pendingVoiceDelegationRef.current = null;
+      pendingVoiceControllerRef.current = null;
+      viewRef.current = emptySessionView();
+      lifecycleRef.current = createInteractionLifecycle();
+      setAwaitingSettlementIds([]);
+      setInteractions([]);
+      setSessionId(null);
+      setVoiceTranscript([]);
+      setVoiceTranscriptScope("draft");
+      setVoiceTranscriptReady(true);
+      setLines([]);
+      setError(null);
+      setStatus("New conversation ready. The previous server-side session remains available.");
+    } catch {
+      setError("Could not clear the saved session pointer or local voice transcript.");
+    }
+  }, [activeSessionStorageKey, busy, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.header}>
+        <View style={styles.headingCopy}>
+          <Text style={styles.title}>Engineering Director</Text>
+        </View>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Attach</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>New chat</Text>
+          </Pressable>
+        </View>
+      </View>
+      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+
+      <ScrollView
+        ref={transcriptRef}
+        style={styles.transcript}
+        contentContainerStyle={styles.transcriptContent}
+        onContentSizeChange={followTranscript}
+        onScroll={handleTranscriptScroll}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+      >
+        {lines.length === 0 ? (
+          <Text style={styles.empty}>Describe what you want to build, inspect, or fix. The agent will work in the selected workspace.</Text>
+        ) : lines.map((line) => (
+          <View key={line.id} style={[
+            styles.message,
+            line.role === "user" ? styles.userMessage : null,
+            line.role === "activity" ? styles.activityMessage : null,
+          ]}>
+            <Text style={[styles.messageRole, line.role === "user" ? styles.userRole : line.role === "activity" ? styles.activityRole : styles.assistantRole]}>
+              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ ENGINEERING DIRECTOR"}
+            </Text>
+            <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{renderTerminalText(line.text, line.role)}</Text>
+          </View>
+        ))}
+      </ScrollView>
+
+      {screenshots.length > 0 ? (
+        <View style={styles.screenshotList}>
+          {screenshots.map((screenshot) => (
+            <View key={screenshot.id} style={styles.screenshotItem}>
+              <Image
+                source={{ uri: `data:${screenshot.mimeType};base64,${screenshot.base64}` }}
+                style={styles.screenshotImage}
+                resizeMode="contain"
+                accessibilityLabel={screenshot.name}
+              />
+              <View style={styles.screenshotCopy}>
+                <Text style={styles.screenshotName} numberOfLines={1}>{screenshot.name}</Text>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => setScreenshots((current) => current.filter((item) => item.id !== screenshot.id))}>
+                  <Text style={styles.removeScreenshot}>Remove</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.composerRow}>
+        <TextInput
+          accessibilityLabel="Message the engineering agent"
+          editable={!busy && submittingInteractionId === null}
+          returnKeyType="send"
+          blurOnSubmit={false}
+          onSubmitEditing={() => void send()}
+          placeholder="› Enter command or instruction…"
+          placeholderTextColor="#8FB7CA"
+          selectionColor="#5FD7FF"
+          value={draft}
+          onChangeText={setDraft}
+          style={styles.input}
+        />
+        <View style={styles.composerActions}>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
+            <Text style={styles.sendText}>{busy ? "Working…" : "Send"}</Text>
+          </Pressable>
+          {busy ? (
+            <Pressable accessibilityRole="button" disabled={!sessionId} onPress={() => void cancel()} style={[styles.cancelButton, !sessionId && styles.disabled]}>
+              <Text style={styles.cancelText}>Stop</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      {busy ? <ActivityIndicator style={styles.spinner} color="#6F879B" /> : null}
+      <NativeInteractionQueue
+        interactions={interactions}
+        awaitingSettlementIds={awaitingSettlementIds}
+        submittingInteractionId={submittingInteractionId}
+        onAnswer={answerInteraction}
+      />
+      {VOICE_FEATURES_ENABLED ? (
+        <>
+        <LiveVoiceControls
+          baseUrl={props.baseUrl}
+          tenantId={props.tenantId}
+          voice={voiceId}
+          onVoiceChange={changeVoice}
+          getAccessToken={props.getAccessToken}
+          fetch={props.fetch}
+          enabled={voiceTranscriptReady}
+          initialTranscript={voiceTranscript}
+          onTask={handleVoiceTask}
+          onTranscript={handleVoiceTranscript}
+          onReady={setVoiceController}
+        />
+        <OfflineSpeechControls
+          baseUrl={props.baseUrl}
+          tenantId={props.tenantId}
+          getAccessToken={props.getAccessToken}
+          fetch={props.fetch}
+          onSendTranscript={async (transcript) => {
+            const result = await sendMessage(transcript);
+            return {
+              replyText: result.replyText,
+              interactionRequired: result.interactionRequired,
+            };
+          }}
+        />
+        {voiceTranscript.length > 0 ? (
+          <View style={styles.voiceTranscriptPanel}>
+            <Text style={styles.voiceTranscriptTitle}>Recent voice transcript</Text>
+            <Text style={styles.caption}>Recent text is cached securely on this device for recovery. Microphone audio is not written to local storage. Starting a new chat clears this local transcript copy.</Text>
+            {voiceTranscript.slice(-6).map((fragment, index) => (
+              <View key={`${fragment.role}:${fragment.startMs}:${index}`} style={styles.voiceTranscriptLine}>
+                <Text style={styles.voiceTranscriptSpeaker}>{fragment.role === "user" ? "You" : "Assistant"}</Text>
+                <Text style={styles.voiceTranscriptText}>{fragment.text}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  voiceTranscriptPanel: {
+    maxHeight: 190,
+    marginTop: 8,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 2,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#EDF0F2",
+  },
+  voiceTranscriptTitle: { color: "#526879", fontSize: 10, fontWeight: "800", marginBottom: 5 },
+  voiceTranscriptLine: { marginTop: 4 },
+  voiceTranscriptSpeaker: { color: "#71818D", fontSize: 9, fontWeight: "800" },
+  voiceTranscriptText: { color: "#344B5C", fontSize: 11, lineHeight: 16 },
+
+  screenshotActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  screenshotList: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  screenshotItem: { width: 112, borderWidth: 1, borderColor: "#D5DDE3", borderRadius: 2, padding: 6, backgroundColor: "#FFFFFF" },
+  screenshotImage: { width: 98, height: 72, backgroundColor: "#F1F5F7", borderRadius: 2 },
+  screenshotCopy: { marginTop: 5, gap: 4 },
+  screenshotName: { color: "#526879", fontSize: 9 },
+  removeScreenshot: { color: "#69757E", fontSize: 10, fontWeight: "600" },
+  panel: { flex: 1, minHeight: 0, backgroundColor: "#101820", borderColor: "#263642", borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 0 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 2 },
+  headingCopy: { flex: 1 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  title: { color: "#E5EDF2", fontSize: 14, fontWeight: "700", letterSpacing: 0.2 },
+  caption: { color: "#82939F", fontSize: 10, marginTop: 4 },
+  smallButton: { backgroundColor: "#1B2A34", borderColor: "#354955", borderWidth: 1, borderRadius: 5, paddingHorizontal: 10, paddingVertical: 7 },
+  smallButtonText: { color: "#C3D1DA", fontSize: 11, fontWeight: "700" },
+  transcript: { flex: 1, minHeight: 0, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#081118" },
+  transcriptContent: { paddingVertical: 16, paddingHorizontal: 14, gap: 12, flexGrow: 1 },
+  empty: { color: "#8EA1AD", fontSize: 13, lineHeight: 21, paddingVertical: 10, fontFamily: "monospace" },
+  message: { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, borderRadius: 2, padding: 4 },
+  userMessage: { backgroundColor: "#15232C", borderColor: "#263B48", borderWidth: 1, borderRadius: 5, padding: 10 },
+  activityMessage: { backgroundColor: "transparent", paddingVertical: 4, paddingHorizontal: 2 },
+  messageRole: { fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 6, fontFamily: "monospace" },
+  userRole: { color: "#5FD7FF" },
+  assistantRole: { color: "#7CFFB2" },
+  activityRole: { color: "#FFD75F" },
+  messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
+  activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
+  status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
+  error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
+  composerActions: { gap: 6, alignItems: "stretch" },
+  input: { flex: 1, minHeight: 44, color: "#E1EAF0", backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 8, paddingVertical: 8, fontSize: 13, fontFamily: "monospace" },
+  actions: { flexDirection: "row", gap: 8, marginTop: 10 },
+  sendButton: { minWidth: 72, backgroundColor: "#176B45", borderColor: "#35D98A", borderWidth: 1, minHeight: 42, borderRadius: 5, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  sendText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  cancelButton: { backgroundColor: "#2A2021", borderColor: "#694448", borderWidth: 1, minHeight: 38, minWidth: 66, borderRadius: 5, alignItems: "center", justifyContent: "center" },
+  cancelText: { color: "#F0C8CB", fontSize: 12, fontWeight: "800" },
+  disabled: { opacity: 0.45 },
+  spinner: { marginTop: 12 },
+});

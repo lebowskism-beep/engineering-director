@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
 import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
+import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
 import {
   AGENT_MODELS,
@@ -29,6 +30,15 @@ type Workspace = {
 type SavedChat = {
   session?: ClientSessionState;
   events?: readonly SessionStreamEvent[];
+};
+
+type ScreenshotDraft = {
+  id: string;
+  name: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  base64: string;
+  previewUrl: string;
+  byteLength: number;
 };
 
 async function accessToken(): Promise<string> {
@@ -95,6 +105,7 @@ function AuthScreen() {
         <p className="eyebrow">ENGINEERING DIRECTOR</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Engineering Director never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -265,13 +276,31 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
+  const [paidModelsEnabled, setPaidModelsEnabled] = useState(false);
+  const [localModelStatus, setLocalModelStatus] = useState<"checking" | "ready" | "not-configured" | "unavailable">("checking");
   const [modelError, setModelError] = useState("");
 
   useEffect(() => {
+    if (!tenantId) return;
     let active = true;
-    apiRequest<{ modelId: string }>("/api/preferences/model")
+    setLocalModelStatus("checking");
+    apiRequest<{ mode: "off" | "local"; available: boolean }>("/api/local-model/status", {}, tenantId)
       .then((result) => {
-        if (active && isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+        if (active) setLocalModelStatus(result.mode === "local" && result.available ? "ready" : "not-configured");
+      })
+      .catch(() => {
+        if (active) setLocalModelStatus("unavailable");
+      });
+    return () => { active = false; };
+  }, [tenantId]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ modelId: string; paidModelsEnabled: boolean }>("/api/preferences/model")
+      .then((result) => {
+        if (!active) return;
+        setPaidModelsEnabled(result.paidModelsEnabled === true);
+        if (isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
       })
       .catch((reason) => {
         if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
@@ -280,7 +309,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   }, []);
 
   async function updateModelPreference(value: string) {
-    if (!isSupportedAgentModel(value) || modelSaving) return;
+    if (!isSupportedAgentModel(value) || modelSaving || !paidModelsEnabled) return;
     const previous = modelId;
     setModelId(value);
     setModelSaving(true);
@@ -359,6 +388,26 @@ function WorkspaceDashboard({ email }: { email: string }) {
     if (tenantId) window.localStorage.setItem(`ed:selected-workspace:${tenantId}`, id);
   }
 
+  async function deleteWorkspace(workspace: Workspace) {
+    const repository = workspace.repositoryUrl.replace("https://github.com/", "");
+    if (!window.confirm(`Archive workspace "${repository}"? Its saved history and audit records will be retained, but it will no longer be available for new work.`)) return;
+    setError("");
+    try {
+      await apiRequest<{ workspaceId: string; status: "archived" }>(
+        `/api/workspaces/${encodeURIComponent(workspace.workspaceId)}`,
+        { method: "DELETE" },
+        workspace.tenantId,
+      );
+      setWorkspaces((current) => current.filter((item) => item.workspaceId !== workspace.workspaceId));
+      if (workspaceId === workspace.workspaceId) setWorkspaceId("");
+      if (window.localStorage.getItem(`ed:selected-workspace:${workspace.tenantId}`) === workspace.workspaceId) {
+        window.localStorage.removeItem(`ed:selected-workspace:${workspace.tenantId}`);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Workspace could not be deleted.");
+    }
+  }
+
   async function signOut() {
     await authClient.signOut();
     window.localStorage.removeItem("ed:selected-tenant");
@@ -373,9 +422,11 @@ function WorkspaceDashboard({ email }: { email: string }) {
         <div className="account-area">
           <label className="model-select">
             <span>Model for new sessions</span>
-            <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
-              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+            <select value={modelId} disabled={modelSaving || !paidModelsEnabled} onChange={(event) => void updateModelPreference(event.target.value)}>
+              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id} disabled={!paidModelsEnabled}>{model.label} · PAID · {paidModelsEnabled ? "ACTIVE" : "SUBSCRIPTION REQUIRED"}</option>)}
             </select>
+            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."}</small>
+            <small className="model-cost-note" aria-live="polite">{localModelStatus === "checking" ? "Checking free local Ollama availability…" : localModelStatus === "ready" ? "Free local Ollama is ready on this server and will handle new sessions." : localModelStatus === "not-configured" ? "Free local Ollama is not configured on this server. Self-hosted setup is required." : "Free local Ollama could not be verified. Check server configuration and connectivity."}</small>
           </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
@@ -428,9 +479,11 @@ function WorkspaceDashboard({ email }: { email: string }) {
               <div className="button-row">
                 <button className="quiet-button" type="button" onClick={() => setWorkspaceId("")}>Switch workspace</button>
                 <button className="quiet-button" type="button" onClick={() => setShowCreator(true)}>Add repository</button>
+                {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && <button className="danger-button" type="button" onClick={() => { const selected = workspaces.find((item) => item.workspaceId === workspaceId); if (selected) void deleteWorkspace(selected); }}>Delete workspace</button>}
               </div>
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
           </section>
         ) : (
@@ -450,11 +503,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
               ) : (
                 <div className="workspace-items">
                   {workspaces.map((workspace) => (
-                    <button className="workspace-item" key={workspace.workspaceId} type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
-                      <span className="repo-icon">⌘</span>
-                      <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
-                      <span className="item-arrow">→</span>
-                    </button>
+                    <div className="workspace-row" key={workspace.workspaceId}>
+                      <button className="workspace-item" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
+                        <span className="repo-icon">⌘</span>
+                        <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
+                        <span className="item-arrow">→</span>
+                      </button>
+                      {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && (
+                        <button className="danger-button" type="button" onClick={() => void deleteWorkspace(workspace)}>Delete</button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
@@ -471,6 +529,309 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
       </section>
     </main>
+  );
+}
+
+type WorkspaceOrchestrationTask = {
+  id: string;
+  role: string;
+  status: "queued" | "ready" | "running" | "waiting-for-approval" | "succeeded" | "failed" | "blocked" | "cancelled" | "timed-out";
+  attemptCount: number;
+  maxAttempts: number;
+};
+
+type WorkspaceOrchestration = {
+  id: string;
+  status: "queued" | "ready" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  taskCount: number;
+  tasks: WorkspaceOrchestrationTask[];
+  tasksTruncated: boolean;
+};
+
+type WorkspaceActivityEvent = {
+  id: string;
+  taskId: string;
+  eventType: "task.created" | "task.status_changed";
+  actor: { kind: "system" | "worker" };
+  fromStatus?: string;
+  toStatus: string;
+  summary: string;
+  occurredAt: string;
+};
+
+type WorkspaceActivityPage = {
+  events: WorkspaceActivityEvent[];
+  page: { limit: number; hasMore: boolean; nextCursor: string | null };
+};
+
+function activityTime(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "Time unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(date);
+}
+
+function ActivityTimeline({
+  tenantId,
+  workspaceId,
+  orchestration,
+}: {
+  tenantId: string;
+  workspaceId: string;
+  orchestration: WorkspaceOrchestration;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [events, setEvents] = useState<WorkspaceActivityEvent[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const initialized = useRef(false);
+  const busy = useRef(false);
+  const latestCursor = useRef<string | null>(null);
+  const pageCursor = useRef<string | null>(null);
+  const taskRoles = useMemo(
+    () => new Map(orchestration.tasks.map((task) => [task.id, task.role])),
+    [orchestration.tasks],
+  );
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    async function refresh() {
+      if (busy.current) {
+        if (active) timer = setTimeout(refresh, 2_000);
+        return;
+      }
+      busy.current = true;
+      controller = new AbortController();
+      if (!initialized.current) setLoading(true);
+      try {
+        const after = latestCursor.current;
+        const query = after ? `?after=${encodeURIComponent(after)}` : "";
+        const result = await apiRequest<WorkspaceActivityPage>(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestration.id)}/activity${query}`,
+          { signal: controller.signal },
+          tenantId,
+        );
+        if (!active) return;
+        if (!initialized.current) {
+          setEvents(result.events);
+          pageCursor.current = result.page.nextCursor;
+          setHasMore(result.page.hasMore);
+          initialized.current = true;
+        } else if (result.events.length > 0) {
+          setEvents((current) => {
+            const known = new Set(current.map((event) => event.id));
+            return [...current, ...result.events.filter((event) => !known.has(event.id))];
+          });
+        }
+        if (result.events.length > 0) {
+          latestCursor.current = result.events[result.events.length - 1]!.id;
+        }
+        setError("");
+      } catch (reason) {
+        if (active && !controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : "Activity history is unavailable.");
+        }
+      } finally {
+        busy.current = false;
+        if (active) {
+          setLoading(false);
+          timer = setTimeout(refresh, 12_000);
+        }
+      }
+    }
+
+    void refresh();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [expanded, orchestration.id, tenantId, workspaceId]);
+
+  async function loadMore() {
+    if (!pageCursor.current || loadingMore || busy.current) return;
+    busy.current = true;
+    setLoadingMore(true);
+    try {
+      const result = await apiRequest<WorkspaceActivityPage>(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestration.id)}/activity?after=${encodeURIComponent(pageCursor.current)}`,
+        {},
+        tenantId,
+      );
+      setEvents((current) => {
+        const known = new Set(current.map((event) => event.id));
+        return [...current, ...result.events.filter((event) => !known.has(event.id))];
+      });
+      pageCursor.current = result.page.nextCursor;
+      setHasMore(result.page.hasMore);
+      if (result.events.length > 0) latestCursor.current = result.events[result.events.length - 1]!.id;
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "More activity could not be loaded.");
+    } finally {
+      busy.current = false;
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <div className="orchestration-activity">
+      <button
+        className="activity-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span>Activity history</span>
+        <span className="activity-toggle-meta">{expanded ? "Hide" : "Show"}</span>
+      </button>
+      {expanded && (
+        <div className="activity-panel" aria-live="polite">
+          {error && <p className="orchestration-error" role="status">{error}</p>}
+          {loading && <p className="muted activity-empty">Loading recorded activity…</p>}
+          {!loading && events.length === 0 && !error && (
+            <p className="muted activity-empty">No task activity has been recorded yet.</p>
+          )}
+          {events.length > 0 && (
+            <ol className="activity-list">
+              {events.map((event) => {
+                const role = taskRoles.get(event.taskId) ?? "task";
+                const transition = event.fromStatus
+                  ? `${event.fromStatus.replaceAll("-", " ")} → ${event.toStatus.replaceAll("-", " ")}`
+                  : event.toStatus.replaceAll("-", " ");
+                return (
+                  <li className="activity-event" key={event.id}>
+                    <span className="activity-event-marker" aria-hidden="true" />
+                    <div className="activity-event-content">
+                      <div className="activity-event-heading">
+                        <span className="activity-event-role">{role.replaceAll("-", " ")}</span>
+                        <time dateTime={event.occurredAt}>{activityTime(event.occurredAt)}</time>
+                      </div>
+                      <p>{event.summary}</p>
+                      <span className="activity-event-meta">
+                        {event.eventType === "task.created" ? "Task created" : transition}
+                        <span aria-hidden="true"> · </span>{event.actor.kind}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {hasMore && (
+            <button className="quiet-button activity-more" type="button" disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? "Loading…" : "Load more activity"}
+            </button>
+          )}
+          <p className="activity-refresh-note">Recorded events refresh every 12 seconds while open.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    async function refresh() {
+      controller = new AbortController();
+      try {
+        const result = await apiRequest<{ orchestrations: WorkspaceOrchestration[] }>(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations`,
+          { signal: controller.signal },
+          tenantId,
+        );
+        if (!active) return;
+        setOrchestrations(result.orchestrations);
+        setLoadError("");
+        setLoaded(true);
+      } catch (reason) {
+        if (!active || controller?.signal.aborted) return;
+        setLoadError(reason instanceof Error ? reason.message : "Orchestration status is unavailable.");
+        setLoaded(true);
+      } finally {
+        if (active) timer = setTimeout(refresh, 12_000);
+      }
+    }
+
+    void refresh();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [tenantId, workspaceId]);
+
+  return (
+    <section className="orchestration-monitor" aria-label="Durable project work">
+      <div className="orchestration-monitor-heading">
+        <div>
+          <p className="eyebrow">WORK QUEUE</p>
+          <h3>Durable project work</h3>
+        </div>
+        <span className="orchestration-refresh">Refreshes every 12 seconds</span>
+      </div>
+      {loadError && <p className="orchestration-error" role="status">{loadError}</p>}
+      {!loaded ? (
+        <p className="muted orchestration-empty">Checking persisted work…</p>
+      ) : orchestrations.length === 0 ? (
+        <p className="muted orchestration-empty">
+          {loadError ? "Durable work could not be confirmed." : "No durable plans have been queued for this workspace."}
+        </p>
+      ) : (
+        <div className="orchestration-list">
+          {orchestrations.map((orchestration) => (
+            <article className="orchestration-card" key={orchestration.id}>
+              <div className="orchestration-card-heading">
+                <span className={`orchestration-state state-${orchestration.status}`}>
+                  <span aria-hidden="true" />
+                  {orchestration.status.replaceAll("_", " ")}
+                </span>
+                <span className="orchestration-count">{orchestration.taskCount} tasks</span>
+              </div>
+              <div className="orchestration-tasks">
+                {orchestration.tasks.map((task) => (
+                  <div className="orchestration-task" key={task.id}>
+                    <span className={`task-state-dot task-${task.status}`} aria-hidden="true" />
+                    <span className="orchestration-task-role">{task.role.replaceAll("-", " ")}</span>
+                    <span className="orchestration-task-status">{task.status.replaceAll("-", " ")}</span>
+                    <span className="orchestration-attempts">{task.attemptCount}/{task.maxAttempts}</span>
+                  </div>
+                ))}
+                {orchestration.tasksTruncated && (
+                  <p className="orchestration-truncated">Showing 20 of {orchestration.taskCount} tasks.</p>
+                )}
+              </div>
+              {(orchestration.status === "queued" || orchestration.status === "ready") && (
+                <p className="orchestration-note">
+                  {orchestration.status === "ready"
+                    ? "Dependency-ready and waiting for a worker. No agent execution has started."
+                    : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
+                </p>
+              )}
+              <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -510,6 +871,10 @@ function AgentConversation({
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
+  const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
+  const [visionPending, setVisionPending] = useState(false);
+  const chatHistoryRef = useRef<HTMLDivElement | null>(null);
+  const followChatRef = useRef(true);
   const agent = useEveAgent({
     auth: {
       bearer: async () => await accessToken(),
@@ -523,10 +888,23 @@ function AgentConversation({
     resume: saved.session !== undefined,
     followAgents: true,
   });
-  const busy = agent.status === "busy" || agent.status === "resuming";
+  const busy = agent.status === "busy" || agent.status === "resuming" || visionPending;
   const prompts = openInteractions(agent.view).filter(
     (item) => item.request.kind !== "sign-in" && item.answer === undefined,
   );
+
+
+  useEffect(() => {
+    const history = chatHistoryRef.current;
+    if (!history || !followChatRef.current) return;
+    history.scrollTop = history.scrollHeight;
+  }, [agent.messages, agent.events, agent.status, prompts]);
+
+  function handleChatScroll(event: UIEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    followChatRef.current = distanceFromBottom <= 96;
+  }
 
   useEffect(() => {
     try {
@@ -539,16 +917,96 @@ function AgentConversation({
     }
   }, [agent.events, agent.session, storageKey]);
 
+  async function selectScreenshots(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (files.length === 0) return;
+
+    if (screenshots.length + files.length > 3) {
+      setSendError("Attach no more than 3 screenshots at once.");
+      return;
+    }
+    const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+    const totalBytes = screenshots.reduce((sum, item) => sum + item.byteLength, 0) +
+      files.reduce((sum, file) => sum + file.size, 0);
+    if (files.some((file) => !allowedTypes.has(file.type))) {
+      setSendError("Use PNG, JPEG, or WebP screenshots.");
+      return;
+    }
+    if (files.some((file) => file.size < 1 || file.size > 2_000_000)) {
+      setSendError("Each screenshot must be 2 MB or smaller and cannot be empty.");
+      return;
+    }
+    if (totalBytes > 2_800_000) {
+      setSendError("The combined screenshot size must be 2.8 MB or less.");
+      return;
+    }
+
+    try {
+      const additions = await Promise.all(files.map(async (file): Promise<ScreenshotDraft> => {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("A screenshot could not be read."));
+          reader.onerror = () => reject(new Error("A screenshot could not be read."));
+          reader.readAsDataURL(file);
+        });
+        const separator = dataUrl.indexOf(",");
+        if (separator < 0) throw new Error("A screenshot could not be encoded.");
+        return {
+          id: crypto.randomUUID(),
+          name: file.name,
+          mimeType: file.type as ScreenshotDraft["mimeType"],
+          base64: dataUrl.slice(separator + 1),
+          previewUrl: dataUrl,
+          byteLength: file.size,
+        };
+      }));
+      setScreenshots((current) => [...current, ...additions]);
+      setSendError("");
+    } catch (reason) {
+      setSendError(reason instanceof Error ? reason.message : "A screenshot could not be read.");
+    }
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || busy) return;
-    setDraft("");
+    if ((!message && screenshots.length === 0) || busy) return;
     setSendError("");
     try {
-      await agent.send(message);
+      let agentMessage = message;
+      if (screenshots.length > 0) {
+        setVisionPending(true);
+        const token = await accessToken();
+        const response = await fetch("/api/vision/analyze", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            "x-engineering-director-tenant": tenantId,
+            "x-engineering-director-workspace": workspaceId,
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            instruction: message,
+            images: screenshots.map(({ mimeType, base64 }) => ({ mimeType, base64 })),
+          }),
+        });
+        const payload = await response.json().catch(() => ({})) as { analysis?: string; error?: string };
+        if (!response.ok || typeof payload.analysis !== "string" || !payload.analysis.trim()) {
+          throw new Error(payload.error ?? "Screenshot analysis could not be completed.");
+        }
+        agentMessage = buildScreenshotEvidenceMessage(message, payload.analysis);
+      }
+      await agent.send(agentMessage);
+      setDraft("");
+      setScreenshots([]);
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : "The message could not be sent.");
+    } finally {
+      setVisionPending(false);
     }
   }
 
@@ -562,11 +1020,11 @@ function AgentConversation({
       <div className="chat-heading">
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
-          <span className={busy ? "status-pill working" : "status-pill"}>{agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <button className="quiet-button" type="button" onClick={() => void startNewSession()}>New session</button>
+          <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
+          <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
-      <div className="chat-history" aria-live="polite">
+      <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
             <span className="welcome-orb">ED</span>
@@ -603,11 +1061,37 @@ function AgentConversation({
       {sendError && <p className="form-error chat-error" role="alert">{sendError}</p>}
       <form className="composer" onSubmit={send}>
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Describe what you want to build, fix, or understand…" disabled={busy} />
+        <div className="screenshot-attachments">
+          <label className="quiet-button">
+            Attach screenshots
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              disabled={busy}
+              onChange={(event) => void selectScreenshots(event)}
+              aria-label="Attach screenshots"
+              hidden
+            />
+          </label>
+          <span className="muted">PNG, JPEG, WebP. Up to 3 images, 2.8 MB combined. Avoid passwords and API keys.</span>
+        </div>
+        {screenshots.length > 0 && (
+          <div className="screenshot-previews">
+            {screenshots.map((screenshot) => (
+              <div className="screenshot-preview" key={screenshot.id}>
+                <img src={screenshot.previewUrl} alt={screenshot.name} style={{ width: 112, height: 84, objectFit: "contain", borderRadius: 8 }} />
+                <span className="muted">{screenshot.name}</span>
+                <button className="quiet-button" type="button" disabled={busy} onClick={() => setScreenshots((current) => current.filter((item) => item.id !== screenshot.id))}>Remove</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="composer-footer">
           <span className="muted">The agent will explain its plan and ask before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
-            <button className="primary-button" type="submit" disabled={busy || !draft.trim()}>Send message ↗</button>
+            <button className="primary-button" type="submit" disabled={busy || (!draft.trim() && screenshots.length === 0)}>Send message ↗</button>
           </div>
         </div>
       </form>

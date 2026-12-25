@@ -14,6 +14,13 @@ WHERE user_subject = 'model-preference-user-a';
 DO $$
 BEGIN
   IF NOT EXISTS (
+    SELECT 1 FROM app.schema_migrations
+    WHERE migration_id = '0002_user_model_preferences'
+  ) THEN
+    RAISE EXCEPTION 'migration 0002 was not recorded atomically';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM app.user_preferences
     WHERE user_subject = 'model-preference-user-a'
       AND model_id = 'openai/gpt-5.5'

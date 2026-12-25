@@ -21,7 +21,11 @@ vi.mock("@vercel/sandbox", () => ({
   Sandbox: { create: mocks.create },
 }));
 
-import { getExecutionProvider, vercelExecutionProvider } from "./execution-provider.js";
+import {
+  getExecutionProvider,
+  isVercelExecutionProviderEnabled,
+  vercelExecutionProvider,
+} from "./execution-provider.js";
 
 const options = {
   persistent: false as const,
@@ -68,7 +72,14 @@ describe("execution provider boundary", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("selects the configured provider only in the hosted runtime", () => {
+  it("disables metered disposable execution unless explicitly selected", () => {
+    vi.stubEnv("ENGINEERING_DIRECTOR_EXECUTION_PROVIDER", "");
+    expect(isVercelExecutionProviderEnabled()).toBe(false);
+    expect(() => getExecutionProvider()).toThrow(/disabled by default/);
+  });
+
+  it("selects the explicitly configured provider only in the hosted runtime", () => {
+    expect(isVercelExecutionProviderEnabled()).toBe(true);
     expect(getExecutionProvider().id).toBe("vercel-sandbox");
     vi.stubEnv("VERCEL", "");
     expect(() => getExecutionProvider()).toThrow("only in the configured hosted runtime");

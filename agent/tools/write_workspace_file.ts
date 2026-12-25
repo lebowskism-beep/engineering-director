@@ -24,7 +24,7 @@ export default defineTool({
   }),
   async execute({ repository, path, content }, ctx) {
     const target = workspaceFilePath(repository, path);
-    const finishMutation = beginWorkspaceMutation(target.repository);
+    let finishMutation: (() => void) | undefined;
     let operation: Awaited<ReturnType<typeof beginWorkspaceOperation>> | undefined;
     try {
       operation = await beginWorkspaceOperation(ctx, "write_workspace_file", {
@@ -41,6 +41,7 @@ export default defineTool({
           location: string;
         };
       }
+      finishMutation = beginWorkspaceMutation(target.repository);
       const claimedOperation = operation;
 
       const sizeBytes = validateWorkspaceText(content);
@@ -84,7 +85,7 @@ export default defineTool({
       }
       throw error;
     } finally {
-      finishMutation();
+      finishMutation?.();
     }
   },
 });

@@ -83,15 +83,21 @@ function signRequest(input: {
   accessKeyId: string;
   secretAccessKey: string;
   payloadHash: string;
+  contentType?: string;
   now: Date;
 }): Record<string, string> {
   const amzDate = input.now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
-  const canonicalHeaders =
-    `host:${input.url.host.toLowerCase()}\n` +
-    `x-amz-content-sha256:${input.payloadHash}\n` +
-    `x-amz-date:${amzDate}\n`;
-  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalHeaderEntries = [
+    ...(input.contentType ? [["content-type", input.contentType] as const] : []),
+    ["host", input.url.host.toLowerCase()] as const,
+    ["x-amz-content-sha256", input.payloadHash] as const,
+    ["x-amz-date", amzDate] as const,
+  ];
+  const canonicalHeaders = canonicalHeaderEntries
+    .map(([name, value]) => `${name}:${value}\n`)
+    .join("");
+  const signedHeaders = canonicalHeaderEntries.map(([name]) => name).join(";");
   const canonicalRequest = [
     input.method,
     input.url.pathname,
@@ -116,6 +122,7 @@ function signRequest(input: {
     .digest("hex");
 
   return {
+    ...(input.contentType ? { "content-type": input.contentType } : {}),
     "x-amz-content-sha256": input.payloadHash,
     "x-amz-date": amzDate,
     authorization:
@@ -177,11 +184,39 @@ class NeonObjectStorageHttpError extends Error {
   }
 }
 
+const MAX_ERROR_BODY_BYTES = 4_096;
+
+async function readBoundedErrorBody(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < MAX_ERROR_BODY_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const remaining = MAX_ERROR_BODY_BYTES - total;
+      const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(chunk);
+      total += chunk.byteLength;
+      if (chunk.byteLength !== value.byteLength || total === MAX_ERROR_BODY_BYTES) {
+        await reader.cancel();
+        break;
+      }
+    }
+  } catch {
+    // Provider error details are diagnostic only; preserve the HTTP status.
+  } finally {
+    reader.releaseLock();
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total));
+}
+
 async function createStorageHttpError(
   action: string,
   response: Response,
 ): Promise<NeonObjectStorageHttpError> {
-  const body = await response.text().catch(() => "");
+  const body = await readBoundedErrorBody(response);
   const code = /<Code>\s*([A-Za-z0-9_]+)\s*<\/Code>/i.exec(body)?.[1] ?? null;
   return new NeonObjectStorageHttpError(action, response.status, code);
 }
@@ -217,6 +252,7 @@ export function createNeonObjectStorage(
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       payloadHash,
+      ...(body ? { contentType: "application/gzip" } : {}),
       now: now(),
     });
     if (body) headers["content-type"] = "application/gzip";

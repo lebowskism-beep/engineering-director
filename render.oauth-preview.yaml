@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: engineering-director-oauth-preview
+    runtime: node
+    plan: free
+    region: ohio
+    branch: feat/android-native-client-final
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build:oauth-pages
+    startCommand: pnpm exec next start apps/oauth-pages --hostname 0.0.0.0
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_NEON_AUTH_URL
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
+      - key: NEON_AUTH_BASE_URL
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth
+      - key: NEON_AUTH_JWKS_URL
+        value: https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json
+      - key: NEON_AUTH_COOKIE_SECRET
+        generateValue: true

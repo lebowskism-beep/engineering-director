@@ -1,0 +1,182 @@
+name: Android native client CI
+
+concurrency:
+  group: android-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: ["feat/**"]
+    paths:
+      - "apps/android/**"
+      - "src/mobile/**"
+      - ".github/workflows/android-ci.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/android/**"
+      - "src/mobile/**"
+      - ".github/workflows/android-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # Public values for the isolated Preview OAuth client. No client secret is used.
+    # Public Preview host is branch-bound; API routes still require Neon bearer authentication.
+    # Voice stays out of the lean release APK unless explicitly enabled.
+    env:
+      EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
+      EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID: "qOhYOjMkVXWnoWHxhEIKwdDkQRuZGnAs"
+      EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
+      EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
+      EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN: "https://engineering-director-oauth-preview-xgbj.onrender.com"
+      EXPO_PUBLIC_API_BASE_URL: ""
+      EXPO_PUBLIC_ENABLE_VOICE: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.34.10
+
+      - name: Install shared repository dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Install locked Android dependencies
+        working-directory: apps/android
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify Expo SDK dependency compatibility
+        working-directory: apps/android
+        run: npx expo install --check
+
+      - name: Typecheck Android app and shared mobile code
+        working-directory: apps/android
+        run: npm run typecheck
+
+      - name: Export Android JavaScript bundle
+        working-directory: apps/android
+        run: npm run export:android
+
+      - name: Generate Android native project
+        working-directory: apps/android
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build debug APK
+        working-directory: apps/android/android
+        run: ./gradlew assembleDebug
+
+      - name: Verify lean APK does not request camera or microphone access
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          manifest="$RUNNER_TEMP/apk-manifest.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$manifest"
+          if ! grep -Eq 'windowSoftInputMode.*0x0*10([[:space:]]|$)' "$manifest"; then
+            grep -n -A2 -B2 'windowSoftInputMode' "$manifest" || true
+            echo "Android APK must use SOFT_INPUT_ADJUST_RESIZE (windowSoftInputMode=0x10)."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
+          if grep -Eq 'android\.permission\.(CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/apk-permissions.txt"; then
+            cat "$RUNNER_TEMP/apk-permissions.txt"
+            echo "Lean Android APK must not request camera or microphone permissions."
+            exit 1
+          fi
+          if unzip -p "$apk" assets/app.config | grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)'; then
+            echo "Lean Android APK Expo config must not advertise camera or microphone permissions."
+            exit 1
+          fi
+
+      - name: Verify APK embeds the JavaScript bundle and Preview API configuration
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
+          bundle="$RUNNER_TEMP/index.android.bundle"
+          unzip -p "$apk" assets/index.android.bundle > "$bundle"
+          test -s "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
+          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
+            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+            exit 1
+          fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: engineering-director-android-debug
+          path: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Keep the universal APK above for emulator/device compatibility, and
+      # publish a smaller arm64 build for current physical Android phones.
+      - name: Build arm64-only debug APK
+        working-directory: apps/android/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
+
+      - name: Verify arm64 APK ABI, permissions, bundle, and Preview configuration
+        working-directory: apps/android/android
+        run: |
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          manifest="$RUNNER_TEMP/arm64-apk-manifest.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$manifest"
+          if ! grep -Eq 'windowSoftInputMode.*0x0*10([[:space:]]|$)' "$manifest"; then
+            grep -n -A2 -B2 'windowSoftInputMode' "$manifest" || true
+            echo "arm64 Android APK must use SOFT_INPUT_ADJUST_RESIZE (windowSoftInputMode=0x10)."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/arm64-apk-permissions.txt"
+          if grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)' "$RUNNER_TEMP/arm64-apk-permissions.txt"; then
+            cat "$RUNNER_TEMP/arm64-apk-permissions.txt"
+            echo "Lean Android APK must not request camera or microphone permissions."
+            exit 1
+          fi
+          if unzip -p "$apk" assets/app.config | grep -Eq 'android[.]permission[.](CAMERA|RECORD_AUDIO)'; then
+            echo "Lean Android APK Expo config must not advertise camera or microphone permissions."
+            exit 1
+          fi
+          abis="$(unzip -Z1 "$apk" | awk -F/ 'NF == 3 && $1 == "lib" && substr($3, length($3)-2) == ".so" { print $2 }' | sort -u)"
+          test "$abis" = "arm64-v8a"
+          unzip -Z1 "$apk" | grep -Fxq "assets/index.android.bundle"
+          bundle="$RUNNER_TEMP/arm64-index.android.bundle"
+          unzip -p "$apk" assets/index.android.bundle > "$bundle"
+          test -s "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
+          grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
+          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
+            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+            exit 1
+          fi
+
+      - name: Upload arm64 debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: engineering-director-android-arm64-debug
+          path: apps/android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

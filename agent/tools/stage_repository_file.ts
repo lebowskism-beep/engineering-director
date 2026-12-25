@@ -25,7 +25,7 @@ export default defineTool({
   }),
   async execute({ repository, path, commitSha }, ctx) {
     const canonicalRepository = workspaceFilePath(repository, path).repository;
-    const finishMutation = beginWorkspaceMutation(canonicalRepository);
+    let finishMutation: (() => void) | undefined;
     let operation: Awaited<ReturnType<typeof beginWorkspaceOperation>> | undefined;
     try {
       operation = await beginWorkspaceOperation(ctx, "stage_repository_file", {
@@ -43,6 +43,7 @@ export default defineTool({
           location: string;
         };
       }
+      finishMutation = beginWorkspaceMutation(canonicalRepository);
       const claimedOperation = operation;
       const result = await stageRepositoryFile(
         { repository, path, commitSha },
@@ -81,7 +82,7 @@ export default defineTool({
       }
       throw error;
     } finally {
-      finishMutation();
+      finishMutation?.();
     }
   },
 });

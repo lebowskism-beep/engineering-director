@@ -1,13 +1,32 @@
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
+import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../src/security/read-bounded-request-text.js";
 import { createWorkspaceForUser, WorkspaceProvisioningError } from "../../../src/db/workspace-provisioning";
 import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
 import { parseRepositoryTarget } from "../../../src/security/repository-target";
 import { resolveActiveTenantForUser, TenantSelectionError } from "../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
+
+function privateJson(body: unknown, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return Response.json(body, { ...init, headers });
+}
 const IDEMPOTENCY_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function sameOrigin(request: Request): boolean {
+/**
+ * Browser cookie-authenticated mutations must be same-origin to prevent CSRF.
+ * Native clients authenticate with an explicit bearer token, which is verified
+ * by authenticateNeonUser below; native fetch implementations may still attach
+ * an Origin header, so Origin alone must not reject a bearer-authenticated call.
+ */
+function sameOriginOrNativeBearer(request: Request): boolean {
+  const authorization = request.headers.get("authorization")?.trim() ?? "";
+  if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
+
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
@@ -21,14 +40,14 @@ async function identityOrResponse(request: Request) {
   try {
     const identity = await authenticateNeonUser(request);
     if (!identity) {
-      return { response: Response.json({ error: "Sign in to continue." }, { status: 401 }) };
+      return { response: privateJson({ error: "Sign in to continue." }, { status: 401 }) };
     }
     return { identity };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const status = message.includes("invalid or expired") ? 401 : 503;
     return {
-      response: Response.json(
+      response: privateJson(
         { error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." },
         { status },
       ),
@@ -40,7 +59,7 @@ function tenantErrorResponse(error: unknown): Response | null {
   if (error instanceof TenantSelectionError) {
     const status = error.code === "tenant_selection_required" ? 409
       : error.code === "invalid_tenant" ? 400 : 403;
-    return Response.json({ error: error.message, code: error.code }, { status });
+    return privateJson({ error: error.message, code: error.code }, { status });
   }
   return null;
 }
@@ -51,7 +70,7 @@ function workspaceErrorResponse(error: unknown): Response | null {
       : error.code === "not_authorized" ? 403
       : error.code === "idempotency_conflict" || error.code === "workspace_creation_incomplete" ? 409
       : 503;
-    return Response.json({ error: error.message, code: error.code }, { status });
+    return privateJson({ error: error.message, code: error.code }, { status });
   }
   return tenantErrorResponse(error);
 }
@@ -106,19 +125,19 @@ export async function GET(request: Request): Promise<Response> {
         };
       });
     });
-    return Response.json({ workspaces });
+    return privateJson({ workspaces });
   } catch (error) {
     return workspaceErrorResponse(error) ??
-      Response.json({ error: "Workspaces could not be loaded." }, { status: 503 });
+      privateJson({ error: "Workspaces could not be loaded." }, { status: 503 });
   }
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!sameOrigin(request)) {
-    return Response.json({ error: "This request was not accepted." }, { status: 403 });
+  if (!sameOriginOrNativeBearer(request)) {
+    return privateJson({ error: "This request was not accepted." }, { status: 403 });
   }
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return Response.json({ error: "A JSON request is required." }, { status: 415 });
+    return privateJson({ error: "A JSON request is required." }, { status: 415 });
   }
 
   const auth = await identityOrResponse(request);
@@ -126,18 +145,18 @@ export async function POST(request: Request): Promise<Response> {
 
   const idempotencyKey = request.headers.get("idempotency-key") ?? "";
   if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-    return Response.json({ error: "A valid request identifier is required." }, { status: 400 });
+    return privateJson({ error: "A valid request identifier is required." }, { status: 400 });
   }
 
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 4096) {
-      return Response.json({ error: "The request is too large." }, { status: 413 });
-    }
+    const raw = await readBoundedRequestText(request, 4096);
     body = JSON.parse(raw);
-  } catch {
-    return Response.json({ error: "The request body is invalid." }, { status: 400 });
+  } catch (error) {
+    return privateJson(
+      { error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." },
+      { status: error instanceof RequestBodyTooLargeError ? 413 : 400 },
+    );
   }
 
   if (
@@ -146,14 +165,14 @@ export async function POST(request: Request): Promise<Response> {
     Array.isArray(body) ||
     typeof (body as Record<string, unknown>).repository !== "string"
   ) {
-    return Response.json({ error: "A GitHub repository is required." }, { status: 400 });
+    return privateJson({ error: "A GitHub repository is required." }, { status: 400 });
   }
 
   let repository: string;
   try {
     repository = parseRepositoryTarget((body as { repository: string }).repository).canonical;
   } catch {
-    return Response.json({ error: "Enter a valid GitHub repository URL or owner/repository." }, { status: 400 });
+    return privateJson({ error: "Enter a valid GitHub repository URL or owner/repository." }, { status: 400 });
   }
 
   try {
@@ -163,16 +182,17 @@ export async function POST(request: Request): Promise<Response> {
         auth.identity.userSubject,
         request.headers.get(TENANT_HEADER),
       );
-      return createWorkspaceForUser(client, {
+      const created = await createWorkspaceForUser(client, {
         tenantId: membership.tenantId,
         userSubject: auth.identity.userSubject,
         requestKey: `web-${idempotencyKey}`,
         repository,
       });
+      return { ...created, role: membership.role };
     });
-    return Response.json({ workspace }, { status: workspace.created ? 201 : 200 });
+    return privateJson({ workspace }, { status: workspace.created ? 201 : 200 });
   } catch (error) {
     return workspaceErrorResponse(error) ??
-      Response.json({ error: "The workspace could not be created." }, { status: 503 });
+      privateJson({ error: "The workspace could not be created." }, { status: 503 });
   }
 }

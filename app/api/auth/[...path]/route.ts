@@ -4,8 +4,24 @@ export const runtime = "nodejs";
 
 type AuthHandlers = ReturnType<ReturnType<typeof getNeonAuth>["handler"]>;
 
-export const GET: AuthHandlers["GET"] = (...args) => getNeonAuth().handler().GET(...args);
-export const POST: AuthHandlers["POST"] = (...args) => getNeonAuth().handler().POST(...args);
-export const PUT: AuthHandlers["PUT"] = (...args) => getNeonAuth().handler().PUT(...args);
-export const DELETE: AuthHandlers["DELETE"] = (...args) => getNeonAuth().handler().DELETE(...args);
-export const PATCH: AuthHandlers["PATCH"] = (...args) => getNeonAuth().handler().PATCH(...args);
+function privateAuthResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
+  headers.set("Pragma", "no-cache");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+export const GET: AuthHandlers["GET"] = async (...args) =>
+  privateAuthResponse(await getNeonAuth().handler().GET(...args));
+export const POST: AuthHandlers["POST"] = async (...args) =>
+  privateAuthResponse(await getNeonAuth().handler().POST(...args));
+export const PUT: AuthHandlers["PUT"] = async (...args) =>
+  privateAuthResponse(await getNeonAuth().handler().PUT(...args));
+export const DELETE: AuthHandlers["DELETE"] = async (...args) =>
+  privateAuthResponse(await getNeonAuth().handler().DELETE(...args));
+export const PATCH: AuthHandlers["PATCH"] = async (...args) =>
+  privateAuthResponse(await getNeonAuth().handler().PATCH(...args));

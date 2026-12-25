@@ -205,7 +205,7 @@ export async function createTenantForUser(
        tenant_id, actor_subject, event_type, details
      ) VALUES (
        $1::uuid, $2, 'tenant.created',
-       jsonb_build_object('name', $3, 'requestKey', $4)
+       jsonb_build_object('name', $3::text, 'requestKey', $4::text)
      )`,
     [tenantId, input.userSubject, name, input.requestKey],
   );

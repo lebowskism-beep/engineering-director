@@ -86,6 +86,7 @@ describe("tenant API", () => {
   it("lists only the authenticated user's active organizations", async () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
     });
@@ -101,6 +102,8 @@ describe("tenant API", () => {
     const response = await POST(request("POST", {
       body: JSON.stringify({ name: "Engineering Team" }),
       headers: {
+        origin: "https://attacker.example",
+        authorization: "Bearer attacker-supplied-token",
         "content-type": "application/json",
         "idempotency-key": "request-123",
       },
@@ -109,6 +112,31 @@ describe("tenant API", () => {
     expect(response.status).toBe(403);
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
     expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects an originless organization write without bearer authentication", async () => {
+    const response = await POST(request("POST", { includeOrigin: false }));
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
+  it("allows a native first-tenant bootstrap with a bearer token and no browser Origin", async () => {
+    mocks.client.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const response = await POST(request("POST", {
+      headers: { authorization: "Bearer native-access-token" },
+      includeOrigin: false,
+    }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
+    });
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.createTenantForUser).toHaveBeenCalledWith(mocks.client, {
+      userSubject,
+      requestKey: "first-personal-tenant-v1",
+      name: "Personal workspace",
+    });
   });
 
   it("creates an organization with the authenticated owner and stable idempotency key", async () => {
@@ -120,6 +148,7 @@ describe("tenant API", () => {
       },
     }));
     expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
       createdTenantId: tenantId,
@@ -158,6 +187,59 @@ describe("tenant API", () => {
       requestKey: "first-personal-tenant-v1",
       name: "Personal workspace",
     });
+  });
+
+  it("returns a diagnostic server error if first-tenant provisioning does not produce an active membership", async () => {
+    mocks.client.query
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    const response = await POST(request("POST"));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/^The organization could not be created\. Reference: /),
+    });
+    expect(mocks.createTenantForUser).toHaveBeenCalledOnce();
+  });
+
+  it("does not report named organization creation as successful without the created membership", async () => {
+    mocks.client.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    const response = await POST(request("POST", {
+      body: JSON.stringify({ name: "Engineering Team" }),
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "request-123",
+      },
+    }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/^The organization could not be created\. Reference: /),
+    });
+  });
+
+  it("rejects an oversized streamed body without a Content-Length header", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2049));
+      },
+    });
+    const streamed = new Request(endpoint, {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer native-access-token",
+        "content-type": "application/json",
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(streamed);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.createTenantForUser).not.toHaveBeenCalled();
+    expect(mocks.client.query).not.toHaveBeenCalled();
   });
 
   it("rejects malformed JSON and oversized request bodies", async () => {

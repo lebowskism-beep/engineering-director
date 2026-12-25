@@ -1,5 +1,8 @@
 # Repository instructions
 
+## Engineering principles
+Read and follow [Engineering Principles](docs/ENGINEERING-PRINCIPLES.md). Stay open to exploration, experimentation, and first-principles reasoning while remaining rigorous about evidence, security, and user control.
+
 ## Mandatory workflow
 1. Inspect repository and Git state before editing.
 2. Plan scope, risks, and acceptance criteria.
@@ -19,4 +22,4 @@
 - Never claim a test passed unless its output was observed.
 
 ## Quality
-Prefer small modules, explicit interfaces, strong types, and minimal dependencies. Preserve existing behavior. Add regression tests for fixed defects where practical. Keep all six project documents current. Do not deploy automatically.
+Prefer small modules, explicit interfaces, strong types, and minimal dependencies. Understand the problem before selecting a solution. For consequential choices, compare alternatives and record evidence and trade-offs. Keep experiments isolated, bounded, measurable, and reversible. Preserve existing behavior. Add regression tests for fixed defects where practical. Review code for correctness, clarity, security, maintainability, and failure handling. Keep all six project documents current. Do not deploy automatically.

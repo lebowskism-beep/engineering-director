@@ -1,0 +1,398 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
+import type { OrchestrationTransactionRunner } from "./durable-orchestration-store.js";
+import { createDurableOrchestrationStore } from "./durable-orchestration-store.js";
+import type { OrchestrationTask } from "./task-graph.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const orchestrationId = "30000000-0000-4000-8000-000000000003";
+const userSubject = "verified-user-123";
+
+function task(id: string, overrides: Partial<OrchestrationTask> = {}): OrchestrationTask {
+  return {
+    id,
+    orchestrationId,
+    tenantId,
+    projectId: workspaceId,
+    role: "researcher",
+    objective: `Research ${id}`,
+    acceptanceCriteria: ["Return cited findings"],
+    dependencies: [],
+    status: "queued",
+    attemptCount: 0,
+    maxAttempts: 2,
+    retryable: true,
+    idempotencyKey: `idem-${id}`,
+    modelPolicy: {
+      requiredCapabilities: ["text"],
+      billingClass: "free-only",
+      privacyClass: "project-confidential",
+    },
+    ...overrides,
+  };
+}
+
+function createHarness(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
+  const queue = [...responses];
+  const query = vi.fn(async (_sql: string, _values?: unknown[]) => {
+    const response = queue.shift();
+    if (!response) throw new Error("Unexpected database query.");
+    return { rows: response.rows ?? [], rowCount: response.rowCount ?? 0 };
+  });
+  const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+  const transaction: OrchestrationTransactionRunner = async <T>(
+    work: (db: DatabaseTransactionClient) => Promise<T>,
+  ): Promise<T> => work(client);
+  return { query, store: createDurableOrchestrationStore(transaction) };
+}
+
+function access(role = "member") {
+  return { rows: [{ workspaceId, status: "active", role }], rowCount: 1 };
+}
+
+describe("durable orchestration store", () => {
+  it("persists an authorized, validated DAG and its dependency edges atomically", async () => {
+    const harness = createHarness([
+      access(),
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await expect(harness.store.create({
+      id: orchestrationId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      maxConcurrency: 2,
+      planVersion: "plan-v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004"), task(
+        "50000000-0000-4000-8000-000000000005",
+        { dependencies: ["40000000-0000-4000-8000-000000000004"] },
+      )],
+    })).resolves.toBeUndefined();
+    expect(harness.query).toHaveBeenCalledTimes(5);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
+  });
+
+  it("checks workspace stability and repository identity in the same create transaction", async () => {
+    const repository = "acme/dashboard";
+    const harness = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4",
+        repository,
+        repositoryCommit: "abc123",
+        activeOperationId: null,
+        leaseValid: null,
+      }] },
+      { rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: repository,
+      requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).resolves.toBeUndefined();
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
+  });
+
+  it("rejects a repository mismatch or active workspace operation before inserting", async () => {
+    const mismatch = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4", repository: "other/repository", repositoryCommit: null,
+        activeOperationId: null, leaseValid: null,
+      }] },
+    ]);
+    await expect(mismatch.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: "acme/dashboard", requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("must match the selected workspace repository");
+    expect(mismatch.query).toHaveBeenCalledTimes(3);
+
+    const active = createHarness([
+      access(),
+      access(),
+      { rows: [{
+        revision: "4", repository: "acme/dashboard", repositoryCommit: null,
+        activeOperationId: "active-operation", leaseValid: false,
+      }] },
+    ]);
+    await expect(active.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      expectedRepository: "acme/dashboard", requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("active or unresolved operation");
+    expect(active.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("requires a canonical repository when stable-workspace guarding is enabled", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      requireStableWorkspace: true,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("requires an expected repository");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid, cross-workspace, and non-queued DAGs before database access", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004", { projectId: "other" })],
+    })).rejects.toThrow("invalid or outside the authorized workspace");
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004", { status: "running", attemptCount: 1 })],
+    })).rejects.toThrow("outside the authorized workspace");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
+  it("denies viewer access to create operations", async () => {
+    const harness = createHarness([access("viewer")]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 2, planVersion: "v1",
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("Viewer membership");
+  });
+
+  it("claims only dependency-satisfied work and enforces the orchestration concurrency cap", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{ maxConcurrency: 2, status: "queued" }] },
+      { rowCount: 0 },
+      { rows: [{ count: 1 }] },
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 1 },
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "running",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+        leaseOwner: "worker-a",
+        leaseToken: "60000000-0000-4000-8000-000000000006",
+        leaseExpiresAt: "2026-12-24T16:00:00.000Z",
+      }] },
+      { rows: [{ status: "running" }, { status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.claimReadyTasks({
+      orchestrationId, tenantId, workspaceId, userSubject, workerId: "worker-a", limit: 2,
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      status: "running", attemptCount: 1,
+      lease: { workerId: "worker-a", token: "60000000-0000-4000-8000-000000000006" },
+    });
+    expect(harness.query.mock.calls[2]?.[0]).toContain("WITH RECURSIVE blocked_tasks");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("error_code = 'dependency_failed'");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("prerequisite.attempt_count >= prerequisite.max_attempts");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("NOT EXISTS");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("SKIP LOCKED");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'ready'");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("SET status = 'running'");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("lease_token = gen_random_uuid()");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("attempt_count = attempt_count + 1");
+  });
+
+  it("uses optimistic expected-status transitions and refreshes orchestration lifecycle", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "running",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+        leaseOwner: "worker-a",
+        leaseToken: "60000000-0000-4000-8000-000000000006",
+        leaseExpiresAt: "2026-12-24T16:00:00.000Z",
+      }] },
+      { rowCount: 1 },
+      { rows: [{ status: "succeeded" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
+    });
+    expect(result?.status).toBe("succeeded");
+    expect(result?.lease).toBeUndefined();
+    expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = $10::uuid");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_expires_at > now()");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("UPDATE app.agent_orchestrations");
+  });
+
+  it("returns null when the caller's expected status is stale", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "succeeded",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }] },
+    ]);
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
+    })).resolves.toBeNull();
+    expect(harness.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries only retryable failed tasks below their attempt cap", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{
+        id: "40000000-0000-4000-8000-000000000004",
+        orchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "researcher",
+        objective: "Root task",
+        acceptanceCriteria: [],
+        dependencies: [],
+        status: "failed",
+        attemptCount: 1,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: "root-idem",
+        modelPolicy: { requiredCapabilities: ["text"], billingClass: "free-only", privacyClass: "project-confidential" },
+        assignedProvider: null,
+        assignedModel: null,
+      }] },
+      { rowCount: 1 },
+      { rows: [{ status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const result = await harness.store.retryTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+    });
+    expect(result?.status).toBe("queued");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('failed', 'timed-out')");
+  });
+
+  it("rejects running transitions without a lease token and blocks direct scheduler bypasses", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "running", nextStatus: "succeeded",
+    })).rejects.toThrow("current lease token");
+    await expect(harness.store.transitionTask({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      expectedStatus: "ready", nextStatus: "running",
+    })).resolves.toBeNull();
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
+  it("recovers only expired leases and fences stale workers by clearing the token", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }] },
+      { rows: [{ status: "timed-out" }, { status: "queued" }] },
+      { rowCount: 1 },
+    ]);
+    const ids = await harness.store.recoverExpiredTaskLeases({
+      orchestrationId, tenantId, workspaceId, userSubject, limit: 10,
+    });
+    expect(ids).toEqual(["40000000-0000-4000-8000-000000000004"]);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_expires_at <= now()");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("'lease_expired'");
+  });
+
+
+  it("renews only the current unexpired worker lease", async () => {
+    const token = "60000000-0000-4000-8000-000000000006";
+    const harness = createHarness([
+      access(),
+      { rows: [{ leaseExpiresAt: "2026-12-24T16:01:00.000Z" }], rowCount: 1 },
+    ]);
+    await expect(harness.store.renewTaskLease({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "worker-a", leaseToken: token, leaseDurationMs: 60_000,
+    })).resolves.toBe("2026-12-24T16:01:00.000Z");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_owner = $5");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = $6::uuid");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_expires_at > now()");
+    expect(harness.query.mock.calls[1]?.[1]).toEqual([
+      tenantId, workspaceId, orchestrationId,
+      "40000000-0000-4000-8000-000000000004",
+      "worker-a", token, 60_000,
+    ]);
+  });
+
+  it("does not revive an expired lease", async () => {
+    const harness = createHarness([access(), { rows: [], rowCount: 0 }]);
+    await expect(harness.store.renewTaskLease({
+      taskId: "40000000-0000-4000-8000-000000000004",
+      orchestrationId, tenantId, workspaceId, userSubject,
+      workerId: "worker-a",
+      leaseToken: "60000000-0000-4000-8000-000000000006",
+    })).resolves.toBeNull();
+  });
+
+});

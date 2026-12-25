@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   applySqlMigrations,
+  resolveMigrationConnectionString,
   type MigrationClient,
   type MigrationPool,
   type SqlMigration,
@@ -36,6 +37,17 @@ function createHarness(
 }
 
 describe("guarded SQL migration runner", () => {
+  it("prefers the explicit migration URL and falls back to the Neon integration direct URL", () => {
+    expect(resolveMigrationConnectionString({
+      POSTGRES_URL_NON_POOLING: "postgresql://explicit:secret@db.example/neondb",
+      DATABASE_URL_UNPOOLED: "postgresql://integration:secret@db.example/neondb",
+    })).toBe("postgresql://explicit:secret@db.example/neondb");
+    expect(resolveMigrationConnectionString({
+      DATABASE_URL_UNPOOLED: " postgresql://integration:secret@db.example/neondb ",
+    })).toBe("postgresql://integration:secret@db.example/neondb");
+    expect(resolveMigrationConnectionString({})).toBe("");
+  });
+
   it("refuses production before opening a database connection", async () => {
     const { poolFactory } = createHarness();
     await expect(
@@ -56,6 +68,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: false,
         migrations: [migration],
         poolFactory,
@@ -68,6 +81,35 @@ describe("guarded SQL migration runner", () => {
     expect(poolFactory).not.toHaveBeenCalled();
   });
 
+  it("requires an expected database host for Preview migrations", async () => {
+    const { poolFactory } = createHarness();
+    await expect(
+      applySqlMigrations({
+        connectionString,
+        target: "preview",
+        apply: true,
+        migrations: [migration],
+        poolFactory,
+      }),
+    ).rejects.toThrow("explicit expected database host");
+    expect(poolFactory).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Preview connection whose host differs from the pinned endpoint", async () => {
+    const { poolFactory } = createHarness();
+    await expect(
+      applySqlMigrations({
+        connectionString,
+        target: "preview",
+        expectedDatabaseHost: "different.neon.tech",
+        apply: true,
+        migrations: [migration],
+        poolFactory,
+      }),
+    ).rejects.toThrow("does not match the expected database host");
+    expect(poolFactory).not.toHaveBeenCalled();
+  });
+
   it("rejects pooled endpoints for migration execution", async () => {
     const { poolFactory } = createHarness();
     await expect(
@@ -75,6 +117,7 @@ describe("guarded SQL migration runner", () => {
         connectionString:
           "postgresql://migration:secret@ep-example-pooler.neon.tech/db",
         target: "preview",
+        expectedDatabaseHost: "ep-example-pooler.neon.tech",
         apply: true,
         migrations: [migration],
         poolFactory,
@@ -99,6 +142,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: true,
         migrations: [migration],
         poolFactory,
@@ -136,6 +180,7 @@ describe("guarded SQL migration runner", () => {
     await expect(
       applySqlMigrations({
         connectionString,
+        expectedDatabaseHost: new URL(connectionString).hostname,
         target: "development",
         apply: true,
         migrations: [migration],
@@ -161,6 +206,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: true,
         migrations: [migration],
         poolFactory,
@@ -185,6 +231,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: true,
         migrations: [migration],
         poolFactory,
@@ -205,6 +252,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: true,
         migrations: [migration],
         poolFactory,
@@ -229,6 +277,7 @@ describe("guarded SQL migration runner", () => {
       applySqlMigrations({
         connectionString,
         target: "preview",
+        expectedDatabaseHost: new URL(connectionString).hostname,
         apply: true,
         migrations: [migration],
         poolFactory,

@@ -1,0 +1,379 @@
+# Tenant Database Isolation Review
+
+**Status:** Architecture review in progress. No RLS policy or role change is approved by this document.
+
+## Verified Preview findings
+
+Read-only inspection of Neon Preview project `still-sun-84911556`, branch `br-soft-lab-bo3vkdfp`, database `neondb`, found:
+
+- The application schema contains 29 tables.
+- All 29 tables are owned by the login role `engineering_director`.
+- Row-level security is disabled on all 29 tables; no application RLS policies exist.
+- The `engineering_director` role has `CREATEROLE`, `CREATEDB`, and `BYPASSRLS`.
+- The role has all ordinary table privileges, including `TRUNCATE`, on every application table.
+- `schema_migrations` is accessible to the same role used by application transactions.
+- This is not merely a missing-policy issue. Enabling RLS while retaining the current owner/BYPASSRLS runtime identity would not enforce the policies.
+
+These observations apply to the inspected Preview branch only. They are not a claim about Production.
+
+## Existing application trust boundary
+
+The request authenticator verifies Neon Managed Auth EdDSA tokens, resolves the subject, checks active application membership, and creates an Eve principal whose identity includes tenant and user subject. The database membership lookup is therefore part of the authorization decision, not an identity-provider-only check.
+
+However, `withDatabaseTransaction` currently accepts a database callback and timeout options only. It does not accept or establish a verified user, tenant, workspace, or worker context in PostgreSQL. Most authorization is enforced by explicit SQL predicates in application code.
+
+A blanket policy based on a freely caller-set custom PostgreSQL setting would be unsafe: the runtime role could set another tenant's value itself. A policy that merely checks `current_setting('app.tenant_id')` would convert a missing application predicate into a spoofable database boundary.
+
+## Table classes that require different policies
+
+The 29 tables do not share one uniform tenant key:
+
+- **Tenant-owned:** most application tables have `tenant_id`; several also have `workspace_id`.
+- **Tenant directory:** `tenants` has no `tenant_id` column. Reads must be limited to tenants for which the verified subject has active membership.
+- **Membership authority:** `tenant_memberships` is tenant-keyed and is the application's authorization source. Revocation and membership lookup need carefully scoped access.
+- **Pre-tenant bootstrap:** `tenant_creation_requests` is keyed by verified `user_subject`; its `tenant_id` is nullable while a request is pending. First-tenant creation cannot depend on an already-existing tenant context.
+- **User-owned:** `user_preferences` has `user_subject`, not `tenant_id`; it needs subject isolation rather than tenant isolation.
+- **Global operational metadata:** `schema_migrations` must be owned and writable only by the migration identity.
+- **Tenant-scoped execution records:** Sprites process, output, quota, and termination tables are tenant-keyed but not workspace-keyed. They still require tenant enforcement and worker-specific capabilities.
+
+## Required architecture before enabling RLS
+
+1. **Separate identities.** Use a non-login migration owner for schema changes and a restricted runtime login that neither owns application tables nor has `BYPASSRLS`, `CREATEROLE`, or `CREATEDB`. The application runtime must not be able to alter policies, triggers, or migration metadata.
+2. **Establish trusted transaction context.** Context must be derived from a verified identity and an active membership check. Do not trust raw request headers, Eve tool arguments, or unsigned custom GUC values. Evaluate a short-lived, signed transaction-context envelope or an equivalent database-verifiable mechanism. Bind it to subject, tenant, optional workspace, context type, expiry, and audience. Keep signing material inaccessible to the runtime database role and protect its rotation.
+3. **Handle non-tenant paths explicitly.** Define distinct least-privilege contexts for unaffiliated identity lookup, tenant selection, first-tenant bootstrap, user preferences, and background workers. Bootstrap must be a narrow capability, not a generic tenant bypass. Worker contexts must be constrained to their intended operation and tenant.
+4. **Propagate context explicitly.** Update the transaction boundary and every database call path. A transaction without a valid context must fail closed for protected tables. Do not rely on ambient process state or a session-level setting that can leak across pooled connections.
+5. **Apply policies table by table.** Use tenant predicates for tenant-owned records, membership-backed visibility for tenant directory rows, subject predicates for user-owned rows, and no runtime access to migration metadata. Use `FORCE ROW LEVEL SECURITY` where appropriate after role ownership is separated. Review trigger and security-definer function behavior under the restricted role.
+6. **Reduce grants independently of RLS.** Grant only required SELECT/INSERT/UPDATE/DELETE operations. Revoke runtime DDL, TRUNCATE, trigger, and migration-ledger privileges. Keep append-only audit/event tables non-mutating for runtime roles.
+7. **Prove the boundary in PostgreSQL.** Tests must use the actual restricted runtime role, not the migration owner. Cover positive access, cross-tenant reads and writes, wrong-workspace access, membership revocation, user-preference isolation, bootstrap races/retries, worker scope, trigger side effects, and denial when context is missing, expired, malformed, or tampered with.
+8. **Roll out with recovery.** Build and test the migration on disposable PostgreSQL first. Verify the exact Preview branch, role ownership, grants, and rollback/recovery procedure before any Preview mutation. Do not migrate Production as part of this work.
+
+## Release acceptance
+
+Database-enforced tenant isolation remains a release blocker until the restricted runtime identity and all PostgreSQL isolation tests pass. Application-level tenant filters are valuable defense in depth but are not a substitute for this database boundary.
+
+No Preview database changes, credential changes, migrations, deployments, or Production operations were performed during this review.
+
+
+## Transaction and authentication propagation findings
+
+Inspection of the exact PR head confirms:
+
+- `authenticateNeonUser()` verifies the bearer token and returns the provider subject, but does not establish a PostgreSQL identity context.
+- `neonManagedAuth()` resolves tenant membership in its own database transaction. Workspace selection and optional model preference resolution use additional transactions.
+- The authenticated Eve principal carries tenant and subject attributes. `requireTenantCaller()` and `requireWorkspaceCaller()` read those attributes from the Eve session; they do not themselves establish database context.
+- `withDatabaseTransaction()` currently accepts only a SQL callback and timeout options. It begins a serializable transaction and sets statement/lock timeouts, but does not accept or establish a verified subject, tenant, workspace, or worker identity.
+- Domain operations such as workspace provisioning, agent-session registration, and operation claiming re-check active membership inside the transaction that performs the protected write. That same-transaction check is valuable and must remain during an RLS rollout.
+- Tenant creation is special: when the authenticated subject has no active memberships, `resolveDefaultTenantMembership()` creates the first personal tenant inside a transaction. That path cannot require a pre-existing active tenant.
+- The current transaction runner uses `DATABASE_URL` for ordinary work. The separate advisory-lock runner uses `DATABASE_URL_UNPOOLED`. The migration runner prefers `POSTGRES_URL_NON_POOLING`, then falls back to `DATABASE_URL_UNPOOLED`.
+
+### Consequences for the implementation
+
+1. Do not treat the Eve principal or an earlier middleware membership lookup as a database transaction context. Each protected transaction must establish its own context from trusted server-side identity and must revalidate membership in that transaction where authorization depends on membership.
+2. Add an explicit, discriminated transaction-context type. User contexts carry verified subject plus selected tenant and optional workspace. Bootstrap contexts carry only the verified subject and a narrowly fixed bootstrap capability. Worker contexts must identify a specific service operation and tenant scope. No context means no access to protected application rows.
+3. Do not accept context values from SQL arguments supplied by model tools or request payloads. Derive them from verified auth/session objects or from a separately authenticated worker identity.
+4. A candidate database-verifiable envelope is a short-lived HMAC over a canonical, versioned payload containing subject, tenant, workspace, context kind, audience, issue time, expiry, and nonce. The signing key must be available only to the trusted server process; the verifier must read its key from a private database object that the runtime role cannot read or modify. A fixed, pinned-search-path security-definer function can verify the signature and set transaction-local context. The runtime role must not be able to call any helper that accepts an arbitrary signing key or bypasses signature verification.
+5. Before selecting HMAC as the implementation, prove the required ownership model on disposable PostgreSQL: a narrowly privileged non-login function owner, private key storage, pinned security-definer functions, safe key rotation, and no runtime ability to alter the verifier or read the key. Neon role creation and schema grants must be tested rather than assumed to support this split. If that model cannot be established cleanly, stop and evaluate a supported database-native alternative rather than weakening the signature check.
+6. The HMAC context is defense against spoofable tenant settings and accidental query omissions. It does not protect against compromise of the trusted application process that holds the signing key. Continue parameterized SQL, input validation, same-transaction membership checks, least privilege, and operational secret protection.
+7. Membership revocation must be checked against the live membership row in the protected transaction. A signed context is proof of what the server authenticated, not a permanent membership grant. Keep appropriate row locks or transaction isolation to define the revocation race.
+8. Keep migration execution on its separate identity. Never let ordinary runtime transactions fall back to a migration connection string. The advisory-lock connection must also be the restricted runtime identity, or be replaced with an explicitly scoped lock mechanism.
+
+### Known unresolved design questions
+
+- Whether Neon can create a dedicated non-login verifier role with only the required access and ownership, without inheriting `neon_superuser`.
+- Whether `pgcrypto` can be installed and owned under the intended migration/verifier split on the target Neon plan and branch.
+- How worker and scheduled-job credentials are authenticated and how their task/tenant scopes are minted.
+- Whether every API, agent tool, workflow callback, maintenance job, and storage metadata transaction can be enumerated and routed through the context-aware transaction runner.
+- How user-only lookups (membership discovery and preferences) operate before a tenant is selected without granting broad cross-user visibility.
+
+These questions must be resolved with an executable PostgreSQL prototype and negative tests before adding production RLS policies.
+
+
+## Preview table-to-policy inventory
+
+The following classification comes from read-only inspection of the Preview `app` schema at migration level 0011. It records the row ownership dimensions, not a claim that workspace membership is a separate authorization boundary today.
+
+| Policy class | Tables | Required visibility rule |
+| --- | --- | --- |
+| Tenant-owned, workspace-associated | `agent_orchestrations`, `agent_sessions`, `agent_task_dependencies`, `agent_tasks`, `approvals`, `audit_events`, `caretaker_artifacts`, `caretaker_runs`, `knowledge_insights`, `knowledge_snapshots`, `model_candidate_evaluations`, `operations`, `project_memory_records`, `training_datasets`, `training_examples`, `training_experiments`, `workspace_snapshots`, `workspaces`, `workspace_creation_requests` | Tenant membership is the database row boundary. Preserve existing workspace predicates and relationship checks in application operations. Some rows, including audit and workspace-creation records, have nullable workspace identifiers. |
+| Tenant-owned, no workspace column | `quota_reservations`, `sprites_exec_output_chunks`, `sprites_exec_output_usage`, `sprites_exec_processes`, `sprites_exec_termination_outbox` | Tenant context is mandatory. Worker operations need explicit tenant-scoped capabilities; do not grant broad cross-tenant worker access by default. |
+| Subject-owned or bootstrap | `tenant_creation_requests`, `tenant_memberships`, `user_preferences` | User preferences and pre-tenant creation requests are scoped to the verified subject. Membership discovery must permit a subject to discover only their own memberships, while tenant member administration remains separately authorized. |
+| Membership-derived directory | `tenants` | A user may read a tenant only when they have active membership in it. Tenant creation is a distinct bootstrap capability. |
+| Migration-only | `schema_migrations` | No runtime read or write access. Migration identity only. |
+
+The planned migration 0012 activity-event table is not present in this Preview snapshot because Preview is still at 0011. Its intended row boundary is tenant plus workspace plus task/orchestration relationship. It must be included in the final policy inventory before migration 0012 is applied to Preview.
+
+### Important boundary distinction
+
+The `workspace_id` column is a data relationship and application selection scope. The inspected schema does not define a separate workspace-membership relation. Therefore the first RLS layer should enforce tenant isolation and subject ownership without accidentally treating an optional workspace claim as a new authorization system. Workspace-specific access continues to require the existing workspace validation and relational integrity checks. If product requirements later introduce workspace-specific membership, that is a separate schema and policy change.
+
+
+## Disposable PostgreSQL proof completed (2026-12-24)
+
+**Evidence:** Platform CI run [51677828534](https://github.com/lebowskism-beep/engineering-director/actions/runs/51677828534) passed on exact commit `2d48bb8a3c38758bcfbca36608431d41236af541`. The run executes `db/tests/tenant_context_isolation_proof.test.sql` against a disposable PostgreSQL service and rolls the entire proof back.
+
+The proof now uses three distinct restricted roles:
+
+- `isolation_proof_runtime`: no login, no superuser, no CREATEDB/CREATEROLE, no BYPASSRLS, no membership in either owner role.
+- `isolation_proof_owner`: non-login verifier/function owner, no administrative attributes or BYPASSRLS. It can read the signing-key table but cannot modify it or create objects in the key schema.
+- `isolation_proof_key_owner`: non-login key-table/schema owner, no administrative attributes or BYPASSRLS. Neither the runtime nor verifier owner can assume this role.
+
+The membership table and protected documents table both use ENABLE ROW LEVEL SECURITY and FORCE ROW LEVEL SECURITY. The verifier owner has narrowly scoped membership read/row-lock policies; the runtime role has no direct membership-table access. The verifier is SECURITY DEFINER with a pinned search path. Runtime access is through the verifier's signed-context check.
+
+The proof covers:
+
+- No context yields no protected rows.
+- A valid signed tenant context exposes only that tenant's rows.
+- Altered payload with the original signature is rejected.
+- Wrong audience, expired context, missing audience, missing timestamps, and malformed JSON are rejected.
+- A previous signing key is accepted during the overlap window, then rejected after retirement.
+- An unknown key ID is rejected.
+- Live membership revocation invalidates an otherwise unexpired signed context.
+- Runtime cannot read or modify signing keys, read membership records directly, create verifier/key objects, truncate protected data, or assume either owner role.
+
+The SQL proof uses disposable test keys and test-only schemas. It does not install roles, keys, policies, or migrations in Neon Preview or Production. The bytewise XOR/OR MAC comparison avoids an early-exit comparison in the test function; this is not a claim that PL/pgSQL execution has been proven constant-time.
+
+## Neon Preview role boundary remains open
+
+Initial read-only inspection of Preview branch `br-soft-lab-bo3vkdfp` found that the current `engineering_director` login inherits `neon_superuser`, has effective CREATEDB/CREATEROLE/BYPASSRLS capability, and owns all 29 application tables. RLS remains disabled on those tables. The later temporary role probes described below did not alter the existing application role, grants, schemas, policies, credentials, or migrations.
+
+Neon's current role documentation distinguishes schema-scoped `read_write` roles from the default administrative role and documents the API `no_login` attribute. It also warns that a passwordless role created without that setting may still have PostgreSQL `rolcanlogin = true`. Any role provisioning must therefore be verified from `pg_roles` and `pg_auth_members`, not inferred from a tool response. The application runtime role must be separate from the migration identity and must not own protected tables or inherit `neon_superuser`.
+
+## Remaining work before application RLS
+
+The proof establishes a PostgreSQL security pattern, not a deployed application boundary. Still required:
+
+1. Verify Neon role creation and effective grants on the isolated Preview branch.
+2. Provision a restricted application runtime login separately from the migration identity.
+3. Implement server-side HMAC context signing and explicit transaction-local context propagation for subject, tenant, bootstrap, and future worker paths.
+4. Preserve same-transaction membership checks and row-lock behavior in domain operations.
+5. Add and review an application migration that creates private key/verifier objects, transfers ownership, revokes broad runtime privileges, and applies table-specific RLS policies.
+6. Exercise all authenticated routes, tools, workflows, and background jobs under the restricted role, including cross-tenant and revocation tests.
+7. Verify Preview quota, backup/checkpoint, and recovery/rollback before any Preview migration or deployment.
+
+The Platform CI and Android CI workflows both passed on `84219a98d37b7c6076d2cda8cc051cb9645e0a8b` (runs [51679605199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51679605199) and [51679605223](https://github.com/lebowskism-beep/engineering-director/actions/runs/51679605223)). The universal and arm64 Android artifacts were downloaded and independently checked for archive integrity, ABI contents, DEX and JavaScript bundle presence, Preview OAuth configuration, absence of camera/microphone permission strings, and absence of the unverified Vercel API URL. They remain debug builds; physical-device and release-signing acceptance are still open.
+
+## Neon Preview restricted-role probe completed (2026-12-24)
+
+After both CI workflows passed on exact candidate `84219a9`, temporary roles were created on Preview branch `br-soft-lab-bo3vkdfp` using explicit `access: "read_write"` and `schemas: ["app"]`. The default administrative role mode was not used.
+
+Two role modes were tested:
+
+- A `no_login: true` role was confirmed in `pg_roles` as `rolcanlogin = false`.
+- A `no_login: false` role was confirmed as `rolcanlogin = true`. Its generated password was not retained, displayed, or used.
+
+Both roles had:
+
+- `rolsuper = false`, `rolcreaterole = false`, `rolcreatedb = false`, and `rolbypassrls = false`.
+- No memberships in `pg_auth_members`, including no membership in `neon_superuser`.
+- `USAGE` but not `CREATE` on schema `app`.
+- Zero owned application tables.
+- SELECT, INSERT, UPDATE, and DELETE on all 29 existing `app` tables.
+- No TRUNCATE privilege on any of the 29 tables.
+- USAGE on the single application sequence; no sequence UPDATE privilege.
+
+The aggregate privilege query confirmed 29/29 tables for each ordinary CRUD privilege, 0/29 for TRUNCATE, 0 owned tables, and 1/1 sequence USAGE. It also confirmed RLS is still disabled on all 29 tables.
+
+All three temporary probe roles were deleted after inspection. A subsequent role inventory showed only the original `engineering_director` role, and a direct `pg_roles` query returned no probe roles. No existing role, application grant, schema, policy, credential, migration, or application data was changed.
+
+### Interpretation
+
+Neon supports the required basic restricted-role shape: a schema-scoped runtime role can be created with or without login, without `neon_superuser` membership, without administrative attributes, without table ownership, without schema CREATE, and without TRUNCATE.
+
+This is a useful prerequisite, not an application security boundary yet. Because RLS is currently disabled, the probe role can still access every row in the 29 application tables. **Do not configure the application to use this role until table-specific RLS policies, verifier/key ownership, and actual restricted-role integration tests are complete.** The probe does not prove that the HMAC verifier ownership split, key rotation, or security-definer behavior has been implemented on Neon.
+
+## Updated remaining work before application RLS
+
+1. Provision durable, separately scoped migration, verifier-owner, key-owner, and runtime identities. Verify effective grants and role memberships after every provisioning step.
+2. Implement and test the Neon-specific verifier/key ownership split, including pinned SECURITY DEFINER behavior and key rotation. Do not assume the disposable PostgreSQL proof automatically transfers to Neon.
+3. Complete signed transaction-context propagation for subject, tenant, bootstrap, and worker paths. Preserve live membership checks inside protected transactions.
+4. Finish the call-site inventory across API routes, Eve tools, durable workflows, maintenance jobs, and storage metadata operations. Every protected transaction must use an explicit context.
+5. Add table-specific RLS policies and reduce grants. Test cross-tenant reads and writes, revocation, bootstrap races, worker scope, trigger effects, and no-context denial using the actual restricted runtime role.
+6. Verify the full Preview quota, recovery and rollback path before applying any Preview migration or deployment.
+
+## Signed-context implementation checkpoint
+
+The application-side HMAC envelope and transaction primitives now exist at this candidate:
+
+- `src/db/signed-context.ts` defines short-lived, versioned, audience-bound contexts for `subject`, `bootstrap`, and `tenant` identities. Tenant contexts may include a workspace identifier. The envelope includes a nonce and signed key identifier.
+- Signing uses an active key plus at most one configured overlap key. Configuration, subject, UUID, key encoding, and clock bounds are validated before signing.
+- `src/db/transaction.ts` exposes a context-aware transaction runner that signs before acquiring a connection and installs the envelope with parameterized, transaction-local `set_config` calls.
+- `setDatabaseTransactionIdentityContext` supports replacing a subject context with a tenant context inside the same transaction after membership resolution.
+
+The implementation is not yet an application authorization boundary:
+
+- Existing authenticated routes, agent tools, orchestration operations, and background jobs have not been comprehensively migrated from the legacy transaction runner.
+- The context union does not yet include a worker/service identity. Worker execution must not be represented as a user or bootstrap context.
+- The disposable PostgreSQL proof covers tenant-context signature verification, key isolation, active/previous key handling, and tenant RLS behavior. It now also verifies that correctly signed `subject` and `bootstrap` envelopes are rejected for tenant-row access. It does not yet prove the complete positive and negative policy semantics for subject-owned data, bootstrap operations, or worker capabilities.
+- The Neon Preview branch has not yet had an equivalent verifier/key-owner proof. Neon-specific extension installation and security-definer ownership semantics remain unverified.
+- No Preview or Production role, policy, migration, credential, or application-data changes have been made.
+
+Accordingly, the HMAC design has passed a disposable PostgreSQL proof of its tenant-scoped core, but it is not ready for RLS rollout. The next gates are the Neon-specific verifier proof, explicit subject/bootstrap/worker database policies, complete transaction-callsite propagation, and negative tests using the actual restricted runtime role.
+
+ 
+## Candidate verification update (2026-12-24, commit `dcee976adc8ac386b765e2715d68d02b7e0abeaf`)
+
+Both CI workflows completed successfully on the exact candidate commit:
+
+- Platform CI: run [51683878105](https://github.com/lebowskism-beep/engineering-director/actions/runs/51683878105), success. This includes typecheck, unit tests, application builds, the disposable PostgreSQL tenant-context proof, and durable workflow recovery checks.
+- Android CI: run [51683878101](https://github.com/lebowskism-beep/engineering-director/actions/runs/51683878101), success. All 24 job steps completed, including universal and arm64 APK builds, merged-manifest permission checks, embedded Expo config checks, Preview OAuth configuration checks, keyboard mode, and ABI validation.
+
+The Android artifacts were downloaded and independently inspected:
+
+- Universal artifact archive SHA-256: `cb141fe74a3c0939665777b8223b83b0c662da4a1599b61fe571893dc7b4be6e`.
+- arm64 artifact archive SHA-256: `89578d945cc780497619d7c537d8dfca650814b92c5b3d75bd875ca03c54a403`.
+- Both outer ZIPs and nested APK ZIP structures passed integrity checks.
+- Universal APK contains `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`; arm64 APK contains only `arm64-v8a`.
+- Both embedded Expo app configs exclude camera and microphone permissions. CI independently verified the merged manifests also exclude those permissions.
+- Both bundles contain the configured Preview OAuth client ID, auth URL, OAuth redirect URI, and resource audience; neither contains the unverified Preview Vercel API endpoint.
+- These are debug APKs, not release-signed artifacts. Physical-device testing on this exact commit, token refresh, sign-out, and release-signing checks remain open.
+
+The disposable PostgreSQL proof was strengthened on this candidate: a validly signed `subject` envelope and a validly signed `bootstrap` envelope are now explicitly tested against tenant-row access and must be rejected. This prevents a valid signature for a different context kind from being treated as tenant authorization. Platform CI passed with those negative cases.
+
+The transaction-callsite audit also identified injected transaction-runner consumers that are not obvious from direct `withDatabaseTransaction` searches:
+
+- `src/orchestration/durable-orchestration-store.ts`
+- `src/sandbox/sprites/exec-process-adapter.ts`, wired through `agent/providers/sprites-sandbox.ts`
+- `src/intelligence/project-memory-store.ts`
+
+These are additional identity-propagation paths. The inventory is still being reconciled and is not declared complete. Existing authenticated routes, tools, workflow operations, and these injected consumers continue to use context-agnostic or legacy transaction paths. The signed-context implementation is not an active authorization boundary.
+
+No Neon Preview or Production role, schema, extension, policy, credential, migration, or application-data changes were made for this candidate. Neon-specific verifier/key-owner proof, complete context propagation, actual restricted-role integration tests, physical-device verification, and release signing remain outstanding. PR #31 remains draft and unmerged.
+
+## Expanded transaction-callsite inventory (2026-12-24, exact scan at `a4ff741b21c4a5728f396d5d6992bb5c2489f9ae`)
+
+A targeted source scan examined all 141 production TypeScript/TSX files under `src/`, `agent/`, and `app/api/` at this exact candidate. Tests were excluded. The scan searched direct transaction-runner imports/usages, injected runner types, context-runner construction, and database connection configuration. This is a bounded source inventory, not a claim that every repository language, generated file, or runtime path has been audited.
+
+### Direct legacy transaction-runner consumers found
+
+- **Agent library/provider:** `agent/lib/workspace-operation.ts`; `agent/providers/sprites-sandbox.ts`.
+- **Eve tools:** `agent/tools/create_durable_project_plan.ts`; `agent/tools/create_workspace.ts`; `agent/tools/get_workspace_checkpoint.ts`; `agent/tools/register_current_session.ts`; `agent/tools/run_command.ts`.
+- **Internal/API routes:** `app/api/internal/sprites-termination-reconcile/route.ts`; `app/api/live/session/route.ts`; `app/api/local-model/status/route.ts`; `app/api/preferences/model/route.ts`; `app/api/tenants/route.ts`; `app/api/workspaces/route.ts`; `app/api/workspaces/[workspaceId]/route.ts`; `app/api/workspaces/[workspaceId]/orchestrations/route.ts`; `app/api/workspaces/[workspaceId]/orchestrations/[orchestrationId]/activity/route.ts`.
+- **Shared services:** `src/auth/neon-managed-auth.ts`; `src/storage/workspace-snapshot-service.ts`.
+
+These are not all equivalent authorization paths. For example, auth membership discovery and tenant bootstrap cannot require an already-selected tenant; workspace and orchestration operations must preserve same-transaction active-membership checks; the internal termination reconciler is a privileged background path and cannot inherit an ordinary user context by default. Each caller needs a specific context classification before migration.
+
+### Injected transaction-runner consumers
+
+The following components accept transaction runners or transaction-runner interfaces and therefore must be included even when a direct search for `withDatabaseTransaction` does not find their internal operations:
+
+- `src/orchestration/durable-orchestration-store.ts`, constructed by `agent/tools/create_durable_project_plan.ts`.
+- `src/intelligence/project-memory-store.ts`, whose operations re-check active workspace membership in the transaction.
+- `src/sandbox/sprites/exec-process-adapter.ts`, wired through `agent/providers/sprites-sandbox.ts`. Its lease/output/termination work is a service path; the current worker ID is a lease-owner label, not authenticated service identity.
+- `src/storage/workspace-snapshot-service.ts`, which accepts a transaction runner for snapshot metadata operations.
+
+The first and fourth entries also have direct default wiring in their constructors/callers. The inventory must retain both the abstraction and the actual wiring path so future refactors do not hide a new caller.
+
+### Context-runner adoption result
+
+Within the scanned production TypeScript/TSX files, `createDatabaseContextTransactionRunner` is defined and exported by `src/db/transaction.ts`, but no application caller constructs or uses it. The legacy `withDatabaseTransaction` remains the live default. The signed context therefore remains a tested primitive, not an enforced application boundary. No automatic conversion or blanket wrapper was applied.
+
+### Required next classification before code migration
+
+1. **Subject discovery and bootstrap:** auth membership discovery, tenant listing, and first-tenant creation need subject-only/bootstrap capabilities with narrowly scoped SQL access. Bootstrap must not become a tenant-wide bypass.
+2. **Authenticated tenant/workspace operations:** route, tool, orchestration, project-memory, and snapshot paths need context derived from verified server-side identity, with active membership and workspace authorization rechecked in the protected transaction.
+3. **Background services:** Sprites termination reconciliation, Sprites exec lease/output handling, and other maintenance paths need distinct service capabilities. A user subject, task lease label, or caller-supplied worker ID is not proof of service identity.
+4. **Global/administrative work:** migration execution and schema metadata remain migration-only. Advisory locks and operational maintenance need narrowly defined roles and must not gain ordinary tenant-row access.
+5. **Tests and wiring:** every constructor injection, factory default, API route, workflow, and scheduled/maintenance entry point must be accounted for. Context must be transaction-local and fail closed when absent; connection-pool reuse must not leak one caller's context into another transaction.
+
+This scan narrows the callsite inventory but does not complete it. In particular, non-TypeScript sources, dynamically selected modules, external workflow registrations, and actual deployed runtime wiring still require reconciliation. No Neon Preview or Production roles, schemas, policies, credentials, migrations, or application data were changed during this inventory. RLS remains blocked pending complete classification and proof under the actual restricted runtime identity.
+
+
+## Membership-verified workspace transaction primitive (2026-12-24, exact head `f2ecc2a2ab38e4ddd7cbe2ee82f9e1bdea795b9e`)
+
+A narrow application-side propagation primitive has now been added:
+
+- `src/db/workspace-transaction.ts` starts a transaction with a signed `subject` context, resolves the requested workspace and active tenant membership through `findWorkspaceAccess` on that same transaction, and only then replaces the context with a signed `tenant` context before invoking protected work.
+- The lookup takes share locks on the workspace, membership, and tenant rows. Missing, quarantined, or archived membership/workspace access is rejected before promotion. The helper deliberately does not make role authorization decisions; callers must still enforce the role required by the domain operation.
+- `src/db/workspace-transaction.test.ts` verifies the ordering, same-client propagation, rejection before promotion when access is missing/inactive, and the distinction between membership validity and role authorization.
+- Platform CI on this exact head runs the disposable PostgreSQL forced-RLS proof. That proof covers role separation, key isolation, transaction-local signed context, tenant-only row visibility, tamper/wrong-audience/expiry/malformed-context rejection, key rotation and retirement, and live membership revocation.
+
+**Adoption status: not wired into application callsites.** The workspace runner is currently a tested helper, not an enforced application boundary. Its unit tests inject a mocked transaction runner and mocked context installer; they verify control-flow ordering, not the complete Node-to-PostgreSQL context path. The SQL proof independently validates the database verifier pattern, but uses isolated test-only schemas, roles, and keys. Neither test establishes that Neon Preview can host the equivalent verifier/key-owner split.
+
+The next safe implementation step is to select one authenticated workspace operation whose verified subject is available at the server boundary and whose existing same-transaction membership/role checks can be preserved. Convert only that callsite, add an integration test that exercises the real transaction runner against disposable PostgreSQL, and verify its failure behavior before expanding adoption. Do not enable RLS, change Neon roles, or migrate Preview as part of this step.
+
+
+## Latest application propagation checkpoint (2026-12-24, application-code head `6be12e672f21e4b455db87220d7ca2b89bc0b4a2`)
+
+The membership-verified workspace transaction primitive has now been adopted by two read-only orchestration endpoints:
+
+- `GET /api/workspaces/[workspaceId]/orchestrations/[orchestrationId]/activity`
+- `GET /api/workspaces/[workspaceId]/orchestrations`
+
+Both endpoints now resolve the verified subject's active tenant membership and workspace access in the same signed transaction before reading tenant-scoped orchestration/task data. The selected tenant comes from the verified membership result, not directly from the request. The routes retain their existing role/read-access behavior and bounded response behavior. Access failures are mapped to not-found responses where appropriate; tenant-selection errors retain their established response mapping.
+
+Verification on the exact application-code head:
+
+- Platform CI run [51698534959](https://github.com/lebowskism-beep/engineering-director/actions/runs/51698534959) passed.
+- Android CI run [51698535046](https://github.com/lebowskism-beep/engineering-director/actions/runs/51698535046) passed.
+- Platform CI includes the PostgreSQL-backed workspace transaction integration test. It uses a real PostgreSQL transaction and the actual membership/workspace lookup functions to verify successful context promotion and denial before protected work for a non-member subject.
+- Route tests verify the signed workspace transaction boundary and preserve tenant-selection error behavior.
+
+This is a measured adoption step, not completion of the inventory. The remaining workspace deletion route is not a drop-in candidate because it intentionally preserves idempotent behavior for already-archived workspaces, while the current helper requires an active workspace. Workspace collection listing is tenant-scoped rather than workspace-scoped and needs a separately designed tenant-level transaction primitive. Neither was forced through the workspace helper.
+
+The signed context is still not a complete application authorization boundary. Most legacy transaction consumers, subject/bootstrap paths, injected service/worker paths, and storage metadata paths remain to be classified and migrated. No Preview or Production RLS policies were enabled; no Preview migrations or role changes were made. The inspected Preview role/key-owner boundary remains a hard blocker. The README's current status section records the exact Preview findings and operational prohibition.
+
+## Screenshot-analysis workspace authorization adoption (2026-12-24, source commit `5be6be68afce24cd0ca4a7200edecbba4d56c8af`)
+
+`POST /api/vision/analyze` no longer performs its own legacy transaction and hand-written membership/workspace query. It now calls `withAuthenticatedWorkspaceTransaction` with the authenticated provider subject and the selected tenant/workspace identifiers. The helper validates active membership and workspace access in the same signed transaction, then promotes the context. The callback returns immediately; image decoding, advisory locking, and model inference remain outside that transaction so a database transaction is not held open during network/model work.
+
+Failure mapping preserves the endpoint's previous authorization behavior: missing/inactive workspace access and missing selected-tenant membership return 403; invalid tenant selection returns 400; unexpected database/context failures return 503. The route test now verifies the signed-helper invocation, unauthenticated denial before database access, and both workspace and tenant-membership denial before model invocation.
+
+This is a source-level adoption record only. The latest change is commit `5be6be68afce24cd0ca4a7200edecbba4d56c8af`; no CI run for that commit was visible at the time of this checkpoint. The previously passing Platform/Android runs on `6be12e6` do not verify this follow-up. No Preview/Production database changes, RLS activation, deployments, or paid model calls were made.
+
+## Exact application-code verification checkpoint (2026-12-25, source head `83f4177a73d55ff145439f458da620d4c4a094bc`)
+
+Both required CI workflows completed successfully on the exact application-code head:
+
+- Platform CI [run 51700579788](https://github.com/lebowskism-beep/engineering-director/actions/runs/51700579788): success.
+- Android native client CI [run 51700579803](https://github.com/lebowskism-beep/engineering-director/actions/runs/51700579803): success. The full job completed, including universal and arm64-only debug APK builds, compiled-manifest permission checks, embedded JavaScript/Preview OAuth configuration checks, ABI validation, and both artifact uploads.
+
+The latest source adoption is `POST /api/vision/analyze`, which now uses `withAuthenticatedWorkspaceTransaction`. It verifies the authenticated provider subject's active tenant membership and workspace access in the same signed transaction before image processing and inference. The transaction closes before image processing, advisory locking, and model inference. The two read-only orchestration endpoints were migrated earlier. This is incremental call-site adoption, not completion of the transaction inventory or an active RLS authorization boundary.
+
+Both Android artifacts from run 51700579803 were downloaded and independently inspected:
+
+- Universal artifact ID `17815447204`: archive SHA-256 `199f080f870af46a94fd0bd177124082a60a0b27cf2b2589b6e15c550128c6b6`; APK SHA-256 `a0ffdbfbc5f8d1ed8b332f9f86cc10828ab3f9c581cf06d9aa482d7299bd0969`. The APK contains arm64-v8a, armeabi-v7a, x86, and x86_64 libraries.
+- arm64 artifact ID `17815800559`: archive SHA-256 `48bf9656e951aeb279ce82e9f9d0d8872e20930166409f60f90a949c79ddd2f8`; APK SHA-256 `e52e087ffbc1997bf4b68cd5101d348b784a05337d1bffea76c427d86f8720ce`. The APK contains arm64-v8a libraries only.
+- Both outer archives and nested APK ZIP structures passed integrity checks. Both APKs contain the Android manifest, 21 DEX files, app config, and a non-empty embedded JavaScript bundle. CI passed the compiled-manifest checks for absence of CAMERA and RECORD_AUDIO and the configured Preview OAuth values.
+- These are debuggable OAuth-only test APKs. The application API base URL remains unset, so they do not verify Android tenant/workspace APIs, Eve operations, or storage. They are not release-signed or physical-device-validated artifacts. Both GitHub artifacts expire 2027-01-08.
+
+### Current Preview blocker remains unchanged
+
+The read-only Preview inspection recorded for this candidate shows 29 application tables, migrations 0001–0011 applied and 0012–0013 unapplied, and all 29 tables owned by the `engineering_director` login. That role has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, and `neon_superuser` membership. RLS and FORCE RLS remain disabled. Separate restricted runtime, migration-owner, verifier-owner, and key-owner identities have not been established, and Vercel Preview lacks `DATABASE_CONTEXT_ACTIVE_KEY_ID` and `DATABASE_CONTEXT_SIGNING_KEYS`. No secret values were decrypted.
+
+Do not enable RLS, apply migrations, change roles, configure the runtime against the candidate signed-context boundary, or deploy until the Neon-specific verifier/key-owner trust split and restricted-role behavior are proven. Disposable PostgreSQL CI does not establish those Preview guarantees.
+
+The PR head was `83f4177` when these application-code checks completed. A subsequent documentation-only README update does not change application code and has not been represented as a new CI pass. PR #31 remains open, draft, and unmerged. No Preview/Production database changes, deployment, credential changes, or paid provider calls were made.
+
+## Sprites command workspace-context adoption (2026-12-25, unverified follow-up)
+
+The optional `agent/tools/run_command.ts` path now calls `withAuthenticatedWorkspaceTransaction` before opening the Sprites sandbox:
+
+- Tenant, workspace, and provider-subject identifiers are derived only from Eve's verified workspace caller context.
+- The helper resolves the active tenant membership and workspace access inside one signed transaction, then returns the verified workspace role.
+- Viewer-role callers are rejected before `ctx.getSandbox` or `runDurable`.
+- Missing/inactive workspace access is mapped to the existing write-access denial. Other membership/context verification failures propagate and also prevent provider access.
+- The opt-in Sprites provider gate, per-invocation human approval, deny-all network policy, workspace confinement, durable call identity, and bounded output behavior are unchanged.
+- Regression tests were updated to assert the signed-helper scope and to verify that viewer, workspace-access, and tenant-membership failures do not reach the sandbox.
+
+Implementation commit: `d1d9f5a79d27f49b2e3610e82c449685a076ee23`. Test commit: `09545e40b65877cf147a66186e737081da5b89f2`.
+
+**Verification status: passed on the exact PR head.** Platform CI [run 51702220728](https://github.com/lebowskism-beep/engineering-director/actions/runs/51702220728) and Android native client CI [run 51702220647](https://github.com/lebowskism-beep/engineering-director/actions/runs/51702220647) both completed successfully on `be890e2298f179b1b4b50e20acaf989d77f32a70`, which includes the implementation and regression-test commits above. Both workflows reported successful completion with no failed steps. This verifies the repository's automated checks at that head; it does not constitute a live Sprites execution test or prove Neon Preview's verifier/key-owner boundary. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed.
+
+## Bounded API request-body hardening (2026-12-25, exact head `3c50dc76dac01ee5a6ab4b9747d447372cef7020`)
+
+Added `src/security/read-bounded-request-text.ts` as a shared streaming request-body reader. It enforces a byte limit while consuming the stream, cancels the reader as soon as the limit is exceeded, validates UTF-8 strictly, and does not rely on the untrusted `Content-Length` header. The helper rejects invalid limits and preserves a distinct `RequestBodyTooLargeError` for route-level 413 handling.
+
+The helper is integrated into:
+- `POST /api/live/session`, with a bounded allowance for the WebRTC offer and saved transcript.
+- `PUT /api/preferences/model`, with a 2 KiB request limit.
+- `POST /api/tenants`, with a 2 KiB request limit.
+- `POST /api/workspaces`, with a 4 KiB request limit.
+
+Regression tests cover exact-limit acceptance, immediate cancellation on overflow, UTF-8 byte rather than character counting, invalid UTF-8 rejection, empty bodies, and invalid limits. Route tests cover oversized streamed requests and the corresponding response behavior. This is input-resource hardening; it does not replace authentication, tenant membership checks, request-origin protections, or database authorization.
+
+Exact-head verification:
+- Platform CI [run 51703587268](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587268): success, including typecheck, unit tests, disposable PostgreSQL checks, builds, smoke tests, and durable workflow recovery.
+- Android CI [run 51703587282](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587282): success, including universal and arm64 APK builds, merged-manifest permission checks, Preview configuration checks, and artifact uploads.
+- Both APKs were downloaded and independently checked for archive integrity, manifest presence, 21 DEX files, embedded JavaScript bundle, and expected ABI contents. They remain debug artifacts and are not physical-device or release-signing evidence.
+
+The Neon Preview verifier/key-owner and restricted-runtime blocker documented above is unchanged. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed. PR #31 remains open, draft, and unmerged.

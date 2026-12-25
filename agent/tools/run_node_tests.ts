@@ -1,4 +1,7 @@
-import { getExecutionProvider } from "../../src/sandbox/execution-provider.js";
+import {
+  getExecutionProvider,
+  isVercelExecutionProviderEnabled,
+} from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import {
@@ -44,6 +47,7 @@ function approvalPrompt(repository: string, revision: number, databaseRevision: 
     ...visiblePaths,
     "",
     "The tool creates a fresh disposable microVM with deny-all network access and no credentials.",
+    "This uses the optional metered Vercel Sandbox provider; charges may apply. It is disabled unless the operator explicitly sets ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel.",
     "It transfers only this repository's registered working files, then runs only:",
     "node --test --test-reporter=dot",
     "No npm install, package scripts, arbitrary shell, or general build command will run.",
@@ -61,8 +65,8 @@ export default defineTool({
   }),
   approval: {
     request: ({ toolInput }) => {
-      if (process.env.VERCEL !== "1") {
-        return { type: "denied", reason: "Isolated Node test execution is available only in the hosted Vercel runtime." };
+      if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+        return { type: "denied", reason: "Isolated Node test execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
       const parsed = z.object({
         repository: z.string().min(1).max(300),
@@ -102,8 +106,8 @@ export default defineTool({
     },
   },
   async execute({ repository, workspaceRevision, workspaceDatabaseRevision }, ctx) {
-    if (process.env.VERCEL !== "1") {
-      throw new Error("Isolated Node test execution is available only in the hosted Vercel runtime.");
+    if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+      throw new Error("Isolated Node test execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
 
     const canonicalRepository = workspaceFilePath(repository, "README.md").repository;

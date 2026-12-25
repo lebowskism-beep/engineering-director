@@ -1,6 +1,88 @@
+## OAuth sign-in viewport (2026-12-23)
+
+- Applied the fixed, safe-area-aware viewport behavior to the OAuth sign-in route as well as the primary sign-in surface. Short-height layouts now reduce card, form, and control spacing rather than allowing the document to scroll.
+
+## Sprites Eve session provider (2026-12-23)
+
+- Added an opt-in Eve provider backed by the authenticated Sprites 2 WebSocket connector, tenant-scoped exec registry, and workspace-scoped filesystem adapter.
+- Added tenant/workspace session registration, deterministic Sprite identity, fail-closed resume with deny-all policy re-verification, workspace bootstrap, idle stop, session-end deletion, and process-registry fencing.
+- Added provider lifecycle tests with fake control-plane and process dependencies. The provider is not enabled by default and has not been validated against a live Sprite.
+- Documented the Eve 1.24 limitation: sandbox sessions can resume, but in-flight process handles remain worker-local. A durable command tool keyed by `ctx.callId` and a separate output-chunk ledger are still required for worker-crash-safe command execution.
+
+## Model catalog refresh (2026-12-23)
+
+- Added OpenAI GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, and Anthropic Claude Sonnet 5.6 as selectable catalog entries while retaining the previous GPT-5.5 and Sonnet 5.5 options.
+- Model catalog entries use provider API IDs; direct routing and tool-streaming conformance remain separate validation work.
+
+## Sprites process lifecycle hardening (2026-12-23)
+
+- Keep attachment leases renewed while stdout/stderr backpressure pauses the WebSocket pump.
+- Give remote process termination its own bounded request so an already-aborted execution signal cannot cancel the cleanup request.
+- Added regression coverage for blocked output consumers and abort-triggered remote termination.
+
+## Sprites Node WebSocket transport (2026-12-23)
+
+- Added Undici as a direct runtime dependency and implemented a Node-only WebSocket factory that sends the required Bearer and API-version handshake headers.
+- Subscribes to socket events before the upgrade promise resolves so the initial `session_info` frame cannot be missed.
+- Added preflight checks for Sprite access and remote exec-session existence before opening or reattaching a socket.
+- Added tests for the Node factory, upgrade ordering, preflight, URL construction, error classification, and cancellation behavior.
+- No live Sprites resource or customer workload has been created; Eve provider integration and live verification remain outstanding.
+
+## Sprites authenticated WebSocket connector (2026-12-23)
+
+- Added a versioned Sprites 2 WebSocket connector for new exec sessions and reattachment by durable session ID/output offset.
+- Added bearer-authenticated handshake headers through an injected server-side WebSocket factory, raw message event adaptation, provider error classification, and remote process termination.
+- Added tests for request construction, reattachment offsets, authorization/not-found mapping, and idempotent cancellation of missing sessions.
+- Environment values are rejected from WebSocket URL query parameters by default because query strings may be logged; explicit opt-in is required.
+- The low-level WebSocket transport and Eve provider wiring remain outstanding. No Sprites resources or credentials were provisioned.
+
+## Sprites durable exec registry repository (2026-12-23)
+
+- Added `src/db/sprites-exec-registry.ts`, a tenant/session/process-scoped SQL repository for idempotent process creation, remote session persistence, attachment leases, version fencing, monotonic output offsets, and terminal transitions.
+- Added explicit handling for failures/cancellation before the remote exec session is established and idempotent replay of identical terminal events.
+- Added mocked repository tests covering identity binding, CAS transitions, attachment claim races, stale-worker fencing, output offset progression, and terminal behavior. Live PostgreSQL concurrency and migration tests remain outstanding.
+- The repository is not connected to Eve or a live Sprites resource. Migration `0004_sprites_exec_registry` remains unapplied to Neon; no Fly account, token, Sprite, or workload has been created.
+
 # Changelog
 
+## 2026-12-23: Sprites durable exec registry groundwork
+- Added a tenant-scoped metadata migration for remote Sprites exec process identity, lifecycle, output offsets, versioning, and expiring attach leases.
+- Added the registry transaction contract covering fenced claims, atomic offset advancement, terminal transitions, and the provider's bounded recovery window.
+- No command text, environment values, process output, credentials, or customer files are stored in the registry.
+- Migration is committed but not applied; no Fly resources were provisioned and the Eve provider is not wired.
+
+## 2026-12-23: Polished ceramic spacecraft finish
+- Extended the polished material treatment to native Android cards, selection states, chat messages, and approval controls using subtle elevation, cool silver borders, and softer rounded surfaces.
+- Refined the existing white-and-silver theme with pearl-white surface gradients, subtle specular highlights, soft inset bevels, and low-contrast graphite shadows.
+- Standardized the global light palette so secondary and less-common controls inherit the same cool-gray material system.
+- Kept the treatment restrained: no neon glow, heavy outlines, or changes to application behavior.
+- Verification pending CI and refreshed Preview.
+
+## 2026-12-23: fixed sign-in viewport
+- Locked the sign-in and account-creation surface to the visible viewport with safe-area-aware spacing and disabled document scrolling/overscroll.
+- Added compact-height spacing adjustments so the card remains composed on shorter screens without introducing an inner scroll area.
+- Authentication behavior is unchanged.
+- Verification pending CI and refreshed Preview.
+
+
+## 2026-12-23: White-and-silver spacecraft visual system
+- Replaced the dark/green web palette with a predominantly white ceramic-surface and cool-gray trim system, subtle brushed-metal borders, graphite typography, and restrained slate-blue controls.
+- Applied the same light spacecraft palette to the native Android sign-in, organization/workspace selection, agent chat, and approval/question surfaces.
+- Kept layout, authentication, session, workspace, and interaction behavior unchanged; this is a presentation-only change.
+- Verification pending CI and a refreshed Preview deployment.
+
+
+## 2026-12-22: Android-first and Vercel-independent architecture proposal
+- Added ADR-0003 proposing an Expo + React Native Android client with native UI, secure JWT-based API access, GitHub Actions APK builds, and a Vercel-independent backend/runtime.
+- Recorded compatibility gates for Neon Managed Better Auth mobile token retrieval, refresh, and deep links; the existing app APIs currently authenticate with Bearer JWTs.
+- Identified Render as a backend-hosting candidate and Daytona as an alternate execution-provider candidate. Neither has been provisioned or approved.
+- Added replacement of Vercel AI Gateway as an explicit full-exit requirement; no provider credentials or paid model services were configured.
+- No application code, infrastructure, database, credentials, signing keys, deployment, or production state changed.
+
 ## Unreleased
+- Added a platform-neutral Eve client transport for the planned Android app. It resolves a fresh Bearer JWT per request, propagates selected tenant/workspace headers, accepts an injected streaming fetch, rejects insecure remote URLs, and fails closed without a token. Unit tests, typecheck, database checks, Next.js build, and Eve/Nitro build passed in CI. This does not yet prove Neon mobile session persistence or an Android device build.
+- Verified from Eve's current deployment docs that `withEve` supports a self-hosted Next.js production server (`eve build`, `next build`, `next start`) and that the Postgres Workflow world is the durable self-hosted option. Updated the proposed hosting topology to use one Next.js Node service with Postgres-backed workflow state; no provider or hosting resources were provisioned.
+- Reordered CI to build Eve before Next.js and added a production-mode self-hosted smoke test. The test starts `next start` and successfully reaches `/eve/v1/health` through the Next.js server. This verifies process wiring only; Postgres workflow durability and restart recovery are still untested.
 - Added a deterministic bounded gzip snapshot envelope with canonical manifest, per-file digests, trusted baseline provenance, case-collision/path validation, and bounded decompression. Added a Postgres-backed snapshot intent/commit lifecycle and an idempotent storage saga that checks existing content-addressed objects, verifies downloaded bytes, and marks uncertain side effects for reconciliation.
 - Added the always-approval-gated `checkpoint_workspace` tool. It snapshots only registered UTF-8 text files for the authenticated repository, refuses sensitive paths and high-confidence credential patterns, verifies source provenance, and commits the latest-checkpoint pointer only after remote archive verification. Restore and automatic crash recovery are not implemented yet. CI passed 424 tests across 55 files, SQL migration checks, typecheck, and the application build; the live Preview migration and S3 upload test remain pending.
 - Applied migration `0003_workspace_snapshots` to the isolated Neon Preview branch and verified its SHA-256 checksum (`9e2db2717fe618d16610e40734b33de171aca9a7bac0d80070a599b0f2d0c399`), snapshot table, latest-checkpoint column, foreign key, and indexes. The Neon primary/production branch remains unchanged.
@@ -131,3 +213,101 @@
 - Refreshed the technical-debt register to remove obsolete claims that the application UI, initial Neon schema, or all project execution are absent. Remaining hosted-verification and durable-recovery gaps are explicit.
 - Updated release gates and roadmap evidence to identify the current feature-branch head, successful CI runs #1940/#1941, the older deployed Preview revision, and the unresolved Vercel Hobby deployment quota.
 - No application code, database state, credentials, deployment settings, or production resources were changed by this documentation pass.
+
+## Postgres Workflow world integration checkpoint (2026-12-22)
+
+- Added the exact `@workflow/world-postgres@5.8.1` dependency and generated the pnpm lockfile in the repository's Node 24 / pnpm 10 CI environment. The generated lockfile was committed to the feature branch; no manual lockfile editing was used.
+- Updated `agent/agent.ts` to select the Postgres world through `experimental.workflow.world` only when `WORKFLOW_TARGET_WORLD=@workflow/world-postgres` is explicitly configured. The default/Vercel selection remains unchanged when the variable is absent.
+- CI now runs the pinned package's `pnpm exec bootstrap` against its isolated PostgreSQL 17 service, builds Eve with the Postgres world selected, generates a fresh 32-byte test encryption key, and starts the self-hosted Next.js/Eve process with encrypted Postgres storage.
+- GitHub Actions run `51194005369` on commit `b3bfc35` passed PostgreSQL World bootstrap, application schema/migration checks, TypeScript, unit tests, Eve/Nitro build, Next.js production build, encrypted runtime startup, and the Eve health smoke test.
+- A follow-up CI run on commit `98ee236` passed the same checks and the new `pnpm eval:offline` test. The eval invokes the CI-only `workflow_probe` tool, executes two recorded workflow steps separated by a persisted sleep, and verifies completion against the Postgres world without a paid model call.
+- Added `.env.example` guidance for the self-hosted Postgres world and conservative connection sizing. CI uses 2 workers / 4 connections; the initial single-instance production recommendation is 4 workers / 6 connections.
+- This verifies initial integration and startup only. A real Eve session/approval/stream has not yet been written to Postgres and recovered after a process restart; callback, schedule, multi-replica, and production route-protection tests remain release gates.
+- Production encryption keys, Neon connection strings, external hosting, and proxy rules have not been provisioned or changed. CI uses an ephemeral test-only key and an isolated disposable database.
+
+## Postgres Workflow process-restart recovery checkpoint (2026-12-22)
+
+- Added a CI-only restart eval that starts an unfinished Workflow run, waits for its persisted start signal, terminates the entire Eve development process group, and starts a fresh Eve process against the same PostgreSQL service. The probe's signal path is passed explicitly in the workflow input so the durable step does not depend on process environment propagation.
+- GitHub Actions push run #51200491297 and PR run #51200499308 passed on commit `0af0538`: PostgreSQL schema/migration checks, TypeScript, unit tests, Eve/Nitro and Next.js production builds, self-hosted `/eve/v1/health` smoke test, ordinary Postgres Workflow eval, and forced-process-restart recovery eval.
+- The restart eval reports one passed test and all three gates passed after the fresh Eve process starts. This verifies recovery of one deterministic in-flight Workflow run on the Postgres world. It does not verify customer session/approval/stream persistence, callbacks, schedules, graceful shutdown, production ingress security, or multi-replica behavior.
+- Added GitHub Actions masking for the generated test encryption key and CI-only bearer token. No production keys, external hosting, OAuth settings, or paid resources were created or changed.
+- Hardened the self-hosted smoke test to POST to `/.well-known/workflow/v1/flow` through the public Next.js origin and require HTTP 404. The latest PR CI run #51201448476 passed this check, confirming the internal queue-delivery route is not exposed by the tested `withEve` proxy configuration.
+
+## Host-neutral Eve channel authentication checkpoint (2026-12-22)
+
+- Web and native application clients use Neon Bearer JWTs, and the self-hosted `withEve` proxy forwards those headers to the local Eve service. The Vercel output-service route has a platform-level OIDC caller, so `vercelOidc()` is retained only when `VERCEL=1`; the self-hosted runtime does not enable it.
+- Remove the legacy OIDC path after Vercel output routing is retired. Do not add host-neutral service authentication unless a real server-to-server caller exists in the target self-hosted topology. The remaining Vercel runtime dependencies are the sandbox provider and AI Gateway; this does not complete the Vercel exit.
+
+
+## Preview OAuth hosting checkpoint (2026-12-22)
+
+- Added a separate Next.js OAuth pages application with sign-in/sign-up, explicit consent, and a native authorization-code callback bridge. It uses the same supported Neon Next adapter and same-origin auth route as the main app.
+- Added production server integration checks for the three routes, no-store behavior, and anti-framing/no-referrer/noindex security headers. The earlier static-file test correctly failed because the app contains a server-side auth route; it was replaced with a production Next.js server test. The latest CI run is pending.
+- Created a free Render Preview web service in Ohio using a Render Blueprint. Render generates the private cookie-signing secret. The app is live at https://engineering-director-oauth-preview-xgbj.onrender.com.
+- Added that exact HTTPS origin to the isolated Neon Preview branch's trusted origins and configured its OAuth login and consent page URLs. The provider was subsequently enabled on Preview only, a public PKCE client was registered against a temporary test resource, and the live token profile was verified in CI run `51208537700`. See the later Preview OAuth contract-test entries for the observed claims and strict backend verifier.
+- Suspended the first, incorrectly configured static-server attempt after the corrected Next.js service went live. No paid hosting, custom domain, production deployment, or Production Neon Auth setting was changed.
+
+
+## Full Preview OAuth and durable workflow CI checkpoint (2026-12-22)
+
+- CI run #51205906326 passed on commit `d0e819607eaa29f465880803a801755eb098a560`.
+- Verified production Next.js OAuth sign-in, consent, and callback routes, including CSP anti-framing, no-referrer, noindex, and no-store response headers.
+- Re-verified PostgreSQL schema and migration checks, typecheck, unit tests, Eve/Nitro and Next.js builds, self-hosted Eve health, ordinary durable Workflow eval, and forced Eve process-restart recovery against the same PostgreSQL database.
+- The forced-restart test now passes on this latest PR head. This remains a deterministic CI proof for an in-flight Workflow run, not proof of real user session/approval/stream persistence or multi-replica production behavior.
+
+
+## Preview OAuth provider contract-test setup (2026-12-22)
+
+- Enabled the Neon OAuth Provider only on the isolated Preview branch, with the hosted sign-in and consent pages.
+- Registered one public client, `Engineering Director Android (Preview)`, using Authorization Code + PKCE and the hosted HTTPS callback bridge.
+- Linked the client to the temporary, non-resolving test resource `https://api.engineering-director.test`. This is not the final API audience and must not be used in a release.
+- The live contract probe passed in GitHub Actions run `51208537700`: a disposable Preview account was created, the Managed Auth session JWT and OAuth access token were verified against Neon JWKS, and cross-profile rejection passed. The disposable account was then deleted.
+- Confirmed claims: session JWT `iss` and `aud` are the Neon Auth origin; OAuth access token `iss` is the full `/neondb/auth` URL, `typ` is `at+jwt`, `aud` contains the requested resource and the OAuth userinfo endpoint, and `client_id` is the registered public client.
+- Added separate backend verification for session JWTs and OAuth access tokens. OAuth tokens require EdDSA, `typ: at+jwt`, exact issuer, configured resource audience, expiry, bounded subject, and an allowlisted client ID. Existing tenant-membership authorization remains in force.
+
+
+## Native Android client scaffold (2026-12-23)
+
+- Added an isolated Expo SDK 58 / React Native 0.88 native Android app under `apps/android`, with a separate npm lockfile generated by CI.
+- Connected the app shell to the shared native Neon OAuth PKCE/refresh client, Android SecureStore, organization/workspace APIs, and the authenticated Eve health endpoint.
+- Added an Android CI workflow to verify Expo compatibility, typecheck, bundle the app, prebuild Android, assemble a debug APK, and publish the APK as a short-lived workflow artifact.
+- Verified Expo package compatibility, TypeScript, and Metro Android bundle export in bootstrap CI run `51212191443`. The Gradle APK build and physical-device authentication test have not yet passed.
+- The Preview callback still uses the custom `engineeringdirector://oauth/callback` scheme. A verified HTTPS Android App Link and release signing fingerprint are mandatory before public release; no release signing key has been generated or stored.
+
+## Native Android debug APK and platform verification (2026-12-22)
+
+- Android native CI run #51213048749 passed on commit `4ae5b1453f33a5427ed814cb3c04e453c46eb238`, including Expo dependency validation, TypeScript, Metro bundle export, native Android prebuild, Gradle `assembleDebug`, and artifact upload.
+- Published the 48,884,530-byte `engineering-director-android-debug` workflow artifact. GitHub artifact SHA-256: `8277a477918b4066f86a6fdecdba9295cab9bc65db3b2112c98b2c0614ffda0f`. Retention expires 2027-01-06.
+- Main platform CI run #51213048863 passed on the same commit, including PostgreSQL schema/migrations, typecheck, unit tests, Eve/Nitro and Next.js builds, OAuth-pages production-server test, self-hosted health/internal-route checks, durable Workflow eval, and forced-process-restart recovery.
+- Updated draft PR #29 to record the verified artifact, test runs, and remaining release gates.
+- Physical-device installation, real native sign-in/refresh, and live agent streaming remain unverified. The artifact is a debug build, not a release APK.
+
+## Native Android agent workspace implementation started (2026-12-22)
+
+- Added `apps/android/AgentWorkspace.tsx`, a native conversation interface built on the pinned Eve Client SDK.
+- The workspace creates durable sessions, sends follow-up turns, renders streamed reply deltas and completed reply parts, and shows tool/task/interaction activity.
+- Active session identity is stored in Android SecureStore. On reopen, the app attaches to the durable session and hydrates the transcript from an Eve snapshot rather than treating local storage as the transcript source of truth.
+- Added a cooperative stop action for the active Eve session.
+- Connected the workspace to the selected tenant and workspace scope in the Android app shell.
+- CI verification is in progress: main CI run #51252317558 and Android native CI run #51252317736.
+- Approval/question decisions, session history, and physical-device live verification remain open.
+
+
+## Sprites exec process adapter increment (2026-12-23)
+
+- Added an injected process coordinator for Sprites 2 detached WebSocket exec sessions.
+- The adapter creates a tenant-scoped idempotency record before remote spawn, persists the remote session ID before returning the process handle, and uses database attachment leases and fencing versions to prevent stale workers from mutating process state.
+- Added raw stdout/stderr byte streams, combined output-offset persistence, transient reconnect using the remote session ID and committed offset, stdin EOF handling, and a remote kill contract.
+- Token expiry leaves the process record recoverable for another worker after the current lease expires. A lost reattach window is not treated as successful command completion and commands are never silently rerun.
+- Added fake-socket tests for output bytes, exit persistence, transient reconnect, and duplicate-spawn refusal.
+- Explicit limitation: output delivery is at-least-once across the narrow crash window between stream enqueue and database offset commit. Eve's current stream interface has no acknowledgement callback for exactly-once delivery.
+- The authenticated WebSocket connector, file-transfer operations, Eve provider lifecycle, live Sprite proof, and Neon migration remain unimplemented/unapproved.
+
+
+## Sprites 2 authenticated transport and workspace filesystem (2026-12-23)
+
+- Added an authenticated Node/Undici WebSocket connector with explicit Sprites API versioning, access preflight, non-TTY detachable sessions, output-offset reattachment, bounded handshake waits, and remote kill requests.
+- Model-authored commands are staged through the HTTPS file-write request body and launched through a fixed wrapper. Command text is no longer included in WebSocket URL query parameters. Environment forwarding remains disabled pending a dedicated secret-delivery design.
+- Added workspace filesystem operations for binary reads, writes, and removal. Writes travel through exec stdin and are created as the sandbox user using a temporary file plus atomic rename, avoiding root-owned workspace files.
+- Added lexical and remote realpath containment checks, symlink-escape rejection, file/batch size limits, and explicit recursive deletion behavior.
+- Remaining work: WebSocket queue/backpressure limits, full fault injection, Eve provider lifecycle wiring, and live Sprite validation. These adapters are not yet connected to the production Eve runtime.

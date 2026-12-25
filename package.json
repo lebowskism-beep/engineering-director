@@ -6,7 +6,7 @@
   "engines": {
     "node": "24.x"
   },
-  "packageManager": "pnpm@10.0.0",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
@@ -15,9 +15,15 @@
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "db:migrate": "node scripts/apply-migrations.mjs",
     "dev:eve": "eve dev",
-    "start": "next start"
+    "start": "next start",
+    "eval:offline": "EVE_MOCK_MODEL=1 eve eval offline/postgres-workflow",
+    "test:postgres-restart": "bash scripts/test-postgres-restart.sh",
+    "build:oauth-pages": "next build apps/oauth-pages --webpack",
+    "audit:licenses": "node scripts/audit-dependency-licenses.mjs",
+    "test:license-policy": "node --test scripts/license-policy.test.mjs"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.111",
     "eve": "1.24.0",
     "zod": "^4.1.12",
     "just-bash": "^3.6.5",
@@ -30,7 +36,10 @@
     "@neon/auth": "0.9.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "undici": "7.30.5",
+    "@workflow/world-postgres": "5.8.1",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
@@ -38,6 +47,7 @@
     "typescript": "^5.9.3",
     "vitest": "^4.0.15",
     "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3"
+    "@types/react-dom": "^19.2.3",
+    "@types/pg": "8.23.1"
   }
 }

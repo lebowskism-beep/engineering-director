@@ -1,3 +1,4 @@
+import { isVercelExecutionProviderEnabled } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
@@ -50,6 +51,7 @@ function approvalPrompt(input: AcquisitionInput): string {
     ...packageLines,
     "",
     "This action downloads package archives through the trusted fixed-registry broker, verifies their integrity, preflights them in a deny-network microVM, and creates a temporary Vercel snapshot.",
+    "This uses the optional metered Vercel Sandbox provider; charges may apply. It is disabled unless the operator explicitly sets ENGINEERING_DIRECTOR_EXECUTION_PROVIDER=vercel.",
     "Maximum bundle budget: 200 MiB compressed and 500 MiB expanded.",
     "No package installation, lifecycle scripts, or project code will run during this action.",
     "Vercel snapshots are temporary storage, not permanent backups.",
@@ -57,12 +59,12 @@ function approvalPrompt(input: AcquisitionInput): string {
 }
 
 export default defineTool({
-  description: "Acquire and verify every npm package in a previously reviewed immutable npm dependency plan. This action always requires human approval. It downloads from the fixed public npm registry through trusted server-side code, verifies SRI against the bytes, preflights archives inside a deny-network Vercel microVM, and stores a temporary snapshot. It does not install packages or execute project code.",
+  description: "Acquire and verify every npm package in a previously reviewed immutable npm dependency plan. This action always requires human approval and an explicitly enabled, potentially metered Vercel Sandbox provider. It downloads from the fixed public npm registry through trusted server-side code, verifies SRI against the bytes, preflights archives inside a deny-network Vercel microVM, and stores a temporary snapshot. It does not install packages or execute project code.",
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
-      if (process.env.VERCEL !== "1") {
-        return { type: "denied", reason: "This approved workflow is available only in the hosted Vercel runtime." };
+      if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+        return { type: "denied", reason: "This approved workflow requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) {
@@ -89,8 +91,8 @@ export default defineTool({
     prompt: ({ input }) => approvalPrompt(input),
   },
   async execute({ repository, commitSha, planId }, ctx) {
-    if (process.env.VERCEL !== "1") {
-      throw new Error("npm dependency acquisition is available only in the hosted Vercel runtime.");
+    if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
+      throw new Error("npm dependency acquisition requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
     const canonicalRepository = parseRepositoryTarget(repository).canonical;
     const normalizedCommit = commitSha.toLowerCase();

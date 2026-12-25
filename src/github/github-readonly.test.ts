@@ -6,8 +6,8 @@ import {
   type GitHubReadOptions,
 } from "./github-readonly.js";
 
-function mockFetch(payload: unknown, status = 200) {
-  return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(payload), { status }));
+function mockFetch(payload: unknown, status = 200, headers?: HeadersInit) {
+  return vi.fn<typeof fetch>(async () => new Response(JSON.stringify(payload), { status, headers }));
 }
 
 const options = (fetchImpl: typeof fetch): GitHubReadOptions => ({
@@ -120,10 +120,29 @@ describe("read-only GitHub adapter", () => {
       .toBe("Bearer optional-token");
   });
 
-  it("maps permission and not-found failures without exposing response bodies", async () => {
-    await expect(inspectRepository("acme/app", { fetchImpl: mockFetch({ message: "secret detail" }, 403) }))
-      .rejects.toThrow("GitHub denied the read request");
+  it("distinguishes permission failures from primary and secondary GitHub rate limits", async () => {
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 401))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "permission_denied" });
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 403))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "permission_denied" });
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 403, {
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-reset": "1798156800",
+    }))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "rate_limited" });
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 403, {
+      "retry-after": "60",
+    }))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "rate_limited" });
+    await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 429))))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "rate_limited" });
     await expect(inspectRepository("acme/app", options(mockFetch({ message: "secret detail" }, 404))))
-      .rejects.toThrow("not found");
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "not_found" });
+
+    const networkFailure = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("private network detail");
+    });
+    await expect(inspectRepository("acme/app", options(networkFailure)))
+      .rejects.toMatchObject({ name: "GitHubReadError", code: "network_failure" });
   });
 });

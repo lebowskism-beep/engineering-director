@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
+import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 import { analyzeNpmLockfile } from "../../src/sandbox/npm-lockfile.js";
 
 export default defineTool({
@@ -10,6 +11,7 @@ export default defineTool({
   }),
   async execute({ repository }, ctx) {
     const lockfileTarget = workspaceFilePath(repository, "package-lock.json");
+    await requireCallerWorkspaceRepository(ctx, lockfileTarget.repository);
     const shrinkwrapTarget = workspaceFilePath(repository, "npm-shrinkwrap.json");
     const sandbox = await ctx.getSandbox();
     const packageLock = await sandbox.readTextFile({ path: lockfileTarget.path });
