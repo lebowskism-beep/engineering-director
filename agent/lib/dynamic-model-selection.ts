@@ -1,4 +1,4 @@
-import { isFreeAgentModel, isSupportedAgentModel } from "../../src/ai/model-catalog.js";
+import { isFreeAgentModel } from "../../src/ai/model-catalog.js";
 import { resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createProviderPoolModelSelection } from "../../src/ai/provider-pool-runtime.js";
