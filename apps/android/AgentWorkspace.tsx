@@ -92,7 +92,7 @@ function WorkingDots() {
     const animation = Animated.loop(
       Animated.timing(progress, {
         toValue: 3,
-        duration: 900,
+        duration: 1200,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
@@ -110,7 +110,7 @@ function WorkingDots() {
             color: "#5FFF87",
             opacity: progress.interpolate({
               inputRange: [index, index + 0.5, index + 1],
-              outputRange: [0.25, 1, 0.25],
+              outputRange: [0.12, 1, 0.12],
               extrapolate: "clamp",
             }),
           }}
@@ -891,7 +891,7 @@ export function AgentWorkspace(props: Props) {
           </Pressable>
         </View>
       </View>
-      {busy ? <View style={styles.workingStatus}><Text style={styles.status}>{status.replace(/[.…]+$/, "")}</Text><WorkingDots /></View> : <Text style={styles.status}>{status}</Text>}
+      {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
       <FlatList
@@ -1068,7 +1068,6 @@ const styles = StyleSheet.create({
   messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
   activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
   status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
-  workingStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
   error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },
