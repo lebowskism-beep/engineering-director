@@ -36,6 +36,6 @@ describe("native session storage isolation", () => {
     expect(mobileSessionStorageKey("tenant:a", "workspace/a"))
       .not.toBe(mobileSessionStorageKey("tenant", "a.workspace/a"));
     expect(() => mobileSessionStorageKey("", "workspace")).toThrow("tenant");
-    expect(() => mobileVoiceTranscriptStorageKey("tenant", "workspace", "bad\\nkey")).toThrow("transcript");
+    expect(() => mobileVoiceTranscriptStorageKey("tenant", "workspace", "bad\nkey")).toThrow("transcript");
   });
 });
