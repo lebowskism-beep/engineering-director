@@ -13,6 +13,11 @@ export const FREE_AGENT_MODELS = [
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
 ] as const;
 
+export const GROQ_SPECIALIZED_MODELS = [
+  { id: "openai/gpt-oss-safeguard-20b", label: "GPT-OSS Safeguard 20B (safety-specialized, not a general coding model)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: { requestsPerMinute: 3, requestsPerDay: 100, tokensPerMinute: 2_000, tokensPerDay: 200_000 }, description: "Safety-specialized model for moderation and policy classification. Not suitable as the general-purpose engineering agent model." },
+] as const;
+
+export type GroqSpecializedModelId = (typeof GROQ_SPECIALIZED_MODELS)[number]["id"];
 export type FreeAgentModelId = (typeof FREE_AGENT_MODELS)[number]["id"];
 export const AGENT_MODELS = [
   { id: "openai/gpt-5.4-mini", label: "GPT-5.4 Mini", provider: "OpenAI", billing: "paid-api", description: "Lower-cost default for everyday coding and iterative work." },
@@ -34,5 +39,5 @@ export function isFreeAgentModel(value: unknown): value is FreeAgentModelId {
   return typeof value === "string" && FREE_AGENT_MODEL_IDS.has(value);
 }
 export function getAgentModelLabel(value: string): string {
-  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
+  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
 }
