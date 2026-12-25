@@ -66,8 +66,7 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
     const reservation = await reserve({
       policy: options.policy,
       idempotencyKey,
-      ...(estimatedTokens > 0 && options.policy.tokensPerMinute !== undefined ? { estimatedTokens } : {}),
-      ...(estimatedTokens > 0 && options.policy.tokensPerDay !== undefined ? { estimatedTokens } : {}),
+      estimatedTokens,
       ...(estimatedNeurons > 0 ? { estimatedNeurons } : {}),
     });
     await mark(reservation.requestKey, "submitted");
