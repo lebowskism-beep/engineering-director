@@ -71,18 +71,17 @@ function buildCandidates(
   environment: ProviderPoolEnvironment,
 ): ProviderPoolCandidate[] {
   const groqReady = Boolean(environment.GROQ_API_KEY?.trim()) && environment.GROQ_FREE_PLAN_CONFIRMED === "true";
-  const geminiReady = Boolean(environment.GEMINI_API_KEY?.trim()) && environment.GEMINI_FREE_TIER_CONFIRMED === "true" && geminiQuotaConfigured(environment);
+  // Gemini 3 function calling is not routed through the OpenAI-compatible adapter:
+  // it cannot yet prove byte-for-byte thought-signature preservation for parallel calls.
+  // Keep it disabled until a native signature-preserving adapter is integrated.
+  const geminiReady = false;
   const nvidiaReady = Boolean(environment.NVIDIA_API_KEY?.trim()) && environment.NVIDIA_FREE_TRIAL_CONFIRMED === "true" &&
     environment.NVIDIA_INTERNAL_EVALUATION_ENABLED === "true" &&
     request.isAuthorizedInternalOwner && request.singleOwnerInternalDeployment;
   const cloudflareReady = environment.CLOUDFLARE_FREE_PLAN_CONFIRMED === "true" && Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
     Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
 
-  const groqModel = request.preferredGroqModelId ?? (request.tier === "small"
-    ? "openai/gpt-oss-20b"
-    : request.tier === "compact"
-      ? "qwen/qwen3.8-27b"
-      : "openai/gpt-oss-120b");
+  const groqModel = request.preferredGroqModelId ?? "qwen/qwen3.8-27b";
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
   const nvidiaModels = request.tier === "reasoning"
     ? ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"]
