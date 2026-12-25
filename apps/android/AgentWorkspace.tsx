@@ -564,6 +564,15 @@ export function AgentWorkspace(props: Props) {
     };
 
     for await (const event of response.stream()) {
+      // Delivery-scoped terminal and interaction flags must survive a foreground
+      // snapshot that already folded the same event into the transcript.
+      if (event.type === "interaction.opened") interactionRequired = true;
+      if (event.type === "interaction.settled") interactionSettled = true;
+      if (event.type === "turn.settled") turnSettled = true;
+      if (event.type === "delivery.settled" && dataRecord(event).deliveryId === response.deliveryId) {
+        deliverySettled = true;
+        setStatus("Ready for your next instruction.");
+      }
       pendingEvents.push(event);
       if (pendingEvents.length >= 8) {
         flushPending();
