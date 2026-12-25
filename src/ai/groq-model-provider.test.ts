@@ -26,7 +26,7 @@ describe("Groq free hosted agent model provider", () => {
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
-    const fetch = vi.fn<MockFetch>().mockResolvedValue(
+    const fetch = vi.fn<MockFetch>(async () => new Response("unused")).mockResolvedValue(
       new Response(
         [
           `data: ${JSON.stringify({ id: "groq-stream", object: "chat.completion.chunk", created: 1, model: GROQ_FALLBACK_MODEL_ID, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] })}`,
@@ -62,7 +62,7 @@ describe("Groq free hosted agent model provider", () => {
   });
 
   it("supports the OpenAI-compatible function tool loop used by the agent", async () => {
-    const fetch = vi.fn<MockFetch>().mockImplementation(
+    const fetch = vi.fn<MockFetch>(async (_input, init) => {
       async (_input, init) => {
         const request = JSON.parse(String(init?.body)) as {
           model: string;
@@ -99,8 +99,8 @@ describe("Groq free hosted agent model provider", () => {
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
-      },
-    );
+      };
+    });
     const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
     const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
