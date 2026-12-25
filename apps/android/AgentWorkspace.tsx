@@ -4,12 +4,12 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  FlatList,
   Image,
   Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -296,7 +296,7 @@ export function AgentWorkspace(props: Props) {
   const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const transcriptRef = useRef<ScrollViewInstance | null>(null);
+  const transcriptRef = useRef<FlatList<ChatLine> | null>(null);
   const followTranscriptRef = useRef(true);
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const foregroundSnapshotInFlightRef = useRef(false);
@@ -647,6 +647,7 @@ export function AgentWorkspace(props: Props) {
         const created = await client.sessions.create({ message: agentMessage });
         session = created.session;
         response = created.delivery;
+        seenEventIdsRef.current = new Set();
         viewRef.current = emptySessionView();
         lifecycleRef.current = createInteractionLifecycle();
         setInteractions([]);
@@ -868,19 +869,25 @@ export function AgentWorkspace(props: Props) {
       {busy ? <View style={styles.workingStatus}><Text style={styles.status}>{status}</Text><WorkingDots /></View> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
-      <ScrollView
+      <FlatList
         ref={transcriptRef}
         style={styles.transcript}
         contentContainerStyle={styles.transcriptContent}
+        data={lines}
+        keyExtractor={(line) => line.id}
+        initialNumToRender={16}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
         onContentSizeChange={followTranscript}
         onScroll={handleTranscriptScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
-      >
-        {lines.length === 0 ? (
+        ListEmptyComponent={(
           <Text style={styles.empty}>Describe what you want to build, inspect, or fix. The agent will work in the selected workspace.</Text>
-        ) : lines.map((line) => (
-          <View key={line.id} style={[
+        )}
+        renderItem={({ item: line }) => (
+          <View style={[
             styles.message,
             line.role === "user" ? styles.userMessage : null,
             line.role === "activity" ? styles.activityMessage : null,
@@ -890,8 +897,8 @@ export function AgentWorkspace(props: Props) {
             </Text>
             <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{renderTerminalText(line.text, line.role)}</Text>
           </View>
-        ))}
-      </ScrollView>
+        )}
+      />
 
       {screenshots.length > 0 ? (
         <View style={styles.screenshotList}>
