@@ -11,6 +11,7 @@ export type PoolModelId =
 
 export interface FreeProviderEnvironment {
   GEMINI_API_KEY?: string;
+  GEMINI_FREE_TIER_CONFIRMED?: string;
   GEMINI_FLASH_LITE_RPD_CAP?: string;
   GEMINI_FLASH_LITE_RPM_CAP?: string;
   GEMINI_FLASH_LITE_TPM_CAP?: string;
@@ -18,7 +19,9 @@ export interface FreeProviderEnvironment {
   GEMINI_FLASH_RPM_CAP?: string;
   GEMINI_FLASH_TPM_CAP?: string;
   NVIDIA_API_KEY?: string;
+  NVIDIA_FREE_TRIAL_CONFIRMED?: string;
   NVIDIA_INTERNAL_EVALUATION_ENABLED?: string;
+  CLOUDFLARE_FREE_PLAN_CONFIRMED?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_API_TOKEN?: string;
 }
@@ -113,6 +116,7 @@ export function createFreeProviderModelSelection(
   }
 
   if (modelId === "gemini-3.5-flash-lite" || modelId === "gemini-3.8-flash") {
+    if (environment.GEMINI_FREE_TIER_CONFIRMED !== "true") throw new Error("Confirm this Google AI Studio project is on the free tier before enabling Gemini; no paid billing is permitted.");
     const flashLite = modelId === "gemini-3.5-flash-lite";
     const prefix = flashLite ? "GEMINI_FLASH_LITE" : "GEMINI_FLASH";
     const rpd = readPositiveLimit(
@@ -151,7 +155,7 @@ export function createFreeProviderModelSelection(
   }
 
   if (modelId === "nvidia/nemotron-3.5-lightning-30b-a3b") {
-    if (!access.isAuthorizedInternalOwner || !access.singleOwnerInternalDeployment ||
+    if (environment.NVIDIA_FREE_TRIAL_CONFIRMED !== "true" || !access.isAuthorizedInternalOwner || !access.singleOwnerInternalDeployment ||
         environment.NVIDIA_INTERNAL_EVALUATION_ENABLED !== "true") {
       throw new Error("NVIDIA's free NIM endpoint is restricted to explicitly enabled single-owner internal evaluation.");
     }
@@ -174,6 +178,7 @@ export function createFreeProviderModelSelection(
     });
   }
 
+  if (environment.CLOUDFLARE_FREE_PLAN_CONFIRMED !== "true") throw new Error("Confirm this Cloudflare account is on Workers Free before enabling Workers AI; paid overage is not permitted.");
   const accountId = environment.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!accountId || !/^[a-f0-9]{32}$/i.test(accountId)) {
     throw new Error("CLOUDFLARE_ACCOUNT_ID must be a valid server-side account ID.");
