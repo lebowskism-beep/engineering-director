@@ -1,4 +1,4 @@
-export const DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b" as const;
+export const DEFAULT_AGENT_MODEL = "qwen/qwen3.8-27b" as const;
 
 export const GROQ_FREE_PLAN_QUOTA = {
   requestsPerMinute: 10,
@@ -8,22 +8,21 @@ export const GROQ_FREE_PLAN_QUOTA = {
 } as const;
 
 export const FREE_AGENT_MODELS = [
-  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
-  { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Smaller general-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
+  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free, fallback only)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Secondary fallback only, not a primary autonomous coding model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them." },
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
 ] as const;
 
-export const GROQ_SPECIALIZED_MODELS = [
-  { id: "openai/gpt-oss-safeguard-20b", label: "GPT-OSS Safeguard 20B (safety-specialized, not a general coding model)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: { requestsPerMinute: 3, requestsPerDay: 100, tokensPerMinute: 2_000, tokensPerDay: 200_000 }, description: "Safety-specialized model for moderation and policy classification. Not suitable as the general-purpose engineering agent model." },
-] as const;
+export const GROQ_SPECIALIZED_MODELS = [] as const;
 
-export type GroqSpecializedModelId = (typeof GROQ_SPECIALIZED_MODELS)[number]["id"];
+export type GroqSpecializedModelId = never;
 
 export const PROVIDER_POOL_MODELS = [
   { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Google free tier)", provider: "Google Gemini", description: "Workhorse tier. Free-tier reference ceiling is 500 RPD with a conservative 15 RPM/250K TPM cap; exact project/model quotas must be verified in AI Studio. Prompts and responses may be used to improve Google products; sensitive code is blocked." },
   { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Google free tier)", provider: "Google Gemini", description: "Higher-reasoning tier. Free-tier reference ceiling is 20 RPD with a conservative 5 RPM/250K TPM cap; exact project/model quotas must be verified in AI Studio. Prompts and responses may be used to improve Google products; sensitive code is blocked." },
-  { id: "nvidia/nemotron-3.5-lightning-30b-a3b", label: "Nemotron 3.5 Lightning (NVIDIA NIM trial)", provider: "NVIDIA NIM", description: "Internal testing/evaluation only, not production-authorized. Self-capped at 40 RPM and 400 requests per rolling 24 hours. Inputs and outputs may be recorded to improve NVIDIA products; sensitive code is blocked." },
-  { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B A4B (Cloudflare Workers AI free)", provider: "Cloudflare Workers AI", description: "Small-task and tool-capable tier. 10,000 Neurons/day, reset at 00:00 UTC. Free-plan-only; fails closed at the cap. Zero data retention." },
+  { id: "moonshotai/kimi-k3.1-pro", label: "Kimi K3.1 Pro (NVIDIA NIM trial)", provider: "NVIDIA NIM", description: "Proven agentic coding model. Internal testing/evaluation only, not production-authorized. Shared NVIDIA account self-cap: 40 RPM / 400 requests per rolling 24 hours." },
+  { id: "z-ai/glm-5.3-flash", label: "GLM-5.3-Flash (NVIDIA NIM trial)", provider: "NVIDIA NIM", description: "Proven coding model. Internal testing/evaluation only, not production-authorized. Shared NVIDIA account self-cap: 40 RPM / 400 requests per rolling 24 hours." },
+  { id: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra (NVIDIA NIM trial)", provider: "NVIDIA NIM", description: "Agentic reasoning and tool-calling model. Internal testing/evaluation only, not production-authorized. Shared NVIDIA account self-cap: 40 RPM / 400 requests per rolling 24 hours." },
+  { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Cloudflare Workers AI free)", provider: "Cloudflare Workers AI", description: "Proven coding model with function calling. Shared 10,000 Neurons/day account allocation, resets at 00:00 UTC. Free-plan-only; fails closed at the cap." },
 ] as const;
 export type FreeAgentModelId = (typeof FREE_AGENT_MODELS)[number]["id"];
 export const AGENT_MODELS = [
