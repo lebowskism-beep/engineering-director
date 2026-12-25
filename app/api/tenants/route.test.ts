@@ -80,7 +80,7 @@ describe("tenant API", () => {
       rows: [{ tenantId, name: "Engineering Team", role: "owner" }],
       rowCount: 1,
     });
-    mocks.withDatabaseTransactionContext.mockImplementation(async (work) => work(mocks.client));
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context, work) => work(mocks.client));
   });
 
   it("lists only the authenticated user's active organizations", async () => {
@@ -91,6 +91,10 @@ describe("tenant API", () => {
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
     });
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.withDatabaseTransactionContext).toHaveBeenCalledWith(
+      { kind: "subject", userSubject },
+      expect.any(Function),
+    );
     expect(mocks.client.query).toHaveBeenCalledWith(
       expect.stringContaining("membership.user_subject = $1"),
       [userSubject],
