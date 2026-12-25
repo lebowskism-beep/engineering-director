@@ -351,7 +351,7 @@ export function AgentWorkspace(props: Props) {
       try {
         const token = await props.getAccessToken();
         if (!token) return;
-        const response = await props.fetch(props.baseUrl.replace(/\\/+$/, "") + "/api/openrouter/quota", {
+        const response = await props.fetch(props.baseUrl.replace(/\/+$/, "") + "/api/openrouter/quota", {
           headers: { authorization: "Bearer " + token },
         });
         if (!response.ok) throw new Error("Quota unavailable");
