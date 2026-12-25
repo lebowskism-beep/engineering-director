@@ -10,25 +10,38 @@ export interface OpenRouterAgentModelSelection {
   readonly modelContextWindowTokens: number;
 }
 
-// Pin the default to Nemotron. Model selection remains restricted to the reviewed
-// free allowlist; never silently fall back to a metered model.
 export const OPENROUTER_AGENT_MODEL_ID = DEFAULT_AGENT_MODEL;
-// Nemotron 3.5 Lightning supports up to 1M tokens through OpenRouter. Keep a
-// 128K application working window: large enough for repository work while
-// avoiding needless prompt growth, latency, and accidental bulk disclosure.
-export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 128_000;
+// The free-model router can select from models with different context windows.
+// Keep a conservative shared budget so the selected model can accept the request.
+export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 32_000;
+export const OPENROUTER_NEMOTRON_CONTEXT_WINDOW_TOKENS = 128_000;
 
 export interface OpenRouterFreeQuota {
   used: number;
   limit: number;
   remaining: number;
-  resetAt: string | null;
+  resetAt: string;
 }
 
 const localQuotaByKey = new Map<string, { day: string; remaining: number }>();
 const localMinuteReservationsByKey = new Map<string, number[]>();
 let reservationQueue: Promise<void> = Promise.resolve();
 const blockedUntilByKey = new Map<string, number>();
+
+function nextUtcResetAt(now = Date.now()): string {
+  const date = new Date(now);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1)).toISOString();
+}
+
+export class OpenRouterFreeQuotaExceededError extends Error {
+  readonly resetAt: string;
+
+  constructor(resetAt: string) {
+    super(`AutoDev has reached today's OpenRouter free-model request limit. Requests resume at ${resetAt}. No paid fallback is enabled.`);
+    this.name = "OpenRouterFreeQuotaExceededError";
+    this.resetAt = resetAt;
+  }
+}
 
 export async function readOpenRouterFreeQuota(
   apiKey: string,
@@ -42,17 +55,25 @@ export async function readOpenRouterFreeQuota(
   });
   if (!response.ok) throw new Error("OpenRouter quota could not be checked.");
   const payload = await response.json() as {
-    data?: { free_model_daily_requests?: { used?: unknown; limit?: unknown; remaining?: unknown; reset_at?: unknown } };
+    data?: { free_model_daily_requests?: { used?: unknown; limit?: unknown; remaining?: unknown } };
   };
   const quota = payload.data?.free_model_daily_requests;
-  if (!quota || !Number.isInteger(quota.used) || !Number.isInteger(quota.limit) || !Number.isInteger(quota.remaining)) {
-    throw new Error("OpenRouter did not return free-model quota details.");
+  if (
+    !quota ||
+    !Number.isInteger(quota.used) ||
+    !Number.isInteger(quota.limit) ||
+    !Number.isInteger(quota.remaining) ||
+    (quota.used as number) < 0 ||
+    (quota.limit as number) < 0 ||
+    (quota.remaining as number) < 0
+  ) {
+    throw new Error("OpenRouter did not return valid free-model quota details.");
   }
   return {
     used: quota.used as number,
     limit: quota.limit as number,
     remaining: quota.remaining as number,
-    resetAt: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString(),
+    resetAt: nextUtcResetAt(),
   };
 }
 
@@ -71,12 +92,16 @@ async function reserveFreeRequest(apiKey: string, fetchImpl: typeof globalThis.f
     const minuteReservations = localMinuteReservationsByKey.get(apiKey) ?? [];
     while (minuteReservations.length > 0 && minuteReservations[0]! <= now - 60_000) minuteReservations.shift();
     localMinuteReservationsByKey.set(apiKey, minuteReservations);
-    if (minuteReservations.length >= 19) throw new Error("AutoDev is pacing requests below OpenRouter's 20-per-minute free-model limit.");
+    if (minuteReservations.length >= 19) {
+      throw new Error("AutoDev is pacing requests below OpenRouter's 20-per-minute free-model limit.");
+    }
     const remaining = Math.min(current.remaining, quota.remaining);
-    if (remaining <= 0) throw new Error("AutoDev has reached today's OpenRouter free-model request limit. No paid fallback is enabled.");
+    if (remaining <= 0) throw new OpenRouterFreeQuotaExceededError(quota.resetAt);
     current.remaining = remaining - 1;
     minuteReservations.push(now);
-  } finally { release(); }
+  } finally {
+    release();
+  }
 }
 
 function processEnvironment(): OpenRouterAgentModelEnvironment {
@@ -105,30 +130,24 @@ export function createOpenRouterAgentModelSelection(
     const isInferenceRequest = url.startsWith("https://openrouter.ai/api/v1/chat/completions") &&
       (init?.method ?? "POST").toUpperCase() === "POST";
     if (isInferenceRequest) {
-      if (Date.now() < (blockedUntilByKey.get(apiKey) ?? 0)) throw new Error("OpenRouter rate limit is active. AutoDev paused requests instead of retrying.");
+      const blockedUntil = blockedUntilByKey.get(apiKey) ?? 0;
+      if (Date.now() < blockedUntil) {
+        throw new Error(`OpenRouter free-model requests are paused until ${new Date(blockedUntil).toISOString()} UTC. No paid fallback is enabled.`);
+      }
       try {
         await reserveFreeRequest(apiKey, upstreamFetch);
       } catch (error) {
-        blockedUntilByKey.set(apiKey, Date.now() + 60_000);
+        blockedUntilByKey.set(
+          apiKey,
+          error instanceof OpenRouterFreeQuotaExceededError
+            ? Date.parse(error.resetAt)
+            : Date.now() + 60_000,
+        );
         throw error;
       }
     }
-    let requestInit = init;
-    if (selectedModelId === DEFAULT_AGENT_MODEL && typeof init?.body === "string") {
-      try {
-        const body = JSON.parse(init.body) as Record<string, unknown>;
-        if (body.model === selectedModelId) {
-          // NVIDIA's published sampling defaults for Nemotron 3.5 Lightning.
-          // Respect explicit caller overrides; only fill absent parameters.
-          if (typeof body.temperature !== "number") body.temperature = 1;
-          if (typeof body.top_p !== "number") body.top_p = 0.95;
-          requestInit = { ...init, body: JSON.stringify(body) };
-        }
-      } catch {
-        // Leave non-JSON or future request formats untouched.
-      }
-    }
-    const response = await upstreamFetch(input, { ...requestInit, redirect: "error" });
+
+    const response = await upstreamFetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
       const resetHeader = response.headers.get("x-ratelimit-reset");
@@ -136,10 +155,12 @@ export function createOpenRouterAgentModelSelection(
       const resetTime = Number.isFinite(resetValue) && resetValue > 1_000_000_000_000
         ? resetValue
         : resetHeader ? Date.parse(resetHeader) : Number.NaN;
-      blockedUntilByKey.set(apiKey, Math.max(blockedUntilByKey.get(apiKey) ?? 0, Number.isFinite(resetTime) && resetTime > Date.now()
-        ? resetTime
-        : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000)));
-      // Capture only upstream quota metadata. Never log prompts, image data, or credentials.
+      blockedUntilByKey.set(apiKey, Math.max(
+        blockedUntilByKey.get(apiKey) ?? 0,
+        Number.isFinite(resetTime) && resetTime > Date.now()
+          ? resetTime
+          : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000),
+      ));
       console.warn("[openrouter] free-model request rate-limited", {
         retryAfter: response.headers.get("retry-after"),
         rateLimit: response.headers.get("x-ratelimit-limit"),
@@ -162,8 +183,8 @@ export function createOpenRouterAgentModelSelection(
 
   return {
     model: provider(selectedModelId),
-    modelContextWindowTokens: selectedModelId === DEFAULT_AGENT_MODEL
-      ? OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS
-      : 32_000,
+    modelContextWindowTokens: selectedModelId === "nvidia/nemotron-3.5-lightning:free"
+      ? OPENROUTER_NEMOTRON_CONTEXT_WINDOW_TOKENS
+      : OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
   };
 }
