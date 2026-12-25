@@ -81,4 +81,5 @@ export async function resolveAgentModelSelection(
   if (routingMode === "direct" || routingMode === "gateway") {
     throw new Error("Metered hosted inference is disabled by the $0 policy. No paid fallback is permitted.");
   }
+  throw new Error("No model routing mode is configured. Select an explicitly verified route; no default model is available.");
 }
