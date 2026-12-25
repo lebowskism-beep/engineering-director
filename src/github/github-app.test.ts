@@ -46,6 +46,7 @@ function createFetchMock() {
     }
     if (url.endsWith("/repos/acme/widget")) return jsonResponse({ default_branch: "main" });
     if (url.endsWith("/repos/acme/widget/branches/main")) return jsonResponse({ commit: { sha: targetSha } });
+    if (url.includes("/git/ref/heads/")) return jsonResponse({ message: "Not Found" }, 404);
     if (url.endsWith("/repos/acme/widget/compare/" + baseSha + "..." + targetSha)) return jsonResponse({ status: "ahead" });
     if (url.endsWith("/repos/acme/widget/git/commits/" + baseSha)) return jsonResponse({ tree: { sha: treeSha } });
     if (url.endsWith("/repos/acme/widget/git/trees")) return jsonResponse({ sha: "e".repeat(40) });
