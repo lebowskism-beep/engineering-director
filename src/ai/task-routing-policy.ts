@@ -21,6 +21,7 @@ export interface TaskStepSpec {
     toolCalling: boolean;
     structuredOutput: boolean;
     contextTokens: number;
+    contextEstimateVerified: boolean;
     expectedOutputTokens: number;
     streaming: boolean;
     latency: "interactive" | "normal" | "batch";
@@ -263,6 +264,7 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
       toolCalling: true,
       structuredOutput: true,
       contextTokens: Math.ceil(estimatedInput * 1.5),
+      contextEstimateVerified: false,
       expectedOutputTokens: difficulty === "hard" ? 8_000 : 2_000,
       streaming: true,
       latency: "normal",
@@ -281,6 +283,7 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
   if (step.requirements.toolCalling && !candidate.supportsToolCalling) reasons.push("tool-calling-unsupported");
   if (step.requirements.structuredOutput && !candidate.supportsStructuredOutput) reasons.push("structured-output-unsupported");
   if (step.requirements.streaming && !candidate.supportsStreaming) reasons.push("streaming-unsupported");
+  if (!step.requirements.contextEstimateVerified) reasons.push("context-estimate-unverified");
   if (candidate.contextWindowTokens < step.requirements.contextTokens + step.requirements.expectedOutputTokens) reasons.push("context-window-insufficient");
   if (!benchmark || benchmark.benchmarkVersion !== CODING_BENCHMARK_VERSION || !benchmark.evidenceId) {
     reasons.push("coding-benchmark-evidence-missing");
