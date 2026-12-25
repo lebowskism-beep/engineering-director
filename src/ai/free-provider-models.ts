@@ -46,14 +46,14 @@ export interface FreeProviderModelSelection {
 
 const DISCLOSURES: Record<Exclude<ProviderPoolId, "groq">, string> = {
   gemini: "Google Gemini free tier: prompts and responses may be used to improve Google products. Sensitive source code, credentials, and confidential data are blocked by policy.",
-  "nvidia-nim": "NVIDIA NIM free developer endpoint: internal testing/evaluation only, not production-authorized. Inputs and outputs may be recorded to improve NVIDIA products. Confidential data is blocked by policy.",
+  "nvidia-nim": "NVIDIA NIM API trial: internal testing/evaluation only, never production. NVIDIA API Trial Terms prohibit confidential, controlled, or sensitive inputs; confidential code is blocked by policy.",
   cloudflare: "Cloudflare Workers AI free allocation: 10,000 Neurons/day, reset at 00:00 UTC. Requests fail at the free allocation ceiling; no paid overage or fallback.",
 };
 
 function readPositiveLimit(value: string | undefined, name: string, maximum: number): number {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maximum) {
-    throw new Error(`${name} must be set to the verified positive free-plan limit (maximum ${maximum}); inference is blocked.`);
+    throw new Error(`${name} must be set to the operator-approved positive self-cap (maximum ${maximum}); inference is blocked.`);
   }
   return parsed;
 }
