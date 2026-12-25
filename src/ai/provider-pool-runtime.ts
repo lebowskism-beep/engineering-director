@@ -16,6 +16,7 @@ import { createGroqAgentModelSelection } from "./groq-model-provider.js";
 
 export interface ProviderPoolEnvironment extends FreeProviderEnvironment {
   GROQ_API_KEY?: string;
+  GROQ_FREE_PLAN_CONFIRMED?: string;
 }
 
 export interface ProviderPoolRuntimeRequest {
@@ -68,12 +69,12 @@ function buildCandidates(
   request: ProviderPoolRuntimeRequest,
   environment: ProviderPoolEnvironment,
 ): ProviderPoolCandidate[] {
-  const groqReady = Boolean(environment.GROQ_API_KEY?.trim());
-  const geminiReady = Boolean(environment.GEMINI_API_KEY?.trim()) && geminiQuotaConfigured(environment);
-  const nvidiaReady = Boolean(environment.NVIDIA_API_KEY?.trim()) &&
+  const groqReady = Boolean(environment.GROQ_API_KEY?.trim()) && environment.GROQ_FREE_PLAN_CONFIRMED === "true";
+  const geminiReady = Boolean(environment.GEMINI_API_KEY?.trim()) && environment.GEMINI_FREE_TIER_CONFIRMED === "true" && geminiQuotaConfigured(environment);
+  const nvidiaReady = Boolean(environment.NVIDIA_API_KEY?.trim()) && environment.NVIDIA_FREE_TRIAL_CONFIRMED === "true" &&
     environment.NVIDIA_INTERNAL_EVALUATION_ENABLED === "true" &&
     request.isAuthorizedInternalOwner && request.singleOwnerInternalDeployment;
-  const cloudflareReady = Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
+  const cloudflareReady = environment.CLOUDFLARE_FREE_PLAN_CONFIRMED === "true" && Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
     Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
 
   const groqModel = request.tier === "small"
