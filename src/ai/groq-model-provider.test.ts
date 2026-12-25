@@ -9,7 +9,7 @@ import {
 
 describe("Groq free hosted agent model provider", () => {
   it("uses the fixed Groq endpoint and reviewed model with a conservative context", () => {
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" });
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" });
 
     expect(selection.model.provider).toBe("groq.chat");
     expect(selection.model.modelId).toBe(GROQ_AGENT_MODEL_ID);
@@ -18,9 +18,9 @@ describe("Groq free hosted agent model provider", () => {
   });
 
   it("fails closed when the server-side API key is missing or malformed", () => {
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", {})).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "bad\nkey" })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_FREE_PLAN_CONFIRMED: "true" })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "  ", GROQ_FREE_PLAN_CONFIRMED: "true" })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "bad\nkey", GROQ_FREE_PLAN_CONFIRMED: "true" })).toThrow("GROQ_API_KEY");
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
@@ -36,7 +36,7 @@ describe("Groq free hosted agent model provider", () => {
       ),
     );
     const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" }, fetch, reserve, vi.fn(async () => undefined));
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
 
     const result = streamText({
       model: selection.model,
@@ -100,7 +100,7 @@ describe("Groq free hosted agent model provider", () => {
       },
     );
     const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" }, fetch, reserve, vi.fn(async () => undefined));
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
 
     const result = await generateText({
