@@ -48,3 +48,9 @@ export function isFreeAgentModel(value: unknown): value is FreeAgentModelId {
 export function getAgentModelLabel(value: string): string {
   return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? PROVIDER_POOL_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
 }
+
+export function getAgentModelDisclosure(value: string): string | undefined {
+  return FREE_AGENT_MODELS.find((model) => model.id === value)?.description ??
+    GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.description ??
+    PROVIDER_POOL_MODELS.find((model) => model.id === value)?.description;
+}
