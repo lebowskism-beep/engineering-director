@@ -61,7 +61,7 @@ export async function resolveAgentModelSelection(
       : "sensitive";
     const selection = createProviderPoolModelSelection({
       taskStepId: turnId,
-      tier: inferAgentTaskTier(ctx.turn?.input),
+      tier: preferredNvidiaModelId ? "reasoning" : inferAgentTaskTier(ctx.turn?.input),
       dataClassification,
       isAuthorizedInternalOwner,
       singleOwnerInternalDeployment,
