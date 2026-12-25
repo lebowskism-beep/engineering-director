@@ -38,8 +38,7 @@ export async function reserveProviderQuota(
     throw new Error("A stable SHA-256 task-step idempotency key is required; inference is blocked.");
   }
   if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0 ||
-      !Number.isSafeInteger(estimatedNeurons) || estimatedNeurons < 0 ||
-      (estimatedTokens === 0 && estimatedNeurons === 0)) {
+      !Number.isSafeInteger(estimatedNeurons) || estimatedNeurons < 0) {
     throw new Error("Provider quota estimate is invalid; inference is blocked.");
   }
   if (policy.tokensPerMinute !== undefined && estimatedTokens > policy.tokensPerMinute) {
