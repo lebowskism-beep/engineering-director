@@ -7,6 +7,7 @@ import {
   createTaskStepSpec,
   selectTaskModel,
   planRateLimitFallback,
+  retryAfterToCooldownUntil,
   type CodingBenchmarkEvidence,
   type TaskRoutingCandidate,
 } from "./task-routing-policy.js";
@@ -182,7 +183,7 @@ describe("per-step evidence-gated model routing", () => {
   });
 
   it("plans rate-limit fallback at the checkpoint without replaying completed side effects", () => {
-    const fallback = candidate("fallback-model", { provider: "cloudflare", family: "qwen-cloudflare" });
+    const fallback = candidate("fallback-model", { provider: "cloudflare", family: "qwen-cloudflare", benchmark: benchmark("fallback-model", "qwen-cloudflare") });
     const limited = candidate("limited-model", { cooldownUntil: new Date(Date.now() + 60_000).toISOString() });
     const cooldownUntil = new Date(Date.now() + 60_000).toISOString();
     const plan = planRateLimitFallback({
@@ -229,6 +230,23 @@ describe("per-step evidence-gated model routing", () => {
     expect(plan.reason).toBe("fallback-cap");
     expect(plan.completedSideEffectKeys).toEqual(["write:workspace-file"]);
     expect(plan.resumeCheckpointId).toBe(step.checkpointId);
+  });
+
+
+  it("rejects benchmark evidence for a different model or model family", () => {
+    const mismatched = candidate("actual-model", {
+      benchmark: benchmark("other-model", "nvidia"),
+    });
+    const result = selectTaskModel({ step, candidates: [mismatched] });
+    expect(result.status).toBe("stopped");
+    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-model-or-family-mismatch");
+  });
+
+  it("converts Retry-After seconds or HTTP dates into a bounded cooldown timestamp", () => {
+    const now = Date.parse("2026-12-25T12:00:00.000Z");
+    expect(retryAfterToCooldownUntil("45", now)).toBe("2026-12-25T12:00:45.000Z");
+    expect(retryAfterToCooldownUntil("invalid", now)).toBeUndefined();
+    expect(retryAfterToCooldownUntil("30", now - 60_000)).toBe("2026-12-25T11:59:30.000Z");
   });
 
   it("rejects safety-specialized models from general coding", () => {
