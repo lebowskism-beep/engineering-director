@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  withDatabaseTransactionContext: vi.fn(async (_context: unknown, work: (client: object) => Promise<unknown>) => work({})),
+  withWorkerDatabaseTransaction: vi.fn(async (work: (client: object) => Promise<unknown>) => work({})),
   createSpritesExecProcessAdapter: vi.fn(),
   createNodeSpritesWebSocketFactory: vi.fn(),
   createSpritesWebSocketConnector: vi.fn(),
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../src/db/transaction.js", () => ({
-  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
+  withWorkerDatabaseTransaction: mocks.withWorkerDatabaseTransaction,
 }));
 vi.mock("../../../../src/sandbox/sprites/exec-process-adapter.js", () => ({
   createSpritesExecProcessAdapter: mocks.createSpritesExecProcessAdapter,
@@ -83,6 +83,7 @@ describe("Sprites termination reconciliation endpoint", () => {
       token: spritesToken,
       webSocketFactory: "websocket-factory",
     });
+    expect(mocks.withWorkerDatabaseTransaction).not.toHaveBeenCalled();
     expect(mocks.createSpritesExecProcessAdapter).toHaveBeenCalledWith(expect.objectContaining({
       connector: "connector",
       withTransaction: expect.any(Function),

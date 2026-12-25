@@ -1,6 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { DatabaseTransactionClient } from "../../../../src/db/transaction.js";
-import { withDatabaseTransactionContext } from "../../../../src/db/transaction.js";
+import { withWorkerDatabaseTransaction } from "../../../../src/db/transaction.js";
 import { createSpritesExecProcessAdapter } from "../../../../src/sandbox/sprites/exec-process-adapter.js";
 import {
   createNodeSpritesWebSocketFactory,
@@ -69,10 +69,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     const withServiceTransaction = <T>(
       work: (client: DatabaseTransactionClient) => Promise<T>,
-    ) => withDatabaseTransactionContext(
-      { kind: "service", service: "sprites-termination-reconciler" },
-      work,
-    );
+    ) => withWorkerDatabaseTransaction(work);
     const adapter = createSpritesExecProcessAdapter({
       connector,
       withTransaction: withServiceTransaction,
