@@ -12,7 +12,7 @@ import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/ten
 import { registerAgentSession } from "../../src/db/agent-sessions.js";
 import { finishActiveSpritesExecsForSession } from "../../src/db/sprites-exec-registry.js";
 import type { SpritesExecIdentity } from "../../src/db/sprites-exec-registry.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import {
   createSpritesExecProcessAdapter,
   SpritesExecAdapterError,
@@ -174,7 +174,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
   if (!token || token.length > 8192) {
     throw new Error("SPRITES_API_TOKEN is required to enable the Sprites session sandbox.");
   }
-  const withTransaction = dependencies.withTransaction ?? withDatabaseTransaction;
+  const workerId = dependencies.workerId ?? randomUUID();
   const controlPlane = dependencies.controlPlane ??
     createSecureSpriteControlPlane({ token, fetch: dependencies.fetch });
   const connector = createSpritesWebSocketConnector({
@@ -182,14 +182,27 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     fetch: dependencies.fetch,
     webSocketFactory: createNodeSpritesWebSocketFactory(),
   });
-  const adapter = dependencies.execAdapter ?? createSpritesExecProcessAdapter({
-    connector,
-    withTransaction,
-    workerId: dependencies.workerId ?? randomUUID(),
-  });
+  function adapterFor(caller: WorkspaceCaller) {
+    if (dependencies.execAdapter) return dependencies.execAdapter;
+    const withTransaction: SpritesExecTransactionRunner = <T>(
+      work: (client: import("../../src/db/transaction.js").DatabaseTransactionClient) => Promise<T>,
+    ) => dependencies.withTransaction
+      ? dependencies.withTransaction(work)
+      : withAuthenticatedWorkspaceTransaction(
+          {
+            userSubject: caller.userSubject,
+            tenantId: caller.tenantId,
+            workspaceId: caller.workspaceId,
+          },
+          (client) => work(client),
+        );
+    return createSpritesExecProcessAdapter({ connector, withTransaction, workerId });
+  }
   const resolveCaller = dependencies.resolveCaller ?? defaultResolveCaller;
   const registerSession = dependencies.registerSession ?? (async (caller, eveSessionId) => {
-    await withTransaction((client) => registerAgentSession(client, {
+    await withAuthenticatedWorkspaceTransaction(
+      { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+      (client) => registerAgentSession(client, {
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
       userSubject: caller.userSubject,
@@ -197,8 +210,18 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       tenantPrincipalId: caller.principalId,
     }));
   });
-  const finishSessionProcesses = dependencies.finishSessionProcesses ?? (async (input) =>
-    withTransaction((client) => finishActiveSpritesExecsForSession(client, input)));
+  async function finishSessionProcessesForCaller(
+    caller: WorkspaceCaller,
+    input: Parameters<typeof finishActiveSpritesExecsForSession>[1],
+  ): Promise<number> {
+    if (dependencies.finishSessionProcesses) {
+      return dependencies.finishSessionProcesses(input);
+    }
+    return withAuthenticatedWorkspaceTransaction(
+      { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+      (client) => finishActiveSpritesExecsForSession(client, input),
+    );
+  }
 
   function processIdentity(
     ctx: SandboxSessionContext,
@@ -224,7 +247,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     workingDirectory: string,
     signal?: AbortSignal,
   ): Promise<void> {
-    const process = await adapter.spawn({
+    const process = await adapterFor(caller).spawn({
       identity: processIdentity(ctx, caller, sprite),
       command,
       workingDirectory,
@@ -245,6 +268,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     caller: WorkspaceCaller,
     sprite: ManagedSprite,
   ) {
+    const adapter = adapterFor(caller);
     const filesystem = createSpritesFilesystem({
       workspaceRoot: SPRITES_WORKSPACE_ROOT,
       spawn: (command, options) => adapter.spawn({
@@ -423,7 +447,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       // Fence durable process records before stopping remote compute. If the
       // provider call is delayed or fails, no worker can claim new work.
       if (state) {
-        await finishSessionProcesses({
+        await finishSessionProcessesForCaller(caller, {
           tenantId: state.tenantId,
           eveSessionId: state.eveSessionId,
           spriteId: state.spriteId,
