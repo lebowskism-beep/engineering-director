@@ -1,6 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FreeAgentModelId } from "./model-catalog.js";
-import { reserveGroqQuota, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
+import { reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
 
 export interface GroqAgentModelEnvironment {
   GROQ_API_KEY?: string;
@@ -14,7 +14,7 @@ export interface GroqAgentModelSelection {
 export const GROQ_AGENT_MODEL_ID = "openai/gpt-oss-120b" as const;
 export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
 export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 1_024;
-export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<unknown>;
+export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<GroqQuotaReservation>;
 
 function processEnvironment(): GroqAgentModelEnvironment {
   return { GROQ_API_KEY: process.env.GROQ_API_KEY };
