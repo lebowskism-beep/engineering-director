@@ -1,7 +1,7 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction";
 import type { DatabaseTransactionClient } from "../../../../../../../src/db/transaction";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../../../../src/web/tenant-context";
+import { TenantSelectionError } from "../../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const DEFAULT_LIMIT = 30;
@@ -77,7 +77,7 @@ export async function GET(
       userSubject: identity.userSubject,
       tenantId: request.headers.get(TENANT_HEADER),
       workspaceId,
-    }, async (client: DatabaseTransactionClient) => {
+    }, async (client: DatabaseTransactionClient, access) => {
       const orchestration = await client.query(
         `SELECT id
          FROM app.agent_orchestrations
@@ -85,7 +85,7 @@ export async function GET(
            AND workspace_id = $2::uuid
            AND id = $3::uuid
          LIMIT 1`,
-        [membership.tenantId, workspaceId, orchestrationId],
+        [access.tenantId, workspaceId, orchestrationId],
       );
       if (orchestration.rowCount !== 1) return { kind: "not-found" as const };
 
@@ -108,7 +108,7 @@ export async function GET(
            AND ($4::bigint IS NULL OR id > $4::bigint)
          ORDER BY id ASC
          LIMIT $5`,
-        [membership.tenantId, workspaceId, orchestrationId, after, limit + 1],
+        [access.tenantId, workspaceId, orchestrationId, after, limit + 1],
       );
       const hasMore = events.rows.length > limit;
       const page = events.rows.slice(0, limit).map((value) => {
