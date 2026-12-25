@@ -62,19 +62,19 @@ describe("direct free provider adapters", () => {
 
   it("uses Cloudflare's direct account endpoint and UTC Neuron budget", () => {
     const selection = createFreeProviderModelSelection(
-      "@cf/meta/llama-3.2-1b-instruct",
+      "@cf/google/gemma-4-26b-a4b-it",
       taskStepId,
       { dataClassification: "public", isAuthorizedInternalOwner: false, singleOwnerInternalDeployment: false },
       { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "test-cloudflare-token" },
     );
     expect(selection.provider).toBe("cloudflare");
-    expect(selection.model.modelId).toBe("@cf/meta/llama-3.2-1b-instruct");
+    expect(selection.model.modelId).toBe("@cf/google/gemma-4-26b-a4b-it");
     expect(selection.disclosure).toContain("10,000 Neurons/day");
   });
 
   it("rejects invalid task-step identities before creating a provider", () => {
     expect(() => createFreeProviderModelSelection(
-      "@cf/meta/llama-3.2-1b-instruct",
+      "@cf/google/gemma-4-26b-a4b-it",
       "short",
       { dataClassification: "public", isAuthorizedInternalOwner: false, singleOwnerInternalDeployment: false },
       { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId, CLOUDFLARE_API_TOKEN: "token" },
