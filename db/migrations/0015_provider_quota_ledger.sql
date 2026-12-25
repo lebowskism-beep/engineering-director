@@ -249,7 +249,9 @@ GRANT EXECUTE ON FUNCTION app.reserve_provider_quota(text, text, text, text, int
 GRANT EXECUTE ON FUNCTION app.update_provider_quota_reservation(uuid, text, text) TO ed_runtime;
 
 RESET ROLE;
+SET ROLE ed_table_owner;
 REVOKE CREATE ON SCHEMA app FROM ed_table_owner, ed_function_owner, PUBLIC, ed_runtime;
+RESET ROLE;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0015_provider_quota_ledger')
