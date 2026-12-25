@@ -19,16 +19,16 @@ const geminiEnvironment = {
 };
 
 describe("provider pool runtime", () => {
-  it("selects the workhorse Gemini Flash-Lite when the verified free tier is configured", () => {
+  it("selects GLM-5.3-Flash for workhorse tasks through internal NIM trial", () => {
     const selection = createProviderPoolModelSelection({
       taskStepId,
       tier: "workhorse",
       ...access,
       requiresToolCalling: true,
-    }, geminiEnvironment);
-    expect(selection.provider).toBe("gemini");
-    expect(selection.modelId).toBe("gemini-3.5-flash-lite");
-    expect(selection.disclosure).toContain("improve Google products");
+    }, { NVIDIA_API_KEY: "nvidia-test-key", NVIDIA_FREE_TRIAL_CONFIRMED: "true", NVIDIA_INTERNAL_EVALUATION_ENABLED: "true" });
+    expect(selection.provider).toBe("nvidia-nim");
+    expect(selection.modelId).toBe("z-ai/glm-5.3-flash");
+    expect(selection.disclosure).toContain("internal testing/evaluation only");
   });
 
   it("keeps sensitive code on Groq even when Gemini is configured", () => {
@@ -59,7 +59,7 @@ describe("provider pool runtime", () => {
     expect(selection.disclosure).toContain("internal testing/evaluation only");
   });
 
-  it("removes NVIDIA when the app is no longer single-owner", () => {
+  it("removes NVIDIA when the app is no longer single-owner and uses Cloudflare Qwen", () => {
     const selection = createProviderPoolModelSelection({
       taskStepId,
       tier: "reasoning",
@@ -72,7 +72,7 @@ describe("provider pool runtime", () => {
       NVIDIA_INTERNAL_EVALUATION_ENABLED: "true",
       ...geminiEnvironment,
     });
-    expect(selection.provider).toBe("gemini");
+    expect(selection.provider).toBe("cloudflare");
   });
 
   it("uses Cloudflare Qwen 3.8 for small tasks including tool calling", () => {
