@@ -1,4 +1,4 @@
-import { DEFAULT_AGENT_MODEL, isFreeAgentModel } from "../../src/ai/model-catalog.js";
+import { isFreeAgentModel } from "../../src/ai/model-catalog.js";
 import { createDirectAgentModelSelection, resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
@@ -40,7 +40,7 @@ export async function resolveAgentModelSelection(
     return { model: SCRIPTED_MODEL, modelContextWindowTokens: 1_000_000 };
   }
   const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
-  const preferredGroqModel = isFreeAgentModel(selectedModel) ? selectedModel : DEFAULT_AGENT_MODEL;
+  const preferredGroqModel = isFreeAgentModel(selectedModel) ? selectedModel : undefined;
   const routingMode = resolveAgentModelRoutingMode();
   if (routingMode === "local") return createVerifiedLocalAgentModelSelection();
   if (routingMode === "pool") {
@@ -80,6 +80,7 @@ export async function resolveAgentModelSelection(
     };
   }
   if (routingMode === "groq") {
+    if (!preferredGroqModel) throw new Error("Groq routing requires an explicit model selection; no model is the default.");
     const taskStepId = ctx.turn?.id;
     if (typeof taskStepId !== "string" || taskStepId.length < 8 || taskStepId.length > 200) {
       throw new Error("Free provider routing requires the durable Eve turn ID for idempotent request checkpointing.");
