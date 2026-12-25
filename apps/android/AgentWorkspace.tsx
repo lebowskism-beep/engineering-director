@@ -467,7 +467,15 @@ export function AgentWorkspace(props: Props) {
           .catch(() => {
             setError("The previous voice transcript draft could not be cleared from this device.");
           });
-        await props.storage.setItemAsync(activeSessionStorageKey, session.id);
+        try {
+          await props.storage.setItemAsync(activeSessionStorageKey, session.id);
+        } catch (caught) {
+          // Session creation already succeeded. Do not abandon its live delivery just
+          // because this device could not persist the pointer for a future restart.
+          setError(caught instanceof Error
+            ? `The agent session was created, but could not be saved on this device: ${caught.message}`
+            : "The agent session was created, but could not be saved on this device. Keep this screen open to continue.");
+        }
       }
       setStatus("Agent is working…");
       const result = await consume(response, onProgress);
