@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../src/security/read-bounded-request-text.js";
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
 import {
   createTenantForUser,
@@ -113,9 +117,14 @@ export async function POST(request: Request): Promise<Response> {
   if (auth.response) return auth.response;
 
   let body: unknown = null;
-  const raw = await request.text();
-  if (raw.length > 2048) {
-    return privateJson({ error: "The request is too large." }, { status: 413 });
+  let raw: string;
+  try {
+    raw = await readBoundedRequestText(request, 2048);
+  } catch (error) {
+    return privateJson(
+      { error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." },
+      { status: error instanceof RequestBodyTooLargeError ? 413 : 400 },
+    );
   }
   if (raw.length > 0) {
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
