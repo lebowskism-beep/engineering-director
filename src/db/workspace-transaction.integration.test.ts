@@ -28,11 +28,14 @@ integration("authenticated workspace transaction PostgreSQL integration", () => 
     }),
   };
 
+  const signContext = (context: DatabaseIdentityContext) =>
+    signDatabaseIdentityContext(context, { env: signingEnv });
+
   const runContextTransaction = async <T>(
     context: DatabaseIdentityContext,
     work: (client: DatabaseTransactionClient) => Promise<T>,
   ): Promise<T> => {
-    const signed = signDatabaseIdentityContext(context, { env: signingEnv });
+    const signed = signContext(context);
     const client = await pool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
@@ -55,7 +58,7 @@ integration("authenticated workspace transaction PostgreSQL integration", () => 
   const withWorkspace = createDatabaseWorkspaceTransactionRunner(
     runContextTransaction,
     findWorkspaceAccess,
-    setDatabaseTransactionIdentityContext,
+    (client, context) => setDatabaseTransactionIdentityContext(client, context, signContext),
     resolveActiveTenantForUser,
   );
 
