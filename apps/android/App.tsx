@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Pressable,
   TextInput,
   ScrollView,
@@ -443,7 +444,8 @@ function AppContent() {
           </View>
           <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
         </View>
-        <View style={styles.chatBody}>
+        <KeyboardAvoidingView style={styles.chatKeyboardArea} behavior="height">
+          <View style={styles.chatBody}>
           <AgentWorkspace
             key={`${selectedTenant.tenantId}:${selectedWorkspace.workspaceId}`}
             baseUrl={apiBaseUrl}
@@ -453,7 +455,8 @@ function AppContent() {
             fetch={expoFetchWithoutBrotli}
             storage={mobileChatStorage}
           />
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -598,7 +601,8 @@ const styles = StyleSheet.create({
   chatTopbarCopy: { flex: 1, minWidth: 0 },
   chatTopbarTitle: { color: "#26333E", fontFamily: "sans-serif-condensed", fontSize: 17, fontWeight: "900", letterSpacing: 1.1 },
   chatTopbarSubtitle: { color: "#77848F", fontSize: 10, marginTop: 3 },
-  chatBody: { flex: 1, padding: 10 },
+  chatKeyboardArea: { flex: 1, minHeight: 0 },
+  chatBody: { flex: 1, minHeight: 0, padding: 10 },
   content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
   mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#0B0D11", borderWidth: 1, borderColor: "#9FE870", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
