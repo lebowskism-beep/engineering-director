@@ -123,8 +123,8 @@ jobs:
           done
           echo "Adobe S3Mock did not become healthy."
           exit 1
-      - name: Verify S3-compatible workspace storage against Adobe S3Mock
-        run: S3MOCK_INTEGRATION=1 S3MOCK_ENDPOINT=http://127.0.0.1:9090 pnpm exec vitest run src/storage/neon-object-storage.integration.test.ts
+      - name: Verify provider-neutral workspace storage against Adobe S3Mock
+        run: S3MOCK_INTEGRATION=1 S3MOCK_ENDPOINT=http://127.0.0.1:9090 pnpm exec vitest run src/storage/s3-compatible-object-storage.integration.test.ts
       - name: Install pinned OpenCode CLI for non-billable protocol smoke test
         run: npm install --global @opencode/cli@2.6.7
       - name: Verify OpenCode CLI against a local mock Qwen endpoint
