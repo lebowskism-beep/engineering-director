@@ -2,13 +2,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAgentModelRoutingMode } from "./direct-models.js";
 const mocks = vi.hoisted(() => ({
   createGroqAgentModelSelection: vi.fn((modelId: string, taskId: string) => ({ model: { modelId, taskId } as never, modelContextWindowTokens: 6_000 })),
+  createProviderPoolModelSelection: vi.fn((request: Record<string, unknown>) => ({
+    provider: "groq",
+    modelId: "openai/gpt-oss-120b",
+    model: { request } as never,
+    modelContextWindowTokens: 6_000,
+    disclosure: "Groq free plan",
+    fallbackIndex: 0,
+  })),
 }));
 vi.mock("../../src/ai/groq-model-provider.js", () => ({ createGroqAgentModelSelection: mocks.createGroqAgentModelSelection }));
+vi.mock("../../src/ai/provider-pool-runtime.js", () => ({ createProviderPoolModelSelection: mocks.createProviderPoolModelSelection }));
 vi.mock("./mock-model.js", () => ({ MOCK_MODELS: false, SCRIPTED_MODEL: {} }));
 import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
 
 describe("hosted and paid model routing", () => {
-  afterEach(() => { vi.unstubAllEnvs(); mocks.createGroqAgentModelSelection.mockClear(); });
+  afterEach(() => { vi.unstubAllEnvs(); mocks.createGroqAgentModelSelection.mockClear(); mocks.createProviderPoolModelSelection.mockClear(); });
   it.each(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])(
     "routes %s to the direct Groq provider", async (modelId) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
@@ -29,6 +38,55 @@ describe("hosted and paid model routing", () => {
     expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith("openai/gpt-oss-120b", "turn-12345678");
     expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
+  it("selects the provider pool by task tier and authenticated internal-owner context", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    vi.stubEnv("ENGINEERING_PROVIDER_DATA_CLASSIFICATION", "non-sensitive");
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    vi.stubEnv("NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    const result = await resolveAgentModelSelection({
+      session: {
+        auth: {
+          initiator: { attributes: { modelId: "qwen/qwen3.8-27b" } },
+          current: { principalType: "user", principalId: "owner-123" },
+        },
+      },
+      turn: { id: "turn-12345678", input: "Design the architecture and analyze trade-offs." },
+    });
+    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith({
+      taskStepId: "turn-12345678",
+      tier: "reasoning",
+      dataClassification: "non-sensitive",
+      isAuthorizedInternalOwner: true,
+      singleOwnerInternalDeployment: true,
+      requiresToolCalling: true,
+      preferredGroqModelId: "qwen/qwen3.8-27b",
+    });
+    expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
+  });
+
+  it("defaults provider-pool data classification to sensitive and refuses NVIDIA owner status without an authenticated match", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    vi.stubEnv("NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    const result = await resolveAgentModelSelection({
+      session: { auth: { current: { principalType: "user", principalId: "someone-else" } } },
+      turn: { id: "turn-12345678", input: "Implement a small fix." },
+    });
+    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith(expect.objectContaining({
+      tier: "workhorse",
+      dataClassification: "sensitive",
+      isAuthorizedInternalOwner: false,
+      singleOwnerInternalDeployment: false,
+    }));
+    expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
+  });
+
+  it("requires a durable Eve turn ID before provider-pool routing", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    await expect(resolveAgentModelSelection({ session: { auth: {} }, turn: null }))
+      .rejects.toThrow("durable Eve turn ID");
+    expect(mocks.createProviderPoolModelSelection).not.toHaveBeenCalled();
+  });
+
   it.each(["direct", "gateway"])("rejects %s routing while paid entitlement is unavailable", async (routingMode) => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
     await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } } }))
