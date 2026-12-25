@@ -14,7 +14,7 @@ export interface GroqAgentModelSelection {
   readonly modelContextWindowTokens: number;
 }
 
-export const GROQ_AGENT_MODEL_ID = "openai/gpt-oss-120b" as const;
+export const GROQ_FALLBACK_MODEL_ID = "openai/gpt-oss-120b" as const;
 export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
 export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 1_024;
 export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<GroqQuotaReservation>;
