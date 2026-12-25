@@ -63,6 +63,8 @@ jobs:
         run: pnpm exec bootstrap
         env:
           WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
+      - name: Verify tenant migration with restricted non-superuser identity
+        run: bash scripts/test-restricted-tenant-migration.sh
       - name: Apply and verify application schema migrations 0001-0014
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
@@ -92,8 +94,6 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0009_sprites_exec_termination_outbox.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0010_project_intelligence_recursive_learning.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0011_orchestration_task_leases.test.sql
-      - name: Verify tenant migration with restricted non-superuser identity
-        run: bash scripts/test-restricted-tenant-migration.sh
       - name: Prove signed tenant context and forced RLS on disposable Postgres
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/tenant_context_isolation_proof.test.sql
       - name: Verify concurrent tenant output quota reservations
