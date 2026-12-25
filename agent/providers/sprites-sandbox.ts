@@ -471,7 +471,7 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
       // Fence durable process records before deleting remote compute. This
       // makes teardown safe even if provider deletion is delayed or retried.
       if (state) {
-        await finishSessionProcesses({
+        await finishSessionProcessesForCaller(caller, {
           tenantId: state.tenantId,
           eveSessionId: state.eveSessionId,
           spriteId: state.spriteId,

@@ -148,7 +148,7 @@ describe("workspace snapshot storage saga", () => {
     };
     const dependencies: WorkspaceSnapshotServiceDependencies = {
       ...missing.dependencies,
-      withTransaction: async (work) => work(dbClient as never),
+      withTransaction: async (_scope, work) => work(dbClient as never),
     };
     missing.getArchive.mockResolvedValue(null);
     await expect(loadLatestWorkspaceSnapshotForRestore({
