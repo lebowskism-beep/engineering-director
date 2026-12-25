@@ -298,12 +298,47 @@ BEGIN
   FROM app.workspaces AS workspace
   WHERE workspace.tenant_id = target_tenant
     AND workspace.id = target_workspace
+    AND workspace.status = 'active'
+  FOR SHARE;
+  RETURN COALESCE(active_workspace, false);
+EXCEPTION WHEN OTHERS THEN
+  RETURN false;
+END;
+$function$;
+
+-- Archive-purpose contexts may read quarantined workspace data to verify
+-- that no durable work remains, but cannot write child records.
+CREATE OR REPLACE FUNCTION app_private.context_allows_workspace_read(
+  target_tenant uuid,
+  target_workspace uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, app_private, pg_temp
+AS $function$
+DECLARE claims jsonb; allowed boolean;
+BEGIN
+  claims := app_private.verified_context();
+  IF claims IS NULL
+     OR claims->>'kind' <> 'tenant'
+     OR claims->>'tenant' <> target_tenant::text
+     OR claims->>'workspace' IS NULL
+     OR claims->>'workspace' <> target_workspace::text
+     OR NOT app_private.context_has_active_membership(target_tenant, claims->>'sub') THEN
+    RETURN false;
+  END IF;
+
+  SELECT true INTO allowed
+  FROM app.workspaces AS workspace
+  WHERE workspace.tenant_id = target_tenant
+    AND workspace.id = target_workspace
     AND (
       workspace.status = 'active'
       OR (workspace.status = 'quarantined' AND claims->>'purpose' = 'archive')
     )
   FOR SHARE;
-  RETURN COALESCE(active_workspace, false);
+  RETURN COALESCE(allowed, false);
 EXCEPTION WHEN OTHERS THEN
   RETURN false;
 END;
@@ -565,6 +600,7 @@ ALTER FUNCTION app_private.context_has_active_membership(uuid, text) OWNER TO ed
 ALTER FUNCTION app_private.context_allows_tenant(uuid) OWNER TO ed_context_verifier;
 ALTER FUNCTION app_private.context_allows_tenant_directory(uuid) OWNER TO ed_context_verifier;
 ALTER FUNCTION app_private.context_allows_workspace(uuid, uuid) OWNER TO ed_context_verifier;
+ALTER FUNCTION app_private.context_allows_workspace_read(uuid, uuid) OWNER TO ed_context_verifier;
 ALTER FUNCTION app_private.context_allows_workspace_directory(uuid, uuid) OWNER TO ed_context_verifier;
 ALTER FUNCTION app_private.context_allows_workspace_insert(uuid, uuid) OWNER TO ed_context_verifier;
 ALTER FUNCTION app_private.context_allows_workspace_update(uuid, uuid) OWNER TO ed_context_verifier;
@@ -582,6 +618,7 @@ REVOKE ALL ON FUNCTION app_private.context_has_active_membership(uuid, text) FRO
 REVOKE ALL ON FUNCTION app_private.context_allows_tenant(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.context_allows_tenant_directory(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.context_allows_workspace(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app_private.context_allows_workspace_read(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.context_allows_workspace_directory(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.context_allows_workspace_insert(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.context_allows_workspace_update(uuid, uuid) FROM PUBLIC;
@@ -599,6 +636,7 @@ GRANT EXECUTE ON FUNCTION app_private.context_has_active_membership(uuid, text) 
 GRANT EXECUTE ON FUNCTION app_private.context_allows_tenant(uuid) TO ed_runtime;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_tenant_directory(uuid) TO ed_runtime;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace(uuid, uuid) TO ed_runtime;
+GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace_read(uuid, uuid) TO ed_runtime;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace_directory(uuid, uuid) TO ed_runtime;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace_insert(uuid, uuid) TO ed_runtime;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace_update(uuid, uuid) TO ed_runtime;
@@ -806,7 +844,19 @@ BEGIN
   ]
   LOOP
     EXECUTE format(
-      'CREATE POLICY ed_runtime_workspace_scope ON app.%I FOR ALL TO ed_runtime USING (app_private.context_allows_workspace(tenant_id, workspace_id)) WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id))',
+      'CREATE POLICY ed_runtime_workspace_read ON app.%I FOR SELECT TO ed_runtime USING (app_private.context_allows_workspace_read(tenant_id, workspace_id))',
+      table_name
+    );
+    EXECUTE format(
+      'CREATE POLICY ed_runtime_workspace_insert ON app.%I FOR INSERT TO ed_runtime WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id))',
+      table_name
+    );
+    EXECUTE format(
+      'CREATE POLICY ed_runtime_workspace_update ON app.%I FOR UPDATE TO ed_runtime USING (app_private.context_allows_workspace(tenant_id, workspace_id)) WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id))',
+      table_name
+    );
+    EXECUTE format(
+      'CREATE POLICY ed_runtime_workspace_delete ON app.%I FOR DELETE TO ed_runtime USING (app_private.context_allows_workspace(tenant_id, workspace_id))',
       table_name
     );
   END LOOP;
@@ -821,11 +871,23 @@ CREATE POLICY ed_runtime_workspaces_insert ON app.workspaces
   WITH CHECK (app_private.context_allows_workspace_insert(tenant_id, id));
 CREATE POLICY ed_runtime_workspaces_update ON app.workspaces
   FOR UPDATE TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, id))
+  USING (app_private.context_allows_workspace_read(tenant_id, id))
   WITH CHECK (app_private.context_allows_workspace_update(tenant_id, id));
 
-CREATE POLICY ed_runtime_agent_sessions ON app.agent_sessions
-  FOR ALL TO ed_runtime
+CREATE POLICY ed_runtime_agent_sessions_read ON app.agent_sessions
+  FOR SELECT TO ed_runtime
+  USING (
+    app_private.context_allows_workspace_read(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(created_by_subject)
+  );
+CREATE POLICY ed_runtime_agent_sessions_insert ON app.agent_sessions
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(created_by_subject)
+  );
+CREATE POLICY ed_runtime_agent_sessions_update ON app.agent_sessions
+  FOR UPDATE TO ed_runtime
   USING (
     app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(created_by_subject)
@@ -834,10 +896,16 @@ CREATE POLICY ed_runtime_agent_sessions ON app.agent_sessions
     app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(created_by_subject)
   );
+CREATE POLICY ed_runtime_agent_sessions_delete ON app.agent_sessions
+  FOR DELETE TO ed_runtime
+  USING (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(created_by_subject)
+  );
 
 CREATE POLICY ed_runtime_audit_events_read ON app.audit_events
   FOR SELECT TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 CREATE POLICY ed_runtime_audit_events_insert ON app.audit_events
   FOR INSERT TO ed_runtime
   WITH CHECK (
@@ -847,7 +915,7 @@ CREATE POLICY ed_runtime_audit_events_insert ON app.audit_events
 
 CREATE POLICY ed_runtime_task_activity_read ON app.agent_task_activity_events
   FOR SELECT TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 
 -- Sprites process data is scoped to the authenticated owner's registered Eve
 -- session. Cross-tenant reconciliation uses a separate outbox-only DB login.
