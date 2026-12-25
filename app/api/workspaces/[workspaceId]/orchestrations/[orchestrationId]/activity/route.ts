@@ -1,6 +1,6 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth";
-import { findWorkspaceAccess } from "../../../../../../../src/db/workspaces";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../../../../src/db/transaction";
+import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction";
+import type { DatabaseTransactionClient } from "../../../../../../../src/db/transaction";
 import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -73,17 +73,11 @@ export async function GET(
   }
 
   try {
-    const result = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client,
-        identity.userSubject,
-        request.headers.get(TENANT_HEADER),
-      );
-      const workspace = await findWorkspaceAccess(
-        client, membership.tenantId, workspaceId, identity.userSubject,
-      );
-      if (!workspace || workspace.status !== "active") return { kind: "not-found" as const };
-
+    const result = await withAuthenticatedWorkspaceTransaction({
+      userSubject: identity.userSubject,
+      tenantId: request.headers.get(TENANT_HEADER),
+      workspaceId,
+    }, async (client: DatabaseTransactionClient) => {
       const orchestration = await client.query(
         `SELECT id
          FROM app.agent_orchestrations
@@ -162,6 +156,9 @@ export async function GET(
       page: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
     });
   } catch (error) {
+    if (error instanceof WorkspaceAccessError) {
+      return privateJson({ error: "The active workspace or orchestration was not found." }, { status: 404 });
+    }
     return tenantErrorResponse(error) ??
       privateJson({ error: "Task activity could not be loaded." }, { status: 503 });
   }

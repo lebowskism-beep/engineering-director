@@ -33,12 +33,14 @@ function harness(access: { tenantId?: string; workspaceId?: string; userSubject?
     events.push(`context:${context.kind}`);
   });
   const work = vi.fn(async () => "protected-result");
+  const resolveTenant = vi.fn(async () => ({ tenantId: scope.tenantId, userSubject: scope.userSubject, role: "member" as const }));
   const withWorkspace = createDatabaseWorkspaceTransactionRunner(
     runner,
     lookup as never,
     install as never,
+    resolveTenant as never,
   );
-  return { client, events, lookup, install, work, withWorkspace };
+  return { client, events, lookup, install, resolveTenant, work, withWorkspace };
 }
 
 describe("authenticated workspace transaction", () => {
@@ -54,6 +56,15 @@ describe("authenticated workspace transaction", () => {
       workspaceId: scope.workspaceId,
     });
     expect(h.work).toHaveBeenCalledWith(h.client, expect.objectContaining({ role: "member", status: "active" }));
+  });
+
+  it("resolves an omitted tenant selection from live memberships before workspace lookup", async () => {
+    const h = harness({ role: "member", status: "active" });
+    const { tenantId: _tenantId, ...scopeWithoutTenant } = scope;
+    await expect(h.withWorkspace(scopeWithoutTenant, h.work)).resolves.toBe("protected-result");
+    expect(h.resolveTenant).toHaveBeenCalledWith(h.client, scope.userSubject);
+    expect(h.lookup).toHaveBeenCalledWith(h.client, scope.tenantId, scope.workspaceId, scope.userSubject);
+    expect(h.events).toEqual(["context:subject", "membership-lookup", "context:tenant"]);
   });
 
   it("does not promote or execute protected work when membership is missing", async () => {

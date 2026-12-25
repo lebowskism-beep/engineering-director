@@ -1,4 +1,5 @@
 import { findWorkspaceAccess, type ActiveWorkspaceAccess } from "./workspaces.js";
+import { resolveActiveTenantForUser } from "../web/tenant-context.js";
 import {
   setDatabaseTransactionIdentityContext,
   withDatabaseTransactionContext,
@@ -10,7 +11,7 @@ import type { DatabaseIdentityContext } from "./signed-context.js";
 export interface AuthenticatedWorkspaceScope {
   /** Verified provider subject obtained by the server-side authentication boundary. */
   userSubject: string;
-  tenantId: string;
+  tenantId?: string | null;
   workspaceId: string;
 }
 
@@ -21,6 +22,14 @@ export type DatabaseContextTransactionRunner = <T>(
 ) => Promise<T>;
 
 export type WorkspaceAccessLookup = typeof findWorkspaceAccess;
+export type WorkspaceTenantResolver = typeof resolveActiveTenantForUser;
+
+export class WorkspaceAccessError extends Error {
+  constructor() {
+    super("An active workspace membership is required for this transaction.");
+    this.name = "WorkspaceAccessError";
+  }
+}
 export type WorkspaceContextInstaller = typeof setDatabaseTransactionIdentityContext;
 
 /**
@@ -37,6 +46,7 @@ export function createDatabaseWorkspaceTransactionRunner(
   runContextTransaction: DatabaseContextTransactionRunner = withDatabaseTransactionContext,
   lookupWorkspaceAccess: WorkspaceAccessLookup = findWorkspaceAccess,
   installIdentityContext: WorkspaceContextInstaller = setDatabaseTransactionIdentityContext,
+  resolveTenant: WorkspaceTenantResolver = resolveActiveTenantForUser,
 ) {
   return async function withAuthenticatedWorkspaceTransaction<T>(
     scope: AuthenticatedWorkspaceScope,
@@ -49,14 +59,17 @@ export function createDatabaseWorkspaceTransactionRunner(
     return runContextTransaction(
       { kind: "subject", userSubject: scope.userSubject },
       async (client) => {
+        const tenantId = scope.tenantId ?? (
+          await resolveTenant(client, scope.userSubject)
+        ).tenantId;
         const access = await lookupWorkspaceAccess(
           client,
-          scope.tenantId,
+          tenantId,
           scope.workspaceId,
           scope.userSubject,
         );
         if (!access || access.status !== "active") {
-          throw new Error("An active workspace membership is required for this transaction.");
+          throw new WorkspaceAccessError();
         }
 
         await installIdentityContext(client, {

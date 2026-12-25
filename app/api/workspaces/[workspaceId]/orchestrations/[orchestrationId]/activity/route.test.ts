@@ -2,23 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
-  findWorkspaceAccess: vi.fn(),
-  resolveActiveTenantForUser: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withAuthenticatedWorkspaceTransaction: vi.fn(),
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
   query: vi.fn(),
 }));
 
 vi.mock("../../../../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
-vi.mock("../../../../../../../src/db/workspaces", () => ({
-  findWorkspaceAccess: mocks.findWorkspaceAccess,
-}));
-vi.mock("../../../../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+vi.mock("../../../../../../../src/db/workspace-transaction", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: mocks.WorkspaceAccessError,
 }));
 vi.mock("../../../../../../../src/web/tenant-context", () => ({
-  resolveActiveTenantForUser: mocks.resolveActiveTenantForUser,
   TenantSelectionError: class TenantSelectionError extends Error {
     code: string;
     constructor(code: string, message: string) { super(message); this.code = code; }
@@ -44,8 +40,6 @@ describe("GET orchestration task activity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.resolveActiveTenantForUser.mockResolvedValue({ tenantId, userSubject, role: "viewer" });
-    mocks.findWorkspaceAccess.mockResolvedValue({ tenantId, workspaceId, userSubject, role: "viewer", status: "active" });
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM app.agent_orchestrations")) return { rows: [{ id: orchestrationId }], rowCount: 1 };
       return { rows: [{
@@ -55,8 +49,8 @@ describe("GET orchestration task activity", () => {
         details: { role: "developer", attempt: 1 }, occurredAt: "2026-12-24T12:00:00.000Z",
       }], rowCount: 1 };
     });
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => Promise<unknown>) =>
-      work({ query: mocks.query }),
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
     );
   });
 
@@ -73,13 +67,16 @@ describe("GET orchestration task activity", () => {
     expect(mocks.query.mock.calls[1]?.[0]).toContain("workspace_id = $2::uuid");
     expect(mocks.query.mock.calls[1]?.[0]).toContain("orchestration_id = $3::uuid");
     expect(mocks.query.mock.calls[1]?.[1]).toEqual([tenantId, workspaceId, orchestrationId, null, 31]);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      { userSubject, tenantId, workspaceId }, expect.any(Function),
+    );
   });
 
   it("rejects unauthenticated requests before database access", async () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await GET(makeRequest(), context);
     expect(response.status).toBe(401);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
   });
 
   it("rejects cross-origin cookie requests", async () => {
@@ -89,14 +86,14 @@ describe("GET orchestration task activity", () => {
   });
 
   it("does not expose events for a workspace outside the caller's active membership", async () => {
-    mocks.findWorkspaceAccess.mockResolvedValue(null);
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(new mocks.WorkspaceAccessError());
     const response = await GET(makeRequest(), context);
     expect(response.status).toBe(404);
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
   it("requires an active workspace before returning history", async () => {
-    mocks.findWorkspaceAccess.mockResolvedValue({ tenantId, workspaceId, userSubject, role: "owner", status: "archived" });
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(new mocks.WorkspaceAccessError());
     const response = await GET(makeRequest(), context);
     expect(response.status).toBe(404);
     expect(mocks.query).not.toHaveBeenCalled();
@@ -106,7 +103,7 @@ describe("GET orchestration task activity", () => {
     expect((await GET(makeRequest("?after=-1"), context)).status).toBe(400);
     expect((await GET(makeRequest("?after=9223372036854775808"), context)).status).toBe(400);
     expect((await GET(makeRequest("?limit=51"), context)).status).toBe(400);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
   });
 
   it("accepts the maximum signed PostgreSQL bigint cursor", async () => {
