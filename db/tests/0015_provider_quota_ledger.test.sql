@@ -211,13 +211,13 @@ DECLARE
 BEGIN
   FOR i IN 1..10 LOOP
     PERFORM * FROM app.reserve_provider_quota(
-      'groq', 'qwen/qwen3.8-27b', 'model', lpad(to_hex(i), 64, '0'),
+      'groq', 'openai/gpt-oss-120b', 'model', lpad(to_hex(i), 64, '0'),
       100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
   END LOOP;
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
-      'groq', 'qwen/qwen3.8-27b', 'model', repeat('c', 64),
+      'groq', 'openai/gpt-oss-120b', 'model', repeat('c', 64),
       100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'Groq 11th request exceeded the RPM budget without a hard stop';
