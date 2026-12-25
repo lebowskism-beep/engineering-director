@@ -1,4 +1,8 @@
 import { authenticateNeonUser } from "../../../src/auth/neon-managed-auth";
+import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../src/security/read-bounded-request-text.js";
 import { createWorkspaceForUser, WorkspaceProvisioningError } from "../../../src/db/workspace-provisioning";
 import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
 import { parseRepositoryTarget } from "../../../src/security/repository-target";
@@ -146,13 +150,13 @@ export async function POST(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 4096) {
-      return privateJson({ error: "The request is too large." }, { status: 413 });
-    }
+    const raw = await readBoundedRequestText(request, 4096);
     body = JSON.parse(raw);
-  } catch {
-    return privateJson({ error: "The request body is invalid." }, { status: 400 });
+  } catch (error) {
+    return privateJson(
+      { error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." },
+      { status: error instanceof RequestBodyTooLargeError ? 413 : 400 },
+    );
   }
 
   if (
