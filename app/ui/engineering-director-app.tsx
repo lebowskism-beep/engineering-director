@@ -280,22 +280,6 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelError, setModelError] = useState("");
-  const [quota, setQuota] = useState<{ available: boolean; used?: number; limit?: number; remaining?: number; resetAt?: string | null; reason?: string } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    async function refreshQuota() {
-      try {
-        const result = await apiRequest<{ available: boolean; used?: number; limit?: number; remaining?: number; resetAt?: string | null; reason?: string }>("/api/openrouter/quota");
-        if (active) setQuota(result);
-      } catch {
-        if (active) setQuota({ available: false, reason: "quota_unavailable" });
-      }
-    }
-    void refreshQuota();
-    const interval = window.setInterval(() => void refreshQuota(), 60_000);
-    return () => { active = false; window.clearInterval(interval); };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -429,17 +413,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
       <section className="dashboard-wrap">
         {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
         {modelId === DEFAULT_AGENT_MODEL && (
-          <p className="muted model-quota" role="note">Nemotron's free NVIDIA endpoint warns against sending confidential information or personal data; session data may be logged. Do not include secrets or sensitive source material.</p>
-        )}
-        {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" && (
-          <p className="muted model-quota" role="status">
-            OpenRouter daily requests: {quota.used ?? Math.max(0, quota.limit - quota.remaining)} of {quota.limit} used, {quota.remaining} remaining.
-            {quota.resetAt ? " Reset: " + quota.resetAt + "." : ""}
-            {quota.remaining === 0 ? " New model requests are paused. No paid fallback is enabled." : ""}
+          <p className="muted model-quota" role="note">
+            GPT-OSS 120B is hosted by Groq on the free API route and is subject to Groq rate limits. No paid provider fallback is enabled.
           </p>
-        )}
-        {quota && !quota.available && quota.reason !== "not_configured" && (
-          <p className="muted model-quota" role="status">OpenRouter quota status is temporarily unavailable. Model requests fail closed if quota cannot be verified.</p>
         )}
         <div className="dashboard-heading">
           <div>
