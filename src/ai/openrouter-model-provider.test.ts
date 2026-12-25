@@ -7,6 +7,14 @@ import {
   OPENROUTER_AGENT_MODEL_ID,
 } from "./openrouter-model-provider.js";
 
+function withQuota(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    if (String(input).endsWith("/key")) {
+      return Response.json({ data: { free_model_daily_requests: { used: 1, limit: 50, remaining: 49 } } });
+    }
+    return fetch(input, init);
+  };
+}
 describe("OpenRouter free hosted agent model provider", () => {
   it("uses the fixed OpenRouter endpoint and Nemotron by default", () => {
     const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" });
@@ -36,7 +44,7 @@ describe("OpenRouter free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
-    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, withQuota(fetch));
     const result = streamText({ model: selection.model, prompt: "Say hello.", maxOutputTokens: 32 });
 
     await expect(result.text).resolves.toBe("Hello from OpenRouter.");
