@@ -8,9 +8,11 @@ import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 interface AgentModelSelectionContext {
   session: {
     auth: {
-      initiator?: { attributes?: { modelId?: unknown; taskStepId?: unknown } | null };
+      initiator?: { attributes?: { modelId?: unknown } | null };
+      current?: { principalId?: string | null } | null;
     };
   };
+  turn?: { id?: string } | null;
 }
 
 export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext) {
@@ -22,9 +24,9 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
   const routingMode = resolveAgentModelRoutingMode();
   if (routingMode === "local") return createVerifiedLocalAgentModelSelection();
   if (routingMode === "groq") {
-    const taskStepId = ctx.session.auth.initiator?.attributes?.taskStepId;
+    const taskStepId = ctx.turn?.id;
     if (typeof taskStepId !== "string" || taskStepId.length < 8 || taskStepId.length > 200) {
-      throw new Error("Free provider routing requires the durable workflow task-step ID for idempotent request checkpointing.");
+      throw new Error("Free provider routing requires the durable Eve turn ID for idempotent request checkpointing.");
     }
     return createGroqAgentModelSelection(modelId, taskStepId);
   }
