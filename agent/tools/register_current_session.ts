@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { registerAgentSession } from "../../src/db/agent-sessions.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import {
   classifyToolFailure,
   logSafeToolFailure,
@@ -15,14 +15,20 @@ export default defineTool({
   async execute(_input, ctx) {
     try {
       const caller = requireWorkspaceCaller(ctx);
-      const session = await withDatabaseTransaction((client) =>
-        registerAgentSession(client, {
+      const session = await withAuthenticatedWorkspaceTransaction(
+        {
+          userSubject: caller.userSubject,
           tenantId: caller.tenantId,
           workspaceId: caller.workspaceId,
-          userSubject: caller.userSubject,
-          eveSessionId: ctx.session.id,
-          tenantPrincipalId: caller.principalId,
-        }),
+        },
+        (client) =>
+          registerAgentSession(client, {
+            tenantId: caller.tenantId,
+            workspaceId: caller.workspaceId,
+            userSubject: caller.userSubject,
+            eveSessionId: ctx.session.id,
+            tenantPrincipalId: caller.principalId,
+          }),
       );
 
       return {
