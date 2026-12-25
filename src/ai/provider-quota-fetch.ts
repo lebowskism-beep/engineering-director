@@ -26,11 +26,11 @@ export interface ProviderQuotaFetchOptions {
 export function parseProviderResetDuration(value: string | null): string | undefined {
   if (!value) return undefined;
   const trimmed = value.trim();
-  if (/^\\d+(?:\\.\\d+)?$/.test(trimmed)) {
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
     const seconds = Number(trimmed);
     return Number.isFinite(seconds) && seconds >= 0 ? new Date(Date.now() + seconds * 1_000).toISOString() : undefined;
   }
-  const match = /^(?:(\\d+(?:\\.\\d+)?)d)?(?:(\\d+(?:\\.\\d+)?)h)?(?:(\\d+(?:\\.\\d+)?)m)?(?:(\\d+(?:\\.\\d+)?)s)?$/.exec(trimmed);
+  const match = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(trimmed);
   if (!match || !match.slice(1).some((part) => part !== undefined)) return undefined;
   const seconds = Number(match[1] ?? 0) * 86_400 +
     Number(match[2] ?? 0) * 3_600 +
@@ -109,7 +109,7 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
           try {
             const chunk = await reader.read();
             if (chunk.done) {
-              await mark(reservation.requestKey, "response_received", providerRequestId);
+              await mark(reservation.requestKey, "response_received", responseMetadata);
               controller.close();
             } else {
               controller.enqueue(chunk.value);
@@ -121,7 +121,7 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
         },
         async cancel(reason) {
           try { await reader.cancel(reason); } finally {
-            await mark(reservation.requestKey, "ambiguous", providerRequestId);
+            await mark(reservation.requestKey, "ambiguous", responseMetadata);
           }
         },
       });
