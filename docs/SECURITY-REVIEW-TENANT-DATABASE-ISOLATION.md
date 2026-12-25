@@ -238,3 +238,41 @@ The transaction-callsite audit also identified injected transaction-runner consu
 These are additional identity-propagation paths. The inventory is still being reconciled and is not declared complete. Existing authenticated routes, tools, workflow operations, and these injected consumers continue to use context-agnostic or legacy transaction paths. The signed-context implementation is not an active authorization boundary.
 
 No Neon Preview or Production role, schema, extension, policy, credential, migration, or application-data changes were made for this candidate. Neon-specific verifier/key-owner proof, complete context propagation, actual restricted-role integration tests, physical-device verification, and release signing remain outstanding. PR #31 remains draft and unmerged.
+
+## Expanded transaction-callsite inventory (2026-12-24, exact scan at `a4ff741b21c4a5728f396d5d6992bb5c2489f9ae`)
+
+A targeted source scan examined all 141 production TypeScript/TSX files under `src/`, `agent/`, and `app/api/` at this exact candidate. Tests were excluded. The scan searched direct transaction-runner imports/usages, injected runner types, context-runner construction, and database connection configuration. This is a bounded source inventory, not a claim that every repository language, generated file, or runtime path has been audited.
+
+### Direct legacy transaction-runner consumers found
+
+- **Agent library/provider:** `agent/lib/workspace-operation.ts`; `agent/providers/sprites-sandbox.ts`.
+- **Eve tools:** `agent/tools/create_durable_project_plan.ts`; `agent/tools/create_workspace.ts`; `agent/tools/get_workspace_checkpoint.ts`; `agent/tools/register_current_session.ts`; `agent/tools/run_command.ts`.
+- **Internal/API routes:** `app/api/internal/sprites-termination-reconcile/route.ts`; `app/api/live/session/route.ts`; `app/api/local-model/status/route.ts`; `app/api/preferences/model/route.ts`; `app/api/tenants/route.ts`; `app/api/vision/analyze/route.ts`; `app/api/workspaces/route.ts`; `app/api/workspaces/[workspaceId]/route.ts`; `app/api/workspaces/[workspaceId]/orchestrations/route.ts`; `app/api/workspaces/[workspaceId]/orchestrations/[orchestrationId]/activity/route.ts`.
+- **Shared services:** `src/auth/neon-managed-auth.ts`; `src/storage/workspace-snapshot-service.ts`.
+
+These are not all equivalent authorization paths. For example, auth membership discovery and tenant bootstrap cannot require an already-selected tenant; workspace and orchestration operations must preserve same-transaction active-membership checks; the internal termination reconciler is a privileged background path and cannot inherit an ordinary user context by default. Each caller needs a specific context classification before migration.
+
+### Injected transaction-runner consumers
+
+The following components accept transaction runners or transaction-runner interfaces and therefore must be included even when a direct search for `withDatabaseTransaction` does not find their internal operations:
+
+- `src/orchestration/durable-orchestration-store.ts`, constructed by `agent/tools/create_durable_project_plan.ts`.
+- `src/intelligence/project-memory-store.ts`, whose operations re-check active workspace membership in the transaction.
+- `src/sandbox/sprites/exec-process-adapter.ts`, wired through `agent/providers/sprites-sandbox.ts`. Its lease/output/termination work is a service path; the current worker ID is a lease-owner label, not authenticated service identity.
+- `src/storage/workspace-snapshot-service.ts`, which accepts a transaction runner for snapshot metadata operations.
+
+The first and fourth entries also have direct default wiring in their constructors/callers. The inventory must retain both the abstraction and the actual wiring path so future refactors do not hide a new caller.
+
+### Context-runner adoption result
+
+Within the scanned production TypeScript/TSX files, `createDatabaseContextTransactionRunner` is defined and exported by `src/db/transaction.ts`, but no application caller constructs or uses it. The legacy `withDatabaseTransaction` remains the live default. The signed context therefore remains a tested primitive, not an enforced application boundary. No automatic conversion or blanket wrapper was applied.
+
+### Required next classification before code migration
+
+1. **Subject discovery and bootstrap:** auth membership discovery, tenant listing, and first-tenant creation need subject-only/bootstrap capabilities with narrowly scoped SQL access. Bootstrap must not become a tenant-wide bypass.
+2. **Authenticated tenant/workspace operations:** route, tool, orchestration, project-memory, and snapshot paths need context derived from verified server-side identity, with active membership and workspace authorization rechecked in the protected transaction.
+3. **Background services:** Sprites termination reconciliation, Sprites exec lease/output handling, and other maintenance paths need distinct service capabilities. A user subject, task lease label, or caller-supplied worker ID is not proof of service identity.
+4. **Global/administrative work:** migration execution and schema metadata remain migration-only. Advisory locks and operational maintenance need narrowly defined roles and must not gain ordinary tenant-row access.
+5. **Tests and wiring:** every constructor injection, factory default, API route, workflow, and scheduled/maintenance entry point must be accounted for. Context must be transaction-local and fail closed when absent; connection-pool reuse must not leak one caller's context into another transaction.
+
+This scan narrows the callsite inventory but does not complete it. In particular, non-TypeScript sources, dynamically selected modules, external workflow registrations, and actual deployed runtime wiring still require reconciliation. No Neon Preview or Production roles, schemas, policies, credentials, migrations, or application data were changed during this inventory. RLS remains blocked pending complete classification and proof under the actual restricted runtime identity.
