@@ -100,7 +100,7 @@ export async function GET(request: Request): Promise<Response> {
            AND tenant.status = 'active'
            AND workspace.status = 'active'
          ORDER BY workspace.created_at ASC, workspace.id ASC
-         FOR SHARE OF workspace, membership, tenant`,
+         `,
         [membership.tenantId, auth.identity.userSubject],
       );
       return result.rows.map((value) => {
