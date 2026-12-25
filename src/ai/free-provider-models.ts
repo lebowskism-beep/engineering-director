@@ -6,8 +6,10 @@ import type { ProviderQuotaPolicy } from "./provider-quota-ledger.js";
 export type PoolModelId =
   | "gemini-3.5-flash-lite"
   | "gemini-3.8-flash"
-  | "nvidia/nemotron-3.5-lightning-30b-a3b"
-  | "@cf/google/gemma-4-26b-a4b-it";
+  | "moonshotai/kimi-k3.1-pro"
+  | "z-ai/glm-5.3-flash"
+  | "nvidia/nemotron-3-ultra-550b-a55b"
+  | "@cf/qwen/qwen3.8-27b";
 
 export interface FreeProviderEnvironment {
   GEMINI_API_KEY?: string;
@@ -18,6 +20,8 @@ export interface FreeProviderEnvironment {
   GEMINI_FLASH_RPD_CAP?: string;
   GEMINI_FLASH_RPM_CAP?: string;
   GEMINI_FLASH_TPM_CAP?: string;
+  NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP?: string;
+  NVIDIA_NIM_REQUESTS_PER_DAY_CAP?: string;
   NVIDIA_API_KEY?: string;
   NVIDIA_FREE_TRIAL_CONFIRMED?: string;
   NVIDIA_INTERNAL_EVALUATION_ENABLED?: string;
@@ -155,7 +159,7 @@ export function createFreeProviderModelSelection(
     });
   }
 
-  if (modelId === "nvidia/nemotron-3.5-lightning-30b-a3b") {
+  if (modelId === "moonshotai/kimi-k3.1-pro" || modelId === "z-ai/glm-5.3-flash" || modelId === "nvidia/nemotron-3-ultra-550b-a55b") {
     if (environment.NVIDIA_FREE_TRIAL_CONFIRMED !== "true" || !access.isAuthorizedInternalOwner || !access.singleOwnerInternalDeployment ||
         environment.NVIDIA_INTERNAL_EVALUATION_ENABLED !== "true") {
       throw new Error("NVIDIA's free NIM endpoint is restricted to explicitly enabled single-owner internal evaluation.");
@@ -169,13 +173,13 @@ export function createFreeProviderModelSelection(
       policy: {
         providerId: "nvidia-nim",
         modelId,
-        quotaScope: "model",
-        requestsPerMinute: 40,
-        requestsPerDay: 400,
+        quotaScope: "provider",
+        requestsPerMinute: readPositiveLimit(environment.NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP ?? "40", "NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP", 40),
+        requestsPerDay: readPositiveLimit(environment.NVIDIA_NIM_REQUESTS_PER_DAY_CAP ?? "400", "NVIDIA_NIM_REQUESTS_PER_DAY_CAP", 400),
         dailyWindow: "rolling-24h",
       },
-      maxOutputTokens: 1_024,
-      contextTokens: 16_000,
+      maxOutputTokens: modelId === "moonshotai/kimi-k3.1-pro" ? 4_096 : 2_048,
+      contextTokens: 32_000,
       disclosure: DISCLOSURES["nvidia-nim"],
     });
   }
@@ -198,13 +202,13 @@ export function createFreeProviderModelSelection(
       neuronsPerDay: 10_000,
       dailyWindow: "utc-calendar-day",
     },
-    maxOutputTokens: 256,
-    contextTokens: 16_000,
-    // Gemma 4's published token prices map to roughly 9,091 input and 27,273
-    // output Neurons per million. Reserve above those rates (10k/30k) to stay
+    maxOutputTokens: 1_024,
+    contextTokens: 262_144,
+    // Qwen 3.8's published token prices map to roughly 40,910 input and 290,910
+    // output Neurons per million. Reserve above those rates (45k/300k) to stay
     // conservative; the account-wide daily cap is shared across Cloudflare models.
     estimateNeurons: (inputTokens, outputTokens) =>
-      Math.ceil(inputTokens * 10_000 / 1_000_000 + outputTokens * 30_000 / 1_000_000),
+      Math.ceil(inputTokens * 45_000 / 1_000_000 + outputTokens * 300_000 / 1_000_000),
     disclosure: DISCLOSURES.cloudflare,
   });
 }
