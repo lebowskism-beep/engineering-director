@@ -132,7 +132,7 @@ export function createFreeProviderModelSelection(
     const tpm = readPositiveLimit(
       flashLite ? environment.GEMINI_FLASH_LITE_TPM_CAP : environment.GEMINI_FLASH_TPM_CAP,
       `${prefix}_TPM_CAP`,
-      1_000_000,
+      250_000,
     );
     return createSelection({
       provider: "gemini",
