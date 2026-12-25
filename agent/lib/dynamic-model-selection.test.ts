@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("../../src/ai/nemotron-model-provider.js", () => ({ createNemotronAgentModelSelection: mocks.createNemotronAgentModelSelection }));
+vi.mock("../../src/ai/nemotron-model-provider.js", () => ({
+  createNemotronAgentModelSelection: mocks.createNemotronAgentModelSelection,
+}));
 vi.mock("../../src/ai/groq-model-provider.js", () => ({
   createGroqAgentModelSelection: mocks.createGroqAgentModelSelection,
 }));
@@ -20,8 +22,11 @@ vi.mock("./mock-model.js", () => ({
 
 import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
 
-const context = {
-  session: { auth: { initiator: { attributes: { modelId: "openai/gpt-5.4-mini" } } } },
+const defaultContext = {
+  session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } },
+};
+const nemotronContext = {
+  session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } } } },
 };
 
 describe("hosted and paid model routing", () => {
@@ -33,19 +38,17 @@ describe("hosted and paid model routing", () => {
 
   it("routes GPT-OSS to Groq in the free hosted mode", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-    const selection = await resolveAgentModelSelection(context);
+    const selection = await resolveAgentModelSelection(defaultContext);
     expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledOnce();
+    expect(mocks.createNemotronAgentModelSelection).not.toHaveBeenCalled();
     expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
 
   it("routes the selected Nemotron model to OpenRouter without a fallback", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-    const selection = await resolveAgentModelSelection({
-      session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } } } },
-    });
+    const selection = await resolveAgentModelSelection(nemotronContext);
     expect(mocks.createNemotronAgentModelSelection).toHaveBeenCalledOnce();
     expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
-      expect(mocks.createNemotronAgentModelSelection).not.toHaveBeenCalled();
     expect(selection).toMatchObject({ modelContextWindowTokens: 32_000 });
   });
 
@@ -53,10 +56,11 @@ describe("hosted and paid model routing", () => {
     "rejects %s routing while paid entitlement is unavailable",
     async (routingMode) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
-      await expect(resolveAgentModelSelection(context)).rejects.toThrow(
+      await expect(resolveAgentModelSelection(nemotronContext)).rejects.toThrow(
         "Paid hosted models are unavailable until an active subscription is verified.",
       );
       expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
+      expect(mocks.createNemotronAgentModelSelection).not.toHaveBeenCalled();
     },
   );
 
