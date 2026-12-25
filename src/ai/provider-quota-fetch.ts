@@ -7,6 +7,25 @@ import {
   type ProviderQuotaResponseMetadata,
 } from "./provider-quota-ledger.js";
 
+export class ProviderRateLimitError extends Error {
+  readonly retryAfter: string | undefined;
+  readonly cooldownUntil: string | undefined;
+
+  constructor(retryAfter: string | null, now = Date.now()) {
+    const retry = retryAfter?.trim();
+    let resetAt: number | undefined;
+    if (retry && /^\\d+(?:\\.\\d+)?$/.test(retry)) resetAt = now + Number(retry) * 1_000;
+    else if (retry) {
+      const parsed = Date.parse(retry);
+      if (Number.isFinite(parsed)) resetAt = parsed;
+    }
+    super("Provider rate limit reached; preserve the checkpoint and resume only after cooldown with a newly selected eligible model.");
+    this.name = "ProviderRateLimitError";
+    this.retryAfter = retry || undefined;
+    this.cooldownUntil = resetAt !== undefined && resetAt > now ? new Date(resetAt).toISOString() : undefined;
+  }
+}
+
 export interface ProviderQuotaFetchOptions {
   policy: ProviderQuotaPolicy;
   taskStepId: string;
@@ -109,6 +128,10 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
         remainingRequests: parseProviderRemaining(response.headers.get("x-ratelimit-remaining-requests")),
         remainingTokens: parseProviderRemaining(response.headers.get("x-ratelimit-remaining-tokens")),
       };
+      if (response.status === 429) {
+        await mark(reservation.requestKey, "response_received", responseMetadata);
+        throw new ProviderRateLimitError(response.headers.get("retry-after"));
+      }
       if (!response.body) {
         await mark(reservation.requestKey, "response_received", responseMetadata);
         return new Response(null, { status: response.status, statusText: response.statusText, headers: responseHeaders });
@@ -141,6 +164,7 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
         headers: responseHeaders,
       });
     } catch (error) {
+      if (error instanceof ProviderRateLimitError) throw error;
       await mark(reservation.requestKey, "ambiguous");
       throw error;
     }
