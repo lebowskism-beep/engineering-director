@@ -4,9 +4,9 @@ import {
   RequestBodyTooLargeError,
 } from "../../../src/security/read-bounded-request-text.js";
 import { createWorkspaceForUser, WorkspaceProvisioningError } from "../../../src/db/workspace-provisioning";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
+import { withAuthenticatedTenantTransaction } from "../../../src/db/tenant-transaction";
 import { parseRepositoryTarget } from "../../../src/security/repository-target";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../src/web/tenant-context";
+import { TenantSelectionError } from "../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 
@@ -80,12 +80,9 @@ export async function GET(request: Request): Promise<Response> {
   if (auth.response) return auth.response;
   try {
     const tenantId = request.headers.get(TENANT_HEADER);
-    const workspaces = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client,
-        auth.identity.userSubject,
-        tenantId,
-      );
+    const workspaces = await withAuthenticatedTenantTransaction(
+      { userSubject: auth.identity.userSubject, tenantId },
+      async (client, membership) => {
       const result = await client.query(
         `SELECT
            workspace.id AS "workspaceId",
@@ -176,12 +173,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const workspace = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client,
-        auth.identity.userSubject,
-        request.headers.get(TENANT_HEADER),
-      );
+    const workspace = await withAuthenticatedTenantTransaction(
+      { userSubject: auth.identity.userSubject, tenantId: request.headers.get(TENANT_HEADER) },
+      async (client, membership) => {
       const created = await createWorkspaceForUser(client, {
         tenantId: membership.tenantId,
         userSubject: auth.identity.userSubject,

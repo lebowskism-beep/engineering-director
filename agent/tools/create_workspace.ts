@@ -3,7 +3,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireTenantCaller } from "../../src/auth/tenant-caller.js";
 import { createWorkspaceForUser } from "../../src/db/workspace-provisioning.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { withAuthenticatedTenantTransaction } from "../../src/db/tenant-transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 
 export default defineTool({
@@ -19,8 +19,9 @@ export default defineTool({
       .update(`${ctx.session.id}\0${target.canonical}`, "utf8")
       .digest("hex")}`;
 
-    const workspace = await withDatabaseTransaction((client) =>
-      createWorkspaceForUser(client, {
+    const workspace = await withAuthenticatedTenantTransaction(
+      { userSubject: caller.userSubject, tenantId: caller.tenantId },
+      (client) => createWorkspaceForUser(client, {
         tenantId: caller.tenantId,
         userSubject: caller.userSubject,
         requestKey,

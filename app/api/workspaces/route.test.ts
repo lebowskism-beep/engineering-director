@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   createWorkspaceForUser: vi.fn(),
-  resolveActiveTenantForUser: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withAuthenticatedTenantTransaction: vi.fn(),
   query: vi.fn(),
 }));
 
@@ -21,11 +20,10 @@ vi.mock("../../../src/db/workspace-provisioning", () => ({
     }
   },
 }));
-vi.mock("../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+vi.mock("../../../src/db/tenant-transaction", () => ({
+  withAuthenticatedTenantTransaction: mocks.withAuthenticatedTenantTransaction,
 }));
 vi.mock("../../../src/web/tenant-context", () => ({
-  resolveActiveTenantForUser: mocks.resolveActiveTenantForUser,
   TenantSelectionError: class TenantSelectionError extends Error {
     code: string;
     constructor(code: string, message: string) {
@@ -67,7 +65,6 @@ describe("workspace API cache policy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.resolveActiveTenantForUser.mockResolvedValue({ tenantId, userSubject, role: "owner" });
     mocks.query.mockResolvedValue({
       rows: [{
         workspaceId,
@@ -77,8 +74,8 @@ describe("workspace API cache policy", () => {
       }],
       rowCount: 1,
     });
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => Promise<unknown>) =>
-      work({ query: mocks.query }),
+    mocks.withAuthenticatedTenantTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, membership: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }, { tenantId, userSubject, role: "owner" }),
     );
     mocks.createWorkspaceForUser.mockResolvedValue({
       tenantId,
@@ -155,7 +152,7 @@ describe("workspace API cache policy", () => {
     const response = await POST(streamed);
     expect(response.status).toBe(413);
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
     expect(mocks.createWorkspaceForUser).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,7 @@ import {
   createTenantForUser,
   TenantProvisioningError,
 } from "../../../src/db/tenant-provisioning";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../src/db/transaction";
+import { withDatabaseTransactionContext, type DatabaseTransactionClient } from "../../../src/db/transaction";
 
 const FIRST_PERSONAL_TENANT_REQUEST_KEY = "first-personal-tenant-v1";
 const FIRST_PERSONAL_TENANT_NAME = "Personal workspace";
@@ -100,8 +100,9 @@ export async function GET(request: Request): Promise<Response> {
   const auth = await identityOrResponse(request);
   if (auth.response) return auth.response;
   try {
-    const tenants = await withDatabaseTransaction((client) =>
-      readTenantOptions(client, auth.identity.userSubject),
+    const tenants = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: auth.identity.userSubject },
+      (client) => readTenantOptions(client, auth.identity.userSubject),
     );
     return privateJson({ tenants });
   } catch {
@@ -161,15 +162,17 @@ export async function POST(request: Request): Promise<Response> {
       ) {
         return privateJson({ error: "A valid idempotency key is required." }, { status: 400 });
       }
-      const created = await withDatabaseTransaction((client) =>
-        createTenantForUser(client, {
+      const created = await withDatabaseTransactionContext(
+        { kind: "bootstrap", userSubject: auth.identity.userSubject },
+        (client) => createTenantForUser(client, {
           userSubject: auth.identity.userSubject,
           requestKey,
           name: organizationName,
         }),
       );
-      const tenants = await withDatabaseTransaction((client) =>
-        readTenantOptions(client, auth.identity.userSubject),
+      const tenants = await withDatabaseTransactionContext(
+        { kind: "subject", userSubject: auth.identity.userSubject },
+        (client) => readTenantOptions(client, auth.identity.userSubject),
       );
       if (!tenants.some((tenant) => tenant.tenantId === created.tenantId)) {
         throw new Error("Tenant provisioning did not produce an active membership.");
@@ -180,7 +183,9 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    const tenants = await withDatabaseTransaction(async (client) => {
+    const tenants = await withDatabaseTransactionContext(
+      { kind: "bootstrap", userSubject: auth.identity.userSubject },
+      async (client) => {
       const existing = await readTenantOptions(client, auth.identity.userSubject);
       if (existing.length > 0) return existing;
 
