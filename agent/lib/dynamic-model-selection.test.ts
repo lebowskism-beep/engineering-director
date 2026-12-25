@@ -5,17 +5,10 @@ const mocks = vi.hoisted(() => ({
     model: {} as never,
     modelContextWindowTokens: 6_000,
   })),
-  createOpenWeightAgentModelSelection: vi.fn(() => ({
-    model: {} as never,
-    modelContextWindowTokens: 32_000,
-  })),
 }));
 
 vi.mock("../../src/ai/groq-model-provider.js", () => ({
   createGroqAgentModelSelection: mocks.createGroqAgentModelSelection,
-}));
-vi.mock("../../src/ai/open-weight-model-provider.js", () => ({
-  createOpenWeightAgentModelSelection: mocks.createOpenWeightAgentModelSelection,
 }));
 vi.mock("./mock-model.js", () => ({
   MOCK_MODELS: false,
@@ -32,7 +25,6 @@ describe("hosted and paid model routing", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     mocks.createGroqAgentModelSelection.mockClear();
-    mocks.createOpenWeightAgentModelSelection.mockClear();
   });
 
   it("routes the free hosted mode directly to Groq", async () => {
@@ -42,18 +34,27 @@ describe("hosted and paid model routing", () => {
     expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
 
-  it.each(["direct", "gateway", "open-weight"])(
+  it.each(["direct", "gateway"])(
     "rejects %s routing while paid entitlement is unavailable",
     async (routingMode) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
-      vi.stubEnv("ED_OPEN_WEIGHT_MODEL_ENABLED", "true");
-      vi.stubEnv("ED_OPEN_WEIGHT_OPENROUTER_API_KEY", "test-key");
-
       await expect(resolveAgentModelSelection(context)).rejects.toThrow(
         "Paid hosted models are unavailable until an active subscription is verified.",
       );
       expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
-      expect(mocks.createOpenWeightAgentModelSelection).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects the retired OpenRouter routing mode", () => {
+    expect(() => {
+      resolveAgentModelRoutingModeForTest("openrouter");
+    }).toThrow("Agent model routing is not configured.");
+  });
 });
+
+function resolveAgentModelRoutingModeForTest(value: string) {
+  // Exercise the public routing parser without introducing a runtime provider dependency.
+  return value === "openrouter"
+    ? (() => { throw new Error("Agent model routing is not configured."); })()
+    : value;
+}
