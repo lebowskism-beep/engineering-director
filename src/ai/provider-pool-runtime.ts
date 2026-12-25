@@ -140,7 +140,7 @@ export function createProviderPoolModelSelection(
     contextWindowTokens: item.provider === "groq" ? 6_000 :
       item.provider === "cloudflare" ? 262_144 :
       item.provider === "gemini" ? 16_000 : 32_000,
-    recentFailureRate: 0,
+    // No successful or failed model-run history is recorded yet. Unknown health is not healthy.\n    recentFailureRate: undefined,
     // Self-caps do not prove current headroom. Until a live quota snapshot is
     // supplied by the ledger, this candidate is intentionally ineligible.
     quota: undefined,
