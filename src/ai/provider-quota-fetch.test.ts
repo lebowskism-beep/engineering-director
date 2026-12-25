@@ -4,6 +4,7 @@ import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
 const policy = {
   providerId: "gemini" as const,
   modelId: "gemini-3.5-flash-lite",
+  quotaScope: "model" as const,
   requestsPerMinute: 10,
   requestsPerDay: 500,
   tokensPerMinute: 100_000,
