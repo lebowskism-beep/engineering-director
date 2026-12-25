@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { exportPKCS8, generateKeyPair } from "jose";
+import { generateKeyPairSync } from "node:crypto";
 import {
   createDraftPullRequestFromWorkspace,
   MAX_GITHUB_PUBLISH_BYTES,
@@ -7,10 +7,14 @@ import {
 } from "./github-app.js";
 
 async function testOptions(fetchImpl: typeof fetch): Promise<GitHubAppOptions> {
-  const pair = await generateKeyPair("RS256");
+  const pair = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
   return {
     appId: "12345",
-    privateKey: await exportPKCS8(pair.privateKey),
+    privateKey: pair.privateKey,
     fetchImpl,
   };
 }
