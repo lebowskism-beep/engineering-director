@@ -42,7 +42,7 @@ describe("free model preference API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.getUserModelPreference.mockResolvedValue("openrouter/free");
+    mocks.getUserModelPreference.mockResolvedValue("nvidia/nemotron-3.5-lightning:free");
     mocks.setUserModelPreference.mockResolvedValue("z-ai/glm-5.3:free");
     mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: object) => Promise<unknown>) =>
       work({}),
@@ -53,7 +53,7 @@ describe("free model preference API", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openrouter/free", defaultModelId: "openrouter/free", billing: "free-only", models: expect.arrayContaining([expect.objectContaining({ id: "z-ai/glm-5.3:free" })]) });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "nvidia/nemotron-3.5-lightning:free", defaultModelId: "nvidia/nemotron-3.5-lightning:free", billing: "free-only", models: expect.arrayContaining([expect.objectContaining({ id: "z-ai/glm-5.3:free" })]) });
   });
 
   it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {

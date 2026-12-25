@@ -8,12 +8,12 @@ import {
 } from "./openrouter-model-provider.js";
 
 describe("OpenRouter free hosted agent model provider", () => {
-  it("uses the fixed OpenRouter endpoint and free-model router", () => {
+  it("uses the fixed OpenRouter endpoint and Nemotron by default", () => {
     const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" });
 
     expect(selection.model.provider).toBe("openrouter.chat");
     expect(selection.model.modelId).toBe(OPENROUTER_AGENT_MODEL_ID);
-    expect(selection.model.modelId).toBe("openrouter/free");
+    expect(selection.model.modelId).toBe("nvidia/nemotron-3.5-lightning:free");
     expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
     expect(selection.modelContextWindowTokens).toBe(32_000);
   });

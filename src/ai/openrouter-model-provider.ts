@@ -10,9 +10,9 @@ export interface OpenRouterAgentModelSelection {
   readonly modelContextWindowTokens: number;
 }
 
-// OpenRouter selects an available free model for each request. Do not replace
-// this with a paid model alias or silently fall back to a metered model.
-export const OPENROUTER_AGENT_MODEL_ID = "openrouter/free" as const;
+// Pin the default to Nemotron. Model selection remains restricted to the reviewed
+// free allowlist; never silently fall back to a metered model.
+export const OPENROUTER_AGENT_MODEL_ID = DEFAULT_AGENT_MODEL;
 // The free router currently serves models with context windows up to 200K.
 // Use a conservative 32K working window so agent instructions, tools, memory,
 // and a useful conversation can coexist without assuming every routed model
