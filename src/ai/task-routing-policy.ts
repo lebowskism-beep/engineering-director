@@ -98,6 +98,7 @@ export interface TaskRoutingDecision {
 }
 
 export const CODING_BENCHMARK_BAR = 80;
+export const MAX_PROVIDER_FALLBACKS_PER_TASK = 2;
 export const CODING_BENCHMARK_VERSION = "engineering-director-coding-v1";
 
 /** No model is admitted until real run evidence is recorded. Marketing claims and unit tests are not benchmark evidence. */
@@ -142,6 +143,16 @@ export interface RateLimitFallbackPlan {
   selection?: TaskRoutingDecision;
 }
 
+
+export function retryAfterToCooldownUntil(retryAfter: string | null | undefined, now = Date.now()): string | undefined {
+  const value = retryAfter?.trim();
+  if (!value) return undefined;
+  const timestamp = /^\\d+(?:\\.\\d+)?$/.test(value)
+    ? now + Number(value) * 1_000
+    : Date.parse(value);
+  return Number.isFinite(timestamp) && timestamp > now ? new Date(timestamp).toISOString() : undefined;
+}
+
 /** Plans a provider switch only at a durable checkpoint; completed steps/effects are never replayed. */
 export function planRateLimitFallback(input: {
   step: TaskStepSpec;
@@ -150,7 +161,7 @@ export function planRateLimitFallback(input: {
   cooldownUntil: string;
   checkpoint: FallbackCheckpoint;
   fallbackAttempts: number;
-  maxFallbacks: number;
+  maxFallbacks?: number;
   authorFamily?: string;
 }): RateLimitFallbackPlan {
   if (input.checkpoint.checkpointId !== input.step.checkpointId ||
@@ -159,7 +170,7 @@ export function planRateLimitFallback(input: {
       Date.parse(input.cooldownUntil) <= Date.now()) {
     throw new Error("Rate-limit fallback requires a future cooldown and the matching durable checkpoint.");
   }
-  if (input.fallbackAttempts >= input.maxFallbacks) {
+  const maxFallbacks = input.maxFallbacks ?? MAX_PROVIDER_FALLBACKS_PER_TASK;\n  if (input.fallbackAttempts >= maxFallbacks) {
     return {
       status: "stopped", fromModelId: input.limitedModelId, reason: "fallback-cap",
       cooldownUntil: input.cooldownUntil, resumeCheckpointId: input.checkpoint.checkpointId,
@@ -302,17 +313,18 @@ function scoreCandidate(
   const benchmarkScore = candidate.benchmark?.taskScores[step.taskType] ?? 0;
   const q = candidate.quota!;
   const tokenNeed = Math.max(1, step.requirements.estimatedTotalInputTokens + step.requirements.estimatedTotalOutputTokens);
-  const quotaRatio = Math.min(
+  const quotaRatio = Math.max(0, Math.min(
     q.requestsPerMinuteRemaining / 1,
     q.requestsPerDayRemaining / 1,
     q.tokensPerMinuteRemaining / Math.max(1, step.requirements.estimatedTotalInputTokens + step.requirements.expectedOutputTokens),
     q.tokensPerDayRemaining / tokenNeed,
-    1,
-  );
-  const contextRatio = Math.min(1, candidate.contextWindowTokens / Math.max(1, step.requirements.contextTokens + step.requirements.expectedOutputTokens));
+  ));
+  const quotaHeadroomRatio = Math.min(1, Math.log1p(quotaRatio) / Math.log(101));
+  const contextRequired = Math.max(1, step.requirements.contextTokens + step.requirements.expectedOutputTokens);
+  const contextRatio = Math.max(0, Math.min(1, 1 - contextRequired / candidate.contextWindowTokens));
   const weights = SCORE_WEIGHTS[step.taskType];
   const quality = benchmarkScore / 100 * weights.quality;
-  const quotaHeadroom = Math.max(0, quotaRatio) * weights.quotaHeadroom;
+  const quotaHeadroom = quotaHeadroomRatio * weights.quotaHeadroom;
   const contextFit = contextRatio * weights.contextFit;
   const latency = Math.max(0, Math.min(1, candidate.latencyScore / 100)) * weights.latency;
   const reviewerDiversity = step.taskType === "review-adversarial" && authorFamily && candidate.family !== authorFamily
