@@ -114,6 +114,15 @@ describe("provider-neutral quota and request ledger", () => {
     expect(cloudflareLock?.[1]?.[0]).toContain("cloudflare:provider-account");
   });
 
+  it("fails closed when a provider policy has no explicit hard limit", async () => {
+    await expect(reserveProviderQuota({
+      policy: { providerId: "nvidia-nim", modelId: "nvidia/test", quotaScope: "model", dailyWindow: "rolling-24h" },
+      idempotencyKey: "9".repeat(64),
+      estimatedTokens: 10,
+    })).rejects.toThrow("missing a valid hard limit");
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+  });
+
   it("fails closed when an idempotency key is missing or malformed", async () => {
     await expect(reserveProviderQuota({ policy, idempotencyKey: "not-a-key", estimatedTokens: 100 }))
       .rejects.toThrow("stable SHA-256 task-step idempotency key");
