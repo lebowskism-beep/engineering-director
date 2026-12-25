@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS app.provider_quota_reservations (
 CREATE INDEX IF NOT EXISTS provider_quota_reservations_window_idx
   ON app.provider_quota_reservations (provider_id, model_id, reserved_at);
 
+CREATE INDEX IF NOT EXISTS provider_quota_reservations_provider_window_idx
+  ON app.provider_quota_reservations (provider_id, reserved_at);
+
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0015_provider_quota_ledger')
 ON CONFLICT (migration_id) DO NOTHING;
