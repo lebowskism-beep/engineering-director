@@ -45,10 +45,14 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
       throw new Error("Provider pool routing requires the durable Eve turn ID for request idempotency.");
     }
     const currentCaller = ctx.session.auth.current;
-    const ownerPrincipalId = process.env.NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID;
+    const ownerPrincipalId = process.env.ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID;
+    const singleOwnerInternalDeployment = process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT === "true";
     const isAuthorizedInternalOwner = currentCaller?.principalType === "user" &&
       typeof ownerPrincipalId === "string" && ownerPrincipalId.length > 0 &&
       currentCaller.principalId === ownerPrincipalId;
+    if (process.env.VERCEL_ENV === "production" || !singleOwnerInternalDeployment || !isAuthorizedInternalOwner) {
+      throw new Error("Free provider routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
+    }
     const dataClassification = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION === "non-sensitive"
       ? "non-sensitive"
       : "sensitive";
@@ -57,7 +61,7 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
       tier: inferAgentTaskTier(ctx.turn?.input),
       dataClassification,
       isAuthorizedInternalOwner,
-      singleOwnerInternalDeployment: process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT === "true",
+      singleOwnerInternalDeployment,
       requiresToolCalling: true,
       preferredGroqModelId: preferredGroqModel,
     });
@@ -67,6 +71,18 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     };
   }
   if (routingMode === "groq") {
+    const currentCaller = ctx.session.auth.current;
+    const ownerPrincipalId = process.env.ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID;
+    if (
+      process.env.VERCEL_ENV === "production" ||
+      process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT !== "true" ||
+      currentCaller?.principalType !== "user" ||
+      typeof ownerPrincipalId !== "string" ||
+      ownerPrincipalId.length === 0 ||
+      currentCaller.principalId !== ownerPrincipalId
+    ) {
+      throw new Error("Free Groq routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
+    }
     const taskStepId = ctx.turn?.id;
     if (typeof taskStepId !== "string" || taskStepId.length < 8 || taskStepId.length > 200) {
       throw new Error("Free provider routing requires the durable Eve turn ID for idempotent request checkpointing.");
