@@ -171,7 +171,8 @@ export function planRateLimitFallback(input: {
       Date.parse(input.cooldownUntil) <= Date.now()) {
     throw new Error("Rate-limit fallback requires a future cooldown and the matching durable checkpoint.");
   }
-  const maxFallbacks = input.maxFallbacks ?? MAX_PROVIDER_FALLBACKS_PER_TASK;\n  if (input.fallbackAttempts >= maxFallbacks) {
+  const maxFallbacks = input.maxFallbacks ?? MAX_PROVIDER_FALLBACKS_PER_TASK;
+  if (input.fallbackAttempts >= maxFallbacks) {
     return {
       status: "stopped", fromModelId: input.limitedModelId, reason: "fallback-cap",
       cooldownUntil: input.cooldownUntil, resumeCheckpointId: input.checkpoint.checkpointId,
