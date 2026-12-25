@@ -1,26 +1,23 @@
 export const DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b" as const;
-export const NEMOTRON_AGENT_MODEL_ID = "nvidia/nemotron-3.5-lightning:free" as const;
+
+export const GROQ_FREE_PLAN_QUOTA = {
+  requestsPerMinute: 10,
+  requestsPerDay: 100,
+  tokensPerMinute: 8_000,
+  tokensPerDay: 200_000,
+} as const;
+
 export const FREE_AGENT_MODELS = [
-  {
-    id: DEFAULT_AGENT_MODEL,
-    label: "GPT-OSS 120B (Groq)",
-    provider: "Groq",
-    billing: "free-api",
-    description: "OpenAI-compatible hosted model. Subject to Groq free-tier rate limits.",
-  },
-  {
-    id: NEMOTRON_AGENT_MODEL_ID,
-    label: "Nemotron 3.5 Lightning (OpenRouter free)",
-    provider: "NVIDIA via OpenRouter",
-    billing: "free-api",
-    description: "NVIDIA Nemotron 3.5 Lightning on OpenRouter's $0 free endpoint. Limited to 20 requests/minute and 50/day without purchased credits. No paid fallback.",
-  },
+  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
+  { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Smaller general-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
+  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
 ] as const;
+
 export type FreeAgentModelId = (typeof FREE_AGENT_MODELS)[number]["id"];
 export const AGENT_MODELS = [
   { id: "openai/gpt-5.4-mini", label: "GPT-5.4 Mini", provider: "OpenAI", billing: "paid-api", description: "Lower-cost default for everyday coding and iterative work." },
   { id: "openai/gpt-5.5", label: "GPT-5.5", provider: "OpenAI", billing: "paid-api", description: "Previous-generation higher-capability model for complex engineering tasks." },
-  { id: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "OpenAI", billing: "paid-api", description: "Flagship model for complex coding, visual design, and demanding engineering work." },
+  { id: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "OpenAI", billing: "paid-api", description: "Flagship model for complex coding, visual design, and demanding engineering tasks." },
   { id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "OpenAI", billing: "paid-api", description: "Everyday coding and agent workflows with strong reasoning." },
   { id: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "OpenAI", billing: "paid-api", description: "Fast model for visual reasoning, computer use, and technical writing." },
   { id: "openai/gpt-6-luna", label: "GPT-6 Luna", provider: "OpenAI", billing: "paid-api", description: "Efficient model for focused, high-volume tasks." },
