@@ -21,6 +21,7 @@ export async function reserveGroqQuota(
     policy: {
       providerId: "groq",
       modelId: input.modelId,
+      quotaScope: "model",
       requestsPerMinute: 10,
       requestsPerDay: 100,
       tokensPerMinute: 8_000,
