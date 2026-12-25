@@ -39,7 +39,7 @@ describe("hosted and paid model routing", () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
     const selection = await resolveAgentModelSelection(context);
     expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledOnce();
-    expect(selection.modelContextWindowTokens).toBe(6_000);
+    expect("modelContextWindowTokens" in selection ? selection.modelContextWindowTokens : null).toBe(6_000);
   });
 
   it.each(["direct", "gateway", "open-weight"])(
