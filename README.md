@@ -1,6 +1,8 @@
 # Engineering Director
 
-An autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
+> **Project context:** [Canonical AutoDev / Engineering Director project context](docs/PROJECT-CONTEXT.md) · [FWRC acceptance gates](docs/FULLY-WORKING-RELEASE-CANDIDATE.md) · [Roadmap](ROADMAP.md)
+
+Engineering Director is the current development identity for **AutoDev**, an autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
 
 ## Current status
 
