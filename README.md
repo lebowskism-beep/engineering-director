@@ -1,8 +1,12 @@
 # Engineering Director
 
-An autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
+> **Project context:** [Canonical AutoDev / Engineering Director project context](docs/PROJECT-CONTEXT.md) · [FWRC acceptance gates](docs/FULLY-WORKING-RELEASE-CANDIDATE.md) · [Roadmap](ROADMAP.md)
+
+Engineering Director is the current development identity for **AutoDev**, an autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
 
 ## Current status
+
+> **Authority note:** The detailed implementation and environment statements below are historical inventory, not a current release certification or authorization to deploy/migrate. Use [Canonical Project Context](docs/PROJECT-CONTEXT.md) for the reconstructed status and safety constraints, then verify the exact source SHA, CI, and live environment before acting.
 
 Latest verified continuation: `feat/android-native-client-final`, application-code head `a5cf867b2ec980155b75fa17a9ac53e44230806c`, with documentation evidence updates through `ff36447b4771320c9d87eb06a5b73a0d707f815b`. Platform CI passed 672 tests across 81 files (run 51446492408); Android debug APK build and upload passed (run 51446492479). The debug APK SHA-256 is `9faaab238394ea8f5e4ff1a20df233e0e63444cb5de64c435a579ba60f109850`. This is not a signed release build or physical-device validation.
 
