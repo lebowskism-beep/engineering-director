@@ -229,7 +229,7 @@ export async function withWorkspaceSnapshotLock<T>(
          (lease_expires_at > now()) AS "leaseValid"
        FROM app.workspaces
        WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
-       `,
+       FOR SHARE`,
       [caller.tenantId, caller.workspaceId],
     );
     const workspace = workspaceResult.rows[0] as {

@@ -102,6 +102,7 @@ describe("workspace snapshot coordination", () => {
       expect.stringContaining("FROM app.workspaces"),
       [mock.tenantId, mock.workspaceId],
     );
+    expect(mock.query.mock.calls[0]?.[0]).toContain("FOR SHARE");
     expect(mock.findRegisteredAgentSession).toHaveBeenCalledWith(
       expect.anything(),
       {
