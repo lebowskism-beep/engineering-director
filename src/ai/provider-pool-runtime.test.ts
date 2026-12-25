@@ -16,6 +16,23 @@ const access = {
 };
 
 describe("provider pool runtime evidence gates", () => {
+  it("logs the task classification, checkpoint, and exclusions before stopping", () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      expect(() => createProviderPoolModelSelection(access, {
+        GROQ_API_KEY: "groq-test-key",
+        GROQ_FREE_PLAN_CONFIRMED: "true",
+      })).toThrow(/No proven coder is currently eligible/);
+      expect(log).toHaveBeenCalledWith("engineering_director.model_routing_decision", expect.objectContaining({
+        taskType: "implement",
+        checkpointId: taskStep.checkpointId,
+        status: "stopped",
+        exclusions: expect.any(Array),
+      }));
+    } finally {
+      log.mockRestore();
+    }
+  });
   it("does not select Nemotron by preference or provider availability without benchmark evidence", () => {
     expect(() => createProviderPoolModelSelection({
       ...access,
