@@ -147,7 +147,21 @@ export function createOpenRouterAgentModelSelection(
       }
     }
 
-    const response = await upstreamFetch(input, { ...init, redirect: "error" });
+    let requestInit = init;
+    if (selectedModelId === "nvidia/nemotron-3.5-lightning:free" && typeof init?.body === "string") {
+      try {
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        if (body.model === selectedModelId) {
+          if (typeof body.temperature !== "number") body.temperature = 1;
+          if (typeof body.top_p !== "number") body.top_p = 0.95;
+          requestInit = { ...init, body: JSON.stringify(body) };
+        }
+      } catch {
+        // Leave non-JSON or future request formats untouched.
+      }
+    }
+
+    const response = await upstreamFetch(input, { ...requestInit, redirect: "error" });
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
       const resetHeader = response.headers.get("x-ratelimit-reset");
