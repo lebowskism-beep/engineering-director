@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DatabaseTransactionClient } from "./transaction.js";
+import type { DatabaseIdentityContext } from "./signed-context.js";
 import {
   createDatabaseWorkspaceTransactionRunner,
   type DatabaseContextTransactionRunner,
@@ -28,7 +29,7 @@ function harness(access: { tenantId?: string; workspaceId?: string; userSubject?
       status: (access.status ?? "active") as "active" | "quarantined" | "archived",
     } : null;
   });
-  const install = vi.fn(async (_client, context) => {
+  const install = vi.fn(async (_client: DatabaseTransactionClient, context: DatabaseIdentityContext) => {
     events.push(`context:${context.kind}`);
   });
   const work = vi.fn(async () => "protected-result");
