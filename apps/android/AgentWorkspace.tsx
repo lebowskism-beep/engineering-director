@@ -28,7 +28,7 @@ import {
 } from "eve/events";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
-import { DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, isFreeAgentModel, type FreeAgentModelId } from "../../src/ai/model-catalog";
+import { FREE_AGENT_MODELS, isFreeAgentModel, type FreeAgentModelId } from "../../src/ai/model-catalog";
 import ImagePicker, { type PickedScreenshot } from "./modules/ed-image-picker";
 import {
   applyInteractionLifecycleEvent,
@@ -287,7 +287,7 @@ export function AgentWorkspace(props: Props) {
   const [voiceActive, setVoiceActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Your conversation is stored by the agent service.");
-  const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState<FreeAgentModelId | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -353,7 +353,7 @@ export function AgentWorkspace(props: Props) {
         if (!response.ok) return;
         const payload = await response.json() as { modelId?: unknown };
         if (active && isFreeAgentModel(payload.modelId)) setModelId(payload.modelId);
-      } catch { /* Keep the safe free default when preference loading fails. */ }
+      } catch { /* No model preference is selected when loading fails. */ }
     })();
     setSessionId(null);
     setLines([]);
