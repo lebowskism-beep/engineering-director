@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   FlatList,
@@ -852,12 +853,25 @@ export function AgentWorkspace(props: Props) {
       setVoiceTranscriptScope("draft");
       setVoiceTranscriptReady(true);
       setLines([]);
+      setDraft("");
+      setScreenshots([]);
       setError(null);
       setStatus("New conversation ready. The previous server-side session remains available.");
     } catch {
       setError("Could not clear the saved session pointer or local voice transcript.");
     }
   }, [activeSessionStorageKey, busy, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
+
+  const confirmClearChat = useCallback(() => {
+    Alert.alert(
+      "Clear this chat?",
+      "This clears the conversation from this device and starts a fresh chat. The previous server-side session is not deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Clear chat", style: "destructive", onPress: () => void newSession() },
+      ],
+    );
+  }, [newSession]);
 
   return (
     <View style={styles.panel}>
@@ -871,6 +885,9 @@ export function AgentWorkspace(props: Props) {
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
             <Text style={styles.smallButtonText}>New chat</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive || (lines.length === 0 && !sessionId && screenshots.length === 0 && !draft)} onPress={confirmClearChat} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Clear chat</Text>
           </Pressable>
         </View>
       </View>
@@ -888,6 +905,7 @@ export function AgentWorkspace(props: Props) {
         windowSize={7}
         updateCellsBatchingPeriod={50}
         onContentSizeChange={followTranscript}
+        onLayout={followTranscript}
         onScroll={handleTranscriptScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
