@@ -358,3 +358,22 @@ The optional `agent/tools/run_command.ts` path now calls `withAuthenticatedWorks
 Implementation commit: `d1d9f5a79d27f49b2e3610e82c449685a076ee23`. Test commit: `09545e40b65877cf147a66186e737081da5b89f2`.
 
 **Verification status: passed on the exact PR head.** Platform CI [run 51702220728](https://github.com/lebowskism-beep/engineering-director/actions/runs/51702220728) and Android native client CI [run 51702220647](https://github.com/lebowskism-beep/engineering-director/actions/runs/51702220647) both completed successfully on `be890e2298f179b1b4b50e20acaf989d77f32a70`, which includes the implementation and regression-test commits above. Both workflows reported successful completion with no failed steps. This verifies the repository's automated checks at that head; it does not constitute a live Sprites execution test or prove Neon Preview's verifier/key-owner boundary. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed.
+
+## Bounded API request-body hardening (2026-12-25, exact head `3c50dc76dac01ee5a6ab4b9747d447372cef7020`)
+
+Added `src/security/read-bounded-request-text.ts` as a shared streaming request-body reader. It enforces a byte limit while consuming the stream, cancels the reader as soon as the limit is exceeded, validates UTF-8 strictly, and does not rely on the untrusted `Content-Length` header. The helper rejects invalid limits and preserves a distinct `RequestBodyTooLargeError` for route-level 413 handling.
+
+The helper is integrated into:
+- `POST /api/live/session`, with a bounded allowance for the WebRTC offer and saved transcript.
+- `PUT /api/preferences/model`, with a 2 KiB request limit.
+- `POST /api/tenants`, with a 2 KiB request limit.
+- `POST /api/workspaces`, with a 4 KiB request limit.
+
+Regression tests cover exact-limit acceptance, immediate cancellation on overflow, UTF-8 byte rather than character counting, invalid UTF-8 rejection, empty bodies, and invalid limits. Route tests cover oversized streamed requests and the corresponding response behavior. This is input-resource hardening; it does not replace authentication, tenant membership checks, request-origin protections, or database authorization.
+
+Exact-head verification:
+- Platform CI [run 51703587268](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587268): success, including typecheck, unit tests, disposable PostgreSQL checks, builds, smoke tests, and durable workflow recovery.
+- Android CI [run 51703587282](https://github.com/lebowskism-beep/engineering-director/actions/runs/51703587282): success, including universal and arm64 APK builds, merged-manifest permission checks, Preview configuration checks, and artifact uploads.
+- Both APKs were downloaded and independently checked for archive integrity, manifest presence, 21 DEX files, embedded JavaScript bundle, and expected ABI contents. They remain debug artifacts and are not physical-device or release-signing evidence.
+
+The Neon Preview verifier/key-owner and restricted-runtime blocker documented above is unchanged. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed. PR #31 remains open, draft, and unmerged.
