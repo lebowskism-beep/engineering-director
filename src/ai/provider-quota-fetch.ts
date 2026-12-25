@@ -74,8 +74,40 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
     headers.set("x-engineering-director-request-key", reservation.requestKey);
     try {
       const response = await fetchImpl(input, { ...init, headers, body, redirect: "error" });
-      await mark(reservation.requestKey, "response_received", response.headers.get("x-request-id") ?? undefined);
-      return response;
+      const responseHeaders = new Headers(response.headers);
+      responseHeaders.set("x-engineering-director-request-key", reservation.requestKey);
+      const providerRequestId = response.headers.get("x-request-id") ?? undefined;
+      if (!response.body) {
+        await mark(reservation.requestKey, "response_received", providerRequestId);
+        return new Response(null, { status: response.status, statusText: response.statusText, headers: responseHeaders });
+      }
+      const reader = response.body.getReader();
+      const bodyStream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const chunk = await reader.read();
+            if (chunk.done) {
+              await mark(reservation.requestKey, "response_received", providerRequestId);
+              controller.close();
+            } else {
+              controller.enqueue(chunk.value);
+            }
+          } catch (error) {
+            try { await mark(reservation.requestKey, "ambiguous", providerRequestId); } catch { /* reservation remains charged */ }
+            controller.error(error);
+          }
+        },
+        async cancel(reason) {
+          try { await reader.cancel(reason); } finally {
+            await mark(reservation.requestKey, "ambiguous", providerRequestId);
+          }
+        },
+      });
+      return new Response(bodyStream, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      });
     } catch (error) {
       await mark(reservation.requestKey, "ambiguous");
       throw error;
