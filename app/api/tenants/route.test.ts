@@ -100,7 +100,7 @@ describe("tenant API", () => {
       [userSubject],
     );
     const tenantListQuery = String(mocks.client.query.mock.calls[0]?.[0]);
-    expect(tenantListQuery).not.toMatch(/\\bFOR\\s+(?:NO\\s+KEY\\s+)?UPDATE|\\bFOR\\s+SHARE\\b/i);
+    expect(tenantListQuery).not.toMatch(/\bFOR\s+(?:NO\s+KEY\s+)?UPDATE|\bFOR\s+SHARE\b/i);
     expect(mocks.createTenantForUser).not.toHaveBeenCalled();
   });
 
