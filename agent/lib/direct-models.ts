@@ -60,7 +60,6 @@ export function resolveAgentModelRoutingMode(
     value === "direct" ||
     value === "gateway" ||
     value === "groq" ||
-    value === "openrouter" ||
     value === "open-weight"
   ) {
     return value;
