@@ -949,7 +949,7 @@ export function AgentWorkspace(props: Props) {
         </View>
       </View>
       {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
-      {modelId === "nvidia/nemotron-3.5-lightning:free" ? <Text style={styles.status}>Nemotron 3.5 Lightning is served by NVIDIA through OpenRouter's free endpoint. Free-tier limits apply (20 requests/minute and 50/day). Prompts and responses may be logged by the provider; do not send secrets or confidential information. No paid fallback is enabled.</Text> : null}
+      <Text style={styles.status}>Groq free plan limits: 10 requests/minute, 100/day, 8,000 tokens/minute, 200,000/day. Limits are shared by the Groq organization. Bounded sessions only, not continuous autonomous operation. No paid fallback is enabled.</Text>
       {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
