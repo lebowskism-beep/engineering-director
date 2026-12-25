@@ -113,7 +113,7 @@ function WorkingDots() {
               extrapolate: "clamp",
             }),
           }}
-        >•</Animated.Text>
+        >.</Animated.Text>
       )) }
     </Text>
   );
