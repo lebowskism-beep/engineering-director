@@ -8,7 +8,6 @@ import {
 } from "../../../../src/db/workspace-transaction";
 import { TenantSelectionError } from "../../../../src/web/tenant-context";
 import { createLocalAgentModelSelection } from "../../../../src/ai/local-model-provider";
-import { createOpenWeightAgentModelSelection } from "../../../../src/ai/open-weight-model-provider";
 import { probeOllamaModel } from "../../../../src/ai/local-model-runtime";
 import {
   buildScreenshotAnalysisPrompt,
@@ -197,13 +196,10 @@ export async function POST(request: Request): Promise<Response> {
   const configuredModel = process.env.ED_LOCAL_MODEL_ID;
   const configuredContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
   if (
-    process.env.ED_OPEN_WEIGHT_VISION_ENABLED !== "true" &&
-    (
-      process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
-      !configuredBaseUrl ||
-      !configuredModel ||
-      !configuredContextWindow
-    )
+    process.env.ED_LOCAL_MODEL_PROVIDER !== "ollama" ||
+    !configuredBaseUrl ||
+    !configuredModel ||
+    !configuredContextWindow
   ) {
     return privateJson({
       error: "The local vision model is not configured on this server. No hosted provider was contacted.",
@@ -215,49 +211,6 @@ export async function POST(request: Request): Promise<Response> {
     const locked = await withDatabaseAdvisoryLock(
       "vision:tenant:" + tenantId,
       async () => {
-    // Hosted Qwen vision is an explicit, metered opt-in. It requires the same
-    // separately gated open-weight text route and never activates by default.
-    if (process.env.ED_OPEN_WEIGHT_VISION_ENABLED === "true") {
-      if (
-        process.env.ENGINEERING_DIRECT_MODEL_ROUTING !== "open-weight" ||
-        process.env.ED_OPEN_WEIGHT_MODEL_ENABLED !== "true"
-      ) {
-        return privateJson({
-          error: "Hosted vision requires the explicitly enabled open-weight model route.",
-          code: "hosted_vision_not_enabled",
-        }, 503);
-      }
-      let hostedSelection: ReturnType<typeof createOpenWeightAgentModelSelection>;
-      try {
-        hostedSelection = createOpenWeightAgentModelSelection();
-      } catch {
-        return privateJson({
-          error: "The hosted open-weight vision configuration is unavailable.",
-          code: "hosted_vision_unavailable",
-        }, 503);
-      }
-      const hostedResult = await generateText({
-        model: hostedSelection.model,
-        maxOutputTokens: 1_600,
-        abortSignal: AbortSignal.timeout(45_000),
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: buildScreenshotAnalysisPrompt(instruction) },
-            ...images.map((image) => ({
-              type: "image" as const,
-              image: image.bytes,
-              mimeType: image.mimeType,
-            })),
-          ],
-        }],
-      });
-      if (!hostedResult.text.trim()) {
-        return privateJson({ error: "The vision model did not return an analysis. Try a clearer screenshot." }, 502);
-      }
-      return privateJson({ analysis: hostedResult.text });
-    }
-
     let selection: ReturnType<typeof createLocalAgentModelSelection>;
     try {
       selection = createLocalAgentModelSelection();

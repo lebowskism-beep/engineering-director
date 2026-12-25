@@ -10,8 +10,9 @@ import {
 describe("agent model catalog", () => {
   it("has a supported default and only exposes the reviewed providers", () => {
     expect(isSupportedAgentModel(DEFAULT_AGENT_MODEL)).toBe(true);
-    expect(DEFAULT_AGENT_MODEL).toBe("nvidia/nemotron-3.5-lightning:free");
-    expect(FREE_AGENT_MODELS.some((model) => model.id === DEFAULT_AGENT_MODEL)).toBe(true);
+    expect(DEFAULT_AGENT_MODEL).toBe("openai/gpt-oss-120b");
+    expect(FREE_AGENT_MODELS).toHaveLength(1);
+    expect(FREE_AGENT_MODELS[0]).toMatchObject({ id: DEFAULT_AGENT_MODEL, provider: "Groq", billing: "free-api" });
     expect(new Set(AGENT_MODELS.map((model) => model.id)).size).toBe(AGENT_MODELS.length);
     expect(AGENT_MODELS.map((model) => model.provider)).toEqual([
       "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "Anthropic", "Anthropic",

@@ -66,7 +66,7 @@ See `docs/ADR-0001-IDENTITY-AND-STORAGE.md`, `docs/DATABASE_MIGRATIONS.md`, and 
 
 ## Model routing and cost
 
-Model routing is fail-closed. Set `ENGINEERING_DIRECT_MODEL_ROUTING=local` to use an operator-managed Ollama model without hosted inference charges. Set `direct` only to opt into metered OpenAI/Anthropic provider SDK calls, or `gateway` only to opt into the metered Vercel AI Gateway. If the mode is unset or invalid, agent model calls stop with a configuration error instead of silently sending prompts to a hosted provider. Provider credentials remain server-only. Hosted voice is separately disabled by default.
+Model routing is fail-closed. Set `ENGINEERING_DIRECT_MODEL_ROUTING=groq` and configure the server-side `GROQ_API_KEY` to use Groq's OpenAI-compatible API with the fixed `openai/gpt-oss-120b` model. This route is intended for Groq's free tier and remains subject to organization-level request and token limits; a provider rate-limit response is surfaced rather than routed to a paid provider. No paid fallback or automatic provider switching is enabled. Set `local` to use an operator-managed Ollama model without hosted inference charges. Set `direct` or `gateway` only to opt into their separately metered providers. If the mode is unset or invalid, agent model calls stop with a configuration error. Provider credentials remain server-only. Hosted voice is separately disabled by default.
 
 ## Execution and sandbox cost
 

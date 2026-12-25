@@ -237,7 +237,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("attaches the user's allowlisted model preference to the verified Eve identity", async () => {
-    const resolveModelPreference = vi.fn(async () => "z-ai/glm-5.3:free" as const);
+    const resolveModelPreference = vi.fn(async () => DEFAULT_AGENT_MODEL);
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -256,7 +256,7 @@ describe("Neon Managed Better Auth verification", () => {
     });
 
     await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: "z-ai/glm-5.3:free" },
+      attributes: { modelId: DEFAULT_AGENT_MODEL },
     });
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
   });

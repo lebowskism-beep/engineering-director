@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveAgentModelRoutingMode } from "./direct-models.js";
 
 const mocks = vi.hoisted(() => ({
-  createOpenWeightAgentModelSelection: vi.fn(() => ({
+  createGroqAgentModelSelection: vi.fn(() => ({
     model: {} as never,
-    modelContextWindowTokens: 32_000,
+    modelContextWindowTokens: 6_000,
   })),
 }));
 
-vi.mock("../../src/ai/open-weight-model-provider.js", () => ({
-  createOpenWeightAgentModelSelection: mocks.createOpenWeightAgentModelSelection,
+vi.mock("../../src/ai/groq-model-provider.js", () => ({
+  createGroqAgentModelSelection: mocks.createGroqAgentModelSelection,
 }));
-
 vi.mock("./mock-model.js", () => ({
   MOCK_MODELS: false,
   SCRIPTED_MODEL: {},
@@ -22,23 +22,33 @@ const context = {
   session: { auth: { initiator: { attributes: { modelId: "openai/gpt-5.4-mini" } } } },
 };
 
-describe("central paid-model routing gate", () => {
+describe("hosted and paid model routing", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    mocks.createOpenWeightAgentModelSelection.mockClear();
+    mocks.createGroqAgentModelSelection.mockClear();
   });
 
-  it.each(["direct", "gateway", "open-weight"])(
+  it("routes the free hosted mode directly to Groq", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
+    const selection = await resolveAgentModelSelection(context);
+    expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledOnce();
+    expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
+  });
+
+  it.each(["direct", "gateway"])(
     "rejects %s routing while paid entitlement is unavailable",
     async (routingMode) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
-      vi.stubEnv("ED_OPEN_WEIGHT_MODEL_ENABLED", "true");
-      vi.stubEnv("ED_OPEN_WEIGHT_OPENROUTER_API_KEY", "test-key");
-
       await expect(resolveAgentModelSelection(context)).rejects.toThrow(
         "Paid hosted models are unavailable until an active subscription is verified.",
       );
-      expect(mocks.createOpenWeightAgentModelSelection).not.toHaveBeenCalled();
+      expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects the retired OpenRouter routing mode", () => {
+    expect(() => resolveAgentModelRoutingMode("openrouter")).toThrow(
+      "Agent model routing is not configured.",
+    );
+  });
 });
