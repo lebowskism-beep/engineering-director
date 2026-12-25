@@ -28,6 +28,12 @@ export interface ProviderQuotaReservation {
   estimatedNeurons: number;
 }
 
+export interface ProviderQuotaResponseMetadata {
+  providerRequestId?: string;
+  requestsResetAt?: string;
+  tokensResetAt?: string;
+}
+
 interface ProviderQuotaReservationRow {
   request_key: string;
   idempotency_key: string;
@@ -99,11 +105,17 @@ export async function reserveProviderQuota(
 export async function updateProviderQuotaReservation(
   requestKey: string,
   status: "submitted" | "response_received" | "ambiguous",
-  providerRequestId?: string,
+  metadata?: ProviderQuotaResponseMetadata,
 ): Promise<void> {
   const result = await withDatabaseTransaction((client) => client.query(
-    "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3) AS updated",
-    [requestKey, status, providerRequestId ?? null],
+    "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3, $4::timestamptz, $5::timestamptz) AS updated",
+    [
+      requestKey,
+      status,
+      metadata?.providerRequestId ?? null,
+      metadata?.requestsResetAt ?? null,
+      metadata?.tokensResetAt ?? null,
+    ],
   ));
   const row = result.rows[0] as { updated: boolean } | undefined;
   if (row?.updated !== true) {
