@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { getProviderPoolRouteOrder, selectProviderPoolRoute, type ProviderPoolCandidate } from "./provider-pool.js";
 
 const candidates: ProviderPoolCandidate[] = [
-  { provider: "nvidia-nim", modelId: "nvidia/nemotron-3.5-lightning-30b-a3b", availability: "ready", internalEvaluationOnly: true, supportsToolCalling: true },
+  { provider: "nvidia-nim", modelId: "moonshotai/kimi-k3.1-pro", availability: "ready", internalEvaluationOnly: true, supportsToolCalling: true },
   { provider: "gemini", modelId: "gemini-3.5-flash-lite", availability: "ready", dataUseDisclosure: "provider-product-improvement", supportsToolCalling: true },
   { provider: "groq", modelId: "openai/gpt-oss-120b", availability: "ready", supportsToolCalling: true },
-  { provider: "cloudflare", modelId: "@cf/google/gemma-4-26b-a4b-it", availability: "ready", supportsToolCalling: true },
+  { provider: "cloudflare", modelId: "@cf/qwen/qwen3.8-27b", availability: "ready", supportsToolCalling: true },
 ];
 
 describe("provider pool policy", () => {
@@ -29,7 +29,7 @@ describe("provider pool policy", () => {
       singleOwnerInternalDeployment: false,
       candidates,
     });
-    expect(result.provider).toBe("gemini");
+    expect(result.provider).toBe("groq");
   });
 
   it("never sends sensitive data to Gemini or NVIDIA trial endpoints", () => {
@@ -79,8 +79,8 @@ describe("provider pool policy", () => {
 
   it("keeps provider priority explicit and testable", () => {
     expect(getProviderPoolRouteOrder("reasoning")).toEqual(["nvidia-nim", "gemini", "groq", "cloudflare"]);
-    expect(getProviderPoolRouteOrder("workhorse")).toEqual(["gemini", "groq", "cloudflare", "nvidia-nim"]);
-    expect(getProviderPoolRouteOrder("compact")).toEqual(["groq", "gemini", "cloudflare", "nvidia-nim"]);
+    expect(getProviderPoolRouteOrder("workhorse")).toEqual(["gemini", "nvidia-nim", "groq", "cloudflare"]);
+    expect(getProviderPoolRouteOrder("compact")).toEqual(["groq", "cloudflare", "gemini", "nvidia-nim"]);
     expect(getProviderPoolRouteOrder("small")).toEqual(["cloudflare", "groq", "gemini", "nvidia-nim"]);
   });
 });
