@@ -76,7 +76,7 @@ export async function beginWorkspaceOperation(
   let claim: Awaited<ReturnType<typeof claimOperation>>;
   try {
     claim = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
-    const session = await findRegisteredAgentSession(client, {
+      const session = await findRegisteredAgentSession(client, {
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
       userSubject: caller.userSubject,
