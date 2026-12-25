@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   withAuthenticatedTenantTransaction: vi.fn(),
-  membership: { tenantId, userSubject, role: "owner" as const },
+  membership: { tenantId, userSubject, role: "owner" as "owner" | "admin" | "member" | "viewer" },
   query: vi.fn(),
 }));
 
