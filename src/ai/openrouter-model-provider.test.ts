@@ -58,14 +58,19 @@ describe("OpenRouter free hosted agent model provider", () => {
   });
 
   it("does not re-poll the quota endpoint after the daily limit is known to be exhausted", async () => {
+    const quotaCheck = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({ data: { free_model_daily_requests: { used: 50, limit: 50, remaining: 0 } } }),
+    );
     const upstream = vi.fn<typeof globalThis.fetch>();
-    const fetch = withQuota(upstream, 0);
+    const fetch: typeof globalThis.fetch = (input, init) =>
+      String(input).endsWith("/key") ? quotaCheck(input, init) : upstream(input, init);
     const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "daily-cooldown-test-key" }, fetch);
 
     const first = streamText({ model: selection.model, prompt: "First attempt.", maxRetries: 0 });
     await expect(first.text).rejects.toThrow(/reached today's OpenRouter free-model request limit/);
     const second = streamText({ model: selection.model, prompt: "Second attempt.", maxRetries: 0 });
     await expect(second.text).rejects.toThrow(/paused until .* UTC/);
+    expect(quotaCheck).toHaveBeenCalledOnce();
     expect(upstream).not.toHaveBeenCalled();
   });
 
