@@ -877,7 +877,7 @@ export function AgentWorkspace(props: Props) {
     <View style={styles.panel}>
       <View style={styles.header}>
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>Engineering Director</Text>
+          <Text style={styles.title}>AutoDev</Text>
         </View>
         <View style={styles.headerActions}>
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
