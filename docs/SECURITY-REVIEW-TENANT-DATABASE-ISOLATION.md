@@ -472,3 +472,12 @@ Before any Neon rollout is considered:
 - Keep Preview and Production unchanged until this proof passes and the user explicitly authorizes any rollout.
 
 No migration, role, schema, extension, policy, credential, environment, deployment, or application-data change was made during this review.
+
+
+### CI privilege level explains why the ownership defect escaped
+
+The PR's `.github/workflows/ci.yml` starts the disposable PostgreSQL 17 service with `POSTGRES_USER=postgres`, then applies migrations 0001–0014 using that same `TEST_DATABASE_URL`. The standard PostgreSQL `postgres` role is a superuser in this service. PostgreSQL superusers bypass the ordinary target-owner `CREATE` privilege checks described above.
+
+Consequently, the successful migration run in Platform CI proves that the SQL executes in a superuser-owned disposable database and that the later RLS tests pass under the test setup. It does **not** prove that migration 0014 can transfer ownership when executed by the intended non-superuser Neon migration identity. The current CI test also does not reproduce the Neon managed-role privilege model.
+
+A required CI improvement is a second migration execution path using a non-superuser migration role with explicitly provisioned, production-equivalent privileges. It must fail if the migration relies on superuser bypass, and it must assert that temporary database/schema CREATE grants are absent from the restricted owner/runtime roles after completion. Keep the existing superuser-based schema bootstrap only where earlier migrations require it; do not label that run as the restricted-identity compatibility proof.
