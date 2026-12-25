@@ -50,7 +50,7 @@ describe("register_current_session", () => {
     );
   });
 
-  it("registers only after establishing a signed transaction for the verified workspace", async () => {
+  it("registers only inside a signed transaction for the verified workspace", async () => {
     const result = await definition.execute({}, context());
 
     expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
@@ -61,9 +61,7 @@ describe("register_current_session", () => {
       },
       expect.any(Function),
     );
-
-    const callback = mocks.withAuthenticatedWorkspaceTransaction.mock.calls[0]?.[1];
-    await callback({ query: vi.fn() });
+    expect(mocks.registerAgentSession).toHaveBeenCalledOnce();
     expect(mocks.registerAgentSession).toHaveBeenCalledWith(
       expect.any(Object),
       {
