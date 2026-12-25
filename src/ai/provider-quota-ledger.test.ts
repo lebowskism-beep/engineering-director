@@ -62,7 +62,7 @@ describe("provider-neutral quota ledger adapter", () => {
         8_000,
         200_000,
         null,
-        "rolling-24h",
+        "provider-header",
       ],
     );
   });
@@ -128,8 +128,8 @@ describe("provider-neutral quota ledger adapter", () => {
     mocks.query.mockResolvedValue({ rows: [{ updated: true }], rowCount: 1 });
     await updateProviderQuotaReservation("00000000-0000-4000-8000-000000000001", "submitted");
     expect(mocks.query).toHaveBeenCalledWith(
-      "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3) AS updated",
-      ["00000000-0000-4000-8000-000000000001", "submitted", null],
+      "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3, $4::timestamptz, $5::timestamptz) AS updated",
+      ["00000000-0000-4000-8000-000000000001", "submitted", null, null, null],
     );
     mocks.query.mockResolvedValue({ rows: [{ updated: false }], rowCount: 1 });
     await expect(updateProviderQuotaReservation("00000000-0000-4000-8000-000000000002", "ambiguous"))
