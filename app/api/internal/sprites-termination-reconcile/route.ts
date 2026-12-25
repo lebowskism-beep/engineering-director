@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { withDatabaseTransaction } from "../../../../src/db/transaction.js";
+import type { DatabaseTransactionClient } from "../../../../src/db/transaction.js";
+import { withDatabaseTransactionContext } from "../../../../src/db/transaction.js";
 import { createSpritesExecProcessAdapter } from "../../../../src/sandbox/sprites/exec-process-adapter.js";
 import {
   createNodeSpritesWebSocketFactory,
@@ -66,9 +67,15 @@ export async function POST(request: Request): Promise<Response> {
       token: spritesToken,
       webSocketFactory: createNodeSpritesWebSocketFactory(),
     });
+    const withServiceTransaction = <T>(
+      work: (client: DatabaseTransactionClient) => Promise<T>,
+    ) => withDatabaseTransactionContext(
+      { kind: "service", service: "sprites-termination-reconciler" },
+      work,
+    );
     const adapter = createSpritesExecProcessAdapter({
       connector,
-      withTransaction: withDatabaseTransaction,
+      withTransaction: withServiceTransaction,
       workerId: `termination-reconciler-${randomUUID()}`,
     });
     const result = await adapter.reconcileTerminations({ limit: 10 });

@@ -8,6 +8,10 @@ export type DatabaseIdentityContext =
       userSubject: string;
       tenantId: string;
       workspaceId?: string;
+    }
+  | {
+      kind: "service";
+      service: "sprites-termination-reconciler";
     };
 
 export interface SignedDatabaseContext {
@@ -87,8 +91,18 @@ function readKeyring(env: Record<string, string | undefined>): {
 }
 
 function validateContext(context: DatabaseIdentityContext): void {
+  if (!context) {
+    throw new Error("Database identity context is invalid.");
+  }
+
+  if (context.kind === "service") {
+    if (context.service !== "sprites-termination-reconciler") {
+      throw new Error("Database identity context is invalid.");
+    }
+    return;
+  }
+
   if (
-    !context ||
     (context.kind !== "subject" && context.kind !== "bootstrap" && context.kind !== "tenant") ||
     typeof context.userSubject !== "string" ||
     context.userSubject.length < 1 ||
@@ -130,7 +144,8 @@ export function signDatabaseIdentityContext(
     kid: activeKeyId,
     aud: CONTEXT_AUDIENCE,
     kind: context.kind,
-    sub: context.userSubject,
+    sub: context.kind === "service" ? context.service : context.userSubject,
+    service: context.kind === "service" ? context.service : null,
     tenant: context.kind === "tenant" ? context.tenantId : null,
     workspace:
       context.kind === "tenant" ? context.workspaceId ?? null : null,

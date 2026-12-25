@@ -74,6 +74,24 @@ describe("signDatabaseIdentityContext", () => {
     expect(claims.workspace).toBeNull();
   });
 
+
+  it("creates a narrowly named service context for the termination reconciler", () => {
+    const signed = signDatabaseIdentityContext(
+      { kind: "service", service: "sprites-termination-reconciler" },
+      { env, nowSeconds: 1_800_000_000 },
+    );
+    const claims = JSON.parse(signed.payload) as Record<string, unknown>;
+
+    expect(claims).toMatchObject({
+      kind: "service",
+      service: "sprites-termination-reconciler",
+      sub: "sprites-termination-reconciler",
+      tenant: null,
+      workspace: null,
+    });
+    expect(signed.signature).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it("uses the active key while allowing an overlapping previous key in configuration", () => {
     const signed = signDatabaseIdentityContext(
       { kind: "subject", userSubject: "subject-a" },
@@ -120,6 +138,13 @@ describe("signDatabaseIdentityContext", () => {
     expect(() =>
       signDatabaseIdentityContext(
         { kind: "subject", userSubject: "subject\nforged" },
+        { env },
+      ),
+    ).toThrow("Database identity context is invalid.");
+
+    expect(() =>
+      signDatabaseIdentityContext(
+        { kind: "service", service: "unapproved-service" as "sprites-termination-reconciler" },
         { env },
       ),
     ).toThrow("Database identity context is invalid.");
