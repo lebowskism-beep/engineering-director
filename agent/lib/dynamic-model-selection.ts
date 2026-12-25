@@ -10,7 +10,7 @@ import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 interface AgentModelSelectionContext {
   session: {
     auth: {
-      initiator?: { attributes?: { modelId?: unknown } | null };
+      initiator?: { attributes?: { modelId?: unknown } | null } | null;
       current?: { principalId?: string | null; principalType?: string | null } | null;
     };
   };
