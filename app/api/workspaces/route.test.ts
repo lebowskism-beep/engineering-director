@@ -99,7 +99,7 @@ describe("workspace API cache policy", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     const sql = String(mocks.query.mock.calls[0]?.[0] ?? "");
-    expect(sql).not.toMatch(/\\bFOR\\s+(?:UPDATE|SHARE)\\b/i);
+    expect(sql).not.toMatch(/\bFOR\s+(?:UPDATE|SHARE)\b/i);
   });
 
   it("marks authentication failures non-cacheable", async () => {
