@@ -103,6 +103,100 @@ export const CODING_BENCHMARK_VERSION = "engineering-director-coding-v1";
 /** No model is admitted until real run evidence is recorded. Marketing claims and unit tests are not benchmark evidence. */
 export const VERIFIED_CODING_BENCHMARKS: readonly CodingBenchmarkEvidence[] = [];
 
+export interface GoldenCodingBenchmarkCase {
+  id: string;
+  taskType: EngineeringTaskType;
+  syntheticPrompt: string;
+  requiredChecks: readonly ("functional-correctness" | "planted-defect-fix" | "tool-call-reliability" | "structured-output")[];
+}
+
+/** Small synthetic admission suite. These fixtures define the bar; they are not model results. */
+export const GOLDEN_CODING_BENCHMARK_CASES: readonly GoldenCodingBenchmarkCase[] = [
+  { id: "plan-architecture-01", taskType: "plan-architect", syntheticPrompt: "Design a small event queue with explicit retry and idempotency boundaries.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "implement-parser-01", taskType: "implement", syntheticPrompt: "Implement a bounded parser for a synthetic line protocol and satisfy edge-case tests.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
+  { id: "debug-planted-defect-01", taskType: "debug", syntheticPrompt: "Find and fix a planted off-by-one defect in a synthetic pagination function.", requiredChecks: ["planted-defect-fix", "functional-correctness"] },
+  { id: "review-adversarial-01", taskType: "review-adversarial", syntheticPrompt: "Adversarially review a synthetic transaction handler and cite concrete invariant violations.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "test-write-01", taskType: "test-write", syntheticPrompt: "Write regression tests for a synthetic cache invalidation bug.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
+  { id: "summarize-compact-01", taskType: "summarize-compact", syntheticPrompt: "Compact a synthetic code-change history without losing decisions or checkpoint identifiers.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "classify-route-01", taskType: "classify-route", syntheticPrompt: "Classify synthetic task steps into the declared policy schema and reject missing fields.", requiredChecks: ["functional-correctness", "structured-output"] },
+];
+
+export interface FallbackCheckpoint {
+  checkpointId: string;
+  nextUncompletedStepId: string;
+  completedStepIds: readonly string[];
+  completedSideEffectKeys: readonly string[];
+}
+export interface RateLimitFallbackPlan {
+  status: "switch" | "stopped";
+  fromModelId: string;
+  toModelId?: string;
+  reason: "rate-limit" | "fallback-cap" | "no-eligible-model";
+  cooldownUntil: string;
+  resumeCheckpointId: string;
+  replayStepId?: string;
+  completedStepIds: readonly string[];
+  completedSideEffectKeys: readonly string[];
+  idempotencyKey: string;
+  fallbackAttempt: number;
+  selection?: TaskRoutingDecision;
+}
+
+/** Plans a provider switch only at a durable checkpoint; completed steps/effects are never replayed. */
+export function planRateLimitFallback(input: {
+  step: TaskStepSpec;
+  candidates: readonly TaskRoutingCandidate[];
+  limitedModelId: string;
+  cooldownUntil: string;
+  checkpoint: FallbackCheckpoint;
+  fallbackAttempts: number;
+  maxFallbacks: number;
+  authorFamily?: string;
+}): RateLimitFallbackPlan {
+  if (input.checkpoint.checkpointId !== input.step.checkpointId ||
+      !input.checkpoint.nextUncompletedStepId ||
+      !Number.isFinite(Date.parse(input.cooldownUntil)) ||
+      Date.parse(input.cooldownUntil) <= Date.now()) {
+    throw new Error("Rate-limit fallback requires a future cooldown and the matching durable checkpoint.");
+  }
+  if (input.fallbackAttempts >= input.maxFallbacks) {
+    return {
+      status: "stopped", fromModelId: input.limitedModelId, reason: "fallback-cap",
+      cooldownUntil: input.cooldownUntil, resumeCheckpointId: input.checkpoint.checkpointId,
+      completedStepIds: input.checkpoint.completedStepIds,
+      completedSideEffectKeys: input.checkpoint.completedSideEffectKeys,
+      idempotencyKey: input.step.idempotencyKey, fallbackAttempt: input.fallbackAttempts,
+    };
+  }
+  const candidates = input.candidates.map((candidate) => candidate.modelId === input.limitedModelId
+    ? { ...candidate, cooldownUntil: input.cooldownUntil }
+    : candidate);
+  const selection = selectTaskModel({
+    step: input.step, candidates, authorFamily: input.authorFamily, currentModelId: input.limitedModelId,
+  });
+  if (selection.status !== "selected" || !selection.selected) {
+    return {
+      status: "stopped", fromModelId: input.limitedModelId, reason: "no-eligible-model",
+      cooldownUntil: input.cooldownUntil, resumeCheckpointId: input.checkpoint.checkpointId,
+      completedStepIds: input.checkpoint.completedStepIds,
+      completedSideEffectKeys: input.checkpoint.completedSideEffectKeys,
+      idempotencyKey: input.step.idempotencyKey, fallbackAttempt: input.fallbackAttempts,
+      selection,
+    };
+  }
+  return {
+    status: "switch", fromModelId: input.limitedModelId, toModelId: selection.selected.modelId,
+    reason: "rate-limit", cooldownUntil: input.cooldownUntil,
+    resumeCheckpointId: input.checkpoint.checkpointId,
+    replayStepId: input.checkpoint.nextUncompletedStepId,
+    completedStepIds: input.checkpoint.completedStepIds,
+    completedSideEffectKeys: input.checkpoint.completedSideEffectKeys,
+    idempotencyKey: input.step.idempotencyKey,
+    fallbackAttempt: input.fallbackAttempts + 1,
+    selection,
+  };
+}
+
 const SCORE_WEIGHTS: Record<EngineeringTaskType, Omit<RoutingScoreBreakdown, "total">> = {
   "plan-architect": { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 3, reviewerDiversity: 0, stickiness: 12 },
   implement: { quality: 45, quotaHeadroom: 25, contextFit: 12, latency: 8, reviewerDiversity: 0, stickiness: 10 },
