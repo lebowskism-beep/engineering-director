@@ -14,7 +14,7 @@ export class ProviderRateLimitError extends Error {
   constructor(retryAfter: string | null, now = Date.now()) {
     const retry = retryAfter?.trim();
     let resetAt: number | undefined;
-    if (retry && /^\\d+(?:\\.\\d+)?$/.test(retry)) resetAt = now + Number(retry) * 1_000;
+    if (retry && /^\d+(?:\.\d+)?$/.test(retry)) resetAt = now + Number(retry) * 1_000;
     else if (retry) {
       const parsed = Date.parse(retry);
       if (Number.isFinite(parsed)) resetAt = parsed;
