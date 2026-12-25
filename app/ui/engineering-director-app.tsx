@@ -8,6 +8,7 @@ import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
 import {
   DEFAULT_AGENT_MODEL,
+  NEMOTRON_AGENT_MODEL_ID,
   FREE_AGENT_MODELS,
   isFreeAgentModel,
   type FreeAgentModelId,
@@ -412,11 +413,6 @@ function WorkspaceDashboard({ email }: { email: string }) {
       </header>
       <section className="dashboard-wrap">
         {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
-        {modelId === DEFAULT_AGENT_MODEL && (
-          <p className="muted model-quota" role="note">
-            GPT-OSS 120B is hosted by Groq on the free API route and is subject to Groq rate limits. No paid provider fallback is enabled.
-          </p>
-        )}
         <div className="dashboard-heading">
           <div>
             <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
@@ -1014,6 +1010,7 @@ function AgentConversation({
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <label className="chat-model-select"><span>Model for new chats</span><select aria-label="Model for new chats" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
+          {modelId === NEMOTRON_AGENT_MODEL_ID && <p className="muted model-quota" role="note">Nemotron 3.5 Lightning is served by NVIDIA through OpenRouter's free endpoint. Free-tier limits apply (20 requests/minute and 50/day). Prompts and responses may be logged by the provider; do not send secrets or confidential information. No paid fallback is enabled.</p>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
