@@ -62,6 +62,21 @@ describe("direct free provider adapters", () => {
     expect(selection.disclosure).toContain("internal testing/evaluation only");
   });
 
+  it.each(["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash", "nvidia/nemotron-3-ultra-550b-a55b"] as const)(
+    "creates the direct NVIDIA NIM adapter for %s with the shared account self-cap",
+    (modelId) => {
+      const selection = createFreeProviderModelSelection(
+        modelId,
+        taskStepId,
+        { dataClassification: "non-sensitive", isAuthorizedInternalOwner: true, singleOwnerInternalDeployment: true },
+        { NVIDIA_API_KEY: "test-nvidia-key", NVIDIA_FREE_TRIAL_CONFIRMED: "true", NVIDIA_INTERNAL_EVALUATION_ENABLED: "true" },
+      );
+      expect(selection.provider).toBe("nvidia-nim");
+      expect(selection.model.modelId).toBe(modelId);
+      expect(selection.disclosure).toContain("internal testing/evaluation only");
+    },
+  );
+
   it("uses Cloudflare Qwen 3.8 direct account endpoint and UTC Neuron budget", () => {
     const selection = createFreeProviderModelSelection(
       "@cf/qwen/qwen3.8-27b",
