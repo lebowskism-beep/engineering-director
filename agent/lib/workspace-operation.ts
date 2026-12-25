@@ -77,26 +77,26 @@ export async function beginWorkspaceOperation(
   try {
     claim = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
       const session = await findRegisteredAgentSession(client, {
-      tenantId: caller.tenantId,
-      workspaceId: caller.workspaceId,
-      userSubject: caller.userSubject,
-      eveSessionId: ctx.session.id,
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+        userSubject: caller.userSubject,
+        eveSessionId: ctx.session.id,
+      });
+      if (!session) {
+        throw new Error("Register this Eve session to the active workspace before writing files.");
+      }
+      return claimOperation(client, {
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+        userSubject: caller.userSubject,
+        sessionId: session.id,
+        operationKey,
+        payloadHash,
+        kind,
+        approvalId: null,
+        leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
+      });
     });
-    if (!session) {
-      throw new Error("Register this Eve session to the active workspace before writing files.");
-    }
-    return claimOperation(client, {
-      tenantId: caller.tenantId,
-      workspaceId: caller.workspaceId,
-      userSubject: caller.userSubject,
-      sessionId: session.id,
-      operationKey,
-      payloadHash,
-      kind,
-      approvalId: null,
-      leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
-    });
-  });
   } catch (error) {
     const databaseCode = typeof error === "object" && error !== null && "code" in error
       ? (error as { code?: unknown }).code
