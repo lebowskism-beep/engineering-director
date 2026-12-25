@@ -131,6 +131,9 @@ function AuthScreen() {
             {pending ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
           </button>
         </form>
+        {mode === "sign-in" && (
+          <p className="auth-footnote"><a href="/forgot-password">Forgot password?</a></p>
+        )}
         <p className="auth-footnote">Your projects stay isolated by account and workspace. Consequential actions require your approval.</p>
       </section>
     </main>
