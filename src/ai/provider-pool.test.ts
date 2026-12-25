@@ -32,9 +32,9 @@ describe("provider pool policy", () => {
     expect(result.provider).toBe("gemini");
   });
 
-  it("never sends sensitive data to Gemini free tier", () => {
+  it("never sends sensitive data to Gemini or NVIDIA trial endpoints", () => {
     const result = selectProviderPoolRoute({
-      tier: "workhorse",
+      tier: "reasoning",
       dataClassification: "sensitive",
       isAuthorizedInternalOwner: true,
       singleOwnerInternalDeployment: true,
