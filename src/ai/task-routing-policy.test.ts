@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import {
+  CODING_BENCHMARK_BAR,
+  CODING_BENCHMARK_VERSION,
+  classifyTaskStep,
+  createTaskStepSpec,
+  selectTaskModel,
+  type CodingBenchmarkEvidence,
+  type TaskRoutingCandidate,
+} from "./task-routing-policy.js";
+
+const benchmark = (modelId: string, family = "nvidia"): CodingBenchmarkEvidence => ({
+  modelId,
+  family,
+  benchmarkVersion: CODING_BENCHMARK_VERSION,
+  evidenceId: `golden-${modelId}`,
+  taskScores: {
+    "plan-architect": 91, implement: 90, debug: 92, "review-adversarial": 89,
+    "test-write": 90, "summarize-compact": 88, "classify-route": 90,
+  },
+  toolCallingPassed: true,
+  structuredOutputPassed: true,
+  plantedDefectFixPassed: true,
+  measuredAt: "2026-12-25T00:00:00.000Z",
+});
+const candidate = (modelId: string, overrides: Partial<TaskRoutingCandidate> = {}): TaskRoutingCandidate => ({
+  provider: "nvidia-nim",
+  modelId,
+  family: "nvidia",
+  freeAndAttested: true,
+  allowedDataClasses: ["public-synthetic", "private-code"],
+  supportsToolCalling: true,
+  supportsStructuredOutput: true,
+  supportsStreaming: true,
+  contextWindowTokens: 128_000,
+  recentFailureRate: 0,
+  quota: {
+    requestsPerMinuteRemaining: 10,
+    requestsPerDayRemaining: 100,
+    tokensPerMinuteRemaining: 100_000,
+    tokensPerDayRemaining: 1_000_000,
+  },
+  benchmark: benchmark(modelId),
+  latencyScore: 80,
+  ...overrides,
+});
+const step = createTaskStepSpec({
+  taskType: "implement", difficulty: "standard", blastRadius: "reversible",
+  dataClass: "public-synthetic", checkpointId: "checkpoint-12345678",
+  requirements: {
+    toolCalling: true, structuredOutput: true, contextTokens: 16_000,
+    expectedOutputTokens: 2_000, streaming: true, latency: "normal",
+    estimatedTotalInputTokens: 20_000, estimatedTotalOutputTokens: 4_000,
+  },
+});
+
+describe("per-step evidence-gated model routing", () => {
+  it("classifies a task before provider selection and defaults data to sensitive", () => {
+    const classified = classifyTaskStep("Debug the root cause and write a regression test", "turn-12345678");
+    expect(classified.taskType).toBe("debug");
+    expect(classified.dataClass).toBe("sensitive");
+    expect(classified.checkpointId).toBe("turn-12345678");
+    expect(classified.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("requires a durable checkpoint before selection", () => {
+    expect(() => createTaskStepSpec({
+      taskType: "implement", difficulty: "standard", blastRadius: "reversible",
+      checkpointId: "", requirements: step.requirements,
+    })).toThrow("durable checkpoint ID");
+  });
+
+  it("stops when benchmark evidence is absent, even if provider is free and available", () => {
+    const result = selectTaskModel({ step, candidates: [candidate("nvidia/nemotron-3-ultra-550b-a55b", { benchmark: undefined })] });
+    expect(result.status).toBe("stopped");
+    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
+  });
+
+  it("excludes a model below the task-specific coder benchmark bar", () => {
+    const weak = benchmark("weak-model");
+    weak.taskScores.implement = CODING_BENCHMARK_BAR - 1;
+    const result = selectTaskModel({ step, candidates: [candidate("weak-model", { benchmark: weak })] });
+    expect(result.status).toBe("stopped");
+    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-bar-not-met");
+  });
+
+  it("excludes providers whose free attestation or data-class permission fails", () => {
+    const result = selectTaskModel({
+      step: { ...step, dataClass: "sensitive" },
+      candidates: [candidate("gemini", { provider: "gemini", allowedDataClasses: ["public-synthetic"], freeAndAttested: false })],
+    });
+    expect(result.status).toBe("stopped");
+    expect(result.exclusions[0]?.reasons).toContain("free-cost-attestation-or-credentials-missing");
+    expect(result.exclusions[0]?.reasons).toContain("data-class-not-permitted");
+  });
+
+  it("excludes tool-incapable, structured-output-incapable, and context-too-small models", () => {
+    const result = selectTaskModel({
+      step,
+      candidates: [candidate("limited", {
+        supportsToolCalling: false, supportsStructuredOutput: false, contextWindowTokens: 8_000,
+      })],
+    });
+    expect(result.exclusions[0]?.reasons).toEqual(expect.arrayContaining([
+      "tool-calling-unsupported", "structured-output-unsupported", "context-window-insufficient",
+    ]));
+  });
+
+  it("blocks whole-task quota insufficiency and provider cooldown", () => {
+    const result = selectTaskModel({
+      step,
+      now: Date.parse("2026-12-25T12:00:00.000Z"),
+      candidates: [candidate("rate-limited", {
+        quota: { requestsPerMinuteRemaining: 1, requestsPerDayRemaining: 1, tokensPerMinuteRemaining: 100_000, tokensPerDayRemaining: 10_000 },
+        cooldownUntil: "2026-12-25T12:10:00.000Z",
+      })],
+    });
+    expect(result.status).toBe("stopped");
+    expect(result.exclusions[0]?.reasons).toContain("whole-task-daily-token-budget-insufficient");
+    expect(result.exclusions[0]?.reasons).toContain("provider-in-cooldown");
+  });
+
+  it("prefers a different model family for adversarial review when possible", () => {
+    const reviewStep = { ...step, taskType: "review-adversarial" as const };
+    const sameFamily = candidate("author-family-reviewer", { family: "author-family", benchmark: benchmark("author-family-reviewer", "author-family") });
+    const otherFamily = candidate("independent-reviewer", { provider: "cloudflare", family: "different-family", benchmark: benchmark("independent-reviewer", "different-family") });
+    const result = selectTaskModel({ step: reviewStep, candidates: [sameFamily, otherFamily], authorFamily: "author-family" });
+    expect(result.selected?.modelId).toBe("independent-reviewer");
+    expect(result.score?.reviewerDiversity).toBeGreaterThan(0);
+  });
+
+  it("selects Nemotron when it is benchmarked, permitted, and wins the evidence-weighted score", () => {
+    const nemotron = candidate("nvidia/nemotron-3-ultra-550b-a55b", {
+      benchmark: benchmark("nvidia/nemotron-3-ultra-550b-a55b", "nvidia"),
+      quota: { requestsPerMinuteRemaining: 30, requestsPerDayRemaining: 300, tokensPerMinuteRemaining: 90_000, tokensPerDayRemaining: 900_000 },
+    });
+    const other = candidate("qwen/qwen3.8-27b", {
+      provider: "groq", family: "qwen",
+      benchmark: { ...benchmark("qwen/qwen3.8-27b", "qwen"), taskScores: { ...benchmark("qwen/qwen3.8-27b").taskScores, implement: 83 } },
+      quota: { requestsPerMinuteRemaining: 1, requestsPerDayRemaining: 3, tokensPerMinuteRemaining: 25_000, tokensPerDayRemaining: 40_000 },
+    });
+    const result = selectTaskModel({ step, candidates: [other, nemotron] });
+    expect(result.selected?.modelId).toBe("nvidia/nemotron-3-ultra-550b-a55b");
+    expect(result.score?.total).toBeGreaterThan(0);
+    expect(result.ledger.benchmarkBar).toBe(CODING_BENCHMARK_BAR);
+  });
+
+  it("does not pick Nemotron merely because it is available or preferred", () => {
+    const nemotron = candidate("nvidia/nemotron-3-ultra-550b-a55b", {
+      benchmark: undefined,
+      allowedDataClasses: ["public-synthetic"],
+    });
+    const groq = candidate("qwen/qwen3.8-27b", {
+      provider: "groq", family: "qwen",
+      benchmark: benchmark("qwen/qwen3.8-27b", "qwen"),
+    });
+    const result = selectTaskModel({ step, candidates: [nemotron, groq] });
+    expect(result.selected?.modelId).toBe("qwen/qwen3.8-27b");
+    expect(result.exclusions[0]?.reasons).toContain("data-class-not-permitted");
+  });
+
+  it("records the selected score breakdown and deterministic tie-break", () => {
+    const a = candidate("model-a", { provider: "provider-a" });
+    const b = candidate("model-b", { provider: "provider-b" });
+    const result = selectTaskModel({ step, candidates: [b, a] });
+    expect(result.status).toBe("selected");
+    expect(result.ranked).toHaveLength(2);
+    expect(result.ledger.tieBreak).toBe("score-descending-then-provider-then-model-id");
+    expect(result.score).toHaveProperty("quality");
+    expect(result.score).toHaveProperty("quotaHeadroom");
+    expect(result.score).toHaveProperty("contextFit");
+  });
+
+  it("rejects safety-specialized models from general coding", () => {
+    const result = selectTaskModel({ step, candidates: [candidate("safety-model", { safetySpecialized: true })] });
+    expect(result.exclusions[0]?.reasons).toContain("safety-specialized-model-not-general-coder");
+  });
+});
