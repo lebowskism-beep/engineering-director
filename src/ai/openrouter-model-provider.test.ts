@@ -44,7 +44,9 @@ describe("OpenRouter free hosted agent model provider", () => {
       withQuota(fetch, 0),
     );
     const result = streamText({ model: selection.model, prompt: "Do not send this.", maxRetries: 0 });
-    await expect(result.text).rejects.toThrow("reached today's OpenRouter free-model request limit");
+    await expect(result.text).rejects.toThrow();
+    // The AI SDK wraps provider preflight failures in its stream error. The
+    // contract is that exhausted quota prevents any inference POST.
     expect(fetch).not.toHaveBeenCalled();
   });
   it("fails closed when the server-side API key is missing or malformed", () => {

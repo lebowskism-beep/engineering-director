@@ -1,9 +1,56 @@
+import { createHash } from "node:crypto";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 
 const API_ROOT = "https://api.github.com";
 const MAX_RESPONSE_BYTES = 1_000_000;
 const MAX_FILE_BYTES = 100_000;
 const MAX_DIRECTORY_ENTRIES = 100;
+const MAX_CACHED_FILE_ENTRIES = 128;
+const MAX_CACHED_FILE_BYTES = 2 * 1024 * 1024;
+const FILE_CACHE_TTL_MS = 5 * 60_000;
+
+type CachedRepositoryFile = {
+  value: { repository: string; path: string; ref: string; sizeBytes: number; content: string };
+  expiresAt: number;
+};
+const immutableFileCache = new Map<string, CachedRepositoryFile>();
+let immutableFileCacheBytes = 0;
+
+function immutableFileCacheKey(repository: string, path: string, ref: string, token?: string): string {
+  const credentialScope = createHash("sha256").update(token ?? "").digest("hex");
+  return [credentialScope, repository.toLowerCase(), ref.toLowerCase(), path].join(String.fromCharCode(0));
+}
+
+function getCachedImmutableFile(key: string): CachedRepositoryFile["value"] | null {
+  const cached = immutableFileCache.get(key);
+  if (!cached) return null;
+  if (cached.expiresAt <= Date.now()) {
+    immutableFileCache.delete(key);
+    immutableFileCacheBytes -= cached.value.sizeBytes;
+    return null;
+  }
+  immutableFileCache.delete(key);
+  immutableFileCache.set(key, cached);
+  return { ...cached.value };
+}
+
+function cacheImmutableFile(key: string, value: CachedRepositoryFile["value"]): void {
+  if (value.sizeBytes > MAX_CACHED_FILE_BYTES) return;
+  const previous = immutableFileCache.get(key);
+  if (previous) {
+    immutableFileCache.delete(key);
+    immutableFileCacheBytes -= previous.value.sizeBytes;
+  }
+  while (immutableFileCache.size >= MAX_CACHED_FILE_ENTRIES || immutableFileCacheBytes + value.sizeBytes > MAX_CACHED_FILE_BYTES) {
+    const oldestKey = immutableFileCache.keys().next().value as string | undefined;
+    if (!oldestKey) break;
+    const oldest = immutableFileCache.get(oldestKey);
+    immutableFileCache.delete(oldestKey);
+    if (oldest) immutableFileCacheBytes -= oldest.value.sizeBytes;
+  }
+  immutableFileCache.set(key, { value: { ...value }, expiresAt: Date.now() + FILE_CACHE_TTL_MS });
+  immutableFileCacheBytes += value.sizeBytes;
+}
 
 export type GitHubReadErrorCode =
   | "permission_denied"
@@ -288,6 +335,14 @@ export async function readRepositoryFile(
   const target = parseRepositoryTarget(repository);
   const normalizedPath = safePath(path);
   const normalizedRef = safeRef(ref);
+  const immutableRef = normalizedRef && /^[a-f0-9]{40}$/i.test(normalizedRef) ? normalizedRef : null;
+  const cacheKey = immutableRef
+    ? immutableFileCacheKey(target.canonical, normalizedPath, immutableRef, optionalToken(options.token))
+    : null;
+  if (cacheKey) {
+    const cached = getCachedImmutableFile(cacheKey);
+    if (cached) return cached;
+  }
   const query = normalizedRef ? `?ref=${encodeURIComponent(normalizedRef)}` : "";
   const data = await getJson<Record<string, unknown>>(
     `${API_ROOT}/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repository)}/contents/${normalizedPath}${query}`,
@@ -310,11 +365,13 @@ export async function readRepositoryFile(
   } catch {
     throw new Error("File is not valid UTF-8 text and cannot be safely displayed.");
   }
-  return {
+  const result = {
     repository: target.canonical,
     path: typeof data.path === "string" ? data.path : path,
     ref: normalizedRef ?? null,
     sizeBytes: bytes.byteLength,
     content,
   };
+  if (cacheKey && immutableRef) cacheImmutableFile(cacheKey, { ...result, ref: immutableRef });
+  return result;
 }

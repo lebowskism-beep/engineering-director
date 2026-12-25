@@ -290,7 +290,7 @@ export function AgentWorkspace(props: Props) {
   const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
-  const [quota, setQuota] = useState<{ available: boolean; remaining?: number; limit?: number; resetAt?: string | null } | null>(null);
+  const [quota, setQuota] = useState<{ available: boolean; used?: number; remaining?: number; limit?: number; resetAt?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
@@ -355,8 +355,8 @@ export function AgentWorkspace(props: Props) {
           headers: { authorization: "Bearer " + token },
         });
         if (!response.ok) throw new Error("Quota unavailable");
-        const payload = await response.json() as { available?: boolean; remaining?: number; limit?: number; resetAt?: string | null };
-        if (active) setQuota(payload.available ? payload : { available: false });
+        const payload = await response.json() as { available?: boolean; used?: number; remaining?: number; limit?: number; resetAt?: string | null };
+        if (active) setQuota(payload.available === true ? { ...payload, available: true } : { available: false });
       } catch {
         if (active) setQuota({ available: false });
       }
@@ -974,7 +974,7 @@ export function AgentWorkspace(props: Props) {
       {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
       {modelId === DEFAULT_AGENT_MODEL ? <Text style={styles.status}>Nemotron's free NVIDIA endpoint warns against sending confidential information or personal data; session data may be logged. Do not include secrets or sensitive source material.</Text> : null}
       {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" ? (
-        <Text style={styles.status}>OpenRouter free quota: {quota.remaining}/{quota.limit} requests remaining today. {quota.resetAt ? "Resets " + new Date(quota.resetAt).toLocaleTimeString() + "." : ""}</Text>
+        <Text style={styles.status}>OpenRouter daily requests: {quota.used ?? Math.max(0, quota.limit - quota.remaining)} of {quota.limit} used, {quota.remaining} remaining. {quota.resetAt ? "Resets " + new Date(quota.resetAt).toLocaleTimeString() + "." : ""}</Text>
       ) : quota && !quota.available ? (
         <Text style={styles.status}>OpenRouter quota status unavailable. Requests pause if the server cannot verify quota.</Text>
       ) : null}

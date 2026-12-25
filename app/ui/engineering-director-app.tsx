@@ -430,7 +430,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
         {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" && (
           <p className="muted model-quota" role="status">
-            OpenRouter free quota: {quota.remaining} of {quota.limit} requests remaining today.
+            OpenRouter daily requests: {quota.used ?? Math.max(0, quota.limit - quota.remaining)} of {quota.limit} used, {quota.remaining} remaining.
             {quota.resetAt ? " Reset: " + quota.resetAt + "." : ""}
             {quota.remaining === 0 ? " New model requests are paused. No paid fallback is enabled." : ""}
           </p>

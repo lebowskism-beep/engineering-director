@@ -95,6 +95,26 @@ describe("read-only GitHub adapter", () => {
     expect(result.sizeBytes).toBe(Buffer.byteLength(content));
   });
 
+  it("caches repeated reads only for immutable commit refs and scopes cache by credential", async () => {
+    const content = "export const cached = true;\n";
+    const fetchImpl = mockFetch({
+      type: "file",
+      encoding: "base64",
+      path: "src/cached.ts",
+      content: Buffer.from(content).toString("base64"),
+    });
+    const commit = "abcdef0123456789abcdef0123456789abcdef01";
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, options(fetchImpl));
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, options(fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledOnce();
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", "main", options(fetchImpl));
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", "main", options(fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, { token: "different-read-token", fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
   it("reads a bounded ordered batch at one immutable ref and reports omitted files", async () => {
     const contents = new Map([
       ["src/first.ts", "a".repeat(30 * 1024)],
