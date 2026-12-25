@@ -121,6 +121,9 @@ function WorkingDots() {
 
 function renderTerminalText(value: string, role: ChatLine["role"]) {
   const baseColor = role === "user" ? "#5FD7FF" : role === "activity" ? "#FFD75F" : "#E8F1FF";
+  // Re-tokenizing a growing assistant response on every render is unbounded work.
+  // Keep long output plain; short messages retain terminal syntax coloring.
+  if (value.length > 2_048) return value;
   return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
     <Text key={index} style={{ color: terminalColor(part) || baseColor }}>{part}</Text>
   ));
@@ -185,6 +188,41 @@ function activityFor(event: SessionStreamEvent): string | null {
     default:
       return null;
   }
+}
+
+function applyEventBatch(lines: ChatLine[], events: readonly SessionStreamEvent[]): ChatLine[] {
+  let result = lines;
+  let pendingPartId: string | null = null;
+  let pendingEvent: SessionStreamEvent | null = null;
+  let pendingDelta = "";
+
+  const flushDelta = () => {
+    if (!pendingEvent) return;
+    const combined = {
+      ...pendingEvent,
+      data: { ...dataRecord(pendingEvent), delta: pendingDelta },
+    } as SessionStreamEvent;
+    result = applyEvent(result, combined);
+    pendingEvent = null;
+    pendingPartId = null;
+    pendingDelta = "";
+  };
+
+  for (const event of events) {
+    const data = dataRecord(event);
+    if (event.type === "content.delta" && typeof data.delta === "string") {
+      const partId = typeof data.partId === "string" ? data.partId : "reply";
+      if (pendingEvent && pendingPartId !== partId) flushDelta();
+      pendingEvent ??= event;
+      pendingPartId = partId;
+      pendingDelta += data.delta;
+      continue;
+    }
+    flushDelta();
+    result = applyEvent(result, event);
+  }
+  flushDelta();
+  return result;
 }
 
 function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
@@ -382,17 +420,43 @@ export function AgentWorkspace(props: Props) {
     response: { stream(): AsyncIterable<SessionStreamEvent> },
     onProgress?: (message: string) => void,
   ) => {
-    let replyText = "";
+    const replyChunks: string[] = [];
+    let completedReplyText: string | null = null;
     let interactionRequired = false;
     let interactionSettled = false;
     let turnSettled = false;
+    const pendingEvents: SessionStreamEvent[] = [];
+
+    const flushPending = () => {
+      if (pendingEvents.length === 0) return;
+      const batch = pendingEvents.splice(0, pendingEvents.length);
+      const receivedBatch = batch as unknown as ReceivedEvent[];
+      viewRef.current = foldEvents(viewRef.current, receivedBatch);
+      let lifecycleChanged = false;
+      for (const event of batch) {
+        const received = event as unknown as ReceivedEvent;
+        if (
+          event.type === "response.submitted" ||
+          event.type === "response.settled" ||
+          event.type === "interaction.opened" ||
+          event.type === "interaction.settled"
+        ) lifecycleChanged = true;
+        applyInteractionLifecycleEvent(received, lifecycleRef.current);
+      }
+      setLines((current) => applyEventBatch(current, batch));
+      if (lifecycleChanged) {
+        setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+        setInteractions(projectPendingInteractions(viewRef.current));
+      }
+    };
 
     for await (const event of response.stream()) {
-      const received = event as unknown as ReceivedEvent;
       const data = dataRecord(event);
-      if (event.type === "content.delta" && typeof data.delta === "string") replyText += data.delta;
+      if (event.type === "content.delta" && typeof data.delta === "string") {
+        replyChunks.push(data.delta);
+      }
       if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
-        replyText = data.value;
+        completedReplyText = data.value;
       }
       if (event.type === "interaction.opened") interactionRequired = true;
       if (event.type === "interaction.settled") interactionSettled = true;
@@ -400,17 +464,7 @@ export function AgentWorkspace(props: Props) {
       const progress = activityFor(event);
       if (progress) onProgress?.(progress);
 
-      viewRef.current = foldEvents(viewRef.current, [received]);
-      applyInteractionLifecycleEvent(received, lifecycleRef.current);
-      setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
-      setInteractions(projectPendingInteractions(viewRef.current));
-      setLines((current) => applyEvent(current, event));
-      if (event.type === "turn.settled") {
-        setStatus("Ready for your next instruction.");
-        // turn.settled is the authoritative terminal event for this delivery.
-        // Do not keep the composer locked waiting for the transport to close.
-        break;
-      }
+      pendingEvents.push(event);
       if (event.type === "interaction.opened") {
         const request = data.request;
         const kind = typeof request === "object" && request !== null
@@ -429,8 +483,19 @@ export function AgentWorkspace(props: Props) {
           ? `Agent request settled: ${outcome}.`
           : "Agent request settled.");
       }
+
+      // Bound React work by coalescing adjacent text deltas and committing at most
+      // once per small event batch instead of once per streamed token.
+      if (pendingEvents.length >= 8 || event.type === "turn.settled") flushPending();
+      if (event.type === "turn.settled") {
+        setStatus("Ready for your next instruction.");
+        // turn.settled is the authoritative terminal event for this delivery.
+        break;
+      }
     }
 
+    flushPending();
+    const replyText = completedReplyText ?? replyChunks.join("");
     return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
   }, []);
 
