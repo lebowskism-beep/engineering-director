@@ -143,6 +143,7 @@ export function createFreeProviderModelSelection(
       policy: {
         providerId: "gemini",
         modelId,
+        quotaScope: "model",
         requestsPerMinute: rpm,
         requestsPerDay: rpd,
         tokensPerMinute: tpm,
@@ -168,6 +169,7 @@ export function createFreeProviderModelSelection(
       policy: {
         providerId: "nvidia-nim",
         modelId,
+        quotaScope: "model",
         requestsPerMinute: 40,
         requestsPerDay: 400,
         dailyWindow: "rolling-24h",
@@ -192,6 +194,7 @@ export function createFreeProviderModelSelection(
     policy: {
       providerId: "cloudflare",
       modelId,
+      quotaScope: "provider",
       neuronsPerDay: 10_000,
       dailyWindow: "utc-calendar-day",
     },
@@ -200,7 +203,7 @@ export function createFreeProviderModelSelection(
     // Official published price for this model: 9,091 input and 27,273
     // output Neurons per million tokens. Round upward before reservation.
     estimateNeurons: (inputTokens, outputTokens) =>
-      Math.ceil(inputTokens * 9_091 / 1_000_000 + outputTokens * 27_273 / 1_000_000),
+      Math.ceil(inputTokens * 10_000 / 1_000_000 + outputTokens * 30_000 / 1_000_000),
     disclosure: DISCLOSURES.cloudflare,
   });
 }
