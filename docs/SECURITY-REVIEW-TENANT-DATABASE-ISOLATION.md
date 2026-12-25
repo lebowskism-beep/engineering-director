@@ -550,10 +550,23 @@ The database schema boundary is installed, but Preview application traffic is no
 1. The SQL inspection connection still identifies as `engineering_director`, which has `BYPASSRLS` and membership in Neon's `neon_superuser`. If the application continues to use that identity in `DATABASE_URL`, its requests bypass RLS.
 2. `ed_runtime_login` and `ed_worker_login` exist without passwords. The Preview application has not been transitioned to those restricted identities.
 3. `app_keys.context_signing_keys` contains no signing key. The corresponding application signing configuration has not been provisioned.
-4. Vercel environment variables have not been inspected or changed in this rollout. No credential, signing-key, or environment mutation has been performed.
+4. Vercel environment-variable metadata has now been inspected without decrypting values; no values were read and no environment variable was changed. No credential, signing-key, or environment mutation has been performed.
 
 A further catalog query found two residual memberships on `engineering_director`: `ed_runtime_login` and `ed_worker_login`, each recorded with `ADMIN OPTION=true`, `SET OPTION=false`, and grantor `cloud_admin`. A SQL revoke attempt was denied because the current identity cannot revoke a membership granted by `cloud_admin`. These grants do not provide `SET ROLE`, but they remain an administrative cleanup item and must not be described as removed.
 
 **Acceptance boundary:** Database-side migration and integration proof are complete for this Preview branch. End-to-end Preview tenant isolation is **not accepted** until application traffic uses the restricted runtime/worker identities, a signing key is securely provisioned and configured, and live application-level authorization tests pass. Do not infer this from disposable PostgreSQL CI or catalog state alone.
 
 No Production database, Production environment, deployment, PR merge, paid provisioning, or billing change was performed. PR #35 remains open, draft, and unmerged. The recovery branch remains retained.
+
+
+### Vercel Preview configuration metadata check (2026-12-25)
+
+A read-only Vercel environment inventory was performed for the linked `engineering-director` project with decryption disabled. No environment-variable values were requested or read.
+
+- The inventory returned 69 environment-variable records across Preview, Production, Development, and branch-specific scopes.
+- Branch-specific Preview records exist for `feat/android-native-client-final`, including `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+- No branch-specific records were returned for `feat/preview-tenant-db-boundary`.
+- No `DATABASE_WORKER_URL`, `DATABASE_CONTEXT_ACTIVE_KEY_ID`, or `DATABASE_CONTEXT_SIGNING_KEYS` records were present in the inventory.
+- A Preview/Production-scoped `DATABASE_URL` record also exists without a branch restriction. Its value and database role were not inspected.
+
+This metadata does not establish which PostgreSQL role any existing `DATABASE_URL` authenticates as, nor which Neon branch it targets. Do not infer restricted runtime identity from the presence of an encrypted variable. The application must remain unaccepted until the Preview `DATABASE_URL` is explicitly wired to `ed_runtime_login`, a separate `DATABASE_WORKER_URL` is wired to `ed_worker_login`, and the signing-key configuration is securely provisioned and verified. These changes remain approval-gated.
