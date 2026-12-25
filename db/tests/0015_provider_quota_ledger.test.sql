@@ -207,6 +207,7 @@ SET ROLE ed_runtime_login;
 DO $rpm$
 DECLARE
   i integer;
+  blocked boolean := false;
 BEGIN
   FOR i IN 1..10 LOOP
     PERFORM * FROM app.reserve_provider_quota(
@@ -221,8 +222,15 @@ BEGIN
     );
     RAISE EXCEPTION 'Groq 11th request exceeded the RPM budget without a hard stop';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM NOT LIKE '%free quota exhausted or insufficient%' THEN RAISE; END IF;
+    IF SQLERRM LIKE '%free quota exhausted or insufficient%' THEN
+      blocked := true;
+    ELSE
+      RAISE;
+    END IF;
   END;
+  IF NOT blocked THEN
+    RAISE EXCEPTION 'Groq RPM limit did not block the eleventh request';
+  END IF;
 
   -- The same provider quota for GPT-OSS 120B remains independent.
   PERFORM * FROM app.reserve_provider_quota(
