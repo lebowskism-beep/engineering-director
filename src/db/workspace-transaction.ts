@@ -1,0 +1,76 @@
+import { findWorkspaceAccess, type ActiveWorkspaceAccess } from "./workspaces.js";
+import {
+  setDatabaseTransactionIdentityContext,
+  withDatabaseTransactionContext,
+  type DatabaseTransactionClient,
+  type DatabaseTransactionOptions,
+} from "./transaction.js";
+import type { DatabaseIdentityContext } from "./signed-context.js";
+
+export interface AuthenticatedWorkspaceScope {
+  /** Verified provider subject obtained by the server-side authentication boundary. */
+  userSubject: string;
+  tenantId: string;
+  workspaceId: string;
+}
+
+export type DatabaseContextTransactionRunner = <T>(
+  context: DatabaseIdentityContext,
+  work: (client: DatabaseTransactionClient) => Promise<T>,
+  options?: DatabaseTransactionOptions,
+) => Promise<T>;
+
+export type WorkspaceAccessLookup = typeof findWorkspaceAccess;
+export type WorkspaceContextInstaller = typeof setDatabaseTransactionIdentityContext;
+
+/**
+ * Runs a workspace operation with a signed subject context first, then promotes
+ * the same transaction to a tenant/workspace context only after a live,
+ * same-transaction active-membership and workspace check succeeds.
+ *
+ * This is a propagation primitive, not a substitute for domain authorization:
+ * callers must still enforce their required workspace role and operation rules.
+ * The subject context must be supported by narrowly scoped membership-discovery
+ * policies before RLS is enabled. Do not pass request/tool-supplied subjects.
+ */
+export function createDatabaseWorkspaceTransactionRunner(
+  runContextTransaction: DatabaseContextTransactionRunner = withDatabaseTransactionContext,
+  lookupWorkspaceAccess: WorkspaceAccessLookup = findWorkspaceAccess,
+  installIdentityContext: WorkspaceContextInstaller = setDatabaseTransactionIdentityContext,
+) {
+  return async function withAuthenticatedWorkspaceTransaction<T>(
+    scope: AuthenticatedWorkspaceScope,
+    work: (
+      client: DatabaseTransactionClient,
+      access: ActiveWorkspaceAccess,
+    ) => Promise<T>,
+    options: DatabaseTransactionOptions = {},
+  ): Promise<T> {
+    return runContextTransaction(
+      { kind: "subject", userSubject: scope.userSubject },
+      async (client) => {
+        const access = await lookupWorkspaceAccess(
+          client,
+          scope.tenantId,
+          scope.workspaceId,
+          scope.userSubject,
+        );
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required for this transaction.");
+        }
+
+        await installIdentityContext(client, {
+          kind: "tenant",
+          userSubject: scope.userSubject,
+          tenantId: scope.tenantId,
+          workspaceId: scope.workspaceId,
+        });
+        return work(client, access);
+      },
+      options,
+    );
+  };
+}
+
+export const withAuthenticatedWorkspaceTransaction =
+  createDatabaseWorkspaceTransactionRunner();
