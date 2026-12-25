@@ -86,7 +86,7 @@ function buildCandidates(
     candidate("nvidia-nim", "nvidia/nemotron-3.5-lightning-30b-a3b", nvidiaReady, true, true),
     candidate("gemini", geminiModel, geminiReady, true),
     candidate("groq", groqModel, groqReady, true),
-    candidate("cloudflare", "@cf/meta/llama-3.2-1b-instruct", cloudflareReady, false),
+    candidate("cloudflare", "@cf/google/gemma-4-26b-a4b-it", cloudflareReady, false),
   ];
 }
 
