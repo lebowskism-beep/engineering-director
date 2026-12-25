@@ -1,8 +1,12 @@
-export const DEFAULT_AGENT_MODEL = "nvidia/nemotron-3.5-lightning:free" as const;
+export const DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b" as const;
 export const FREE_AGENT_MODELS = [
-  { id: "openrouter/free", label: "Auto (free models)", provider: "OpenRouter", billing: "free-api", description: "Automatically routes each request to an available free model." },
-  { id: "nvidia/nemotron-3.5-lightning:free", label: "NVIDIA Nemotron 3.5 Lightning", provider: "NVIDIA via OpenRouter", billing: "free-api", description: "NVIDIA model tuned for efficient coding, tool use, and long-running agent workflows." },
-  { id: "z-ai/glm-5.3:free", label: "GLM 5.3", provider: "Z.ai via OpenRouter", billing: "free-api", description: "Reasoning model aimed at complex software engineering and long-horizon tasks." },
+  {
+    id: DEFAULT_AGENT_MODEL,
+    label: "GPT-OSS 120B (Groq)",
+    provider: "Groq",
+    billing: "free-api",
+    description: "OpenAI-compatible hosted model for coding and tool-using agent workflows. Subject to Groq free-tier rate limits.",
+  },
 ] as const;
 export type FreeAgentModelId = (typeof FREE_AGENT_MODELS)[number]["id"];
 export const AGENT_MODELS = [
