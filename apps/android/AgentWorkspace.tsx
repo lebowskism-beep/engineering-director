@@ -798,7 +798,7 @@ const styles = StyleSheet.create({
   screenshotCopy: { marginTop: 5, gap: 4 },
   screenshotName: { color: "#526879", fontSize: 9 },
   removeScreenshot: { color: "#69757E", fontSize: 10, fontWeight: "600" },
-  panel: { flex: 1, minHeight: 0, backgroundColor: "#101820", borderColor: "#263642", borderWidth: 1, borderRadius: 8, padding: 10, paddingBottom: 40, marginBottom: 0 },
+  panel: { flex: 1, minHeight: 0, backgroundColor: "#101820", borderColor: "#263642", borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 0 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 2 },
   headingCopy: { flex: 1 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
