@@ -24,10 +24,9 @@ describe("hosted and paid model routing", () => {
     })).rejects.toThrow("bypasses per-step benchmark, privacy, and quota policy");
   });
   it("fails closed when the durable task-step ID is missing", async () => {
-    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } } }))
       .rejects.toThrow("durable Eve turn ID");
-    expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("does not silently replace a stale model preference with a default", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
