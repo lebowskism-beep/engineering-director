@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProviderQuotaFetch, parseProviderRemaining, parseProviderResetDuration, type ProviderQuotaFetchOptions } from "./provider-quota-fetch.js";
+import { createProviderQuotaFetch, parseProviderRemaining, parseProviderResetDuration, ProviderRateLimitError, type ProviderQuotaFetchOptions } from "./provider-quota-fetch.js";
 
 type MockFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type ReserveInput = Parameters<NonNullable<ProviderQuotaFetchOptions["reserve"]>>[0];
@@ -76,6 +76,35 @@ describe("provider quota-aware fetch", () => {
         remainingTokens: 7000,
       }),
     );
+  });
+
+
+  it("surfaces Retry-After cooldown on HTTP 429 without marking the request ambiguous", async () => {
+    const reserve = vi.fn(async (_input: ReserveInput) => ({
+      requestKey: "00000000-0000-4000-8000-000000000009",
+      idempotencyKey: "d".repeat(64),
+      estimatedTokens: 100,
+      estimatedNeurons: 0,
+    }));
+    const mark = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> =>
+      new Response("rate limited", { status: 429, headers: { "retry-after": "60" } }));
+    const fetch = createProviderQuotaFetch({
+      policy, taskStepId: "task-step-00000009", expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024, reserve, mark, fetchImpl,
+    });
+    let caught: unknown;
+    try {
+      await fetch("https://example.invalid/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }] }),
+      });
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(ProviderRateLimitError);
+    expect((caught as ProviderRateLimitError).cooldownUntil).toBeDefined();
+    expect(mark).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000009", "submitted");
+    expect(mark).toHaveBeenNthCalledWith(2, "00000000-0000-4000-8000-000000000009", "response_received", expect.any(Object));
+    expect(mark).not.toHaveBeenCalledWith("00000000-0000-4000-8000-000000000009", "ambiguous");
   });
 
   it("marks a network timeout ambiguous and never performs an automatic retry", async () => {
