@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_MODELS, DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, GROQ_SPECIALIZED_MODELS, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
+import { AGENT_MODELS, DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, GROQ_SPECIALIZED_MODELS, PROVIDER_POOL_MODELS, getAgentModelDisclosure, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
 
 describe("agent model catalog", () => {
   it("exposes reviewed general-purpose Groq free models with quota metadata", () => {
@@ -19,6 +19,15 @@ describe("agent model catalog", () => {
     expect(GROQ_SPECIALIZED_MODELS[0]?.quota).toEqual({ requestsPerMinute: 3, requestsPerDay: 100, tokensPerMinute: 2_000, tokensPerDay: 200_000 });
     expect(isFreeAgentModel("openai/gpt-oss-safeguard-20b")).toBe(false);
     expect(getAgentModelLabel("openai/gpt-oss-safeguard-20b")).toContain("safety-specialized");
+    expect(PROVIDER_POOL_MODELS.map((model) => model.id)).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "@cf/google/gemma-4-26b-a4b-it",
+    ]);
+    expect(getAgentModelDisclosure("gemini-3.5-flash-lite")).toContain("improve Google products");
+    expect(getAgentModelDisclosure("nvidia/nemotron-3.5-lightning-30b-a3b")).toContain("internal testing/evaluation only");
+    expect(getAgentModelDisclosure("@cf/google/gemma-4-26b-a4b-it")).toContain("10,000 Neurons/day");
     expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
   it("rejects unknown and malformed model IDs", () => {
