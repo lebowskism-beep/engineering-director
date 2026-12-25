@@ -5,6 +5,7 @@ import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, 
 
 export interface GroqAgentModelEnvironment {
   GROQ_API_KEY?: string;
+  GROQ_FREE_PLAN_CONFIRMED?: string;
 }
 
 export interface GroqAgentModelSelection {
@@ -19,7 +20,7 @@ export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<Gr
 export type GroqQuotaMarker = (requestKey: string, status: "submitted" | "response_received" | "ambiguous", providerRequestId?: string) => Promise<void>;
 
 function processEnvironment(): GroqAgentModelEnvironment {
-  return { GROQ_API_KEY: process.env.GROQ_API_KEY };
+  return { GROQ_API_KEY: process.env.GROQ_API_KEY, GROQ_FREE_PLAN_CONFIRMED: process.env.GROQ_FREE_PLAN_CONFIRMED };
 }
 
 /**
@@ -38,6 +39,7 @@ export function createGroqAgentModelSelection(
   if (!taskId || taskId.length < 8 || taskId.length > 200) {
     throw new Error("Groq routing requires a stable durable workflow task-step ID for request idempotency.");
   }
+  if (environment.GROQ_FREE_PLAN_CONFIRMED !== "true") throw new Error("Confirm the Groq organization is on the free plan before enabling this route; paid inference is prohibited.");
   const apiKey = environment.GROQ_API_KEY?.trim();
   if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
     throw new Error("Groq routing requires a valid server-side GROQ_API_KEY.");
