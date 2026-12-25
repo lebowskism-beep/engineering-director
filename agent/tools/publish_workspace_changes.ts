@@ -117,6 +117,13 @@ export default defineTool({
       }
       const parsed = inputSchema.safeParse(toolInput);
       if (!parsed.success) return { type: "denied", reason: "The GitHub publishing request is invalid." };
+      if (containsHighConfidenceSecret([
+        parsed.data.commitMessage,
+        parsed.data.pullRequestTitle,
+        parsed.data.pullRequestBody,
+      ].join("\n"))) {
+        return { type: "denied", reason: "The pull request metadata contains a high-confidence credential pattern." };
+      }
       try {
         const repository = canonicalRepository(parsed.data.repository);
         if (!isWorkspaceRevisionCurrent(repository, parsed.data.workspaceRevision)) {
@@ -136,6 +143,13 @@ export default defineTool({
   async execute(input, ctx) {
     if (process.env.VERCEL !== "1") {
       throw new Error("GitHub publishing is available only in the hosted AutoDev runtime.");
+    }
+    if (containsHighConfidenceSecret([
+      input.commitMessage,
+      input.pullRequestTitle,
+      input.pullRequestBody,
+    ].join("\n"))) {
+      throw new Error("The pull request metadata contains a high-confidence credential pattern.");
     }
     const repository = canonicalRepository(input.repository);
     const caller = requireWorkspaceCaller(ctx);
