@@ -26,7 +26,7 @@ export async function reserveGroqQuota(
       requestsPerDay: 100,
       tokensPerMinute: 8_000,
       tokensPerDay: 200_000,
-      dailyWindow: "rolling-24h",
+      dailyWindow: "provider-header",
     },
     idempotencyKey: input.idempotencyKey,
     estimatedTokens: input.estimatedTokens,
