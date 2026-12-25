@@ -102,6 +102,18 @@ describe("hosted and paid model routing", () => {
     expect(mocks.createProviderPoolModelSelection).not.toHaveBeenCalled();
   });
 
+  it("blocks provider-pool routing in Production even for the authenticated owner", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    vi.stubEnv("VERCEL_ENV", "production");
+    await expect(resolveAgentModelSelection({
+      session: { auth: { current: { principalType: "user", principalId: "owner-123" } } },
+      turn: { id: "turn-12345678", input: "Implement a small fix." },
+    })).rejects.toThrow("public multi-user and Production use are blocked");
+    expect(mocks.createProviderPoolModelSelection).not.toHaveBeenCalled();
+  });
+
   it("requires a durable Eve turn ID before provider-pool routing", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     await expect(resolveAgentModelSelection({ session: { auth: {} }, turn: null }))
