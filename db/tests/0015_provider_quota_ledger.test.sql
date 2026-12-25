@@ -246,6 +246,13 @@ END;
 $header_windows$;
 RESET ROLE;
 
+-- The preceding tests intentionally persisted provider-reported zero remaining
+-- budget and seeded header windows. Clear those fixtures before the isolated
+-- RPM test so it measures the local per-model ceiling, not earlier scenarios.
+SET ROLE ed_table_owner;
+DELETE FROM app.provider_quota_reservations WHERE provider_id = 'groq';
+RESET ROLE;
+
 -- Ten calls exhaust the per-model RPM budget; the eleventh is blocked before
 -- insertion. A different Groq model has an independent budget.
 SET ROLE ed_runtime_login;
