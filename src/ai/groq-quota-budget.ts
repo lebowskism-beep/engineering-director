@@ -4,10 +4,10 @@ import {
   type ProviderQuotaReservation,
   type ProviderQuotaResponseMetadata,
 } from "./provider-quota-ledger.js";
-import type { FreeAgentModelId } from "./model-catalog.js";
+import type { GroqAgentModelId } from "./model-catalog.js";
 
 export interface GroqQuotaReservationInput {
-  modelId: FreeAgentModelId;
+  modelId: GroqAgentModelId;
   estimatedTokens: number;
   idempotencyKey: string;
 }
