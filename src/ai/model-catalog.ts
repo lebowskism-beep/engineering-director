@@ -40,7 +40,7 @@ export const AGENT_MODELS = [
   { id: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", provider: "Anthropic", billing: "paid-api", description: "Previous-generation Anthropic model for coding and professional engineering work." },
   { id: "anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6", provider: "Anthropic", billing: "paid-api", description: "Latest Sonnet model for coding, tool use, and long-horizon agent work." },
 ] as const;
-export type AgentModelId = FreeAgentModelId | (typeof AGENT_MODELS)[number]["id"];
+export type AgentModelId = FreeAgentModelId | GroqFallbackModelId | (typeof AGENT_MODELS)[number]["id"];
 const AGENT_MODEL_IDS: ReadonlySet<string> = new Set([...FREE_AGENT_MODELS, ...GROQ_FALLBACK_MODELS, ...AGENT_MODELS].map((model) => model.id));
 const FREE_AGENT_MODEL_IDS: ReadonlySet<string> = new Set(FREE_AGENT_MODELS.map((model) => model.id));
 export function isSupportedAgentModel(value: unknown): value is AgentModelId {
