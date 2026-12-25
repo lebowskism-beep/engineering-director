@@ -10,6 +10,7 @@ import { reserveProviderQuota, updateProviderQuotaReservation } from "./provider
 const policy = {
   providerId: "groq" as const,
   modelId: "openai/gpt-oss-120b",
+  quotaScope: "model" as const,
   requestsPerMinute: 10,
   requestsPerDay: 100,
   tokensPerMinute: 8_000,
@@ -86,7 +87,7 @@ describe("provider-neutral quota and request ledger", () => {
 
   it("applies the correct provider reset clock for Gemini and Cloudflare", async () => {
     await reserveProviderQuota({
-      policy: { providerId: "gemini", modelId: "gemini-3.5-flash-lite", requestsPerDay: 500, dailyWindow: "america-los-angeles" },
+      policy: { providerId: "gemini", modelId: "gemini-3.5-flash-lite", quotaScope: "model", requestsPerDay: 500, dailyWindow: "america-los-angeles" },
       idempotencyKey: "e".repeat(64),
       estimatedTokens: 100,
     });
@@ -102,7 +103,7 @@ describe("provider-neutral quota and request ledger", () => {
       work({ query: mocks.query }),
     );
     await reserveProviderQuota({
-      policy: { providerId: "cloudflare", modelId: "@cf/google/gemma-4-26b-a4b-it", neuronsPerDay: 10_000, dailyWindow: "utc-calendar-day" },
+      policy: { providerId: "cloudflare", modelId: "@cf/google/gemma-4-26b-a4b-it", quotaScope: "provider", neuronsPerDay: 10_000, dailyWindow: "utc-calendar-day" },
       idempotencyKey: "f".repeat(64),
       estimatedNeurons: 100,
     });
