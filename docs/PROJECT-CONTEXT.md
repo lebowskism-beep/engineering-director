@@ -31,9 +31,9 @@ This is not authorization for unlimited or unspecified paid usage. Obtain a conc
 ## Pull requests and exact-head CI
 
 - PR #31: `feat/android-native-client-final` into `feat/product-app`; open, draft, unmerged. Head: `f58e0fc7290bb30634e14c13944fed8e16e59f7c`.
-- PR #35: `feat/preview-tenant-db-boundary` stacked on PR #31; open, draft, unmerged. Head: `78047019fd85f1faa82566aa5fdcb548162343e1`.
+- PR #35: `feat/preview-tenant-db-boundary` stacked on PR #31; open, draft, unmerged. Head: `b238e0cb4ae72086ac48f6e15070bc998bc3a0c6`.
 - PR #35 exact-head Platform CI [run 51748144322](https://github.com/lebowskism-beep/engineering-director/actions/runs/51748144322) completed successfully on `78047019fd85f1faa82566aa5fdcb548162343e1). All 33 substantive checks passed, including restricted-role migrations 0001–0014, signed-context/forced-RLS proof, concurrency and migration dry-run safety, typecheck, unit tests, local Ollama/OpenCode harness checks, Eve/Nitro and Next.js builds, portable container build, OAuth smoke tests, self-hosted integration, durable Postgres workflow evaluation, and process-restart recovery.
-- PR #31 Platform CI and Android native-client CI both passed on its exact head `f58e0fc7290bb30634e14c13944fed8e16e59f7c`. Android CI includes Expo compatibility, Android/shared TypeScript, JavaScript bundle export, native project generation, Gradle debug APK build, and artifact upload. The artifact is a debug build, not a release-signed or physical-device-accepted build.
+- PR #31 Platform CI [run 51706129392](https://github.com/lebowskism-beep/engineering-director/actions/runs/51706129392) and Android CI [run 51706129418](https://github.com/lebowskism-beep/engineering-director/actions/runs/51706129418) passed on exact head `f58e0fc7290bb30634e14c13944fed8e16e59f7c`. The current PR #35 Android CI [run 51753239854](https://github.com/lebowskism-beep/engineering-director/actions/runs/51753239854) passed on exact head `b238e0cb4ae72086ac48f6e15070bc998bc3a0c6`, building universal and arm64 debug APKs. It verifies the Preview API host is embedded, the Production host is absent, and camera/microphone permissions are not requested. Artifacts `engineering-director-android-debug` and `engineering-director-android-arm64-debug` expire 2027-01-08. They are debug builds, not release-signed or physical-device-accepted builds.
 - No outstanding inline review threads were found on either PR at the last review. Neither PR has been merged.
 - The release branch is based on `feat/product-app`, not `main`. `main` is eight commits ahead of `feat/product-app`, while `feat/product-app` contains a much larger separate history. The dedicated metered open-weight key separation is present in the release branch. The remaining main-only commits have not all been reconciled file-by-file; do not retarget or merge into `main` without a deliberate branch-integration review.
 
@@ -100,6 +100,13 @@ A storage credential was rotated after an earlier response exposed the original 
 ### Neon branch mapping note
 
 The Neon/Vercel integration also created `preview/feat/preview-tenant-db-boundary` (`br-nameless-silence-bojuc9f8`) as a child of the default branch. Read-only inspection shows it has the Neon Auth schema but no application `app` schema or application migrations, and no usage. It is not the database configured in this Preview deployment. The deployment intentionally uses `preview/feat/android-native-client-final` (`br-soft-lab-bo3vkdfp`), where migrations 0001–0014, the restricted runtime/worker roles, signing key, and private bucket are installed. Do not switch the app to the automatically created branch without first provisioning and verifying the full application database boundary there.
+
+### Android Preview client and OAuth bridge
+
+The Android CI workflow and `apps/android/.env.example` now set `EXPO_PUBLIC_API_BASE_URL` to the stable Preview branch alias:
+`https://engineering-director-git-feat-preview-tenan-2c9cd3-kung-fu-drew.vercel.app`. API requests still require Neon bearer authentication and tenant/workspace authorization. CI verifies that the exact Preview URL is in both APK bundles and that the Production domain is absent.
+
+The Render OAuth pages service `engineering-director-oauth-preview-xgbj` is on the free plan and is live at `https://engineering-director-oauth-preview-xgbj.onrender.com`, deployed from current PR #31 head `f58e0fc7290bb30634e14c13944fed8e16e59f7c` (deploy `dep-dcn2adss728c73cv2ag0`). The current sign-in page reports the failure phase when sign-up/sign-in throws, replacing the older generic catch message. Neon Auth configuration confirms email/password sign-up is enabled, sign-up is allowed, email verification is not required, and the Render origin is trusted. The user's earlier Android account-creation attempt failed generically; the updated page is deployed, but successful real account creation and Android session acceptance remain unverified.
 
 ## Remaining critical acceptance gates
 
