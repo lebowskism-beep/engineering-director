@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FreeAgentModelId } from "./model-catalog.js";
 import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
+import type { ProviderQuotaResponseMetadata } from "./provider-quota-ledger.js";
 import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
 
 export interface GroqAgentModelEnvironment {
