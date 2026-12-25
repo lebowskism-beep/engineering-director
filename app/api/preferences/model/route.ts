@@ -4,10 +4,8 @@ import {
   RequestBodyTooLargeError,
 } from "../../../../src/security/read-bounded-request-text.js";
 import {
-  DEFAULT_AGENT_MODEL,
   FREE_AGENT_MODELS,
   isFreeAgentModel,
-  type AgentModelId,
 } from "../../../../src/ai/model-catalog";
 import {
   getUserModelPreference,
@@ -58,7 +56,7 @@ export async function GET(request: Request): Promise<Response> {
       { kind: "subject", userSubject: auth.identity.userSubject },
       (client) => getUserModelPreference(client, auth.identity.userSubject),
     );
-    return privateJson({ modelId: isFreeAgentModel(modelId) ? modelId : DEFAULT_AGENT_MODEL, defaultModelId: DEFAULT_AGENT_MODEL, models: FREE_AGENT_MODELS, billing: "free-only" });
+    return privateJson({ modelId: isFreeAgentModel(modelId) ? modelId : null, models: FREE_AGENT_MODELS, billing: "free-only" });
   } catch {
     return privateJson({ error: "Your model preference could not be loaded." }, { status: 503 });
   }
@@ -97,7 +95,7 @@ export async function PUT(request: Request): Promise<Response> {
       { kind: "subject", userSubject: auth.identity.userSubject },
       (client) => setUserModelPreference(client, {
         userSubject: auth.identity.userSubject,
-        modelId: modelId as AgentModelId,
+        modelId: modelId as string,
       }),
     );
     return privateJson({ modelId: saved });
