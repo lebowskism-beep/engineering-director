@@ -290,7 +290,6 @@ export function AgentWorkspace(props: Props) {
   const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
-  const [quota, setQuota] = useState<{ available: boolean; used?: number; remaining?: number; limit?: number; resetAt?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
@@ -343,28 +342,6 @@ export function AgentWorkspace(props: Props) {
     }),
     fetch: props.fetch,
   }), [props.baseUrl, props.getAccessToken, props.tenantId, props.workspaceId, props.fetch]);
-
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    async function refreshQuota() {
-      try {
-        const token = await props.getAccessToken();
-        if (!token) return;
-        const response = await props.fetch(props.baseUrl.replace(/\/+$/, "") + "/api/openrouter/quota", {
-          headers: { authorization: "Bearer " + token },
-        });
-        if (!response.ok) throw new Error("Quota unavailable");
-        const payload = await response.json() as { available?: boolean; used?: number; remaining?: number; limit?: number; resetAt?: string | null };
-        if (active) setQuota(payload.available === true ? { ...payload, available: true } : { available: false });
-      } catch {
-        if (active) setQuota({ available: false });
-      }
-    }
-    void refreshQuota();
-    timer = setInterval(() => void refreshQuota(), 60_000);
-    return () => { active = false; if (timer) clearInterval(timer); };
-  }, [props.baseUrl, props.getAccessToken, props.fetch]);
 
   useEffect(() => {
     let active = true;
@@ -972,12 +949,7 @@ export function AgentWorkspace(props: Props) {
         </View>
       </View>
       {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
-      {modelId === DEFAULT_AGENT_MODEL ? <Text style={styles.status}>Nemotron's free NVIDIA endpoint warns against sending confidential information or personal data; session data may be logged. Do not include secrets or sensitive source material.</Text> : null}
-      {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" ? (
-        <Text style={styles.status}>OpenRouter daily requests: {quota.used ?? Math.max(0, quota.limit - quota.remaining)} of {quota.limit} used, {quota.remaining} remaining. {quota.resetAt ? "Resets " + new Date(quota.resetAt).toLocaleTimeString() + "." : ""}</Text>
-      ) : quota && !quota.available ? (
-        <Text style={styles.status}>OpenRouter quota status unavailable. Requests pause if the server cannot verify quota.</Text>
-      ) : null}
+      {modelId === "nvidia/nemotron-3.5-lightning:free" ? <Text style={styles.status}>Nemotron 3.5 Lightning is served by NVIDIA through OpenRouter's free endpoint. Free-tier limits apply (20 requests/minute and 50/day). Prompts and responses may be logged by the provider; do not send secrets or confidential information. No paid fallback is enabled.</Text> : null}
       {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
