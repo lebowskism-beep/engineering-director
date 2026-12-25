@@ -124,22 +124,19 @@ export default defineTool({
     // Revalidate membership and workspace access in the same signed transaction
     // immediately before provider access. The caller identity comes only from
     // Eve's verified workspace context, never from tool input.
-    let access;
-    try {
-      access = await withAuthenticatedWorkspaceTransaction(
-        {
-          userSubject: caller.userSubject,
-          tenantId: caller.tenantId,
-          workspaceId: caller.workspaceId,
-        },
-        async (_client, verifiedAccess) => verifiedAccess,
-      );
-    } catch (error) {
+    const access = await withAuthenticatedWorkspaceTransaction(
+      {
+        userSubject: caller.userSubject,
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+      },
+      async (_client, verifiedAccess) => verifiedAccess,
+    ).catch((error: unknown) => {
       if (error instanceof WorkspaceAccessError) {
         throw new Error("An active workspace member with write access is required to run commands.");
       }
       throw error;
-    }
+    });
     if (access.role === "viewer") {
       throw new Error("An active workspace member with write access is required to run commands.");
     }
