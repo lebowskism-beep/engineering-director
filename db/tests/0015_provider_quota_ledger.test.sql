@@ -79,7 +79,7 @@ BEGIN
       'app.reserve_provider_quota(text,text,text,text,integer,integer,integer,integer,integer,integer,integer,text)',
       'EXECUTE') IS NOT TRUE
      OR has_function_privilege('ed_runtime_login',
-      'app.update_provider_quota_reservation(uuid,text,text,timestamp with time zone,timestamp with time zone)',
+      'app.update_provider_quota_reservation(uuid,text,text,timestamp with time zone,timestamp with time zone,integer,integer)',
       'EXECUTE') IS NOT TRUE THEN
     RAISE EXCEPTION 'runtime login cannot execute the provider quota checkpoint functions';
   END IF;
