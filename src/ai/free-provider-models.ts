@@ -106,11 +106,32 @@ function createSelection(input: {
  * NVIDIA is additionally restricted to the authenticated single owner and
  * internal evaluation mode. Quotas are self-caps, not provider guarantees.
  */
+function processEnvironment(): FreeProviderEnvironment {
+  return {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_FREE_TIER_CONFIRMED: process.env.GEMINI_FREE_TIER_CONFIRMED,
+    GEMINI_FLASH_LITE_RPD_CAP: process.env.GEMINI_FLASH_LITE_RPD_CAP,
+    GEMINI_FLASH_LITE_RPM_CAP: process.env.GEMINI_FLASH_LITE_RPM_CAP,
+    GEMINI_FLASH_LITE_TPM_CAP: process.env.GEMINI_FLASH_LITE_TPM_CAP,
+    GEMINI_FLASH_RPD_CAP: process.env.GEMINI_FLASH_RPD_CAP,
+    GEMINI_FLASH_RPM_CAP: process.env.GEMINI_FLASH_RPM_CAP,
+    GEMINI_FLASH_TPM_CAP: process.env.GEMINI_FLASH_TPM_CAP,
+    NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP: process.env.NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP,
+    NVIDIA_NIM_REQUESTS_PER_DAY_CAP: process.env.NVIDIA_NIM_REQUESTS_PER_DAY_CAP,
+    NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
+    NVIDIA_FREE_TRIAL_CONFIRMED: process.env.NVIDIA_FREE_TRIAL_CONFIRMED,
+    NVIDIA_INTERNAL_EVALUATION_ENABLED: process.env.NVIDIA_INTERNAL_EVALUATION_ENABLED,
+    CLOUDFLARE_FREE_PLAN_CONFIRMED: process.env.CLOUDFLARE_FREE_PLAN_CONFIRMED,
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+  };
+}
+
 export function createFreeProviderModelSelection(
   modelId: PoolModelId,
   taskStepId: string,
   access: FreeProviderAccessPolicy,
-  environment: FreeProviderEnvironment = process.env,
+  environment: FreeProviderEnvironment = processEnvironment(),
 ): FreeProviderModelSelection {
   if (!taskStepId || taskStepId.length < 8 || taskStepId.length > 200) {
     throw new Error("Free provider routing requires a durable workflow task-step ID.");
