@@ -11,6 +11,7 @@ export interface ProviderPoolCandidate {
   internalEvaluationOnly?: boolean;
   /** Gemini unpaid-tier requests may be used to improve Google products. */
   dataUseDisclosure?: "provider-product-improvement";
+  supportsToolCalling?: boolean;
 }
 
 export interface ProviderPoolRequest {
@@ -20,6 +21,7 @@ export interface ProviderPoolRequest {
   isAuthorizedInternalOwner: boolean;
   /** True only while the application is single-owner and not serving external users. */
   singleOwnerInternalDeployment: boolean;
+  requiresToolCalling?: boolean;
   candidates: readonly ProviderPoolCandidate[];
 }
 
@@ -58,6 +60,7 @@ export function selectProviderPoolRoute(
     const provider = ordered[index]!;
     const candidate = request.candidates.find((item) => item.provider === provider);
     if (!candidate || candidate.availability !== "ready") continue;
+    if (request.requiresToolCalling && candidate.supportsToolCalling !== true) continue;
     if (candidate.internalEvaluationOnly && (
       !request.isAuthorizedInternalOwner || !request.singleOwnerInternalDeployment
     )) continue;
