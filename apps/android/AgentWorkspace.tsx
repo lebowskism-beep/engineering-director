@@ -400,7 +400,7 @@ export function AgentWorkspace(props: Props) {
         setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
         setInteractions(projectPendingInteractions(viewRef.current));
         setSessionId(savedId);
-        setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+        setLines(applyEventBatch([], snapshotEvents));
         setStatus("Restored your saved agent session.");
       } catch {
         if (active) {
@@ -432,7 +432,7 @@ export function AgentWorkspace(props: Props) {
           lifecycleRef.current = createInteractionLifecycle(received);
           setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
           setInteractions(projectPendingInteractions(viewRef.current));
-          setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+          setLines(applyEventBatch([], snapshotEvents));
           setStatus(busyRef.current
             ? "Conversation synchronized. The agent is still processing."
             : "Conversation synchronized.");
@@ -686,7 +686,7 @@ export function AgentWorkspace(props: Props) {
           lifecycleRef.current = createInteractionLifecycle(received);
           setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
           setInteractions(projectPendingInteractions(viewRef.current));
-          setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+          setLines(applyEventBatch([], snapshotEvents));
           const confirmedSettled = snapshot.events.some((event) => event.type === "turn.settled");
           setStatus(confirmedSettled
             ? "Ready for your next instruction."
