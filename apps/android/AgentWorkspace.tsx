@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Image,
   Pressable,
   type NativeScrollEvent,
@@ -82,6 +84,41 @@ function terminalColor(token: string): string {
   if (/^(https?:\/\/|\/)/.test(token)) return "#5FFFFF";
   return "";
 }
+function WorkingDots() {
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(progress, {
+        toValue: 3,
+        duration: 900,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [progress]);
+
+  return (
+    <Text accessibilityLabel="Agent working" style={styles.status}>
+      { [0, 1, 2].map((index) => (
+        <Animated.Text
+          key={index}
+          style={{
+            color: "#5FFF87",
+            opacity: progress.interpolate({
+              inputRange: [index, index + 0.5, index + 1],
+              outputRange: [0.25, 1, 0.25],
+              extrapolate: "clamp",
+            }),
+          }}
+        >•</Animated.Text>
+      )) }
+    </Text>
+  );
+}
+
 function renderTerminalText(value: string, role: ChatLine["role"]) {
   const baseColor = role === "user" ? "#5FD7FF" : role === "activity" ? "#FFD75F" : "#E8F1FF";
   return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
@@ -675,7 +712,7 @@ export function AgentWorkspace(props: Props) {
           </Pressable>
         </View>
       </View>
-      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      {busy ? <View style={styles.workingStatus}><Text style={styles.status}>{status}</Text><WorkingDots /></View> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
       <ScrollView
@@ -845,6 +882,7 @@ const styles = StyleSheet.create({
   messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
   activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
   status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
+  workingStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
   error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },
