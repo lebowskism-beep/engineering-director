@@ -31,7 +31,10 @@ function inferAgentTaskTier(input: unknown): AgentTaskTier {
   return "compact";
 }
 
-export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext) {
+export async function resolveAgentModelSelection(
+  ctx: AgentModelSelectionContext,
+  preferredNvidiaModelId?: "moonshotai/kimi-k3.1-pro" | "z-ai/glm-5.3-flash" | "nvidia/nemotron-3-ultra-550b-a55b",
+) {
   if (MOCK_MODELS) {
     return { model: SCRIPTED_MODEL, modelContextWindowTokens: 1_000_000 };
   }
@@ -64,6 +67,7 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
       singleOwnerInternalDeployment,
       requiresToolCalling: true,
       preferredGroqModelId: preferredGroqModel,
+      ...(preferredNvidiaModelId ? { preferredNvidiaModelId } : {}),
     });
     return {
       model: selection.model,
