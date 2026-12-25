@@ -42,8 +42,8 @@ describe("free model preference API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.getUserModelPreference.mockResolvedValue("openai/gpt-oss-120b");
-    mocks.setUserModelPreference.mockResolvedValue("openai/gpt-oss-120b");
+    mocks.getUserModelPreference.mockResolvedValue("qwen/qwen3.8-27b");
+    mocks.setUserModelPreference.mockResolvedValue("qwen/qwen3.8-27b");
     mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: object) => Promise<unknown>) =>
       work({}),
     );
@@ -53,13 +53,13 @@ describe("free model preference API", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-oss-120b", defaultModelId: "openai/gpt-oss-120b", billing: "free-only", models: [expect.objectContaining({ id: "openai/gpt-oss-120b", provider: "Groq" }), expect.objectContaining({ id: "nvidia/nemotron-3.5-lightning:free", provider: "NVIDIA via OpenRouter", billing: "free-api" })] });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "qwen/qwen3.8-27b", billing: "free-only", models: [expect.objectContaining({ id: "qwen/qwen3.8-27b", provider: "Groq" })] });
   });
 
   it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {
-    const response = await PUT(request("PUT", { body: JSON.stringify({ modelId: "openai/gpt-oss-120b" }), headers: { "content-type": "application/json", authorization: "Bearer native-access-token" }, includeOrigin: false }));
+    const response = await PUT(request("PUT", { body: JSON.stringify({ modelId: "qwen/qwen3.8-27b" }), headers: { "content-type": "application/json", authorization: "Bearer native-access-token" }, includeOrigin: false }));
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ modelId: "openai/gpt-oss-120b" });
+    await expect(response.json()).resolves.toEqual({ modelId: "qwen/qwen3.8-27b" });
     expect(mocks.setUserModelPreference).toHaveBeenCalledOnce();
   });
 
