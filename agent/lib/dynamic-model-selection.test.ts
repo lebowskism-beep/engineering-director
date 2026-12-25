@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const createOpenWeightAgentModelSelection = vi.fn(() => ({
-  model: {} as never,
-  modelContextWindowTokens: 32_000,
+const mocks = vi.hoisted(() => ({
+  createOpenWeightAgentModelSelection: vi.fn(() => ({
+    model: {} as never,
+    modelContextWindowTokens: 32_000,
+  })),
 }));
 
 vi.mock("../../src/ai/open-weight-model-provider.js", () => ({
-  createOpenWeightAgentModelSelection,
+  createOpenWeightAgentModelSelection: mocks.createOpenWeightAgentModelSelection,
 }));
 
 vi.mock("./mock-model.js", () => ({
@@ -23,7 +25,7 @@ const context = {
 describe("central paid-model routing gate", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    createOpenWeightAgentModelSelection.mockClear();
+    mocks.createOpenWeightAgentModelSelection.mockClear();
   });
 
   it.each(["direct", "gateway", "open-weight"])(
@@ -36,7 +38,7 @@ describe("central paid-model routing gate", () => {
       await expect(resolveAgentModelSelection(context)).rejects.toThrow(
         "Paid hosted models are unavailable until an active subscription is verified.",
       );
-      expect(createOpenWeightAgentModelSelection).not.toHaveBeenCalled();
+      expect(mocks.createOpenWeightAgentModelSelection).not.toHaveBeenCalled();
     },
   );
 });
