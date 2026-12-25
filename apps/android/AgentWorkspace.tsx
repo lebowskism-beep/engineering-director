@@ -368,7 +368,12 @@ export function AgentWorkspace(props: Props) {
       setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
       setInteractions(projectPendingInteractions(viewRef.current));
       setLines((current) => applyEvent(current, event));
-      if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
+      if (event.type === "turn.settled") {
+        setStatus("Ready for your next instruction.");
+        // turn.settled is the authoritative terminal event for this delivery.
+        // Do not keep the composer locked waiting for the transport to close.
+        break;
+      }
       if (event.type === "interaction.opened") {
         const request = data.request;
         const kind = typeof request === "object" && request !== null
