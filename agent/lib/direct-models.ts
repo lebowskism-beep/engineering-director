@@ -44,13 +44,11 @@ export type AgentModelRoutingMode =
   | "local"
   | "direct"
   | "gateway"
-  | "groq"
-  | "open-weight";
+  | "groq";
 
 /**
- * Fail closed when no model route is explicitly configured. Metered hosted
- * open-weight inference is a separate, explicit route and remains disabled
- * until its operator enable flag is set.
+ * Fail closed when no model route is explicitly configured.
+ * Hosted metered routes remain centrally entitlement-gated.
  */
 export function resolveAgentModelRoutingMode(
   value: string | undefined = process.env.ENGINEERING_DIRECT_MODEL_ROUTING,
@@ -59,12 +57,11 @@ export function resolveAgentModelRoutingMode(
     value === "local" ||
     value === "direct" ||
     value === "gateway" ||
-    value === "groq" ||
-    value === "open-weight"
+    value === "groq"
   ) {
     return value;
   }
   throw new Error(
-    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (free-tier hosted Groq), open-weight (metered hosted Qwen, separately disabled by default), direct (metered provider SDK), or gateway (metered Vercel AI Gateway).",
+    "Agent model routing is not configured. Set ENGINEERING_DIRECT_MODEL_ROUTING to local (Ollama), groq (Groq-hosted GPT-OSS), direct (metered OpenAI/Anthropic SDK), or gateway (metered Vercel AI Gateway).",
   );
 }
