@@ -101,11 +101,11 @@ function AuthScreen() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark">ED</div>
+        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
         <p className="eyebrow">ENGINEERING DIRECTOR</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Engineering Director never stores your password.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -418,7 +418,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="Engineering Director home"><span className="brand-mark small">ED</span><span>Engineering Director</span></a>
+        <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
         <div className="account-area">
           <label className="model-select">
             <span>Model for new sessions</span>
