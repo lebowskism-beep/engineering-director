@@ -349,7 +349,7 @@ export function AgentWorkspace(props: Props) {
       try {
         const token = await props.getAccessToken();
         if (!token) return;
-        const response = await props.fetch(`${props.baseUrl.replace(/\\/+$/, "")}/api/preferences/model`, { headers: { authorization: `Bearer ${token}` } });
+        const response = await props.fetch(`${props.baseUrl.replace(/\/+$/, "")}/api/preferences/model`, { headers: { authorization: `Bearer ${token}` } });
         if (!response.ok) return;
         const payload = await response.json() as { modelId?: unknown };
         if (active && isFreeAgentModel(payload.modelId)) setModelId(payload.modelId);
@@ -487,7 +487,7 @@ export function AgentWorkspace(props: Props) {
     try {
       const token = await props.getAccessToken();
       if (!token) throw new Error("Your sign-in has expired. Sign in again.");
-      const response = await props.fetch(`${props.baseUrl.replace(/\\/+$/, "")}/api/preferences/model`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ modelId: value }) });
+      const response = await props.fetch(`${props.baseUrl.replace(/\/+$/, "")}/api/preferences/model`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ modelId: value }) });
       const payload = await response.json().catch(() => ({})) as { modelId?: string; error?: string };
       if (!response.ok || !isFreeAgentModel(payload.modelId)) throw new Error(payload.error ?? "Model preference could not be saved.");
       setModelId(payload.modelId);
