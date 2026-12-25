@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
-  findActiveTenantMembership: vi.fn(),
   isValidTenantId: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withAuthenticatedWorkspaceTransaction: vi.fn(),
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+  TenantSelectionError: class TenantSelectionError extends Error {
+    code: string;
+    constructor(code: string, message: string) { super(message); this.code = code; }
+  },
   withDatabaseAdvisoryLock: vi.fn(),
   createLocalAgentModelSelection: vi.fn(),
   probeOllamaModel: vi.fn(),
@@ -15,12 +19,17 @@ vi.mock("../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
 vi.mock("../../../../src/db/tenant-memberships", () => ({
-  findActiveTenantMembership: mocks.findActiveTenantMembership,
   isValidTenantId: mocks.isValidTenantId,
 }));
 vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
   withDatabaseAdvisoryLock: mocks.withDatabaseAdvisoryLock,
+}));
+vi.mock("../../../../src/db/workspace-transaction", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: mocks.WorkspaceAccessError,
+}));
+vi.mock("../../../../src/web/tenant-context", () => ({
+  TenantSelectionError: mocks.TenantSelectionError,
 }));
 vi.mock("../../../../src/ai/local-model-provider", () => ({
   createLocalAgentModelSelection: mocks.createLocalAgentModelSelection,
@@ -77,14 +86,10 @@ describe("POST /api/vision/analyze", () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
     mocks.isValidTenantId.mockReturnValue(true);
     mocks.withDatabaseAdvisoryLock.mockImplementation(async (_key: string, work: () => Promise<unknown>) => ({ acquired: true, value: await work() }));
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
-      work({ query: vi.fn(async () => ({ rows: [{ id: WORKSPACE_ID }], rowCount: 1 })) }),
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
+      async (_scope: unknown, work: (client: unknown, access: unknown) => unknown) =>
+        work({}, { tenantId: TENANT_ID, workspaceId: WORKSPACE_ID, userSubject: USER_SUBJECT, role: "owner", status: "active" }),
     );
-    mocks.findActiveTenantMembership.mockResolvedValue({
-      tenantId: TENANT_ID,
-      userSubject: USER_SUBJECT,
-      role: "owner",
-    });
     mocks.createLocalAgentModelSelection.mockReturnValue({ model: {} });
     mocks.probeOllamaModel.mockResolvedValue({
       ok: true,
@@ -123,8 +128,9 @@ describe("POST /api/vision/analyze", () => {
     await expect(response.json()).resolves.toEqual({
       analysis: "Visible evidence: a sample error.",
     });
-    expect(mocks.findActiveTenantMembership).toHaveBeenCalledWith(
-      expect.anything(), TENANT_ID, USER_SUBJECT,
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      { userSubject: USER_SUBJECT, tenantId: TENANT_ID, workspaceId: WORKSPACE_ID },
+      expect.any(Function),
     );
     expect(mocks.probeOllamaModel).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: "http://127.0.0.1:11434",
@@ -144,7 +150,7 @@ describe("POST /api/vision/analyze", () => {
     const response = await POST(oversized);
     expect(response.status).toBe(413);
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
@@ -152,7 +158,7 @@ describe("POST /api/vision/analyze", () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await POST(request());
     expect(response.status).toBe(401);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
@@ -162,20 +168,14 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
   });
 
-  it("requires active tenant membership and workspace ownership", async () => {
-    mocks.findActiveTenantMembership.mockResolvedValue(null);
+  it("requires active tenant membership and workspace access", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValueOnce(new mocks.WorkspaceAccessError());
     expect((await POST(request())).status).toBe(403);
     expect(mocks.generateText).not.toHaveBeenCalled();
 
-    vi.clearAllMocks();
-    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: USER_SUBJECT });
-    mocks.isValidTenantId.mockReturnValue(true);
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
-      work({ query: vi.fn(async () => ({ rows: [], rowCount: 0 })) }),
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValueOnce(
+      new mocks.TenantSelectionError("tenant_not_found", "You do not have access to the selected organization."),
     );
-    mocks.findActiveTenantMembership.mockResolvedValue({
-      tenantId: TENANT_ID, userSubject: USER_SUBJECT, role: "owner",
-    });
     const denied = await POST(request());
     expect(denied.status).toBe(403);
     expect(mocks.generateText).not.toHaveBeenCalled();
