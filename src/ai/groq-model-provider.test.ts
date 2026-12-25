@@ -35,7 +35,7 @@ describe("Groq free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
-    const reserve = vi.fn(async () => undefined);
+    const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", estimatedTokens: 64 }));
     const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch, reserve);
 
     const result = streamText({
@@ -53,6 +53,8 @@ describe("Groq free hosted agent model provider", () => {
     );
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization"))
       .toBe("Bearer test-key");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-engineering-director-request-key"))
+      .toBe("00000000-0000-4000-8000-000000000001");
     expect(fetch.mock.calls[0]?.[1]?.redirect).toBe("error");
   });
 
@@ -96,7 +98,7 @@ describe("Groq free hosted agent model provider", () => {
         );
       },
     );
-    const reserve = vi.fn(async () => undefined);
+    const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", estimatedTokens: 64 }));
     const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch, reserve);
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
 
