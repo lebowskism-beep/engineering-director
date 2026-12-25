@@ -39,6 +39,29 @@ export interface ProviderPoolModelSelection {
   fallbackIndex: number;
 }
 
+function processEnvironment(): ProviderPoolEnvironment {
+  return {
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
+    GROQ_FREE_PLAN_CONFIRMED: process.env.GROQ_FREE_PLAN_CONFIRMED,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_FREE_TIER_CONFIRMED: process.env.GEMINI_FREE_TIER_CONFIRMED,
+    GEMINI_FLASH_LITE_RPD_CAP: process.env.GEMINI_FLASH_LITE_RPD_CAP,
+    GEMINI_FLASH_LITE_RPM_CAP: process.env.GEMINI_FLASH_LITE_RPM_CAP,
+    GEMINI_FLASH_LITE_TPM_CAP: process.env.GEMINI_FLASH_LITE_TPM_CAP,
+    GEMINI_FLASH_RPD_CAP: process.env.GEMINI_FLASH_RPD_CAP,
+    GEMINI_FLASH_RPM_CAP: process.env.GEMINI_FLASH_RPM_CAP,
+    GEMINI_FLASH_TPM_CAP: process.env.GEMINI_FLASH_TPM_CAP,
+    NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP: process.env.NVIDIA_NIM_REQUESTS_PER_MINUTE_CAP,
+    NVIDIA_NIM_REQUESTS_PER_DAY_CAP: process.env.NVIDIA_NIM_REQUESTS_PER_DAY_CAP,
+    NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
+    NVIDIA_FREE_TRIAL_CONFIRMED: process.env.NVIDIA_FREE_TRIAL_CONFIRMED,
+    NVIDIA_INTERNAL_EVALUATION_ENABLED: process.env.NVIDIA_INTERNAL_EVALUATION_ENABLED,
+    CLOUDFLARE_FREE_PLAN_CONFIRMED: process.env.CLOUDFLARE_FREE_PLAN_CONFIRMED,
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+  };
+}
+
 function candidate(
   provider: ProviderPoolId,
   modelId: string,
@@ -70,7 +93,7 @@ function buildCandidates(
   const cloudflareReady = environment.CLOUDFLARE_FREE_PLAN_CONFIRMED === "true" && Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
     Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
 
-  const groqModel = request.preferredGroqModelId === "openai/gpt-oss-120b" ? "qwen/qwen3.8-27b" : (request.preferredGroqModelId ?? "qwen/qwen3.8-27b");
+  const groqModel = request.preferredGroqModelId ?? "qwen/qwen3.8-27b";
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
   const nvidiaModels: PoolModelId[] = request.tier === "reasoning"
     ? ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"]
@@ -95,7 +118,7 @@ function buildCandidates(
  */
 export function createProviderPoolModelSelection(
   request: ProviderPoolRuntimeRequest,
-  environment: ProviderPoolEnvironment = process.env,
+  environment: ProviderPoolEnvironment = processEnvironment(),
 ): ProviderPoolModelSelection {
   const candidates = buildCandidates(request, environment);
   const route = selectProviderPoolRoute({
