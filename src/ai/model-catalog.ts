@@ -1,6 +1,6 @@
-export const DEFAULT_AGENT_MODEL = "nvidia/nemotron-3.5-lightning:free" as const;
+export const DEFAULT_AGENT_MODEL = "openrouter/free" as const;
 export const FREE_AGENT_MODELS = [
-  { id: "openrouter/free", label: "Auto (free models)", provider: "OpenRouter", billing: "free-api", description: "Automatically routes each request to an available free model." },
+  { id: "openrouter/free", label: "Auto (available free models)", provider: "OpenRouter", billing: "free-api", description: "Automatically selects an available free model that fits the request." },
   { id: "nvidia/nemotron-3.5-lightning:free", label: "NVIDIA Nemotron 3.5 Lightning", provider: "NVIDIA via OpenRouter", billing: "free-api", description: "NVIDIA model tuned for efficient coding, tool use, and long-running agent workflows." },
   { id: "z-ai/glm-5.3:free", label: "GLM 5.3", provider: "Z.ai via OpenRouter", billing: "free-api", description: "Reasoning model aimed at complex software engineering and long-horizon tasks." },
 ] as const;
