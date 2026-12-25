@@ -70,6 +70,30 @@ describe("model preference API cache policy", () => {
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 
+  it("rejects oversized streamed preference updates without a Content-Length header", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2049));
+      },
+    });
+    const streamed = new Request(endpoint, {
+      method: "PUT",
+      headers: {
+        origin,
+        authorization: "Bearer native-access-token",
+        "content-type": "application/json",
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    const response = await PUT(streamed);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
+  });
+
   it("marks authentication failures private and non-cacheable", async () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await GET(request("GET"));
