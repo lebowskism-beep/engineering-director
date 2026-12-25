@@ -1,0 +1,201 @@
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
+import type { DataClassification, ProviderPoolId } from "./provider-pool.js";
+import type { ProviderQuotaPolicy } from "./provider-quota-ledger.js";
+
+export type PoolModelId =
+  | "gemini-3.5-flash-lite"
+  | "gemini-3.8-flash"
+  | "nvidia/nemotron-3.5-lightning-30b-a3b"
+  | "@cf/meta/llama-3.2-1b-instruct";
+
+export interface FreeProviderEnvironment {
+  GEMINI_API_KEY?: string;
+  GEMINI_FLASH_LITE_RPD_CAP?: string;
+  GEMINI_FLASH_LITE_RPM_CAP?: string;
+  GEMINI_FLASH_LITE_TPM_CAP?: string;
+  GEMINI_FLASH_RPD_CAP?: string;
+  GEMINI_FLASH_RPM_CAP?: string;
+  GEMINI_FLASH_TPM_CAP?: string;
+  NVIDIA_API_KEY?: string;
+  NVIDIA_INTERNAL_EVALUATION_ENABLED?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+}
+
+export interface FreeProviderAccessPolicy {
+  dataClassification: DataClassification;
+  isAuthorizedInternalOwner: boolean;
+  singleOwnerInternalDeployment: boolean;
+}
+
+export interface FreeProviderModelSelection {
+  provider: ProviderPoolId;
+  modelId: PoolModelId;
+  model: ReturnType<ReturnType<typeof createOpenAICompatible>>;
+  modelContextWindowTokens: number;
+  disclosure: string;
+}
+
+const DISCLOSURES: Record<Exclude<ProviderPoolId, "groq">, string> = {
+  gemini: "Google Gemini free tier: prompts and responses may be used to improve Google products. Sensitive source code, credentials, and confidential data are blocked by policy.",
+  "nvidia-nim": "NVIDIA NIM free developer endpoint: internal testing/evaluation only, not production-authorized. Inputs and outputs may be recorded to improve NVIDIA products. Confidential data is blocked by policy.",
+  cloudflare: "Cloudflare Workers AI free allocation: 10,000 Neurons/day, reset at 00:00 UTC. Requests fail at the free allocation ceiling; no paid overage or fallback.",
+};
+
+function readPositiveLimit(value: string | undefined, name: string, maximum: number): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maximum) {
+    throw new Error(`${name} must be set to the verified positive free-plan limit (maximum ${maximum}); inference is blocked.`);
+  }
+  return parsed;
+}
+
+function validateApiKey(value: string | undefined, name: string): string {
+  const key = value?.trim();
+  if (!key || key.length > 512 || /[\r\n]/.test(key)) {
+    throw new Error(`${name} must be configured as a server-side secret.`);
+  }
+  return key;
+}
+
+function createSelection(input: {
+  provider: Exclude<ProviderPoolId, "groq">;
+  modelId: PoolModelId;
+  baseURL: string;
+  apiKey: string;
+  taskStepId: string;
+  policy: ProviderQuotaPolicy;
+  maxOutputTokens: number;
+  contextTokens: number;
+  estimateNeurons?: (inputTokens: number, outputTokens: number) => number;
+  disclosure: string;
+}): FreeProviderModelSelection {
+  const provider = createOpenAICompatible({
+    name: input.provider,
+    baseURL: input.baseURL,
+    apiKey: input.apiKey,
+    includeUsage: true,
+    fetch: createProviderQuotaFetch({
+      policy: input.policy,
+      taskStepId: input.taskStepId,
+      expectedModelId: input.modelId,
+      maxOutputTokens: input.maxOutputTokens,
+      estimateNeurons: input.estimateNeurons,
+    }),
+  });
+  return {
+    provider: input.provider,
+    modelId: input.modelId,
+    model: provider(input.modelId),
+    modelContextWindowTokens: input.contextTokens,
+    disclosure: input.disclosure,
+  };
+}
+
+/**
+ * Direct, first-party, zero-cost provider adapters. All use the common
+ * checkpointed transport. Gemini and NVIDIA are blocked for sensitive data;
+ * NVIDIA is additionally restricted to the authenticated single owner and
+ * internal evaluation mode. Quotas are self-caps, not provider guarantees.
+ */
+export function createFreeProviderModelSelection(
+  modelId: PoolModelId,
+  taskStepId: string,
+  access: FreeProviderAccessPolicy,
+  environment: FreeProviderEnvironment = process.env,
+): FreeProviderModelSelection {
+  if (!taskStepId || taskStepId.length < 8 || taskStepId.length > 200) {
+    throw new Error("Free provider routing requires a durable workflow task-step ID.");
+  }
+  if ((modelId.startsWith("gemini-") || modelId.startsWith("nvidia/")) && access.dataClassification === "sensitive") {
+    throw new Error("This provider's free-tier data terms prohibit confidential inputs; choose a provider approved for sensitive data.");
+  }
+
+  if (modelId === "gemini-3.5-flash-lite" || modelId === "gemini-3.8-flash") {
+    const flashLite = modelId === "gemini-3.5-flash-lite";
+    const prefix = flashLite ? "GEMINI_FLASH_LITE" : "GEMINI_FLASH";
+    const rpd = readPositiveLimit(
+      flashLite ? environment.GEMINI_FLASH_LITE_RPD_CAP : environment.GEMINI_FLASH_RPD_CAP,
+      `${prefix}_RPD_CAP`,
+      flashLite ? 500 : 20,
+    );
+    const rpm = readPositiveLimit(
+      flashLite ? environment.GEMINI_FLASH_LITE_RPM_CAP : environment.GEMINI_FLASH_RPM_CAP,
+      `${prefix}_RPM_CAP`,
+      100,
+    );
+    const tpm = readPositiveLimit(
+      flashLite ? environment.GEMINI_FLASH_LITE_TPM_CAP : environment.GEMINI_FLASH_TPM_CAP,
+      `${prefix}_TPM_CAP`,
+      1_000_000,
+    );
+    return createSelection({
+      provider: "gemini",
+      modelId,
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey: validateApiKey(environment.GEMINI_API_KEY, "GEMINI_API_KEY"),
+      taskStepId,
+      policy: {
+        providerId: "gemini",
+        modelId,
+        requestsPerMinute: rpm,
+        requestsPerDay: rpd,
+        tokensPerMinute: tpm,
+        dailyWindow: "america-los-angeles",
+      },
+      maxOutputTokens: flashLite ? 1_024 : 2_048,
+      contextTokens: 16_000,
+      disclosure: DISCLOSURES.gemini,
+    });
+  }
+
+  if (modelId === "nvidia/nemotron-3.5-lightning-30b-a3b") {
+    if (!access.isAuthorizedInternalOwner || !access.singleOwnerInternalDeployment ||
+        environment.NVIDIA_INTERNAL_EVALUATION_ENABLED !== "true") {
+      throw new Error("NVIDIA's free NIM endpoint is restricted to explicitly enabled single-owner internal evaluation.");
+    }
+    return createSelection({
+      provider: "nvidia-nim",
+      modelId,
+      baseURL: "https://integrate.api.nvidia.com/v1",
+      apiKey: validateApiKey(environment.NVIDIA_API_KEY, "NVIDIA_API_KEY"),
+      taskStepId,
+      policy: {
+        providerId: "nvidia-nim",
+        modelId,
+        requestsPerMinute: 40,
+        requestsPerDay: 400,
+        dailyWindow: "rolling-24h",
+      },
+      maxOutputTokens: 1_024,
+      contextTokens: 16_000,
+      disclosure: DISCLOSURES["nvidia-nim"],
+    });
+  }
+
+  const accountId = environment.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (!accountId || !/^[a-f0-9]{32}$/i.test(accountId)) {
+    throw new Error("CLOUDFLARE_ACCOUNT_ID must be a valid server-side account ID.");
+  }
+  return createSelection({
+    provider: "cloudflare",
+    modelId,
+    baseURL: `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
+    apiKey: validateApiKey(environment.CLOUDFLARE_API_TOKEN, "CLOUDFLARE_API_TOKEN"),
+    taskStepId,
+    policy: {
+      providerId: "cloudflare",
+      modelId,
+      neuronsPerDay: 10_000,
+      dailyWindow: "utc-calendar-day",
+    },
+    maxOutputTokens: 256,
+    contextTokens: 8_000,
+    // Official published price for this model: 2,457 input and 18,252
+    // output Neurons per million tokens. Round upward before reservation.
+    estimateNeurons: (inputTokens, outputTokens) =>
+      Math.ceil(inputTokens * 2_457 / 1_000_000 + outputTokens * 18_252 / 1_000_000),
+    disclosure: DISCLOSURES.cloudflare,
+  });
+}
