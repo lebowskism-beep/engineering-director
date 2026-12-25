@@ -38,12 +38,12 @@ function request(method: "GET" | "PUT", options: {
   });
 }
 
-describe("model preference API cache policy", () => {
+describe("free model preference API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.getUserModelPreference.mockResolvedValue("openai/gpt-5.4-mini");
-    mocks.setUserModelPreference.mockResolvedValue("openai/gpt-5.5");
+    mocks.getUserModelPreference.mockResolvedValue("openrouter/free");
+    mocks.setUserModelPreference.mockResolvedValue("z-ai/glm-5.3:free");
     mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: object) => Promise<unknown>) =>
       work({}),
     );
@@ -53,18 +53,25 @@ describe("model preference API cache policy", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "openrouter/free", defaultModelId: "openrouter/free", billing: "free-only", models: expect.arrayContaining([expect.objectContaining({ id: "z-ai/glm-5.3:free" })]) });
   });
 
-  it("rejects paid model preference updates until an active subscription is verified", async () => {
+  it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {
+    const response = await PUT(request("PUT", { body: JSON.stringify({ modelId: "z-ai/glm-5.3:free" }), headers: { "content-type": "application/json", authorization: "Bearer native-access-token" }, includeOrigin: false }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ modelId: "z-ai/glm-5.3:free" });
+    expect(mocks.setUserModelPreference).toHaveBeenCalledOnce();
+  });
+
+  it("rejects paid model preference updates", async () => {
     const response = await PUT(request("PUT", {
       body: JSON.stringify({ modelId: "openai/gpt-5.5" }),
       headers: { "content-type": "application/json" },
     }));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
-      error: "Paid models are locked until an active subscription is verified.",
+      error: "Choose a supported model.",
     });
     expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();

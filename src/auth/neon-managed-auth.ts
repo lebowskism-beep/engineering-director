@@ -25,7 +25,7 @@ import { withDatabaseTransactionContext } from "../db/transaction.js";
 import { withAuthenticatedTenantTransaction } from "../db/tenant-transaction.js";
 import { withAuthenticatedWorkspaceTransaction } from "../db/workspace-transaction.js";
 import { getUserModelPreference } from "../db/model-preferences.js";
-import { DEFAULT_AGENT_MODEL, type AgentModelId } from "../ai/model-catalog.js";
+import { DEFAULT_AGENT_MODEL, isFreeAgentModel, type AgentModelId } from "../ai/model-catalog.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -500,12 +500,14 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
 
     let modelId: AgentModelId = DEFAULT_AGENT_MODEL;
     try {
-      modelId = options.resolveModelPreference
+      const savedModelId = options.resolveModelPreference
         ? await options.resolveModelPreference(userSubject)
         : await withDatabaseTransactionContext(
             { kind: "subject", userSubject },
             (client) => getUserModelPreference(client, userSubject),
           );
+      // Legacy paid preferences must never leak into the free Preview route.
+      modelId = isFreeAgentModel(savedModelId) ? savedModelId : DEFAULT_AGENT_MODEL;
     } catch {
       // Model choice is optional. Keep authenticated sessions available on the
       // reviewed default if the preference table or lookup is temporarily unavailable.

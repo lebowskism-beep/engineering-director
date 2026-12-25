@@ -28,6 +28,7 @@ import {
 } from "eve/events";
 import { createEngineeringDirectorMobileClient } from "../../src/mobile/eve-client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
+import { DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, isFreeAgentModel, type FreeAgentModelId } from "../../src/ai/model-catalog";
 import ImagePicker, { type PickedScreenshot } from "./modules/ed-image-picker";
 import {
   applyInteractionLifecycleEvent,
@@ -286,6 +287,9 @@ export function AgentWorkspace(props: Props) {
   const [voiceActive, setVoiceActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Your conversation is stored by the agent service.");
+  const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelSaving, setModelSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
@@ -341,6 +345,16 @@ export function AgentWorkspace(props: Props) {
 
   useEffect(() => {
     let active = true;
+    void (async () => {
+      try {
+        const token = await props.getAccessToken();
+        if (!token) return;
+        const response = await props.fetch(`${props.baseUrl.replace(/\\/+$/, "")}/api/preferences/model`, { headers: { authorization: `Bearer ${token}` } });
+        if (!response.ok) return;
+        const payload = await response.json() as { modelId?: unknown };
+        if (active && isFreeAgentModel(payload.modelId)) setModelId(payload.modelId);
+      } catch { /* Keep the safe free default when preference loading fails. */ }
+    })();
     setSessionId(null);
     setLines([]);
     setInteractions([]);
@@ -415,7 +429,7 @@ export function AgentWorkspace(props: Props) {
     }
     void restore();
     return () => { active = false; };
-  }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId]);
+  }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId, props.baseUrl, props.fetch, props.getAccessToken]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -463,6 +477,25 @@ export function AgentWorkspace(props: Props) {
         setError("The voice transcript could not be saved securely on this device.");
       });
   }, [props.storage, props.tenantId, props.workspaceId, voiceTranscript, voiceTranscriptReady, voiceTranscriptScope]);
+
+  const updateModelPreference = useCallback(async (value: FreeAgentModelId) => {
+    if (!isFreeAgentModel(value) || modelSaving) return;
+    const previous = modelId;
+    setModelId(value);
+    setModelSaving(true);
+    setModelMenuOpen(false);
+    try {
+      const token = await props.getAccessToken();
+      if (!token) throw new Error("Your sign-in has expired. Sign in again.");
+      const response = await props.fetch(`${props.baseUrl.replace(/\\/+$/, "")}/api/preferences/model`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ modelId: value }) });
+      const payload = await response.json().catch(() => ({})) as { modelId?: string; error?: string };
+      if (!response.ok || !isFreeAgentModel(payload.modelId)) throw new Error(payload.error ?? "Model preference could not be saved.");
+      setModelId(payload.modelId);
+    } catch (caught) {
+      setModelId(previous);
+      setError(caught instanceof Error ? caught.message : "Model preference could not be saved.");
+    } finally { setModelSaving(false); }
+  }, [modelId, modelSaving, props.baseUrl, props.fetch, props.getAccessToken]);
 
   const handleTranscriptScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -915,6 +948,7 @@ export function AgentWorkspace(props: Props) {
           </Pressable>
         </View>
       </View>
+      {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
       {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
@@ -1076,6 +1110,14 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   title: { color: "#E5EDF2", fontSize: 14, fontWeight: "700", letterSpacing: 0.2 },
+  modelCaption: { color: "#82939F", fontSize: 9, marginTop: 4 },
+  modelButton: { alignSelf: "flex-start", marginTop: 4, backgroundColor: "#1B2A34", borderColor: "#456071", borderWidth: 1, borderRadius: 5, paddingHorizontal: 8, paddingVertical: 5 },
+  modelButtonText: { color: "#9FE8C1", fontSize: 10, fontWeight: "700" },
+  modelMenu: { borderWidth: 1, borderColor: "#456071", borderRadius: 5, backgroundColor: "#13212A", marginBottom: 8, overflow: "hidden" },
+  modelOption: { paddingHorizontal: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#263B48" },
+  modelOptionSelected: { backgroundColor: "#1D382E" },
+  modelOptionText: { color: "#E5EDF2", fontSize: 11, fontWeight: "700" },
+  modelOptionDescription: { color: "#82939F", fontSize: 9, marginTop: 3 },
   caption: { color: "#82939F", fontSize: 10, marginTop: 4 },
   smallButton: { backgroundColor: "#1B2A34", borderColor: "#354955", borderWidth: 1, borderRadius: 5, paddingHorizontal: 10, paddingVertical: 7 },
   smallButtonText: { color: "#C3D1DA", fontSize: 11, fontWeight: "700" },

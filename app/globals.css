@@ -165,6 +165,8 @@ input::placeholder, textarea::placeholder { color: #596574; }
 .chat-heading { align-items: center; background: #131a22; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; padding: 17px 20px; }
 .chat-heading h3 { font-size: 14px; margin: 0; }
 .chat-controls { align-items: center; display: flex; gap: 10px; }
+.chat-model-select { display: grid; gap: 4px; color: var(--muted); font-size: 9px; line-height: 1.2; }
+.chat-model-select select { min-width: 155px; max-width: 220px; padding: 7px 9px; font-size: 11px; }
 .status-pill { background: #25312a; border: 1px solid #49633c; border-radius: 99px; color: #bce79f; font: 10px var(--mono); padding: 5px 9px; }
 .status-pill.working { background: #28303a; border-color: #4c5d70; color: #c8d9ea; }
 .chat-history { display: flex; flex-direction: column; gap: 16px; max-height: 570px; min-height: 300px; overflow-y: auto; padding: 22px; }
@@ -204,6 +206,8 @@ input::placeholder, textarea::placeholder { color: #596574; }
   .workspace-selected { padding: 14px; }
   .chat-heading { align-items: flex-start; gap: 10px; }
   .chat-controls { align-items: flex-end; flex-direction: column-reverse; }
+  .chat-model-select { width: 100%; }
+  .chat-model-select select { width: 100%; max-width: none; }
   .chat-history { max-height: 55vh; padding: 14px; }
   .chat-message { max-width: 96%; }
   .composer-footer { align-items: flex-start; flex-direction: column; }

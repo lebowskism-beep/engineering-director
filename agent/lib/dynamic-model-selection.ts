@@ -1,6 +1,6 @@
 import {
   DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
+  isFreeAgentModel,
 } from "../../src/ai/model-catalog.js";
 import {
   createDirectAgentModelSelection,
@@ -38,7 +38,7 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
   }
 
   const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
-  const modelId = isSupportedAgentModel(selectedModel)
+  const modelId = isFreeAgentModel(selectedModel)
     ? selectedModel
     : DEFAULT_AGENT_MODEL;
   const routingMode = resolveAgentModelRoutingMode();
@@ -50,7 +50,7 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     return createGroqAgentModelSelection();
   }
   if (routingMode === "openrouter") {
-    return createOpenRouterAgentModelSelection();
+    return createOpenRouterAgentModelSelection(undefined, undefined, modelId);
   }
 
   // Paid routes are blocked centrally. In particular, the operator feature

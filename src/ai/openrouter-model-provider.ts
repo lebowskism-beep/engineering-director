@@ -1,4 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { DEFAULT_AGENT_MODEL, isFreeAgentModel, type FreeAgentModelId } from "./model-catalog.js";
 
 export interface OpenRouterAgentModelEnvironment {
   OPENROUTER_API_KEY?: string;
@@ -30,7 +31,9 @@ function processEnvironment(): OpenRouterAgentModelEnvironment {
 export function createOpenRouterAgentModelSelection(
   environment: OpenRouterAgentModelEnvironment = processEnvironment(),
   fetchImpl?: typeof globalThis.fetch,
+  selectedModelId: FreeAgentModelId = DEFAULT_AGENT_MODEL,
 ): OpenRouterAgentModelSelection {
+  if (!isFreeAgentModel(selectedModelId)) throw new Error("Only reviewed free OpenRouter models may be selected.");
   const apiKey = environment.OPENROUTER_API_KEY?.trim();
   if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
     throw new Error("OpenRouter routing requires a valid server-side OPENROUTER_API_KEY.");
@@ -64,7 +67,7 @@ export function createOpenRouterAgentModelSelection(
   });
 
   return {
-    model: provider(OPENROUTER_AGENT_MODEL_ID),
+    model: provider(selectedModelId),
     modelContextWindowTokens: OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
   };
 }

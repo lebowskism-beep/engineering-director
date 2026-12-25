@@ -237,7 +237,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("attaches the user's allowlisted model preference to the verified Eve identity", async () => {
-    const resolveModelPreference = vi.fn(async () => "anthropic/claude-sonnet-5.5" as const);
+    const resolveModelPreference = vi.fn(async () => "z-ai/glm-5.3:free" as const);
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -256,9 +256,15 @@ describe("Neon Managed Better Auth verification", () => {
     });
 
     await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: "anthropic/claude-sonnet-5.5" },
+      attributes: { modelId: "z-ai/glm-5.3:free" },
     });
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
+  });
+
+  it("ignores legacy paid preferences and selects the reviewed free default", async () => {
+    const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => ({ tenantId, userSubject, role: "owner" as const })), resolveDefaultWorkspaces: vi.fn(async () => []), resolveModelPreference: vi.fn(async () => "openai/gpt-5.5" as never) });
+    const request = new Request("https://agent.example.test/eve/v1/session", { headers: { authorization: `Bearer ${validToken}`, "x-engineering-director-tenant": tenantId } });
+    await expect(auth(request)).resolves.toMatchObject({ attributes: { modelId: DEFAULT_AGENT_MODEL } });
   });
 
   it("falls back to the reviewed default when model preference storage is unavailable", async () => {

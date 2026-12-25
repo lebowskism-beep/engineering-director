@@ -7,10 +7,10 @@ import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
 import {
-  AGENT_MODELS,
   DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-  type AgentModelId,
+  FREE_AGENT_MODELS,
+  isFreeAgentModel,
+  type FreeAgentModelId,
 } from "../../src/ai/model-catalog";
 
 type Tenant = {
@@ -274,33 +274,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [showCreator, setShowCreator] = useState(false);
   const [showOrganizationCreator, setShowOrganizationCreator] = useState(false);
   const [error, setError] = useState("");
-  const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelSaving, setModelSaving] = useState(false);
-  const [paidModelsEnabled, setPaidModelsEnabled] = useState(false);
-  const [localModelStatus, setLocalModelStatus] = useState<"checking" | "ready" | "not-configured" | "unavailable">("checking");
   const [modelError, setModelError] = useState("");
 
   useEffect(() => {
-    if (!tenantId) return;
     let active = true;
-    setLocalModelStatus("checking");
-    apiRequest<{ mode: "off" | "local"; available: boolean }>("/api/local-model/status", {}, tenantId)
-      .then((result) => {
-        if (active) setLocalModelStatus(result.mode === "local" && result.available ? "ready" : "not-configured");
-      })
-      .catch(() => {
-        if (active) setLocalModelStatus("unavailable");
-      });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ modelId: string; paidModelsEnabled: boolean }>("/api/preferences/model")
+    apiRequest<{ modelId: string }>("/api/preferences/model")
       .then((result) => {
         if (!active) return;
-        setPaidModelsEnabled(result.paidModelsEnabled === true);
-        if (isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+        if (isFreeAgentModel(result.modelId)) setModelId(result.modelId);
       })
       .catch((reason) => {
         if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
@@ -309,7 +292,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   }, []);
 
   async function updateModelPreference(value: string) {
-    if (!isSupportedAgentModel(value) || modelSaving || !paidModelsEnabled) return;
+    if (!isFreeAgentModel(value) || modelSaving) return;
     const previous = modelId;
     setModelId(value);
     setModelSaving(true);
@@ -420,14 +403,6 @@ function WorkspaceDashboard({ email }: { email: string }) {
       <header className="topbar">
         <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
         <div className="account-area">
-          <label className="model-select">
-            <span>Model for new sessions</span>
-            <select value={modelId} disabled={modelSaving || !paidModelsEnabled} onChange={(event) => void updateModelPreference(event.target.value)}>
-              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id} disabled={!paidModelsEnabled}>{model.label} · PAID · {paidModelsEnabled ? "ACTIVE" : "SUBSCRIPTION REQUIRED"}</option>)}
-            </select>
-            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."}</small>
-            <small className="model-cost-note" aria-live="polite">{localModelStatus === "checking" ? "Checking free local Ollama availability…" : localModelStatus === "ready" ? "Free local Ollama is ready on this server and will handle new sessions." : localModelStatus === "not-configured" ? "Free local Ollama is not configured on this server. Self-hosted setup is required." : "Free local Ollama could not be verified. Check server configuration and connectivity."}</small>
-          </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
@@ -484,7 +459,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
             <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
-            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
+            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
           </section>
         ) : (
           <section className="workspace-grid">
@@ -835,7 +810,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   );
 }
 
-function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange }: { tenantId: string; workspaceId: string; modelId: FreeAgentModelId; modelSaving: boolean; onModelChange: (value: string) => Promise<void> }) {
   const storageKey = `ed:chat:${tenantId}:${workspaceId}`;
   const [saved, setSaved] = useState<SavedChat | null>(null);
 
@@ -855,6 +830,9 @@ function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: s
     workspaceId={workspaceId}
     storageKey={storageKey}
     saved={saved}
+    modelId={modelId}
+    modelSaving={modelSaving}
+    onModelChange={onModelChange}
   />;
 }
 
@@ -863,11 +841,17 @@ function AgentConversation({
   workspaceId,
   storageKey,
   saved,
+  modelId,
+  modelSaving,
+  onModelChange,
 }: {
   tenantId: string;
   workspaceId: string;
   storageKey: string;
   saved: SavedChat;
+  modelId: FreeAgentModelId;
+  modelSaving: boolean;
+  onModelChange: (value: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
@@ -1021,6 +1005,7 @@ function AgentConversation({
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
+          <label className="chat-model-select"><span>Model for new chats</span><select aria-label="Model for new chats" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select></label>
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
