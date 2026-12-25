@@ -19,6 +19,59 @@ export const OPENROUTER_AGENT_MODEL_ID = DEFAULT_AGENT_MODEL;
 // exposes its maximum context size.
 export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 32_000;
 
+export interface OpenRouterFreeQuota {
+  used: number;
+  limit: number;
+  remaining: number;
+  resetAt: string | null;
+}
+
+let localQuotaDay = "";
+let localQuotaRemaining: number | null = null;
+let reservationQueue: Promise<void> = Promise.resolve();
+let blockedUntil = 0;
+
+export async function readOpenRouterFreeQuota(
+  apiKey: string,
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+): Promise<OpenRouterFreeQuota> {
+  const response = await fetchImpl("https://openrouter.ai/api/v1/key", {
+    method: "GET",
+    headers: { authorization: "Bearer " + apiKey },
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("OpenRouter quota could not be checked.");
+  const payload = await response.json() as {
+    data?: { free_model_daily_requests?: { used?: unknown; limit?: unknown; remaining?: unknown; reset_at?: unknown } };
+  };
+  const quota = payload.data?.free_model_daily_requests;
+  if (!quota || !Number.isInteger(quota.used) || !Number.isInteger(quota.limit) || !Number.isInteger(quota.remaining)) {
+    throw new Error("OpenRouter did not return free-model quota details.");
+  }
+  return {
+    used: quota.used as number,
+    limit: quota.limit as number,
+    remaining: quota.remaining as number,
+    resetAt: typeof quota.reset_at === "string" ? quota.reset_at : null,
+  };
+}
+
+async function reserveFreeRequest(apiKey: string, fetchImpl: typeof globalThis.fetch): Promise<void> {
+  let release!: () => void;
+  const previous = reservationQueue;
+  reservationQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const quota = await readOpenRouterFreeQuota(apiKey, fetchImpl);
+    if (day !== localQuotaDay) { localQuotaDay = day; localQuotaRemaining = quota.remaining; }
+    const remaining = Math.min(localQuotaRemaining ?? quota.remaining, quota.remaining);
+    if (remaining <= 0) throw new Error("AutoDev has reached today's OpenRouter free-model request limit. No paid fallback is enabled.");
+    localQuotaRemaining = remaining - 1;
+  } finally { release(); }
+}
+
 function processEnvironment(): OpenRouterAgentModelEnvironment {
   return { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY };
 }
@@ -39,12 +92,23 @@ export function createOpenRouterAgentModelSelection(
     throw new Error("OpenRouter routing requires a valid server-side OPENROUTER_API_KEY.");
   }
 
+  const upstreamFetch = fetchImpl ?? globalThis.fetch;
   const safeFetch: typeof globalThis.fetch = async (input, init) => {
-    const response = await (fetchImpl ?? globalThis.fetch)(input, {
-      ...init,
-      redirect: "error",
-    });
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const isInferenceRequest = url.startsWith("https://openrouter.ai/api/v1/chat/completions") &&
+      (init?.method ?? "POST").toUpperCase() === "POST";
+    if (isInferenceRequest) {
+      if (Date.now() < blockedUntil) throw new Error("OpenRouter rate limit is active. AutoDev paused requests instead of retrying.");
+      await reserveFreeRequest(apiKey, upstreamFetch);
+    }
+    const response = await upstreamFetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const resetHeader = response.headers.get("x-ratelimit-reset");
+      const resetTime = resetHeader ? Date.parse(resetHeader) : Number.NaN;
+      blockedUntil = Math.max(blockedUntil, Number.isFinite(resetTime) && resetTime > Date.now()
+        ? resetTime
+        : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000));
       // Capture only upstream quota metadata. Never log prompts, image data, or credentials.
       console.warn("[openrouter] free-model request rate-limited", {
         retryAfter: response.headers.get("retry-after"),
