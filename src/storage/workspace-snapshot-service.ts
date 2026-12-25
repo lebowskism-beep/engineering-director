@@ -14,8 +14,8 @@ import {
   type DecodedWorkspaceSnapshot,
 } from "../sandbox/workspace-snapshot-archive.js";
 import {
-  createNeonObjectStorage,
-  getNeonObjectStorageConfig,
+  createS3CompatibleObjectStorage,
+  getS3CompatibleObjectStorageConfig,
 } from "./neon-object-storage.js";
 import type { WorkspaceObjectStorage } from "./workspace-object-storage.js";
 
@@ -75,7 +75,7 @@ function createDefaultDependencies(): WorkspaceSnapshotServiceDependencies {
       commit: commitWorkspaceSnapshot,
       markNeedsReconciliation: markWorkspaceSnapshotNeedsReconciliation,
     },
-    storage: createNeonObjectStorage(getNeonObjectStorageConfig()),
+    storage: createS3CompatibleObjectStorage(getS3CompatibleObjectStorageConfig()),
   };
 }
 
