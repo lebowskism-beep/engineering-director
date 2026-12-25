@@ -277,9 +277,14 @@ BEGIN
     RAISE EXCEPTION 'Groq RPM limit did not block the eleventh request';
   END IF;
 
-  -- The same provider quota for GPT-OSS 120B remains independent.
+  -- A different Groq model has an independent per-model budget.
+  RESET ROLE;
+  SET ROLE ed_table_owner;
+  DELETE FROM app.provider_quota_reservations WHERE provider_id = 'groq';
+  RESET ROLE;
+  SET ROLE ed_runtime_login;
   PERFORM * FROM app.reserve_provider_quota(
-    'groq', 'openai/gpt-oss-120b', 'model', repeat('d', 64),
+    'groq', 'qwen/qwen3.8-27b', 'model', repeat('d', 64),
     100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
   );
 END;
