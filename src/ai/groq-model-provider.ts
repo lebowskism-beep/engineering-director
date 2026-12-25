@@ -1,5 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FreeAgentModelId } from "./model-catalog.js";
+import { reserveGroqQuota, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
 
 export interface GroqAgentModelEnvironment {
   GROQ_API_KEY?: string;
@@ -12,33 +13,70 @@ export interface GroqAgentModelSelection {
 
 export const GROQ_AGENT_MODEL_ID = "openai/gpt-oss-120b" as const;
 export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
+export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 1_024;
+export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<unknown>;
 
 function processEnvironment(): GroqAgentModelEnvironment {
   return { GROQ_API_KEY: process.env.GROQ_API_KEY };
 }
 
+function createQuotaAwareFetch(
+  fetchImpl: typeof globalThis.fetch,
+  reserve: GroqQuotaReserver,
+): typeof globalThis.fetch {
+  return async (input, init) => {
+    if (typeof init?.body !== "string") {
+      throw new Error("Groq quota checkpoint requires a serialized request body; inference is blocked.");
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(init.body);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("invalid body");
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error("Groq quota checkpoint could not inspect the request; inference is blocked.");
+    }
+    const requestedOutput = payload.max_completion_tokens ?? payload.max_tokens;
+    const outputTokens = typeof requestedOutput === "number" && Number.isFinite(requestedOutput)
+      ? Math.min(Math.max(1, Math.floor(requestedOutput)), GROQ_AGENT_MAX_OUTPUT_TOKENS)
+      : GROQ_AGENT_MAX_OUTPUT_TOKENS;
+    if ("max_completion_tokens" in payload) payload.max_completion_tokens = outputTokens;
+    else payload.max_tokens = outputTokens;
+    const body = JSON.stringify(payload);
+    // The character-based estimate deliberately over-reserves versus typical
+    // BPE tokenization. It is a safety budget, not provider-reported usage.
+    const estimatedTokens = Math.ceil(body.length / 2) + outputTokens;
+    const modelId = payload.model;
+    if (typeof modelId !== "string") {
+      throw new Error("Groq request model could not be verified; inference is blocked.");
+    }
+    await reserve({ modelId: modelId as FreeAgentModelId, estimatedTokens });
+    return fetchImpl(input, { ...init, body, redirect: "error" });
+  };
+}
+
 /**
  * Creates one of the explicitly catalogued Groq free-plan models.
- * The model ID and endpoint are allowlisted; no paid or alternate-provider
- * fallback exists. Published free-plan quotas are displayed in the catalog.
+ * Every outbound request must first obtain a durable organization-wide
+ * quota reservation. A missing DB/migration, exhausted budget, or uncertain
+ * request body fails closed. No paid or alternate-provider fallback exists.
  */
 export function createGroqAgentModelSelection(
   modelId: FreeAgentModelId,
   environment: GroqAgentModelEnvironment = processEnvironment(),
-  fetchImpl?: typeof globalThis.fetch,
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+  reserve: GroqQuotaReserver = reserveGroqQuota,
 ): GroqAgentModelSelection {
   const apiKey = environment.GROQ_API_KEY?.trim();
   if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
     throw new Error("Groq routing requires a valid server-side GROQ_API_KEY.");
   }
-  const safeFetch: typeof globalThis.fetch = (input, init) =>
-    (fetchImpl ?? globalThis.fetch)(input, { ...init, redirect: "error" });
   const provider = createOpenAICompatible({
     name: "groq",
     baseURL: "https://api.groq.com/openai/v1",
     apiKey,
     includeUsage: true,
-    fetch: safeFetch,
+    fetch: createQuotaAwareFetch(fetchImpl, reserve),
   });
   return {
     model: provider(modelId),
