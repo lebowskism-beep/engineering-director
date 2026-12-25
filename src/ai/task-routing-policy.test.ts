@@ -51,7 +51,7 @@ const step = createTaskStepSpec({
   taskType: "implement", difficulty: "standard", blastRadius: "reversible",
   dataClass: "public-synthetic", checkpointId: "checkpoint-12345678",
   requirements: {
-    toolCalling: true, structuredOutput: true, contextTokens: 16_000,
+    toolCalling: true, structuredOutput: true, contextTokens: 16_000, contextEstimateVerified: true,
     expectedOutputTokens: 2_000, streaming: true, latency: "normal",
     estimatedTotalInputTokens: 20_000, estimatedTotalOutputTokens: 4_000,
   },
