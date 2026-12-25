@@ -105,3 +105,15 @@ Andrew must create/configure these accounts and secrets. Never send keys in chat
 - Google Gemini models: https://ai.google.dev/gemini-api/docs/models
 - Google Gemini rate limits: https://ai.google.dev/gemini-api/docs/rate-limits
 - Google Gemini thought signatures: https://ai.google.dev/gemini-api/docs/thought-signatures
+
+
+## Evidence-gated task routing framework
+
+- Every task step is classified before provider selection as one of plan/architect, implement, debug, adversarial review, test-write, summarize/compact, or classify/route. Difficulty, blast radius, data class, tool/structured-output/context/streaming requirements, checkpoint ID, and a stable step idempotency key are recorded.
+- Hard eligibility precedes scoring: free-plan attestation and credentials, data-use permission, tool/structured-output/streaming capability, context fit, task-specific coding benchmark, quota forecast, cooldown, failure rate, and safety-specialist exclusion.
+- Coding benchmark admission bar is **80/100 for the requested task type**, plus planted-defect, tool-call, and structured-output checks as required. Golden synthetic fixture definitions exist for all seven task types. Fixture definitions and unit tests are not model benchmark results.
+- The verified benchmark registry is intentionally empty. No real provider/model run evidence has been recorded in Engineering Director yet, so **current proven-coder pool membership is empty**. Existing “proven” descriptions were changed to candidate status.
+- Scoring records quality, quota headroom, context fit, latency, reviewer-family diversity, and stickiness with task-specific weights. Sorting is deterministic by score, provider, then model ID. A decision log includes score breakdown and exclusions.
+- Quota selection requires a current ledger forecast covering per-minute and per-day budgets and the entire task. The runtime currently has no forecast reader wired into this policy, so candidates fail closed with `quota-forecast-unavailable`; the existing durable pre-call reservation remains the final hard guard.
+- A checkpoint-safe rate-limit fallback planner applies cooldown, enforces a fallback cap, and carries completed step/effect keys forward while replaying only the next uncompleted step. The planner is unit-tested. The Eve execution loop does not yet consume this plan to perform an automatic provider switch; automatic fallback is therefore **not live-enabled or claimed**.
+- No provider defaults. No provider was added. Nemotron is eligible only after real benchmark evidence and all per-step hard gates pass.
