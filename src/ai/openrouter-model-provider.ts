@@ -26,10 +26,9 @@ export interface OpenRouterFreeQuota {
   resetAt: string | null;
 }
 
-let localQuotaDay = "";
-let localQuotaRemaining: number | null = null;
+const localQuotaByKey = new Map<string, { day: string; remaining: number }>();
+const localMinuteReservationsByKey = new Map<string, number[]>();
 let reservationQueue: Promise<void> = Promise.resolve();
-const localMinuteReservations: number[] = [];
 const blockedUntilByKey = new Map<string, number>();
 
 export async function readOpenRouterFreeQuota(
@@ -54,7 +53,7 @@ export async function readOpenRouterFreeQuota(
     used: quota.used as number,
     limit: quota.limit as number,
     remaining: quota.remaining as number,
-    resetAt: typeof quota.reset_at === "string" ? quota.reset_at : null,
+    resetAt: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString(),
   };
 }
 
@@ -66,14 +65,18 @@ async function reserveFreeRequest(apiKey: string, fetchImpl: typeof globalThis.f
   try {
     const day = new Date().toISOString().slice(0, 10);
     const quota = await readOpenRouterFreeQuota(apiKey, fetchImpl);
-    if (day !== localQuotaDay) { localQuotaDay = day; localQuotaRemaining = quota.remaining; }
+    const state = localQuotaByKey.get(apiKey);
+    if (!state || state.day !== day) localQuotaByKey.set(apiKey, { day, remaining: quota.remaining });
+    const current = localQuotaByKey.get(apiKey)!;
     const now = Date.now();
-    while (localMinuteReservations.length > 0 && localMinuteReservations[0]! <= now - 60_000) localMinuteReservations.shift();
-    if (localMinuteReservations.length >= 19) throw new Error("AutoDev is pacing requests below OpenRouter's 20-per-minute free-model limit.");
-    const remaining = Math.min(localQuotaRemaining ?? quota.remaining, quota.remaining);
+    const minuteReservations = localMinuteReservationsByKey.get(apiKey) ?? [];
+    while (minuteReservations.length > 0 && minuteReservations[0]! <= now - 60_000) minuteReservations.shift();
+    localMinuteReservationsByKey.set(apiKey, minuteReservations);
+    if (minuteReservations.length >= 19) throw new Error("AutoDev is pacing requests below OpenRouter's 20-per-minute free-model limit.");
+    const remaining = Math.min(current.remaining, quota.remaining);
     if (remaining <= 0) throw new Error("AutoDev has reached today's OpenRouter free-model request limit. No paid fallback is enabled.");
-    localQuotaRemaining = remaining - 1;
-    localMinuteReservations.push(now);
+    current.remaining = remaining - 1;
+    minuteReservations.push(now);
   } finally { release(); }
 }
 
