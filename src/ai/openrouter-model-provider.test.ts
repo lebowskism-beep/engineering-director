@@ -24,7 +24,7 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(selection.model.modelId).toBe(OPENROUTER_AGENT_MODEL_ID);
     expect(selection.model.modelId).toBe("nvidia/nemotron-3.5-lightning:free");
     expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
-    expect(selection.modelContextWindowTokens).toBe(32_000);
+    expect(selection.modelContextWindowTokens).toBe(128_000);
   });
 
   it("reads the provider-reported free quota and blocks inference at zero", async () => {
@@ -164,5 +164,8 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     const firstRequest = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { tools?: unknown[] };
     expect(firstRequest.tools).toHaveLength(1);
+    const firstPayload = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { temperature?: number; top_p?: number };
+    expect(firstPayload.temperature).toBe(1);
+    expect(firstPayload.top_p).toBe(0.95);
   });
 });
