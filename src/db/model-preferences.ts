@@ -13,8 +13,8 @@ export async function getUserModelPreference(
     [userSubject],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
-  if (!row) return DEFAULT_AGENT_MODEL;
-  if (!isSupportedAgentModel(row.modelId)) {
+  if (!row) return null;
+  if (!isFreeAgentModel(row.modelId)) {
     throw new Error("The stored user model preference is not supported.");
   }
   return row.modelId;
