@@ -465,7 +465,7 @@ function AppContent() {
         <View style={styles.header}>
           <View style={styles.mark}><Text style={styles.markText}>A</Text><View style={styles.markAccent} /></View>
           <View style={styles.headerCopy}>
-            <Text style={styles.brand}>ENGINEERING DIRECTOR</Text>
+            <Text style={styles.brand}>AUTODEV</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
           </View>
         </View>
