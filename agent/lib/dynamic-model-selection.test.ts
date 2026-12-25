@@ -10,18 +10,18 @@ import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
 describe("hosted and paid model routing", () => {
   afterEach(() => { vi.unstubAllEnvs(); mocks.createGroqAgentModelSelection.mockClear(); });
   it.each(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])(
-    "blocks %s until durable Groq quota reservations are installed", async (modelId) => {
+    "routes %s to the direct Groq provider", async (modelId) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-      await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId } } } } }))
-        .rejects.toThrow("durable free-plan quota reservations are installed");
-      expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
+      const selection = await resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId } } } } });
+      expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith(modelId);
+      expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
     },
   );
-  it("retires stale Nemotron preferences without routing to OpenRouter", async () => {
+  it("retires stale Nemotron preferences and defaults to Groq GPT-OSS", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-    await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } } } } }))
-      .rejects.toThrow("durable free-plan quota reservations are installed");
-    expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
+    const selection = await resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } } } } });
+    expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith("openai/gpt-oss-120b");
+    expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
   it.each(["direct", "gateway"])("rejects %s routing while paid entitlement is unavailable", async (routingMode) => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
