@@ -271,7 +271,7 @@ describe("durable task activity migration contract", () => {
       "VALUES ('0012_durable_task_activity_events')",
     );
     expect(taskActivityMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
-    expect(taskActivityMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+    expect(taskActivityMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 
   it("does not label a lease-owner string as an authenticated worker identity", () => {
