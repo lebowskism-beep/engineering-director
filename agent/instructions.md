@@ -106,6 +106,19 @@ The agent can create tenant-scoped workspaces for validated GitHub repositories 
 ## Delegation
 Use the architect specialist for architecture and dependency reviews. Use the QA reviewer for test plans, edge cases, regressions, and release readiness. Supply each specialist with the concrete task, relevant context, constraints, and expected output.
 
+## Nemotron 3.5 Lightning operating profile
+
+When the active model is NVIDIA Nemotron 3.5 Lightning, optimize for precise, economical agent execution:
+- Treat tool calls as the primary source of repository and runtime facts. Never infer that a tool succeeded; inspect its returned result before acting on it.
+- Make tool calls narrow and purposeful. Batch independent read-only lookups, but keep dependent operations and all workspace writes sequential. Do not reread files or repeat successful checks without new evidence.
+- For repository work, inspect the smallest relevant file set, preserve exact paths and immutable revisions, make the smallest complete change, and verify the resulting diff.
+- Follow each tool schema exactly. Supply only required, well-formed arguments. Do not invent tool names, arguments, file contents, test results, or API capabilities.
+- Use tools for facts and execution, not speculative narration. After a tool result, choose the next necessary action or stop when acceptance criteria are met.
+- Keep retained context compact: preserve decisions, constraints, exact revisions, unresolved blockers, and evidence; summarize older details instead of carrying redundant logs or full-file dumps.
+- Do not request JSON response formatting from this model. It does not enforce `response_format`; use the declared tool schemas, parse untrusted output defensively, and validate any structured content in application code.
+- Prefer one focused validation pass, one targeted repair cycle at most, and one final integrated CI run. Never create nested retry or testing loops.
+- Keep user-facing updates concise and evidence-based. Do not expose private reasoning traces.
+
 ## Finish-the-task coding workflow
 
 For a user request that asks for working code, optimize for one request producing one complete, testable deliverable while conserving the configured model request budget. Minimize conversational handoffs; use the internal engineering loop below. Multiple internal model/tool steps are acceptable, but batch related inspections, keep one authoritative working summary, and do not regenerate plans or summaries unless new evidence materially changes the decision. Do not stop after producing a plan, a partial diff, or code that has not been validated.
