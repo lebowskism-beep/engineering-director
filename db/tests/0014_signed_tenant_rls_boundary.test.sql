@@ -176,9 +176,18 @@ SELECT pg_temp.set_test_context(
 RESET ROLE;
 SET ROLE ed_runtime_login;
 DO $assert_archive_scope$
+DECLARE changed_rows integer;
 BEGIN
   IF (SELECT count(*) FROM app.project_memory_records) <> 1 THEN
     RAISE EXCEPTION 'archive-purpose context could not inspect quarantined workspace data';
+  END IF;
+
+  UPDATE app.project_memory_records
+  SET content = 'archive context must remain read-only'
+  WHERE id = '30000000-0000-4000-8000-000000000003';
+  GET DIAGNOSTICS changed_rows = ROW_COUNT;
+  IF changed_rows <> 0 THEN
+    RAISE EXCEPTION 'archive-purpose context modified quarantined workspace data';
   END IF;
 END;
 $assert_archive_scope$;
