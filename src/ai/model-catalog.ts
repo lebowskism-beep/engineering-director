@@ -17,7 +17,7 @@ export const GROQ_FALLBACK_MODELS = [
 export type GroqFallbackModelId = (typeof GROQ_FALLBACK_MODELS)[number]["id"];
 export type GroqAgentModelId = FreeAgentModelId | GroqFallbackModelId;
 
-export const GROQ_SPECIALIZED_MODELS = [] as const;
+export const GROQ_SPECIALIZED_MODELS: readonly { id: string; label: string; description: string }[] = [];
 
 export type GroqSpecializedModelId = never;
 
