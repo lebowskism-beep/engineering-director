@@ -121,7 +121,7 @@ BEGIN
 
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
-      'groq', 'openai/gpt-oss-20b', 'model', repeat('b', 64),
+      'groq', 'openai/gpt-oss-120b', 'model', repeat('b', 64),
       100, 0, 11, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'Groq RPM limit above the reviewed free ceiling was accepted';
@@ -211,13 +211,13 @@ DECLARE
 BEGIN
   FOR i IN 1..10 LOOP
     PERFORM * FROM app.reserve_provider_quota(
-      'groq', 'openai/gpt-oss-20b', 'model', lpad(to_hex(i), 64, '0'),
+      'groq', 'openai/gpt-oss-120b', 'model', lpad(to_hex(i), 64, '0'),
       100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
   END LOOP;
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
-      'groq', 'openai/gpt-oss-20b', 'model', repeat('c', 64),
+      'groq', 'openai/gpt-oss-120b', 'model', repeat('c', 64),
       100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'Groq 11th request exceeded the RPM budget without a hard stop';
@@ -254,7 +254,7 @@ DO $cloudflare$
 BEGIN
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
-      'cloudflare', '@cf/google/gemma-4-26b-a4b-it', 'provider', repeat('f', 64),
+      'cloudflare', '@cf/qwen/qwen3.8-27b', 'provider', repeat('f', 64),
       100, 200, NULL, NULL, NULL, NULL, 10000, 'utc-calendar-day'
     );
     RAISE EXCEPTION 'Cloudflare account-wide Neuron budget was not enforced across models';
