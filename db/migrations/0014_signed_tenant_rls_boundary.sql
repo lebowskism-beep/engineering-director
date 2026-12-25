@@ -851,7 +851,7 @@ CREATE POLICY ed_runtime_task_activity_read ON app.agent_task_activity_events
   USING (app_private.context_allows_workspace(tenant_id, workspace_id));
 
 -- Sprites process data is scoped to the authenticated owner's registered Eve
--- session. The dedicated service context is limited to the termination worker.
+-- session. Cross-tenant reconciliation uses a separate outbox-only DB login.
 CREATE POLICY ed_runtime_sprites_processes ON app.sprites_exec_processes
   FOR ALL TO ed_runtime
   USING (app_private.context_allows_sprites_session(tenant_id, eve_session_id))
@@ -1018,6 +1018,20 @@ BEGIN
       )
   ) THEN
     RAISE EXCEPTION 'An application SECURITY DEFINER function has unsafe ownership or search_path';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    INNER JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'app_private'
+      AND p.prosecdef
+      AND (
+        pg_get_userbyid(p.proowner) <> 'ed_context_verifier'
+        OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, app_private, pg_temp'])
+      )
+  ) THEN
+    RAISE EXCEPTION 'A context SECURITY DEFINER function has unsafe ownership or search_path';
   END IF;
 
   IF NOT EXISTS (
