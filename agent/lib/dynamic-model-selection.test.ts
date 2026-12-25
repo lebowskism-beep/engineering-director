@@ -47,7 +47,7 @@ describe("hosted and paid model routing", () => {
     })).rejects.toThrow("explicit model selection; no model is the default");
     expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
-  it("selects the provider pool by task tier and authenticated internal-owner context", async () => {
+  it("classifies the task before selection and does not let a global flag downgrade sensitive data", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     vi.stubEnv("ENGINEERING_PROVIDER_DATA_CLASSIFICATION", "public-synthetic");
     vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
@@ -65,12 +65,12 @@ describe("hosted and paid model routing", () => {
       taskStepId: "turn-12345678",
       taskStep: expect.objectContaining({
         taskType: "plan-architect",
-        dataClass: "public-synthetic",
+        dataClass: "sensitive",
         checkpointId: "turn-12345678",
         idempotencyKey: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
       tier: "reasoning",
-      dataClassification: "non-sensitive",
+      dataClassification: "sensitive",
       isAuthorizedInternalOwner: true,
       singleOwnerInternalDeployment: true,
       requiresToolCalling: true,
