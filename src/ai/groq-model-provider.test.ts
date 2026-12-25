@@ -37,7 +37,7 @@ describe("Groq free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
-    const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
+    const reserve = vi.fn(async (_input: Parameters<NonNullable<Parameters<typeof createGroqAgentModelSelection>[4]>>[0]) => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
     const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
 
     const result = streamText({
@@ -99,7 +99,7 @@ describe("Groq free hosted agent model provider", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
     });
-    const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
+    const reserve = vi.fn(async (_input: Parameters<NonNullable<Parameters<typeof createGroqAgentModelSelection>[4]>>[0]) => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
     const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
 
