@@ -13,11 +13,10 @@ export interface OpenRouterAgentModelSelection {
 // Pin the default to Nemotron. Model selection remains restricted to the reviewed
 // free allowlist; never silently fall back to a metered model.
 export const OPENROUTER_AGENT_MODEL_ID = DEFAULT_AGENT_MODEL;
-// The free router currently serves models with context windows up to 200K.
-// Use a conservative 32K working window so agent instructions, tools, memory,
-// and a useful conversation can coexist without assuming every routed model
-// exposes its maximum context size.
-export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 32_000;
+// Nemotron 3.5 Lightning supports up to 1M tokens through OpenRouter. Keep a
+// 128K application working window: large enough for repository work while
+// avoiding needless prompt growth, latency, and accidental bulk disclosure.
+export const OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS = 128_000;
 
 export interface OpenRouterFreeQuota {
   used: number;
@@ -114,7 +113,22 @@ export function createOpenRouterAgentModelSelection(
         throw error;
       }
     }
-    const response = await upstreamFetch(input, { ...init, redirect: "error" });
+    let requestInit = init;
+    if (selectedModelId === DEFAULT_AGENT_MODEL && typeof init?.body === "string") {
+      try {
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        if (body.model === selectedModelId) {
+          // NVIDIA's published sampling defaults for Nemotron 3.5 Lightning.
+          // Respect explicit caller overrides; only fill absent parameters.
+          if (typeof body.temperature !== "number") body.temperature = 1;
+          if (typeof body.top_p !== "number") body.top_p = 0.95;
+          requestInit = { ...init, body: JSON.stringify(body) };
+        }
+      } catch {
+        // Leave non-JSON or future request formats untouched.
+      }
+    }
+    const response = await upstreamFetch(input, { ...requestInit, redirect: "error" });
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
       const resetHeader = response.headers.get("x-ratelimit-reset");
