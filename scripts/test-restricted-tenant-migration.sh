@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${TEST_DATABASE_URL:?TEST_DATABASE_URL must point to the disposable CI PostgreSQL service}"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+MIGRATION_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
+echo "::add-mask::$MIGRATION_PASSWORD"
+
+# Create a real non-superuser login and two isolated databases. The migration
+# login owns each database and has CREATEROLE, matching the intended migration
+# authority without inheriting the postgres service role's superuser bypass.
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v migration_password="$MIGRATION_PASSWORD" <<'SQL'
+CREATE ROLE ed_migration_ci
+  LOGIN INHERIT CREATEROLE NOSUPERUSER NOCREATEDB NOBYPASSRLS
+  PASSWORD :'migration_password';
+CREATE ROLE ed_legacy_schema_owner
+  NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE DATABASE engineering_director_restricted_fresh OWNER ed_migration_ci;
+CREATE DATABASE engineering_director_restricted_existing OWNER ed_migration_ci;
+SQL
+
+apply_pre_boundary_migrations() {
+  local database="$1"
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    bash -c '
+      set -euo pipefail
+      for migration in db/migrations/0*.sql; do
+        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" ]] && continue
+        psql -X -v ON_ERROR_STOP=1 -f "$migration"
+      done
+    '
+}
+
+apply_boundary_and_rls_proof() {
+  local database="$1"
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/migrations/0014_signed_tenant_rls_boundary.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
+}
+
+# Fresh-schema path: migration 0014 creates and owns app_private and app_keys.
+apply_pre_boundary_migrations engineering_director_restricted_fresh
+apply_boundary_and_rls_proof engineering_director_restricted_fresh
+
+# Existing-schema path: a distinct non-login owner holds app_private and
+# app_keys. The migration identity receives explicit membership in that owner
+# plus CREATE on the schemas, modeling a legitimate pre-existing schema
+# handoff. The migration must still transfer both schemas and revoke temporary
+# database CREATE from all restricted roles.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_existing" -X -v ON_ERROR_STOP=1 <<'SQL'
+CREATE SCHEMA app_private AUTHORIZATION ed_legacy_schema_owner;
+CREATE SCHEMA app_keys AUTHORIZATION ed_legacy_schema_owner;
+GRANT CREATE ON SCHEMA app_private, app_keys TO ed_migration_ci;
+GRANT ed_legacy_schema_owner TO ed_migration_ci WITH ADMIN OPTION;
+SQL
+
+apply_pre_boundary_migrations engineering_director_restricted_existing
+apply_boundary_and_rls_proof engineering_director_restricted_existing
+
+echo "Restricted migration identity passed fresh-schema and pre-existing-schema ownership tests."
