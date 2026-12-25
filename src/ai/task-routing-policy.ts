@@ -285,8 +285,12 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
   if (!benchmark || benchmark.benchmarkVersion !== CODING_BENCHMARK_VERSION || !benchmark.evidenceId) {
     reasons.push("coding-benchmark-evidence-missing");
   } else {
+    if (benchmark.modelId !== candidate.modelId || benchmark.family !== candidate.family) {
+      reasons.push("coding-benchmark-model-or-family-mismatch");
+    }
     const score = benchmark.taskScores[step.taskType];
-    if (score === undefined || score < CODING_BENCHMARK_BAR || !benchmark.plantedDefectFixPassed ||
+    if (score === undefined || !Number.isFinite(score) || score < CODING_BENCHMARK_BAR || score > 100 ||
+        !benchmark.plantedDefectFixPassed ||
         (step.requirements.toolCalling && !benchmark.toolCallingPassed) ||
         (step.requirements.structuredOutput && !benchmark.structuredOutputPassed)) {
       reasons.push("coding-benchmark-bar-not-met");
