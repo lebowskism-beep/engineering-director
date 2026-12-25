@@ -27,7 +27,7 @@ describe("agent model catalog", () => {
       "@cf/qwen/qwen3.8-27b",
     ]);
     expect(getAgentModelDisclosure("gemini-3.5-flash-lite")).toContain("Not activated for tool calls yet");
-    expect(getAgentModelDisclosure("moonshotai/kimi-k3.1-pro")).toContain("internal testing/evaluation only");
+    expect(getAgentModelDisclosure("moonshotai/kimi-k3.1-pro")).toContain("Internal testing/evaluation only");
     expect(getAgentModelDisclosure("@cf/qwen/qwen3.8-27b")).toContain("10,000 Neurons/day");
     expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
