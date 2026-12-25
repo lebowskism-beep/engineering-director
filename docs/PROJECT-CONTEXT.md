@@ -43,7 +43,7 @@ The user explicitly approved applying Preview migrations 0012–0014 and separat
 - PR #35: `feat/preview-tenant-db-boundary`, stacked on PR #31, open, draft, unmerged.
 - The last complete application-code verification before the current documentation reconciliation is Platform CI [run 51741655199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51741655199), on code head `ab4639c1e6274fa752c058f9c7c7f9cd4d2bf773`. It passed restricted non-superuser migration validation, migrations 0001–0014, signed-context/forced-RLS integration proof, typecheck, unit tests, application builds, self-hosted smoke tests, durable Postgres workflow evaluation, and process-restart recovery.
 - CI [run 51743734719](https://github.com/lebowskism-beep/engineering-director/actions/runs/51743734719) was cancelled after core database, typecheck, unit, Eve/Nitro, and Next.js steps passed; later container/smoke/recovery steps did not complete.
-- The current exact-head CI run must be checked live. Do not carry a passing result from one SHA to another.
+- Exact-head CI [run 51747621951](https://github.com/lebowskism-beep/engineering-director/actions/runs/51747621951) completed successfully on PR #35 head `7675f9d7d0a9a3c4805073d90b7c9a0e4da65ac4`. All steps passed, including restricted-role migration validation, migrations 0001–0014, signed-context/forced-RLS proof, quota concurrency, migration dry-run safety, typecheck, unit tests, local Ollama/OpenCode checks, Eve/Nitro and Next.js builds, portable container build, OAuth page verification, self-hosted smoke tests, durable Postgres workflow evaluation, and process-restart recovery. The README has been reconciled with this exact-head result. Any later commit requires its own exact-head verification; do not transfer this pass to another SHA.
 - Both PRs remain unmerged. No deployment or Production operation has occurred.
 
 ## Neon Preview database state
@@ -84,7 +84,7 @@ FWRC is **not achieved**. Remaining critical gates include:
 
 ## Current next steps
 
-1. Finish and verify the current exact-head CI run.
-2. Keep README, security review, migration guide, roadmap, and operator runbooks aligned with the verified state.
-3. Continue source-level acceptance review and close safe code/test/documentation gaps.
+1. Continue source-level acceptance review and close safe code/test/documentation gaps without expanding frozen FWRC scope.
+2. Keep security review, migration guide, roadmap, and operator runbooks aligned with verified state.
+3. Complete remaining non-deployment acceptance work, especially storage integrity/restore and browser/mobile/worker test preparation.
 4. Do not deploy until the user explicitly approves that separate step and the applicable Preview quota, rollback, and acceptance checks are complete.
