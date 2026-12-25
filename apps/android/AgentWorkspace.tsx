@@ -972,6 +972,7 @@ export function AgentWorkspace(props: Props) {
         </View>
       </View>
       {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
+      {modelId === DEFAULT_AGENT_MODEL ? <Text style={styles.status}>Nemotron's free NVIDIA endpoint warns against sending confidential information or personal data; session data may be logged. Do not include secrets or sensitive source material.</Text> : null}
       {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" ? (
         <Text style={styles.status}>OpenRouter free quota: {quota.remaining}/{quota.limit} requests remaining today. {quota.resetAt ? "Resets " + new Date(quota.resetAt).toLocaleTimeString() + "." : ""}</Text>
       ) : quota && !quota.available ? (
