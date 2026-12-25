@@ -88,7 +88,7 @@ describe("OpenRouter free hosted agent model provider", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "rate-limit-test-key" }, fetch);
+      const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "rate-limit-test-key" }, withQuota(fetch));
       const result = streamText({ model: selection.model, prompt: "Do not log this prompt.", maxRetries: 0 });
       await expect(result.text).rejects.toThrow();
       expect(warn).toHaveBeenCalledWith(
@@ -144,7 +144,7 @@ describe("OpenRouter free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "application/json" } },
       );
     });
-    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, fetch);
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "tool-test-key" }, withQuota(fetch));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
     const result = await generateText({
       model: selection.model,
