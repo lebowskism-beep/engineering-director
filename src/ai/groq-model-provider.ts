@@ -86,7 +86,7 @@ export function createGroqAgentModelSelection(
   mark: GroqQuotaMarker = markGroqQuotaReservation,
 ): GroqAgentModelSelection {
   if (!taskId || taskId.length > 200) {
-    throw new Error("Groq routing requires a stable authenticated task/session ID for request idempotency.");
+    throw new Error("Groq routing requires a stable durable workflow task-step ID for request idempotency.");
   }
   const apiKey = environment.GROQ_API_KEY?.trim();
   if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
