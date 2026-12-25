@@ -52,7 +52,7 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     const dataClassification = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION === "non-sensitive"
       ? "non-sensitive"
       : "sensitive";
-    return createProviderPoolModelSelection({
+    const selection = createProviderPoolModelSelection({
       taskStepId: turnId,
       tier: inferAgentTaskTier(ctx.turn?.input),
       dataClassification,
@@ -61,6 +61,10 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
       requiresToolCalling: true,
       preferredGroqModelId: preferredGroqModel,
     });
+    return {
+      model: selection.model,
+      modelContextWindowTokens: selection.modelContextWindowTokens,
+    };
   }
   if (routingMode === "groq") {
     const taskStepId = ctx.turn?.id;
