@@ -298,7 +298,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
     setModelSaving(true);
     setModelError("");
     try {
-      const result = await apiRequest<{ modelId: AgentModelId }>("/api/preferences/model", {
+      const result = await apiRequest<{ modelId: FreeAgentModelId }>("/api/preferences/model", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ modelId: value }),
