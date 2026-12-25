@@ -9,7 +9,7 @@ import {
 
 describe("Groq free hosted agent model provider", () => {
   it("uses the fixed Groq endpoint and reviewed model with a conservative context", () => {
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" });
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" });
 
     expect(selection.model.provider).toBe("groq.chat");
     expect(selection.model.modelId).toBe(GROQ_AGENT_MODEL_ID);
@@ -18,9 +18,9 @@ describe("Groq free hosted agent model provider", () => {
   });
 
   it("fails closed when the server-side API key is missing or malformed", () => {
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, {})).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
-    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "bad\nkey" })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", {})).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "  " })).toThrow("GROQ_API_KEY");
+    expect(() => createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "bad\nkey" })).toThrow("GROQ_API_KEY");
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
@@ -36,7 +36,7 @@ describe("Groq free hosted agent model provider", () => {
       ),
     );
     const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", estimatedTokens: 64 }));
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch, reserve);
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" }, fetch, reserve, vi.fn(async () => undefined));
 
     const result = streamText({
       model: selection.model,
@@ -46,6 +46,7 @@ describe("Groq free hosted agent model provider", () => {
 
     await expect(result.text).resolves.toBe("Hello from Groq.");
     expect(reserve).toHaveBeenCalledOnce();
+    expect(reserve.mock.calls[0]?.[0].idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
     expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[0]!);
     expect(fetch).toHaveBeenCalledOnce();
     expect(String(fetch.mock.calls[0]?.[0])).toBe(
@@ -119,6 +120,7 @@ describe("Groq free hosted agent model provider", () => {
     expect(execute).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(reserve).toHaveBeenCalledTimes(2);
+    expect(reserve.mock.calls[0]?.[0].idempotencyKey).not.toBe(reserve.mock.calls[1]?.[0].idempotencyKey);
     const firstRequest = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as {
       tools?: unknown[];
     };
