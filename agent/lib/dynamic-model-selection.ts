@@ -1,4 +1,4 @@
-import { isFreeAgentModel } from "../../src/ai/model-catalog.js";
+import { isFreeAgentModel, isSupportedAgentModel } from "../../src/ai/model-catalog.js";
 import { createDirectAgentModelSelection, resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
@@ -102,6 +102,10 @@ export async function resolveAgentModelSelection(
   if (!hasActivePaidModelSubscription()) {
     throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
   }
-  if (routingMode === "direct") return createDirectAgentModelSelection(preferredGroqModel);
-  return preferredGroqModel;
+  if (routingMode === "direct") {
+    if (!isSupportedAgentModel(selectedModel)) throw new Error("Direct routing requires an explicit reviewed model selection; no model is the default.");
+    return createDirectAgentModelSelection(selectedModel);
+  }
+  if (!isSupportedAgentModel(selectedModel)) throw new Error("Gateway routing requires an explicit reviewed model selection; no model is the default.");
+  return selectedModel;
 }
