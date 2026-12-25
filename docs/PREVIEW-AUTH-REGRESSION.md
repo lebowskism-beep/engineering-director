@@ -2,7 +2,7 @@
 
 ## Incident summary (2026-12-25)
 
-The sign-in and account-creation UI returned the generic temporary-unavailable message. Preview authentication depends on two independent pieces of configuration that were being treated as if they followed deployments automatically:
+The sign-in and account-creation UI returned the generic temporary-unavailable message. The best-supported cause for the recorded failure is a trusted-origin mismatch: the deployment hostname was absent from the allowlist of the Auth branch actually configured in Vercel. Preview authentication depends on two independent pieces of configuration that were being treated as if they followed deployments automatically:
 
 1. Vercel Preview environment variables are scoped to the Git branch. They do not dynamically resolve a Neon branch created for each Git branch.
 2. Neon Auth trusted origins are an explicit allowlist. Unique Vercel deployment hostnames change between deployments; adding one generated hostname does not authorize the next one.
@@ -25,7 +25,7 @@ The stable branch origin is already present in the trusted-origin list on br-sof
 
 - Neon branch metadata shows br-nameless-silence-bojuc9f8 was created at 2026-12-25 07:43:48 UTC as preview/feat/preview-tenant-db-boundary; the established app branch br-soft-lab-bo3vkdfp was created at 2026-12-24 02:25:42 UTC.
 - Vercel branch-scoped Auth variables were created at 2026-12-25 07:49:10 UTC for feat/preview-tenant-db-boundary. Their original comments say they were copied from the existing Preview environment for the same Auth endpoint. This is consistent with the documented intentional reuse of the app/Auth branch, not proof of an erroneous initial mapping.
-- On 2026-12-25, the current branch produced many unique deployment hostnames. The established Auth branch's allowlist contains the stable branch alias and a long collection of old generated deployment hostnames, but did not contain the latest unique hostname at the time of the failed test.
+- The failed deployment hostname was engineering-director-crhmue6a9-kung-fu-drew.vercel.app (deployment dpl_DjLoSJj8QZTjjHZwZKoNKMiEQAuk, commit f3a19ceb0d688b825a90c674b99a2ea0f3b09160). The established Auth branch's trusted-origin list did not contain that hostname. It did contain the stable branch alias and many older generated deployment hostnames. The exact failed origin was therefore absent from the actual Auth branch allowlist.
 - The earlier diagnosis that the Auth endpoint must follow the Vercel Git branch was incorrect. The branch mapping is intentionally cross-branch because the new Neon branch was not provisioned with the application schema. The three Vercel Auth variables were restored to the documented app/Auth branch.
 
 No historical incident ledger or prior fix commits specifically documenting earlier sign-in failures was found in the repository history inspected for this note. The recurrence mechanism above is directly evidenced by the current branch/deployment/allowlist records; it should not be represented as proof of the exact cause of every earlier incident.
