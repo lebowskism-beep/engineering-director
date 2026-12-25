@@ -8,7 +8,6 @@ import {
 } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
-import { createOpenWeightAgentModelSelection } from "../../src/ai/open-weight-model-provider.js";
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
@@ -49,15 +48,12 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     return createGroqAgentModelSelection();
   }
 
-  // Paid routes are blocked centrally. In particular, the operator feature
-  // flag on the hosted open-weight provider must never bypass user entitlement.
+  // Metered hosted routes remain blocked until trusted subscription
+  // verification is implemented. No provider fallback is permitted.
   if (!hasActivePaidModelSubscription()) {
     throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
   }
 
-  if (routingMode === "open-weight") {
-    return createOpenWeightAgentModelSelection();
-  }
   if (routingMode === "direct") {
     return createDirectAgentModelSelection(modelId);
   }
