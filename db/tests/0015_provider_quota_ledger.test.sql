@@ -65,8 +65,11 @@ BEGIN
 
   IF has_function_privilege('ed_runtime_login',
       'app.reserve_provider_quota(text,text,text,text,integer,integer,integer,integer,integer,integer,integer,text)',
+      'EXECUTE') IS NOT TRUE
+     OR has_function_privilege('ed_runtime_login',
+      'app.update_provider_quota_reservation(uuid,text,text,timestamp with time zone,timestamp with time zone)',
       'EXECUTE') IS NOT TRUE THEN
-    RAISE EXCEPTION 'runtime login cannot execute the provider quota reservation function';
+    RAISE EXCEPTION 'runtime login cannot execute the provider quota checkpoint functions';
   END IF;
 END;
 $schema$;
@@ -115,6 +118,20 @@ BEGIN
   END;
 END;
 $reservation$;
+RESET ROLE;
+SET ROLE ed_table_owner;
+DO $reset_metadata$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM app.provider_quota_reservations
+    WHERE provider_request_id = 'ci-provider-request'
+      AND requests_reset_at IS NOT NULL
+      AND tokens_reset_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Groq response reset headers were not persisted';
+  END IF;
+END;
+$reset_metadata$;
 RESET ROLE;
 
 
