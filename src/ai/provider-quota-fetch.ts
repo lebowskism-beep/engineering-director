@@ -28,7 +28,7 @@ export function parseProviderResetDuration(value: string | null, maxSeconds = 86
   const trimmed = value.trim();
   if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
     const seconds = Number(trimmed);
-    return Number.isFinite(seconds) && seconds >= 0 ? new Date(Date.now() + seconds * 1_000).toISOString() : undefined;
+    return Number.isFinite(seconds) && seconds >= 0 && seconds <= maxSeconds ? new Date(Date.now() + seconds * 1_000).toISOString() : undefined;
   }
   const match = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(trimmed);
   if (!match || !match.slice(1).some((part) => part !== undefined)) return undefined;
@@ -42,7 +42,7 @@ export function parseProviderResetDuration(value: string | null, maxSeconds = 86
 }
 
 export function parseProviderRemaining(value: string | null): number | undefined {
-  if (!value || !/^\\d+$/.test(value.trim())) return undefined;
+  if (!value || !/^\d+$/.test(value.trim())) return undefined;
   const remaining = Number(value.trim());
   return Number.isSafeInteger(remaining) && remaining >= 0 ? remaining : undefined;
 }
