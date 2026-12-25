@@ -23,7 +23,7 @@ export interface ProviderQuotaFetchOptions {
   estimateNeurons?: (inputTokens: number, outputTokens: number) => number;
 }
 
-export function parseProviderResetDuration(value: string | null): string | undefined {
+export function parseProviderResetDuration(value: string | null, maxSeconds = 86_400): string | undefined {
   if (!value) return undefined;
   const trimmed = value.trim();
   if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
@@ -36,7 +36,15 @@ export function parseProviderResetDuration(value: string | null): string | undef
     Number(match[2] ?? 0) * 3_600 +
     Number(match[3] ?? 0) * 60 +
     Number(match[4] ?? 0);
-  return Number.isFinite(seconds) && seconds >= 0 ? new Date(Date.now() + seconds * 1_000).toISOString() : undefined;
+  return Number.isFinite(seconds) && seconds >= 0 && seconds <= maxSeconds
+    ? new Date(Date.now() + seconds * 1_000).toISOString()
+    : undefined;
+}
+
+export function parseProviderRemaining(value: string | null): number | undefined {
+  if (!value || !/^\\d+$/.test(value.trim())) return undefined;
+  const remaining = Number(value.trim());
+  return Number.isSafeInteger(remaining) && remaining >= 0 ? remaining : undefined;
 }
 
 export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): typeof globalThis.fetch {
@@ -95,9 +103,11 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
       const responseHeaders = new Headers(response.headers);
       responseHeaders.set("x-engineering-director-request-key", reservation.requestKey);
       const responseMetadata: ProviderQuotaResponseMetadata = {
-        providerRequestId: response.headers.get("x-request-id") ?? undefined,
-        requestsResetAt: parseProviderResetDuration(response.headers.get("x-ratelimit-reset-requests")),
-        tokensResetAt: parseProviderResetDuration(response.headers.get("x-ratelimit-reset-tokens")),
+        providerRequestId: response.headers.get("x-request-id") ?? response.headers.get("x-groq-request-id") ?? undefined,
+        requestsResetAt: parseProviderResetDuration(response.headers.get("x-ratelimit-reset-requests"), 86_400),
+        tokensResetAt: parseProviderResetDuration(response.headers.get("x-ratelimit-reset-tokens"), 60),
+        remainingRequests: parseProviderRemaining(response.headers.get("x-ratelimit-remaining-requests")),
+        remainingTokens: parseProviderRemaining(response.headers.get("x-ratelimit-remaining-tokens")),
       };
       if (!response.body) {
         await mark(reservation.requestKey, "response_received", responseMetadata);
