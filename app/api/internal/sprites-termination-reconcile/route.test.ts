@@ -35,6 +35,7 @@ function request(token?: string): Request {
 describe("Sprites termination reconciliation endpoint", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.withWorkerDatabaseTransaction.mockImplementation(async (work) => work({}));
     vi.stubEnv("ED_SPRITES_TERMINATION_RECONCILER_ENABLED", "true");
     vi.stubEnv("ED_SPRITES_TERMINATION_RECONCILER_TOKEN", configuredToken);
     vi.stubEnv("SPRITES_API_TOKEN", spritesToken);
