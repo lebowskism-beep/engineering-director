@@ -67,12 +67,12 @@ export async function POST(request: Request): Promise<Response> {
       token: spritesToken,
       webSocketFactory: createNodeSpritesWebSocketFactory(),
     });
-    const withServiceTransaction = <T>(
+    const withWorkerTransaction = <T>(
       work: (client: DatabaseTransactionClient) => Promise<T>,
     ) => withWorkerDatabaseTransaction(work);
     const adapter = createSpritesExecProcessAdapter({
       connector,
-      withTransaction: withServiceTransaction,
+      withTransaction: withWorkerTransaction,
       workerId: `termination-reconciler-${randomUUID()}`,
     });
     const result = await adapter.reconcileTerminations({ limit: 10 });

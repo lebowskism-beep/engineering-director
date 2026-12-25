@@ -84,11 +84,17 @@ describe("Sprites termination reconciliation endpoint", () => {
       webSocketFactory: "websocket-factory",
     });
     expect(mocks.withWorkerDatabaseTransaction).not.toHaveBeenCalled();
-    expect(mocks.createSpritesExecProcessAdapter).toHaveBeenCalledWith(expect.objectContaining({
+    const adapterOptions = mocks.createSpritesExecProcessAdapter.mock.calls[0]?.[0] as {
+      withTransaction: (work: (client: object) => Promise<unknown>) => Promise<unknown>;
+    };
+    expect(adapterOptions).toEqual(expect.objectContaining({
       connector: "connector",
       withTransaction: expect.any(Function),
       workerId: expect.stringMatching(/^termination-reconciler-/),
     }));
+    const databaseWork = vi.fn(async () => "worker-db-result");
+    await expect(adapterOptions.withTransaction(databaseWork)).resolves.toBe("worker-db-result");
+    expect(mocks.withWorkerDatabaseTransaction).toHaveBeenCalledWith(databaseWork);
     expect(mocks.reconcileTerminations).toHaveBeenCalledWith({ limit: 10 });
   });
 

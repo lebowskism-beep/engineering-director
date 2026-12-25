@@ -15,7 +15,8 @@ Only configure these variables in an environment where an operator has independe
 - `ED_SPRITES_TERMINATION_RECONCILER_ENABLED=true`
 - `ED_SPRITES_TERMINATION_RECONCILER_TOKEN`: generate a unique random secret with at least 32 characters. Do not reuse the Sprites provider token.
 - `SPRITES_API_TOKEN`: the server-side provider token with the minimum permissions needed to inspect/terminate the managed exec sessions.
-- `DATABASE_URL`: the application's existing database connection, with the minimum permissions required by the termination outbox repository.
+- `DATABASE_WORKER_URL`: a separate database connection using the dedicated `ed_worker_login` role. That login inherits only `ed_worker_runtime`, which has SELECT and UPDATE on `app.sprites_exec_termination_outbox` and no application-table, owner-role, verifier, or signing-key access.
+- `DATABASE_URL`: the normal application's connection, using `ed_runtime_login` after the signed-RLS migration is provisioned. Do not use the migration-owner connection for application traffic.
 
 Do not put any secret in source control, client configuration, URLs, query parameters, logs, or issue comments. Do not enable the route in an environment where Sprites execution itself has not been approved.
 
@@ -35,7 +36,7 @@ Authorization: Bearer <ED_SPRITES_TERMINATION_RECONCILER_TOKEN>
 
 No request body is required. Each invocation processes at most ten due records. The JSON response reports `attempted`, `resolved`, and `deferred`; deferred work remains in the durable outbox with retry scheduling and lease expiry.
 
-A scheduler may invoke this endpoint periodically only after an operator has deliberately enabled it and configured the dedicated token. This repository change does not create, configure, or activate a scheduler. Do not treat the endpoint's existence as proof that idle-period reconciliation is running.
+A scheduler may invoke this endpoint periodically only after an operator has deliberately enabled it and configured the dedicated token. The database migration creates the non-login `ed_worker_runtime` privilege group and the separate `ed_worker_login` login. Its password and `DATABASE_WORKER_URL` must be provisioned out of band. This repository change does not create, configure, or activate a scheduler. Do not treat the endpoint's existence as proof that idle-period reconciliation is running.
 
 ## Operational checks
 

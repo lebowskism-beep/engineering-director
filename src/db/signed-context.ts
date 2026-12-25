@@ -92,7 +92,7 @@ function validateContext(context: DatabaseIdentityContext): void {
     throw new Error("Database identity context is invalid.");
   }
 
-   if (
+  if (
     (context.kind !== "subject" && context.kind !== "bootstrap" && context.kind !== "tenant") ||
     typeof context.userSubject !== "string" ||
     context.userSubject.length < 1 ||
