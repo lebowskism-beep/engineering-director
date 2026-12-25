@@ -425,6 +425,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
       </header>
       <section className="dashboard-wrap">
         {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
+        {modelId === DEFAULT_AGENT_MODEL && (
+          <p className="muted model-quota" role="note">Nemotron's free NVIDIA endpoint warns against sending confidential information or personal data; session data may be logged. Do not include secrets or sensitive source material.</p>
+        )}
         {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" && (
           <p className="muted model-quota" role="status">
             OpenRouter free quota: {quota.remaining} of {quota.limit} requests remaining today.
