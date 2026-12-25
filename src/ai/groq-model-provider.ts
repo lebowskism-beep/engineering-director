@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { FreeAgentModelId } from "./model-catalog.js";
-import { reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
+import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
 
 export interface GroqAgentModelEnvironment {
   GROQ_API_KEY?: string;
@@ -24,6 +25,7 @@ function createQuotaAwareFetch(
   expectedModelId: FreeAgentModelId,
   fetchImpl: typeof globalThis.fetch,
   reserve: GroqQuotaReserver,
+  taskId: string,
 ): typeof globalThis.fetch {
   return async (input, init) => {
     if (typeof init?.body !== "string") {
@@ -51,10 +53,19 @@ function createQuotaAwareFetch(
     if (modelId !== expectedModelId) {
       throw new Error("Groq request model does not match the selected catalog entry; inference is blocked.");
     }
-    const reservation = await reserve({ modelId: expectedModelId, estimatedTokens });
+    const idempotencyKey = createHash("sha256").update(`${taskId}:${expectedModelId}:${body}`).digest("hex");
+    const reservation = await reserve({ modelId: expectedModelId, estimatedTokens, idempotencyKey });
+    await markGroqQuotaReservation(reservation.requestKey, "submitted");
     const headers = new Headers(init.headers);
     headers.set("x-engineering-director-request-key", reservation.requestKey);
-    return fetchImpl(input, { ...init, headers, body, redirect: "error" });
+    try {
+      const response = await fetchImpl(input, { ...init, headers, body, redirect: "error" });
+      await markGroqQuotaReservation(reservation.requestKey, "response_received", response.headers.get("x-request-id") ?? undefined);
+      return response;
+    } catch (error) {
+      await markGroqQuotaReservation(reservation.requestKey, "ambiguous");
+      throw error;
+    }
   };
 }
 
@@ -69,7 +80,11 @@ export function createGroqAgentModelSelection(
   environment: GroqAgentModelEnvironment = processEnvironment(),
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   reserve: GroqQuotaReserver = reserveGroqQuota,
+  taskId: string,
 ): GroqAgentModelSelection {
+  if (!taskId || taskId.length > 200) {
+    throw new Error("Groq routing requires a stable authenticated task/session ID for request idempotency.");
+  }
   const apiKey = environment.GROQ_API_KEY?.trim();
   if (!apiKey || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
     throw new Error("Groq routing requires a valid server-side GROQ_API_KEY.");
@@ -79,7 +94,7 @@ export function createGroqAgentModelSelection(
     baseURL: "https://api.groq.com/openai/v1",
     apiKey,
     includeUsage: true,
-    fetch: createQuotaAwareFetch(modelId, fetchImpl, reserve),
+    fetch: createQuotaAwareFetch(modelId, fetchImpl, reserve, taskId),
   });
   return {
     model: provider(modelId),
