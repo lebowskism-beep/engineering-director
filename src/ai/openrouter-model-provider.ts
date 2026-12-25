@@ -162,6 +162,8 @@ export function createOpenRouterAgentModelSelection(
 
   return {
     model: provider(selectedModelId),
-    modelContextWindowTokens: OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
+    modelContextWindowTokens: selectedModelId === DEFAULT_AGENT_MODEL
+      ? OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS
+      : 32_000,
   };
 }
