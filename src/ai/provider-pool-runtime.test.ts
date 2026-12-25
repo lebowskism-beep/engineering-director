@@ -57,6 +57,7 @@ describe("provider pool runtime", () => {
     });
     expect(selection.provider).toBe("nvidia-nim");
     expect(selection.disclosure).toContain("internal testing/evaluation only");
+    expect(selection.modelId).toBe("moonshotai/kimi-k3.1-pro");
   });
 
   it("removes NVIDIA when the app is no longer single-owner and uses Cloudflare Qwen", () => {
@@ -70,6 +71,9 @@ describe("provider pool runtime", () => {
     }, {
       NVIDIA_API_KEY: "nvidia-test-key",
       NVIDIA_INTERNAL_EVALUATION_ENABLED: "true",
+      CLOUDFLARE_ACCOUNT_ID: "a".repeat(32),
+      CLOUDFLARE_API_TOKEN: "cf-test-token",
+      CLOUDFLARE_FREE_PLAN_CONFIRMED: "true",
       ...geminiEnvironment,
     });
     expect(selection.provider).toBe("cloudflare");
