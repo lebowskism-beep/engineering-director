@@ -162,8 +162,11 @@ function projectPendingInteractions(view: SessionView): Interaction[] {
 function eventIdentity(event: SessionStreamEvent): string | null {
   const meta = eventRecord(event).meta;
   if (typeof meta !== "object" || meta === null) return null;
-  const id = (meta as Record<string, unknown>).id;
-  return typeof id === "string" ? id : null;
+  const position = (meta as Record<string, unknown>).position;
+  if (typeof position !== "object" || position === null) return null;
+  const value = position as Record<string, unknown>;
+  if (typeof value.line !== "number" || typeof value.index !== "number") return null;
+  return `${value.line}:${value.index}`;
 }
 
 function snapshotEventIdentities(events: readonly SessionStreamEvent[]): Set<string> {
