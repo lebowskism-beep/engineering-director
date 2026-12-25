@@ -108,6 +108,14 @@ describe("Neon workspace object storage", () => {
       ...config,
       branchId: "br-production",
     })).toThrow("not configured correctly");
+    expect(() => createNeonObjectStorage({
+      ...config,
+      endpoint: "http://example.com:9090",
+    }, { allowLoopbackHttpForTests: true })).toThrow("not configured correctly");
+    expect(() => createNeonObjectStorage({
+      ...config,
+      endpoint: "http://127.0.0.1:9091",
+    }, { allowLoopbackHttpForTests: true })).toThrow("not configured correctly");
 
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     const storage = createNeonObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
