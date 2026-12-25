@@ -7,6 +7,7 @@ import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
 interface AgentModelSelectionContext {
   session: {
+    id?: string;
     auth: {
       initiator?: { attributes?: { modelId?: unknown } | null };
     };
@@ -21,7 +22,10 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
   const modelId = isFreeAgentModel(selectedModel) ? selectedModel : DEFAULT_AGENT_MODEL;
   const routingMode = resolveAgentModelRoutingMode();
   if (routingMode === "local") return createVerifiedLocalAgentModelSelection();
-  if (routingMode === "groq") return createGroqAgentModelSelection(modelId);
+  if (routingMode === "groq") {
+    if (!ctx.session.id) throw new Error("Free provider routing requires a stable authenticated session ID for idempotent request checkpointing.");
+    return createGroqAgentModelSelection(modelId, ctx.session.id);
+  }
   if (!hasActivePaidModelSubscription()) {
     throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
   }
