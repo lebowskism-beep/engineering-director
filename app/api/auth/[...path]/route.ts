@@ -1,16 +1,19 @@
 import { getNeonAuth } from "../../../../lib/auth/server";
+import { getSafeProviderErrorDetails } from "../../../../lib/auth/provider-diagnostics";
 
 export const runtime = "nodejs";
 
 type AuthHandlers = ReturnType<ReturnType<typeof getNeonAuth>["handler"]>;
 
-function privateAuthResponse(response: Response, request: Request): Response {
+async function privateAuthResponse(response: Response, request: Request): Promise<Response> {
   if (!response.ok) {
-    // Never log request bodies, credentials, cookies, or user identifiers.
+    // Never log request bodies, credentials, cookies, email addresses, or raw provider messages.
+    const { providerCode } = await getSafeProviderErrorDetails(response);
     console.warn("[auth-route] auth provider returned non-success response", {
       method: request.method,
       path: new URL(request.url).pathname,
       status: response.status,
+      providerCode,
     });
   }
 
