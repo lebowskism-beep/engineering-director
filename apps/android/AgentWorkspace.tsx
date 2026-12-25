@@ -229,7 +229,7 @@ function applyEventBatch(lines: ChatLine[], events: readonly SessionStreamEvent[
 
   for (const event of events) {
     const data = dataRecord(event);
-    if (event.type === "content.delta" && typeof data.delta === "string") {
+    if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
       const partId = typeof data.partId === "string" ? data.partId : "reply";
       if (pendingEvent && pendingPartId !== partId) flushDelta();
       pendingEvent ??= event;
@@ -246,7 +246,7 @@ function applyEventBatch(lines: ChatLine[], events: readonly SessionStreamEvent[
 
 function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
   const data = dataRecord(event);
-  if (event.type === "content.delta" && typeof data.delta === "string") {
+  if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
     const partId = typeof data.partId === "string" ? data.partId : "reply";
     const id = `assistant:${partId}`;
     const existing = lines.find((line) => line.id === id);
