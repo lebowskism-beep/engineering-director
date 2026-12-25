@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vitest";
+import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
+
+const policy = {
+  providerId: "gemini" as const,
+  modelId: "gemini-3.5-flash-lite",
+  requestsPerMinute: 10,
+  requestsPerDay: 500,
+  tokensPerMinute: 100_000,
+  dailyWindow: "america-los-angeles" as const,
+};
+
+describe("provider quota-aware fetch", () => {
+  it("reserves and marks submitted before sending, then records provider response", async () => {
+    const reserve = vi.fn(async () => ({
+      requestKey: "00000000-0000-4000-8000-000000000001",
+      idempotencyKey: "a".repeat(64),
+      estimatedTokens: 2_000,
+      estimatedNeurons: 0,
+    }));
+    const mark = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok", {
+      status: 200,
+      headers: { "x-request-id": "provider-request-1" },
+    }));
+    const fetch = createProviderQuotaFetch({
+      policy,
+      taskStepId: "task-step-00000001",
+      expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      reserve,
+      mark,
+      fetchImpl,
+    });
+    const response = await fetch("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }], max_tokens: 50 }),
+    });
+    expect(response.status).toBe(200);
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(reserve.mock.calls[0]?.[0].policy).toEqual(policy);
+    expect(reserve.mock.calls[0]?.[0].estimatedTokens).toBeGreaterThan(50);
+    expect(reserve.mock.calls[0]?.[0].idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(fetchImpl.mock.invocationCallOrder[0]!);
+    expect(mark).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000001", "submitted");
+    expect(mark).toHaveBeenNthCalledWith(2, "00000000-0000-4000-8000-000000000001", "response_received", "provider-request-1");
+  });
+
+  it("marks a network timeout ambiguous and never performs an automatic retry", async () => {
+    const reserve = vi.fn(async () => ({
+      requestKey: "00000000-0000-4000-8000-000000000002",
+      idempotencyKey: "b".repeat(64),
+      estimatedTokens: 100,
+      estimatedNeurons: 0,
+    }));
+    const mark = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("socket timeout"));
+    const fetch = createProviderQuotaFetch({
+      policy,
+      taskStepId: "task-step-00000002",
+      expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      reserve,
+      mark,
+      fetchImpl,
+    });
+    await expect(fetch("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }] }),
+    })).rejects.toThrow("socket timeout");
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(mark).toHaveBeenLastCalledWith("00000000-0000-4000-8000-000000000002", "ambiguous");
+  });
+
+  it("does not call a provider when quota reservation fails", async () => {
+    const reserve = vi.fn(async () => { throw new Error("quota exhausted"); });
+    const mark = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn<typeof globalThis.fetch>();
+    const fetch = createProviderQuotaFetch({
+      policy,
+      taskStepId: "task-step-00000003",
+      expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      reserve,
+      mark,
+      fetchImpl,
+    });
+    await expect(fetch("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }] }),
+    })).rejects.toThrow("quota exhausted");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(mark).not.toHaveBeenCalled();
+  });
+
+  it("blocks model substitution and invalid request bodies before quota reservation", async () => {
+    const reserve = vi.fn();
+    const fetchImpl = vi.fn<typeof globalThis.fetch>();
+    const fetch = createProviderQuotaFetch({
+      policy,
+      taskStepId: "task-step-00000004",
+      expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      reserve,
+      fetchImpl,
+    });
+    await expect(fetch("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "other/model", messages: [] }),
+    })).rejects.toThrow("does not match");
+    expect(reserve).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
