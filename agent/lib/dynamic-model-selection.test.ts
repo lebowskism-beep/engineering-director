@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAgentModelRoutingMode } from "./direct-models.js";
 const mocks = vi.hoisted(() => ({
-  createGroqAgentModelSelection: vi.fn((modelId: string, taskId: string) => ({ model: { modelId, taskId } as never, modelContextWindowTokens: 6_000 })),
   createProviderPoolModelSelection: vi.fn((request: Record<string, unknown>) => ({
     provider: "groq",
     modelId: "openai/gpt-oss-120b",
@@ -11,26 +10,19 @@ const mocks = vi.hoisted(() => ({
     fallbackIndex: 0,
   })),
 }));
-vi.mock("../../src/ai/groq-model-provider.js", () => ({ createGroqAgentModelSelection: mocks.createGroqAgentModelSelection }));
 vi.mock("../../src/ai/provider-pool-runtime.js", () => ({ createProviderPoolModelSelection: mocks.createProviderPoolModelSelection }));
 vi.mock("./mock-model.js", () => ({ MOCK_MODELS: false, SCRIPTED_MODEL: {} }));
 import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
 
 describe("hosted and paid model routing", () => {
-  afterEach(() => { vi.unstubAllEnvs(); mocks.createGroqAgentModelSelection.mockClear(); mocks.createProviderPoolModelSelection.mockClear(); });
-  it.each(["qwen/qwen3.8-27b"])(
-    "routes %s to the direct Groq provider", async (modelId) => {
-      vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-      vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
-      vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
-      const selection = await resolveAgentModelSelection({
-        session: { auth: { initiator: { attributes: { modelId } }, current: { principalType: "user", principalId: "owner-123" } } },
-        turn: { id: "turn-12345678" },
-      });
-      expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith(modelId, "turn-12345678");
-      expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
-    },
-  );
+  afterEach(() => { vi.unstubAllEnvs(); mocks.createProviderPoolModelSelection.mockClear(); });
+  it("blocks direct Groq routing because it bypasses per-step evidence policy", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
+    await expect(resolveAgentModelSelection({
+      session: { auth: { initiator: { attributes: { modelId: "qwen/qwen3.8-27b" } }, current: { principalType: "user", principalId: "owner-123" } } },
+      turn: { id: "turn-12345678" },
+    })).rejects.toThrow("bypasses per-step benchmark, privacy, and quota policy");
+  });
   it("fails closed when the durable task-step ID is missing", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
     await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } } }))
@@ -44,7 +36,7 @@ describe("hosted and paid model routing", () => {
     await expect(resolveAgentModelSelection({
       session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } }, current: { principalType: "user", principalId: "owner-123" } } },
       turn: { id: "turn-12345678" },
-    })).rejects.toThrow("explicit model selection; no model is the default");
+    })).rejects.toThrow("bypasses per-step benchmark, privacy, and quota policy");
     expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("classifies the task before selection and does not let a global flag downgrade sensitive data", async () => {
