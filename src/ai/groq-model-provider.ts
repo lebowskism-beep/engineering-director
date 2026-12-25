@@ -52,7 +52,7 @@ export function createGroqAgentModelSelection(
     requestsPerDay: 100,
     tokensPerMinute: 8_000,
     tokensPerDay: 200_000,
-    dailyWindow: "rolling-24h" as const,
+    dailyWindow: "provider-header" as const,
   };
   const provider = createOpenAICompatible({
     name: "groq",
