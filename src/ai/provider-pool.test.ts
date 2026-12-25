@@ -5,7 +5,7 @@ const candidates: ProviderPoolCandidate[] = [
   { provider: "nvidia-nim", modelId: "nvidia/nemotron-3.5-lightning-30b-a3b", availability: "ready", internalEvaluationOnly: true, supportsToolCalling: true },
   { provider: "gemini", modelId: "gemini-3.5-flash-lite", availability: "ready", dataUseDisclosure: "provider-product-improvement", supportsToolCalling: true },
   { provider: "groq", modelId: "openai/gpt-oss-120b", availability: "ready", supportsToolCalling: true },
-  { provider: "cloudflare", modelId: "@cf/meta/llama-3.2-1b-instruct", availability: "ready", supportsToolCalling: false },
+  { provider: "cloudflare", modelId: "@cf/google/gemma-4-26b-a4b-it", availability: "ready", supportsToolCalling: true },
 ];
 
 describe("provider pool policy", () => {
