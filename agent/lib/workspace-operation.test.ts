@@ -27,7 +27,6 @@ const mock = vi.hoisted(() => {
     revision: 5, stable: true, leaseValid: null, repositoryCommit: null, repository: "acme/engineering-director",
   }));
   const requireWorkspaceCaller = vi.fn(() => caller);
-  const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
   return {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
     query, client, withAuthenticatedWorkspaceTransaction, findRegisteredAgentSession,
