@@ -1,6 +1,6 @@
 # Tenant Database Isolation Review
 
-**Status:** Architecture review in progress. No RLS policy or role change is approved by this document.
+**Current status (2026-12-25):** Migration 0014 and migrations 0012–0013 have been applied to the specifically authorized Neon Preview branch. All 30 application tables have RLS enabled and forced, and the database-side signed-context integration proof passed. The Preview application runtime has **not** completed its restricted-credential and signing-key transition. The initial findings and rollout notes below are historical; the latest verified state is recorded at the end of this document.
 
 ## Verified Preview findings
 
@@ -520,3 +520,40 @@ References:
 - Neon `pgcrypto` installation: https://neon.com/docs/extensions/pgcrypto
 
 No Neon branch, role, extension, schema, policy, key, credential, or environment was changed during this documentation review.
+
+
+## Current Neon Preview rollout state (2026-12-25, verified after migration)
+
+**Target:** Neon project `still-sun-84911556`, branch `preview/feat/android-native-client-final` (`br-soft-lab-bo3vkdfp`), database `neondb`, PostgreSQL 17.12.
+
+**Recovery:** Before applying migrations, a recovery branch was created and verified: `recovery/pre-0012-0014-2026-12-25` (`br-morning-violet-bog3wepn`). Its recorded parent LSN was `0/22956C0`. The recovery branch remains retained.
+
+**Applied migrations:** `0012_durable_task_activity_events.sql`, `0013_unverified_worker_actor_attribution.sql`, and `0014_signed_tenant_rls_boundary.sql` were applied sequentially to the authorized Preview branch. The migration ledger now contains 0001–0014.
+
+**Observed post-migration catalog state:**
+- 30 application tables; 30/30 have RLS enabled and FORCE RLS.
+- 120 policies exist in the application schema.
+- All 30 application tables and the `app` schema are owned by `ed_table_owner`.
+- All eight expected execution roles exist; `pgcrypto` is installed.
+- The runtime login inherits `ed_runtime`; the worker login inherits `ed_worker_runtime`.
+- The worker can SELECT/UPDATE only the termination outbox among application tables; it cannot read workspaces, process rows, or signing keys.
+- Neither runtime nor worker can read the signing-key table.
+- The signing-key table is currently empty.
+- The database-side integration proof in `db/tests/0014_signed_tenant_rls_boundary.test.sql` completed successfully against this Preview branch. Its synthetic tenant, workspace, membership, audit, memory, and test-key fixtures were subsequently removed and verified absent.
+
+**CI evidence:** Platform CI [run 51741655199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51741655199) passed on exact PR #35 head `ab4639c1e6274fa752c058f9c7c7f9cd4d2bf773`. The run includes the restricted non-superuser migration test, application migrations 0001–0014, signed tenant context and forced-RLS integration proof, typecheck, unit tests, application/self-hosted builds, durable Postgres workflow evaluation, and process-restart recovery.
+
+### Remaining Preview runtime blocker
+
+The database schema boundary is installed, but Preview application traffic is not yet proven to use it:
+
+1. The SQL inspection connection still identifies as `engineering_director`, which has `BYPASSRLS` and membership in Neon's `neon_superuser`. If the application continues to use that identity in `DATABASE_URL`, its requests bypass RLS.
+2. `ed_runtime_login` and `ed_worker_login` exist without passwords. The Preview application has not been transitioned to those restricted identities.
+3. `app_keys.context_signing_keys` contains no signing key. The corresponding application signing configuration has not been provisioned.
+4. Vercel environment variables have not been inspected or changed in this rollout. No credential, signing-key, or environment mutation has been performed.
+
+A further catalog query found two residual memberships on `engineering_director`: `ed_runtime_login` and `ed_worker_login`, each recorded with `ADMIN OPTION=true`, `SET OPTION=false`, and grantor `cloud_admin`. A SQL revoke attempt was denied because the current identity cannot revoke a membership granted by `cloud_admin`. These grants do not provide `SET ROLE`, but they remain an administrative cleanup item and must not be described as removed.
+
+**Acceptance boundary:** Database-side migration and integration proof are complete for this Preview branch. End-to-end Preview tenant isolation is **not accepted** until application traffic uses the restricted runtime/worker identities, a signing key is securely provisioned and configured, and live application-level authorization tests pass. Do not infer this from disposable PostgreSQL CI or catalog state alone.
+
+No Production database, Production environment, deployment, PR merge, paid provisioning, or billing change was performed. PR #35 remains open, draft, and unmerged. The recovery branch remains retained.
