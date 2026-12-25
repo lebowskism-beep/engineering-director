@@ -1,5 +1,9 @@
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
 import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../../src/security/read-bounded-request-text.js";
+import {
   DEFAULT_AGENT_MODEL,
   isSupportedAgentModel,
   type AgentModelId,
@@ -71,13 +75,13 @@ export async function PUT(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 2048) {
-      return privateJson({ error: "The request is too large." }, { status: 413 });
-    }
+    const raw = await readBoundedRequestText(request, 2048);
     body = JSON.parse(raw);
-  } catch {
-    return privateJson({ error: "The request body is invalid." }, { status: 400 });
+  } catch (error) {
+    return privateJson(
+      { error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." },
+      { status: error instanceof RequestBodyTooLargeError ? 413 : 400 },
+    );
   }
   const modelId = typeof body === "object" && body !== null && !Array.isArray(body)
     ? (body as Record<string, unknown>).modelId
