@@ -29,7 +29,8 @@ describe("provider pool policy", () => {
       singleOwnerInternalDeployment: false,
       candidates,
     });
-    expect(result.provider).toBe("groq");
+    expect(result.provider).toBe("gemini");
+    expect(result.disclosure).toContain("improve Google products");
   });
 
   it("never sends sensitive data to Gemini or NVIDIA trial endpoints", () => {
