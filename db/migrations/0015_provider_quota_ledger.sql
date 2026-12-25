@@ -28,6 +28,9 @@ CREATE TABLE app.provider_quota_reservations (
   provider_request_id text,
   requests_reset_at timestamptz,
   tokens_reset_at timestamptz,
+  remaining_requests integer CHECK (remaining_requests IS NULL OR remaining_requests >= 0),
+  remaining_tokens integer CHECK (remaining_tokens IS NULL OR remaining_tokens >= 0),
+  quota_observed_at timestamptz,
   actual_tokens integer CHECK (actual_tokens IS NULL OR actual_tokens >= 0),
   actual_neurons integer CHECK (actual_neurons IS NULL OR actual_neurons >= 0),
   reserved_at timestamptz NOT NULL DEFAULT now(),
@@ -82,6 +85,9 @@ DECLARE
   tokens_window_start timestamptz;
   latest_requests_reset_at timestamptz;
   latest_tokens_reset_at timestamptz;
+  latest_remaining_requests integer;
+  latest_remaining_tokens integer;
+  latest_quota_observed_at timestamptz;
   usage record;
   new_request_key uuid;
 BEGIN
@@ -177,10 +183,16 @@ BEGIN
   requests_window_start := window_start;
   tokens_window_start := now() - interval '1 minute';
   IF p_provider_id = 'groq' THEN
-    SELECT max(r.requests_reset_at), max(r.tokens_reset_at)
-    INTO latest_requests_reset_at, latest_tokens_reset_at
+    SELECT r.requests_reset_at, r.tokens_reset_at, r.remaining_requests,
+           r.remaining_tokens, r.quota_observed_at
+    INTO latest_requests_reset_at, latest_tokens_reset_at, latest_remaining_requests,
+         latest_remaining_tokens, latest_quota_observed_at
     FROM app.provider_quota_reservations r
-    WHERE r.provider_id = p_provider_id AND r.model_id = p_model_id;
+    WHERE r.provider_id = p_provider_id AND r.model_id = p_model_id
+      AND (r.requests_reset_at IS NOT NULL OR r.tokens_reset_at IS NOT NULL
+           OR r.remaining_requests IS NOT NULL OR r.remaining_tokens IS NOT NULL)
+    ORDER BY r.quota_observed_at DESC NULLS LAST
+    LIMIT 1;
 
     IF latest_requests_reset_at IS NOT NULL THEN
       requests_window_start := CASE
@@ -201,7 +213,11 @@ BEGIN
     count(*) FILTER (WHERE r.reserved_at >= requests_window_start)::integer AS rpd,
     coalesce(sum(r.estimated_tokens) FILTER (WHERE r.reserved_at >= tokens_window_start), 0)::integer AS tpm,
     coalesce(sum(r.estimated_tokens) FILTER (WHERE r.reserved_at >= window_start), 0)::integer AS tpd,
-    coalesce(sum(r.estimated_neurons) FILTER (WHERE r.reserved_at >= window_start), 0)::integer AS npd
+    coalesce(sum(r.estimated_neurons) FILTER (WHERE r.reserved_at >= window_start), 0)::integer AS npd,
+    count(*) FILTER (WHERE r.reserved_at >= requests_window_start
+      AND latest_quota_observed_at IS NOT NULL AND r.reserved_at > latest_quota_observed_at)::integer AS requests_after_snapshot,
+    coalesce(sum(r.estimated_tokens) FILTER (WHERE r.reserved_at >= tokens_window_start
+      AND latest_quota_observed_at IS NOT NULL AND r.reserved_at > latest_quota_observed_at), 0)::integer AS tokens_after_snapshot
   INTO usage
   FROM app.provider_quota_reservations r
   WHERE r.provider_id = p_provider_id
@@ -212,7 +228,13 @@ BEGIN
      OR (p_requests_per_day IS NOT NULL AND usage.rpd >= p_requests_per_day)
      OR (p_tokens_per_minute IS NOT NULL AND usage.tpm + p_estimated_tokens > p_tokens_per_minute)
      OR (p_tokens_per_day IS NOT NULL AND usage.tpd + p_estimated_tokens > p_tokens_per_day)
-     OR (p_neurons_per_day IS NOT NULL AND usage.npd + p_estimated_neurons > p_neurons_per_day) THEN
+     OR (p_neurons_per_day IS NOT NULL AND usage.npd + p_estimated_neurons > p_neurons_per_day)
+     OR (p_provider_id = 'groq' AND latest_requests_reset_at > now()
+       AND latest_remaining_requests IS NOT NULL
+       AND latest_remaining_requests - usage.requests_after_snapshot <= 0)
+     OR (p_provider_id = 'groq' AND latest_tokens_reset_at > now()
+       AND latest_remaining_tokens IS NOT NULL
+       AND latest_remaining_tokens - usage.tokens_after_snapshot < p_estimated_tokens) THEN
     RAISE EXCEPTION '% free quota exhausted or insufficient; task must stop at its durable checkpoint', p_provider_id;
   END IF;
 
@@ -238,7 +260,9 @@ CREATE OR REPLACE FUNCTION app.update_provider_quota_reservation(
   p_status text,
   p_provider_request_id text DEFAULT NULL,
   p_requests_reset_at timestamptz DEFAULT NULL,
-  p_tokens_reset_at timestamptz DEFAULT NULL
+  p_tokens_reset_at timestamptz DEFAULT NULL,
+  p_remaining_requests integer DEFAULT NULL,
+  p_remaining_tokens integer DEFAULT NULL
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -256,6 +280,12 @@ BEGIN
       provider_request_id = coalesce(p_provider_request_id, provider_request_id),
       requests_reset_at = coalesce(p_requests_reset_at, requests_reset_at),
       tokens_reset_at = coalesce(p_tokens_reset_at, tokens_reset_at),
+      remaining_requests = coalesce(p_remaining_requests, remaining_requests),
+      remaining_tokens = coalesce(p_remaining_tokens, remaining_tokens),
+      quota_observed_at = CASE
+        WHEN p_requests_reset_at IS NOT NULL OR p_tokens_reset_at IS NOT NULL
+          OR p_remaining_requests IS NOT NULL OR p_remaining_tokens IS NOT NULL
+        THEN now() ELSE quota_observed_at END,
       updated_at = now()
   WHERE id = p_request_key
     AND status IN ('reserved', 'submitted')
@@ -266,16 +296,16 @@ $function$;
 
 ALTER FUNCTION app.reserve_provider_quota(text, text, text, text, integer, integer, integer, integer, integer, integer, integer, text)
   OWNER TO ed_function_owner;
-ALTER FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz)
+ALTER FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz, integer, integer)
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.reserve_provider_quota(text, text, text, text, integer, integer, integer, integer, integer, integer, integer, text)
   SET search_path = pg_catalog, app, pg_temp;
-ALTER FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz)
+ALTER FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz, integer, integer)
   SET search_path = pg_catalog, app, pg_temp;
 REVOKE ALL ON FUNCTION app.reserve_provider_quota(text, text, text, text, integer, integer, integer, integer, integer, integer, integer, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz, integer, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.reserve_provider_quota(text, text, text, text, integer, integer, integer, integer, integer, integer, integer, text) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz) TO ed_runtime;
+GRANT EXECUTE ON FUNCTION app.update_provider_quota_reservation(uuid, text, text, timestamptz, timestamptz, integer, integer) TO ed_runtime;
 
 RESET ROLE;
 SET ROLE ed_table_owner;
