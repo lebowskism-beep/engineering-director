@@ -2,6 +2,12 @@
 -- Runs only in the disposable PostgreSQL service used by CI.
 BEGIN;
 
+-- The migration identity is not a member of either application login role.
+-- Grant itself temporary test-only membership so this single-session proof can
+-- SET ROLE to the actual runtime and worker principals. ROLLBACK removes these
+-- grants when the proof completes.
+GRANT ed_runtime_login, ed_worker_login TO CURRENT_USER;
+
 CREATE TEMP TABLE rls_test_init (id integer);
 CREATE FUNCTION pg_temp.set_test_context(
   context_kind text,
