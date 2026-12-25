@@ -107,8 +107,11 @@ describe("provider-neutral quota and request ledger", () => {
       idempotencyKey: "f".repeat(64),
       estimatedNeurons: 100,
     });
-    expect(mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("SELECT count(*)"))?.[0])
-      .toContain("UTC");
+    const cloudflareUsageQuery = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("SELECT count(*)"));
+    expect(cloudflareUsageQuery?.[0]).toContain("UTC");
+    expect(cloudflareUsageQuery?.[1]).toEqual(["cloudflare", null]);
+    const cloudflareLock = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("pg_advisory_xact_lock"));
+    expect(cloudflareLock?.[1]?.[0]).toContain("cloudflare:provider-account");
   });
 
   it("fails closed when an idempotency key is missing or malformed", async () => {
