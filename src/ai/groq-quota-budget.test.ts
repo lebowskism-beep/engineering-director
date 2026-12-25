@@ -39,8 +39,8 @@ describe("Groq quota policy adapter", () => {
     });
   });
 
-  it("preserves per-model quota isolation for GPT-OSS 20B and Qwen", async () => {
-    for (const modelId of ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"] as const) {
+  it("preserves per-model quota isolation for GPT-OSS 120B and Qwen", async () => {
+    for (const modelId of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"] as const {
       await reserveGroqQuota({ modelId, estimatedTokens: 500, idempotencyKey: "c".repeat(64) });
       expect(mocks.reserveProviderQuota.mock.calls.at(-1)?.[0].policy.modelId).toBe(modelId);
     }
