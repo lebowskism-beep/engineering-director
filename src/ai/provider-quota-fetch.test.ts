@@ -37,6 +37,7 @@ describe("provider quota-aware fetch", () => {
       body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }], max_tokens: 50 }),
     });
     expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("ok");
     expect(reserve).toHaveBeenCalledOnce();
     expect(reserve.mock.calls[0]?.[0].policy).toEqual(policy);
     expect(reserve.mock.calls[0]?.[0].estimatedTokens).toBeGreaterThan(50);
@@ -70,6 +71,38 @@ describe("provider quota-aware fetch", () => {
     })).rejects.toThrow("socket timeout");
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(mark).toHaveBeenLastCalledWith("00000000-0000-4000-8000-000000000002", "ambiguous");
+  });
+
+  it("marks a mid-stream interruption ambiguous and keeps the reservation charged", async () => {
+    const reserve = vi.fn(async () => ({
+      requestKey: "00000000-0000-4000-8000-000000000003",
+      idempotencyKey: "c".repeat(64),
+      estimatedTokens: 100,
+      estimatedNeurons: 0,
+    }));
+    const mark = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("data: partial"));
+        controller.error(new Error("stream interrupted"));
+      },
+    }), { status: 200 }));
+    const fetch = createProviderQuotaFetch({
+      policy,
+      taskStepId: "task-step-00000005",
+      expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      reserve,
+      mark,
+      fetchImpl,
+    });
+    const response = await fetch("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }] }),
+    });
+    await expect(response.text()).rejects.toThrow("stream interrupted");
+    expect(mark).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000003", "submitted");
+    expect(mark).toHaveBeenLastCalledWith("00000000-0000-4000-8000-000000000003", "ambiguous", undefined);
   });
 
   it("does not call a provider when quota reservation fails", async () => {
