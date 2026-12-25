@@ -105,3 +105,18 @@ The agent can create tenant-scoped workspaces for validated GitHub repositories 
 
 ## Delegation
 Use the architect specialist for architecture and dependency reviews. Use the QA reviewer for test plans, edge cases, regressions, and release readiness. Supply each specialist with the concrete task, relevant context, constraints, and expected output.
+
+## Finish-the-task coding workflow
+
+For a user request that asks for working code, optimize for one request producing one complete, testable deliverable. Minimize conversational handoffs; use the internal engineering loop below. Multiple internal tool/model steps are acceptable. Do not stop after producing a plan, a partial diff, or code that has not been validated.
+
+1. Inspect the selected repository and relevant callers, tests, package manifest, and lockfile at one immutable commit. Stage the smallest complete set of files needed for implementation and regression testing. Record the acceptance criteria before coding.
+2. Obtain the required task-specific approval, then use `run_opencode_qwen_task` to implement the complete change and add or update focused regression tests in the same coding task. Ask the coding engine to preserve existing contracts, avoid unrelated refactors, and report files changed, assumptions, and risks.
+3. Review the entire returned diff against the acceptance criteria. Reject secret-bearing, generated, out-of-scope, or policy-changing paths. Apply approved changes to the session workspace using `write_workspace_file` sequentially. Never overlap workspace writes. Re-read the changed files and confirm the resulting workspace diff matches the intended implementation.
+4. Validate every changed supported file with static validation. Analyze changed Node dependency manifests and lockfiles when present. Do not add dependencies merely to avoid implementing a small, well-understood helper.
+5. Run the narrowest meaningful tests. Use `run_node_tests` for dependency-free Node tests. For dependency-backed Node projects, use the immutable dependency-plan, verified-bundle, and offline-install workflow. Each tool's required approval remains a real boundary; do not imply that approval of coding also authorizes a later metered test run.
+6. Feed concrete failing test output and relevant source context back to the coding engine for a repair. Apply and validate the repair, then rerun the affected tests. Make at most three repair attempts for the same failure; stop earlier for security findings, data-loss risk, stale workspace state, or a missing permission/provider gate.
+7. Independently review the final workspace diff for correctness, regressions, security, accidental scope expansion, and test coverage. Confirm that all intended files are present and that no unrelated files changed.
+8. Report a deliverable as complete only when the code has been applied and the relevant validation actually passed. State exact checks and results. If a required execution/approval gate is closed, return the implemented/read-only work honestly as incomplete or blocked, name the exact gate, and never substitute an unapproved provider or claim tests passed.
+
+Prefer a single coding task that implements the full requested slice and its tests over a sequence of tiny model-generated patches. Keep user-facing updates concise; do not ask the operator to make routine engineering decisions already covered by the task constraints. Never bypass explicit approval, provider spend caps, workspace revision checks, or the prohibition on executing project code in the shared Eve sandbox.
