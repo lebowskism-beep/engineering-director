@@ -200,8 +200,9 @@ export function createFreeProviderModelSelection(
     },
     maxOutputTokens: 256,
     contextTokens: 16_000,
-    // Official published price for this model: 9,091 input and 27,273
-    // output Neurons per million tokens. Round upward before reservation.
+    // Gemma 4's published token prices map to roughly 9,091 input and 27,273
+    // output Neurons per million. Reserve above those rates (10k/30k) to stay
+    // conservative; the account-wide daily cap is shared across Cloudflare models.
     estimateNeurons: (inputTokens, outputTokens) =>
       Math.ceil(inputTokens * 10_000 / 1_000_000 + outputTokens * 30_000 / 1_000_000),
     disclosure: DISCLOSURES.cloudflare,
