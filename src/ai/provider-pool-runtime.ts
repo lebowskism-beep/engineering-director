@@ -27,6 +27,7 @@ export interface ProviderPoolRuntimeRequest {
   singleOwnerInternalDeployment: boolean;
   requiresToolCalling: boolean;
   preferredGroqModelId?: FreeAgentModelId;
+  preferredNvidiaModelId?: Extract<PoolModelId, "moonshotai/kimi-k3.1-pro" | "z-ai/glm-5.3-flash" | "nvidia/nemotron-3-ultra-550b-a55b">;
 }
 
 export interface ProviderPoolModelSelection {
@@ -81,11 +82,16 @@ function buildCandidates(
   const cloudflareReady = environment.CLOUDFLARE_FREE_PLAN_CONFIRMED === "true" && Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
     Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
 
-  const groqModel = request.preferredGroqModelId ?? "qwen/qwen3.8-27b";
+  const groqModel = request.preferredGroqModelId === "openai/gpt-oss-120b" ? "qwen/qwen3.8-27b" : (request.preferredGroqModelId ?? "qwen/qwen3.8-27b");
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
   const nvidiaModels = request.tier === "reasoning"
     ? ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"]
     : ["z-ai/glm-5.3-flash", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"];
+  if (request.preferredNvidiaModelId) {
+    const preferred = request.preferredNvidiaModelId;
+    const index = nvidiaModels.indexOf(preferred);
+    if (index > 0) nvidiaModels.unshift(...nvidiaModels.splice(index, 1));
+  }
   return [
     ...nvidiaModels.map((modelId) => candidate("nvidia-nim", modelId, nvidiaReady, true, true)),
     candidate("gemini", geminiModel, geminiReady, true),
