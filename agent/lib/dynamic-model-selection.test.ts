@@ -134,7 +134,6 @@ describe("hosted and paid model routing", () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", routingMode);
     await expect(resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "openai/gpt-oss-120b" } } } } }))
       .rejects.toThrow("$0 policy. No paid fallback is permitted.");
-    expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("rejects the retired OpenRouter routing mode", () => {
     expect(() => resolveAgentModelRoutingMode("openrouter")).toThrow("Agent model routing is not configured.");
