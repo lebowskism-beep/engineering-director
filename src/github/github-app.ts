@@ -1,4 +1,5 @@
-import { importPKCS8, SignJWT } from "jose";
+import { createPrivateKey } from "node:crypto";
+import { SignJWT } from "jose";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 
 const API_ROOT = "https://api.github.com";
@@ -62,7 +63,7 @@ function apiUrl(path: string): string {
   return API_ROOT + path;
 }
 
-async function readResponse(response: Response): Promise<GitHubApiResponse> {
+async function readResponse(response: Response): Promise<unknown> {
   const declaredLength = Number(response.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_RESPONSE_BYTES) {
     throw new Error("GitHub returned a response larger than the 1 MB API limit.");
@@ -93,10 +94,10 @@ async function readResponse(response: Response): Promise<GitHubApiResponse> {
   } catch {
     throw new Error("GitHub returned an invalid API response.");
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!parsed || typeof parsed !== "object") {
     throw new Error("GitHub returned an unexpected API response.");
   }
-  return parsed as GitHubApiResponse;
+  return parsed;
 }
 
 async function requestJson(
@@ -105,7 +106,7 @@ async function requestJson(
   path: string,
   method = "GET",
   body?: unknown,
-): Promise<GitHubApiResponse> {
+ ): Promise<GitHubApiResponse> {
   let response: Response;
   try {
     response = await fetchImpl(apiUrl(path), {
@@ -137,15 +138,15 @@ async function requestJson(
     }
     throw new Error("GitHub API operation failed with HTTP " + response.status + ".");
   }
-  return readResponse(response);
+  return await readResponse(response) as GitHubApiResponse;
 }
 
 async function createAppJwt(appId: string, privateKey: string): Promise<string> {
-  let key: CryptoKey;
+  let key: ReturnType<typeof createPrivateKey>;
   try {
-    key = await importPKCS8(privateKey, "RS256");
+    key = createPrivateKey(privateKey);
   } catch {
-    throw new Error("The configured GitHub App private key is not a valid PKCS#8 RSA key.");
+    throw new Error("The configured GitHub App private key is not a valid RSA PEM key.");
   }
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({})
@@ -181,7 +182,7 @@ async function installationToken(
   if (!installationResponse.ok) {
     throw new Error("The GitHub App is not installed on the selected repository, or its installation cannot be read.");
   }
-  const installation = await readResponse(installationResponse);
+  const installation = await readResponse(installationResponse) as GitHubApiResponse;
   const installationId = installation.id;
   if (!Number.isSafeInteger(installationId) || Number(installationId) <= 0) {
     throw new Error("GitHub returned an invalid App installation identifier.");
@@ -207,7 +208,7 @@ async function installationToken(
   if (!tokenResponse.ok) {
     throw new Error("GitHub refused the requested repository-scoped App token. Confirm contents:write and pull_requests:write permissions.");
   }
-  const tokenData = await readResponse(tokenResponse);
+  const tokenData = await readResponse(tokenResponse) as GitHubApiResponse;
   if (typeof tokenData.token !== "string" || !tokenData.token.trim()) {
     throw new Error("GitHub did not return an installation token.");
   }
@@ -312,40 +313,58 @@ export async function createDraftPullRequestFromWorkspace(
     throw new Error("GitHub did not return the source commit's root tree.");
   }
 
-  const tree = await requestJson(fetchImpl, token, repositoryPath + "/git/trees", "POST", {
-    base_tree: baseTreeSha,
-    tree: input.files.map((file) => ({
-      path: file.path,
-      mode: "100644",
-      type: "blob",
-      content: file.content,
-    })),
-  });
-  if (typeof tree.sha !== "string" || !/^[a-f0-9]{40}$/i.test(tree.sha)) {
-    throw new Error("GitHub did not create a valid repository tree.");
-  }
-
-  const commit = await requestJson(fetchImpl, token, repositoryPath + "/git/commits", "POST", {
-    message: input.commitMessage.trim(),
-    tree: tree.sha,
-    parents: [input.baseCommitSha.toLowerCase()],
-  });
-  if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) {
-    throw new Error("GitHub did not create a valid source commit.");
-  }
-
   const refPath = repositoryPath + "/git/ref/heads/" + encodeURIComponent(input.branchName);
+  const existingRef = await requestJson(fetchImpl, token, refPath).catch((error: unknown) => {
+    if (error instanceof Error && error.message.includes("was not found")) return null;
+    throw error;
+  });
+  let branchCommitSha: string;
   let branchCreated = false;
-  try {
+
+  if (existingRef) {
+    const existingSha = (existingRef.object as Record<string, unknown> | undefined)?.sha;
+    if (typeof existingSha !== "string" || !/^[a-f0-9]{40}$/i.test(existingSha)) {
+      throw new Error("The existing AutoDev branch has an invalid commit reference.");
+    }
+    const existingCommit = await requestJson(fetchImpl, token, repositoryPath + "/git/commits/" + existingSha);
+    const parents = Array.isArray(existingCommit.parents) ? existingCommit.parents : [];
+    const isSameTask = parents.some((parent) =>
+      Boolean(parent) && typeof parent === "object" &&
+      (parent as Record<string, unknown>).sha === input.baseCommitSha.toLowerCase()
+    );
+    if (!isSameTask || existingCommit.message !== input.commitMessage.trim()) {
+      throw new Error("The requested AutoDev branch already exists with different work. Choose a new branch name; AutoDev will not overwrite it.");
+    }
+    branchCommitSha = existingSha;
+  } else {
+    const tree = await requestJson(fetchImpl, token, repositoryPath + "/git/trees", "POST", {
+      base_tree: baseTreeSha,
+      tree: input.files.map((file) => ({
+        path: file.path,
+        mode: "100644",
+        type: "blob",
+        content: file.content,
+      })),
+    });
+    if (typeof tree.sha !== "string" || !/^[a-f0-9]{40}$/i.test(tree.sha)) {
+      throw new Error("GitHub did not create a valid repository tree.");
+    }
+
+    const commit = await requestJson(fetchImpl, token, repositoryPath + "/git/commits", "POST", {
+      message: input.commitMessage.trim(),
+      tree: tree.sha,
+      parents: [input.baseCommitSha.toLowerCase()],
+    });
+    if (typeof commit.sha !== "string" || !/^[a-f0-9]{40}$/i.test(commit.sha)) {
+      throw new Error("GitHub did not create a valid source commit.");
+    }
+
     await requestJson(fetchImpl, token, repositoryPath + "/git/refs", "POST", {
       ref: "refs/heads/" + input.branchName,
       sha: commit.sha,
     });
+    branchCommitSha = commit.sha;
     branchCreated = true;
-  } catch (error) {
-    const existing = await requestJson(fetchImpl, token, refPath).catch(() => null);
-    const existingSha = (existing?.object as Record<string, unknown> | undefined)?.sha;
-    if (existingSha !== commit.sha) throw error;
   }
 
   const pullRequestBody = [
@@ -353,7 +372,7 @@ export async function createDraftPullRequestFromWorkspace(
     "",
     "---",
     "AutoDev source commit: " + input.baseCommitSha.toLowerCase(),
-    "AutoDev branch commit: " + commit.sha,
+    "AutoDev branch commit: " + branchCommitSha,
     "Published workspace files: " + input.files.length + " (" + validated.bytes + " bytes).",
     "",
     "This is a draft pull request. AutoDev does not merge or deploy it.",
@@ -374,8 +393,8 @@ export async function createDraftPullRequestFromWorkspace(
       head: validated.owner + ":" + input.branchName,
       base: baseBranch,
     });
-    const existing = await requestJson(fetchImpl, token, repositoryPath + "/pulls?" + query.toString()).catch(() => null);
-    const match = Array.isArray(existing) ? existing[0] as Record<string, unknown> | undefined : undefined;
+    const existing = await requestJson<GitHubApiResponse[]>(fetchImpl, token, repositoryPath + "/pulls?" + query.toString()).catch(() => null);
+    const match = Array.isArray(existing) ? existing[0] : undefined;
     if (!match) {
       if (branchCreated) {
         throw new Error("The AutoDev branch was created, but GitHub did not open the draft pull request. The branch is safe and can be reused; retry with the same branch name.");
@@ -395,7 +414,7 @@ export async function createDraftPullRequestFromWorkspace(
   return {
     repository: validated.repository,
     branchName: input.branchName,
-    commitSha: commit.sha,
+    commitSha: branchCommitSha,
     baseBranch,
     pullRequestNumber: Number(pullRequest.number),
     pullRequestUrl: pullRequest.html_url,
