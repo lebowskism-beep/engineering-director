@@ -16,7 +16,7 @@ import {
 import {
   createS3CompatibleObjectStorage,
   getS3CompatibleObjectStorageConfig,
-} from "./neon-object-storage.js";
+} from "./s3-compatible-object-storage.js";
 import type { WorkspaceObjectStorage } from "./workspace-object-storage.js";
 
 type TransactionRunner = <T>(
