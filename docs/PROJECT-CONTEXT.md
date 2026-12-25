@@ -9,7 +9,7 @@
 - **Current continuation PR:** [#31](https://github.com/lebowskism-beep/engineering-director/pull/31), draft/open/unmerged at reconstruction time.
 - **Scope rule:** FWRC scope is frozen. This document records the agreed direction; it does not authorize scope expansion.
 
-This document consolidates the durable project decisions, user constraints, architecture, implementation evidence, known gaps, and continuation rules. It is a map, not proof that every described capability is complete. For implementation truth, inspect the exact source revision, tests, CI runs, and live environment.
+This document consolidates the durable project decisions, user constraints, architecture, implementation evidence, known gaps, and continuation rules. It is a map, not proof that every described capability is complete. For implementation truth, inspect the exact source revision, tests, CI runs, and live environment. Reconstruction used the accessible project conversation summaries, repository documentation, current PR metadata, and GitHub branch/CI records; it cannot guarantee recovery of every historical message or inaccessible attachment. Conflicts and stale environment claims are explicitly flagged rather than silently resolved.
 
 ## 1. Product identity and vision
 
