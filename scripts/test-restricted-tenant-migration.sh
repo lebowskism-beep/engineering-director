@@ -26,6 +26,29 @@ apply_pre_boundary_migrations() {
   local database="$1"
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 <<'SQL'
+DO $migration_identity$
+BEGIN
+  IF session_user <> 'ed_migration_ci'
+     OR current_user <> 'ed_migration_ci'
+     OR EXISTS (
+       SELECT 1
+       FROM pg_roles
+       WHERE rolname = current_user
+         AND (rolsuper OR rolcreatedb OR rolbypassrls OR rolreplication OR NOT rolcreaterole)
+     )
+     OR (
+       SELECT pg_get_userbyid(datdba)
+       FROM pg_database
+       WHERE datname = current_database()
+     ) IS DISTINCT FROM current_user THEN
+    RAISE EXCEPTION 'Restricted migration test is not running as the expected non-superuser database owner';
+  END IF;
+END;
+$migration_identity$;
+SQL
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
