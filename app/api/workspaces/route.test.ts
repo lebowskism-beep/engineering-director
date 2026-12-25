@@ -95,6 +95,13 @@ describe("workspace API cache policy", () => {
     });
   });
 
+  it("does not request row locks when listing workspaces", async () => {
+    const response = await GET(request("GET"));
+    expect(response.status).toBe(200);
+    const sql = String(mocks.query.mock.calls[0]?.[0] ?? "");
+    expect(sql).not.toMatch(/\\bFOR\\s+(?:UPDATE|SHARE)\\b/i);
+  });
+
   it("marks authentication failures non-cacheable", async () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await GET(request("GET"));
