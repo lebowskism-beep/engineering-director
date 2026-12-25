@@ -426,3 +426,49 @@ Observed results:
 This independently reconfirms the Preview blocker. It is stronger evidence than a migration-ledger-only check: the actual role attributes, role membership, table ownership, RLS flags, policies, key-table absence, and SECURITY DEFINER metadata all fail the candidate's required boundary. Do not apply 0012, 0013, or 0014, create roles, transfer ownership, enable RLS, seed keys, or change application credentials based on this inspection. The current Preview remains unchanged.
 
 The next permitted work is isolated compatibility testing and planning. Any Preview DDL, role/ownership change, key provisioning, environment change, migration, or deployment still requires explicit user authorization. This inspection does not establish Production state.
+
+
+## Neon migration ownership compatibility review (2026-12-25, static review plus read-only catalog check)
+
+A focused review of `db/migrations/0014_signed_tenant_rls_boundary.sql` identified missing PostgreSQL ownership-transfer prerequisites. This is a source review, not an execution test.
+
+### Confirmed source-level blockers
+
+1. The migration transfers five existing `app` SECURITY DEFINER functions to `ed_function_owner` before transferring ownership of the `app` schema. PostgreSQL requires the target function owner to have `CREATE` on the containing schema when ownership changes. The migration does not grant `CREATE` on `app` to `ed_function_owner`.
+2. The later table-owner loop transfers all 30 application tables to `ed_table_owner`. PostgreSQL requires the target table owner to have `CREATE` on the table's schema. The migration does not grant `CREATE` on `app` to `ed_table_owner`.
+3. The later `ALTER SCHEMA app OWNER TO ed_table_owner` requires the new schema owner to have `CREATE` on the database, in addition to the migration identity being able to assume the target role. The migration creates `ed_table_owner` with `NOCREATEDB` and does not grant it database-level `CREATE`.
+4. The `ALTER SCHEMA app_private OWNER` and `ALTER SCHEMA app_keys OWNER` statements have the same database-level owner prerequisite if those schemas already exist under another owner. The `CREATE SCHEMA IF NOT EXISTS ... AUTHORIZATION` clauses do not change the owner of a pre-existing schema.
+
+The relevant PostgreSQL 17 requirements are documented in the official `ALTER TABLE` and `ALTER SCHEMA` references:
+- https://www.postgresql.org/docs/17/sql-altertable.html
+- https://www.postgresql.org/docs/17/sql-alterschema.html
+
+The first missing prerequisite is encountered at the `ALTER FUNCTION app.* OWNER TO ed_function_owner` statements, before the application table ownership loop. Therefore, the previous disposable PostgreSQL success report must not be interpreted as proof that this exact migration succeeds under the same restricted ownership privileges unless its test harness grants equivalent privileges or uses a superuser-like migration identity. The migration needs a targeted correction and an explicit test that runs as the intended migration identity, not a PostgreSQL superuser.
+
+### Read-only Neon Preview privilege context
+
+A read-only query against the existing Preview branch reported:
+- Database owner: `engineering_director`.
+- Current user: `engineering_director`.
+- PostgreSQL: `17.12`.
+- Current user is a member of `neon_superuser`.
+- Current user has database `CREATE` privilege.
+- The `app` schema is owned by `engineering_director` and the migration identity has `CREATE` on it.
+- `pgcrypto` is not installed in this database.
+
+Neon's compatibility documentation states that SQL-created roles are not automatically members of `neon_superuser`; they receive ordinary PostgreSQL role privileges and must be granted only the privileges they require:
+- https://neon.com/docs/reference/compatibility
+
+This confirms the current migration identity's database privilege context, but does not prove that the restricted target roles can be granted temporary database/schema privileges and then have those privileges safely revoked. That sequence must be tested on an isolated Neon environment.
+
+### Required correction and test criteria
+
+Before any Neon rollout is considered:
+- Grant the minimum temporary `CREATE` privilege on `app` to each target role that receives ownership of an object in that schema (`ed_function_owner` and `ed_table_owner`) before the corresponding `ALTER ... OWNER` statements.
+- Provide the required temporary database-level `CREATE` privilege for schema-owner transfers, including pre-existing `app_private` and `app_keys` schemas. Revoke temporary database-level privileges immediately after the ownership transfers and assert that the restricted roles do not retain database `CREATE`.
+- Avoid granting any target owner role membership in another owner role or any administrative role.
+- Add migration assertions for final schema owners, object owners, and effective database/schema privileges.
+- Execute the full migration on a disposable Neon branch using the intended migration identity and PostgreSQL 17. Verify both a clean install and a case where `app_private`/`app_keys` already exist under a different owner. Test the runtime and worker identities after the migration.
+- Keep Preview and Production unchanged until this proof passes and the user explicitly authorizes any rollout.
+
+No migration, role, schema, extension, policy, credential, environment, deployment, or application-data change was made during this review.
