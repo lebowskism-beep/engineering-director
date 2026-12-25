@@ -50,7 +50,7 @@ describe("authenticated workspace transaction", () => {
   it("starts subject-scoped, checks live membership, then promotes in the same transaction", async () => {
     const h = harness({ role: "member", status: "active" });
     await expect(h.withWorkspace(scope, h.work)).resolves.toBe("protected-result");
-    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "workspace-access-lookup", "context:tenant"]);
+    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "context:tenant", "workspace-access-lookup"]);
     expect(h.resolveTenant).toHaveBeenCalledWith(h.client, scope.userSubject, scope.tenantId);
     expect(h.lookup).toHaveBeenCalledWith(h.client, scope.tenantId, scope.workspaceId, scope.userSubject);
     expect(h.install).toHaveBeenCalledWith(h.client, {
@@ -68,7 +68,7 @@ describe("authenticated workspace transaction", () => {
     await expect(h.withWorkspace(scopeWithoutTenant, h.work)).resolves.toBe("protected-result");
     expect(h.resolveTenant).toHaveBeenCalledWith(h.client, scope.userSubject, undefined);
     expect(h.lookup).toHaveBeenCalledWith(h.client, scope.tenantId, scope.workspaceId, scope.userSubject);
-    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "workspace-access-lookup", "context:tenant"]);
+    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "context:tenant", "workspace-access-lookup"]);
   });
 
   it("does not promote or execute protected work when membership is missing", async () => {

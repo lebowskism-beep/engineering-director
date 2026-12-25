@@ -65,6 +65,16 @@ export function createDatabaseWorkspaceTransactionRunner(
           scope.tenantId,
         );
         const tenantId = membership.tenantId;
+        await installIdentityContext(client, {
+          kind: "tenant",
+          userSubject: scope.userSubject,
+          tenantId,
+          workspaceId: scope.workspaceId,
+        });
+
+        // Workspace rows are tenant-protected. Promote only after the
+        // subject-scoped membership lookup, then let the database policy
+        // verify and lock the active workspace under the signed tenant scope.
         const access = await lookupWorkspaceAccess(
           client,
           tenantId,
@@ -74,13 +84,6 @@ export function createDatabaseWorkspaceTransactionRunner(
         if (!access || access.status !== "active") {
           throw new WorkspaceAccessError();
         }
-
-        await installIdentityContext(client, {
-          kind: "tenant",
-          userSubject: scope.userSubject,
-          tenantId,
-          workspaceId: scope.workspaceId,
-        });
         return work(client, access);
       },
       options,
