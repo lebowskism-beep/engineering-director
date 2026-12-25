@@ -15,7 +15,7 @@ const groqPolicy = {
   requestsPerDay: 100,
   tokensPerMinute: 8_000,
   tokensPerDay: 200_000,
-  dailyWindow: "rolling-24h" as const,
+  dailyWindow: "provider-header" as const,
 };
 
 describe("provider-neutral quota ledger adapter", () => {
