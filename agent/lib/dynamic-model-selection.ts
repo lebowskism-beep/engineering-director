@@ -57,12 +57,10 @@ export async function resolveAgentModelSelection(
     if (process.env.VERCEL_ENV === "production" || !singleOwnerInternalDeployment || !isAuthorizedInternalOwner) {
       throw new Error("Free provider routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
     }
-    const configuredDataClass = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION;
+    // User prompt text and a global environment flag cannot downgrade privacy.
+    // Until a trusted per-step classifier supplies a lower class, default to sensitive.
     const taskStep = classifyTaskStep(ctx.turn?.input, turnId);
-    taskStep.dataClass = configuredDataClass === "public-synthetic" || configuredDataClass === "private-code"
-      ? configuredDataClass
-      : "sensitive";
-    const dataClassification = taskStep.dataClass === "sensitive" ? "sensitive" : "non-sensitive";
+    const dataClassification = "sensitive";
     const selection = createProviderPoolModelSelection({
       taskStepId: turnId,
       taskStep,
