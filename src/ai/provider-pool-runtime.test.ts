@@ -90,7 +90,7 @@ describe("provider pool runtime", () => {
   });
 
   it("keeps Cloudflare eligible for tool tasks because Gemma 4 supports function calling", () => {
-    const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token" };
+    const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" };
     expect(() => createProviderPoolModelSelection({
       taskStepId,
       tier: "small",
