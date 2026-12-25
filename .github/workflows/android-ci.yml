@@ -84,6 +84,19 @@ jobs:
         working-directory: apps/android
         run: npx expo prebuild --platform android --no-install
 
+      - name: Verify generated AutoDev launcher icon fallbacks
+        working-directory: apps/android/android
+        run: |
+          for icon in ic_launcher ic_launcher_round; do
+            fallback="app/src/main/res/mipmap-anydpi/${icon}.xml"
+            adaptive="app/src/main/res/mipmap-anydpi-v26/${icon}.xml"
+            test -s "$fallback"
+            test -s "$adaptive"
+            grep -Fq 'fillColor="#9FE870"' "$fallback"
+            grep -Fq 'fillColor="#D2FFB7"' "$fallback"
+            grep -Fq '<adaptive-icon' "$adaptive"
+          done
+
       - name: Build debug APK
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
