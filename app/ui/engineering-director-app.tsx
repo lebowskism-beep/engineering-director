@@ -9,6 +9,8 @@ import { authClient } from "../../lib/auth/client";
 import {
   DEFAULT_AGENT_MODEL,
   FREE_AGENT_MODELS,
+  getAgentModelDisclosure,
+  getAgentModelLabel,
   isFreeAgentModel,
   type FreeAgentModelId,
 } from "../../src/ai/model-catalog";
@@ -40,6 +42,16 @@ type ScreenshotDraft = {
   previewUrl: string;
   byteLength: number;
 };
+function getLatestModelStartedId(events: readonly SessionStreamEvent[]): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index] as unknown as { type?: unknown; data?: unknown };
+    if (event.type !== "model.started" || typeof event.data !== "object" || event.data === null) continue;
+    const modelId = (event.data as { modelId?: unknown }).modelId;
+    if (typeof modelId === "string" && modelId.length > 0) return modelId;
+  }
+  return undefined;
+}
+
 
 async function accessToken(): Promise<string> {
   const result = await authClient.token();
@@ -876,6 +888,9 @@ function AgentConversation({
     followAgents: true,
   });
   const busy = agent.status === "busy" || agent.status === "resuming" || visionPending;
+  const activeModelId = getLatestModelStartedId(agent.events);
+  const activeModelLabel = activeModelId ? getAgentModelLabel(activeModelId) : undefined;
+  const activeModelDisclosure = activeModelId ? getAgentModelDisclosure(activeModelId) : undefined;
   const prompts = openInteractions(agent.view).filter(
     (item) => item.request.kind !== "sign-in" && item.answer === undefined,
   );
@@ -1008,8 +1023,10 @@ function AgentConversation({
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Model for new chats</span><select aria-label="Model for new chats" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
-          <p className="muted model-quota" role="note">Groq free plan limits: 10 requests/minute, 100/day, 8,000 tokens/minute, 200,000/day. Limits are shared by the Groq organization. This route is for bounded sessions, not continuous autonomous operation. No paid fallback is enabled.</p>
+          <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
+          <p className="muted model-quota" role="note">Provider pool selects a model by task tier, verified free quota, tool support, and data policy. Every provider has a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
+          {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
+          {activeModelDisclosure && <p className="muted model-quota" role="note">{activeModelDisclosure}</p>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
