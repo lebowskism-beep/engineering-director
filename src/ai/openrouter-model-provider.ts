@@ -118,7 +118,10 @@ export function createOpenRouterAgentModelSelection(
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
       const resetHeader = response.headers.get("x-ratelimit-reset");
-      const resetTime = resetHeader ? Date.parse(resetHeader) : Number.NaN;
+      const resetValue = resetHeader ? Number(resetHeader) : Number.NaN;
+      const resetTime = Number.isFinite(resetValue) && resetValue > 1_000_000_000_000
+        ? resetValue
+        : resetHeader ? Date.parse(resetHeader) : Number.NaN;
       blockedUntilByKey.set(apiKey, Math.max(blockedUntilByKey.get(apiKey) ?? 0, Number.isFinite(resetTime) && resetTime > Date.now()
         ? resetTime
         : Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000)));
