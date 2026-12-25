@@ -93,7 +93,7 @@ describe("per-step evidence-gated model routing", () => {
     });
     expect(result.status).toBe("stopped");
     expect(result.exclusions[0]?.reasons).toContain("free-cost-attestation-or-credentials-missing");
-    expect(result.exclusions[0]?.reasons).toContain("data-class-not-permitted");
+    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
   });
 
   it("excludes tool-incapable, structured-output-incapable, and context-too-small models", () => {
