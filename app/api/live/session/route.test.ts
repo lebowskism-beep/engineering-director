@@ -185,6 +185,29 @@ describe("POST /api/live/session", () => {
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
   });
 
+  it("rejects an oversized streamed body without a Content-Length header before authentication", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(152_001));
+      },
+    });
+    const streamed = new Request("https://app.example.test/api/live/session", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer user-access-token",
+        "Content-Type": "application/json",
+        "x-engineering-director-tenant": TENANT_ID,
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(streamed);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+    expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed offers and unsupported content types", async () => {
     expect((await POST(request({ sdp: "not-an-sdp" }))).status).toBe(400);
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
