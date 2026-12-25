@@ -32,6 +32,8 @@ export interface ProviderQuotaResponseMetadata {
   providerRequestId?: string;
   requestsResetAt?: string;
   tokensResetAt?: string;
+  remainingRequests?: number;
+  remainingTokens?: number;
 }
 
 interface ProviderQuotaReservationRow {
@@ -108,13 +110,15 @@ export async function updateProviderQuotaReservation(
   metadata?: ProviderQuotaResponseMetadata,
 ): Promise<void> {
   const result = await withDatabaseTransaction((client) => client.query(
-    "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3, $4::timestamptz, $5::timestamptz) AS updated",
+    "SELECT app.update_provider_quota_reservation($1::uuid, $2, $3, $4::timestamptz, $5::timestamptz, $6::integer, $7::integer) AS updated",
     [
       requestKey,
       status,
       metadata?.providerRequestId ?? null,
       metadata?.requestsResetAt ?? null,
       metadata?.tokensResetAt ?? null,
+      metadata?.remainingRequests ?? null,
+      metadata?.remainingTokens ?? null,
     ],
   ));
   const row = result.rows[0] as { updated: boolean } | undefined;
