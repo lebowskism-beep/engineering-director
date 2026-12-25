@@ -1,8 +1,16 @@
-const { withDangerousMod } = require("@expo/config-plugins");
+const { withAndroidManifest, withDangerousMod } = require("@expo/config-plugins");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
 module.exports = function withAutoDevIcon(config) {
+  config = withAndroidManifest(config, (modConfig) => {
+    const application = modConfig.modResults.manifest.application?.[0];
+    if (application) {
+      application.$["android:icon"] = "@mipmap/ic_launcher";
+      application.$["android:roundIcon"] = "@mipmap/ic_launcher_round";
+    }
+    return modConfig;
+  });
   return withDangerousMod(config, ["android", async (modConfig) => {
     const resources = path.join(modConfig.modRequest.platformProjectRoot, "app", "src", "main", "res");
     const adaptive = path.join(resources, "mipmap-anydpi-v26");
