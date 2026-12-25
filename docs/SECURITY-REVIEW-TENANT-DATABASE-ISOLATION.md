@@ -343,3 +343,18 @@ The read-only Preview inspection recorded for this candidate shows 29 applicatio
 Do not enable RLS, apply migrations, change roles, configure the runtime against the candidate signed-context boundary, or deploy until the Neon-specific verifier/key-owner trust split and restricted-role behavior are proven. Disposable PostgreSQL CI does not establish those Preview guarantees.
 
 The PR head was `83f4177` when these application-code checks completed. A subsequent documentation-only README update does not change application code and has not been represented as a new CI pass. PR #31 remains open, draft, and unmerged. No Preview/Production database changes, deployment, credential changes, or paid provider calls were made.
+
+## Sprites command workspace-context adoption (2026-12-25, unverified follow-up)
+
+The optional `agent/tools/run_command.ts` path now calls `withAuthenticatedWorkspaceTransaction` before opening the Sprites sandbox:
+
+- Tenant, workspace, and provider-subject identifiers are derived only from Eve's verified workspace caller context.
+- The helper resolves the active tenant membership and workspace access inside one signed transaction, then returns the verified workspace role.
+- Viewer-role callers are rejected before `ctx.getSandbox` or `runDurable`.
+- Missing/inactive workspace access is mapped to the existing write-access denial. Other membership/context verification failures propagate and also prevent provider access.
+- The opt-in Sprites provider gate, per-invocation human approval, deny-all network policy, workspace confinement, durable call identity, and bounded output behavior are unchanged.
+- Regression tests were updated to assert the signed-helper scope and to verify that viewer, workspace-access, and tenant-membership failures do not reach the sandbox.
+
+Implementation commit: `d1d9f5a79d27f49b2e3610e82c449685a076ee23`. Test commit: `09545e40b65877cf147a66186e737081da5b89f2`.
+
+**Verification status: pending.** GitHub currently reports no Actions workflow runs and no combined status checks for test commit `09545e40b65877cf147a66186e737081da5b89f2`. The earlier successful Platform/Android workflows on `83f4177` do not verify this follow-up. Do not treat the new call-site adoption as tested until fresh Platform CI passes. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed.
