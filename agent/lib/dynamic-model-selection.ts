@@ -2,6 +2,8 @@ import { DEFAULT_AGENT_MODEL, isFreeAgentModel } from "../../src/ai/model-catalo
 import { createDirectAgentModelSelection, resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
+import { createProviderPoolModelSelection } from "../../src/ai/provider-pool-runtime.js";
+import type { AgentTaskTier } from "../../src/ai/provider-pool.js";
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
@@ -9,10 +11,24 @@ interface AgentModelSelectionContext {
   session: {
     auth: {
       initiator?: { attributes?: { modelId?: unknown } | null };
-      current?: { principalId?: string | null } | null;
+      current?: { principalId?: string | null; principalType?: string | null } | null;
     };
   };
-  turn?: { id?: string } | null;
+  turn?: { id?: string; input?: unknown } | null;
+}
+
+function inferAgentTaskTier(input: unknown): AgentTaskTier {
+  const text = typeof input === "string" ? input : JSON.stringify(input ?? "");
+  if (/\b(architect(?:ure)?|design|security|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning)\b/i.test(text)) {
+    return "reasoning";
+  }
+  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect)\b/i.test(text)) {
+    return "small";
+  }
+  if (/\b(implement|build|write|create|add|fix|refactor|test|change|update|patch)\b/i.test(text)) {
+    return "workhorse";
+  }
+  return "compact";
 }
 
 export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext) {
@@ -20,19 +36,42 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     return { model: SCRIPTED_MODEL, modelContextWindowTokens: 1_000_000 };
   }
   const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
-  const modelId = isFreeAgentModel(selectedModel) ? selectedModel : DEFAULT_AGENT_MODEL;
+  const preferredGroqModel = isFreeAgentModel(selectedModel) ? selectedModel : DEFAULT_AGENT_MODEL;
   const routingMode = resolveAgentModelRoutingMode();
   if (routingMode === "local") return createVerifiedLocalAgentModelSelection();
+  if (routingMode === "pool") {
+    const turnId = ctx.turn?.id;
+    if (typeof turnId !== "string" || turnId.length < 8 || turnId.length > 200) {
+      throw new Error("Provider pool routing requires the durable Eve turn ID for request idempotency.");
+    }
+    const currentCaller = ctx.session.auth.current;
+    const ownerPrincipalId = process.env.NVIDIA_INTERNAL_OWNER_PRINCIPAL_ID;
+    const isAuthorizedInternalOwner = currentCaller?.principalType === "user" &&
+      typeof ownerPrincipalId === "string" && ownerPrincipalId.length > 0 &&
+      currentCaller.principalId === ownerPrincipalId;
+    const dataClassification = process.env.ENGINEERING_PROVIDER_DATA_CLASSIFICATION === "non-sensitive"
+      ? "non-sensitive"
+      : "sensitive";
+    return createProviderPoolModelSelection({
+      taskStepId: turnId,
+      tier: inferAgentTaskTier(ctx.turn?.input),
+      dataClassification,
+      isAuthorizedInternalOwner,
+      singleOwnerInternalDeployment: process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT === "true",
+      requiresToolCalling: true,
+      preferredGroqModelId: preferredGroqModel,
+    });
+  }
   if (routingMode === "groq") {
     const taskStepId = ctx.turn?.id;
     if (typeof taskStepId !== "string" || taskStepId.length < 8 || taskStepId.length > 200) {
       throw new Error("Free provider routing requires the durable Eve turn ID for idempotent request checkpointing.");
     }
-    return createGroqAgentModelSelection(modelId, taskStepId);
+    return createGroqAgentModelSelection(preferredGroqModel, taskStepId);
   }
   if (!hasActivePaidModelSubscription()) {
     throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
   }
-  if (routingMode === "direct") return createDirectAgentModelSelection(modelId);
-  return modelId;
+  if (routingMode === "direct") return createDirectAgentModelSelection(preferredGroqModel);
+  return preferredGroqModel;
 }
