@@ -55,9 +55,10 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
     if ("max_completion_tokens" in payload) payload.max_completion_tokens = outputTokens;
     else payload.max_tokens = outputTokens;
     const body = JSON.stringify(payload);
-    // Conservative character-based input estimate; reservations remain charged
-    // when a request times out or its response stream is interrupted.
-    const inputTokens = Math.ceil(body.length / 2);
+    // Conservative UTF-8 byte estimate. It intentionally over-reserves common
+    // ASCII/code prompts and is safer for multi-byte text than JS char length.
+    // Reservations remain charged when a request times out or a stream breaks.
+    const inputTokens = Math.ceil(new TextEncoder().encode(body).length / 2);
     const estimatedTokens = inputTokens + outputTokens;
     const estimatedNeurons = options.estimateNeurons?.(inputTokens, outputTokens) ?? 0;
     const idempotencyKey = createHash("sha256")
