@@ -65,7 +65,7 @@ describe("provider pool policy", () => {
     })).toThrow("Work is preserved");
   });
 
-  it("does not select a small model without tool support for an agentic tool task", () => {
+  it("allows Cloudflare Gemma 4 for small tool-capable tasks", () => {
     const result = selectProviderPoolRoute({
       tier: "small",
       dataClassification: "public",
@@ -74,7 +74,7 @@ describe("provider pool policy", () => {
       requiresToolCalling: true,
       candidates,
     });
-    expect(result.provider).toBe("groq");
+    expect(result.provider).toBe("cloudflare");
   });
 
   it("keeps provider priority explicit and testable", () => {
