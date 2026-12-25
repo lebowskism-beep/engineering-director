@@ -543,23 +543,36 @@ No Neon branch, role, extension, schema, policy, key, credential, or environment
 
 **CI evidence:** Platform CI [run 51741655199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51741655199) passed on exact PR #35 head `ab4639c1e6274fa752c058f9c7c7f9cd4d2bf773`. The run includes the restricted non-superuser migration test, application migrations 0001–0014, signed tenant context and forced-RLS integration proof, typecheck, unit tests, application/self-hosted builds, durable Postgres workflow evaluation, and process-restart recovery.
 
-### Remaining Preview runtime blocker
+### Preview runtime identity and signing-key transition (2026-12-25)
 
-The database schema boundary is installed, but Preview application traffic is not yet proven to use it:
+The restricted database identities, signing key, and branch-scoped Vercel Preview variables have now been provisioned under explicit user approval.
 
-1. The SQL inspection connection still identifies as `engineering_director`, which has `BYPASSRLS` and membership in Neon's `neon_superuser`. If the application continues to use that identity in `DATABASE_URL`, its requests bypass RLS.
-2. `ed_runtime_login` and `ed_worker_login` exist without passwords. The Preview application has not been transitioned to those restricted identities.
-3. `app_keys.context_signing_keys` contains no signing key. The corresponding application signing configuration has not been provisioned.
-4. Vercel environment-variable metadata has now been inspected without decrypting values; no values were read and no environment variable was changed. No credential, signing-key, or environment mutation has been performed.
+**Database identities:**
+- The SQL-created login roles initially had no Neon-managed password. Neon rejected its password-reset operation for those passwordless role records. The two login roles were therefore replaced through Neon's role API with password-authenticated roles, then their broad API-created table/schema grants were revoked under `ed_table_owner`. Each login inherits only its intended runtime group.
+- `ed_runtime_login`: LOGIN, INHERIT, non-superuser, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS; member of `ed_runtime`; not a member of `neon_superuser`.
+- `ed_worker_login`: LOGIN, INHERIT, non-superuser, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS; member of `ed_worker_runtime`; not a member of `neon_superuser`.
+- Privilege checks show the runtime identity can access 29 application tables through `ed_runtime` and cannot use `app_keys`. The worker can access exactly one application table: `app.sprites_exec_termination_outbox`, with SELECT/UPDATE only. It cannot read workspaces or signing keys.
+- Both login identities were exercised through live Neon role-scoped SQL connections. The runtime identity returned zero workspace rows when no signed identity context was installed.
 
-A further catalog query found two residual memberships on `engineering_director`: `ed_runtime_login` and `ed_worker_login`, each recorded with `ADMIN OPTION=true`, `SET OPTION=false`, and grantor `cloud_admin`. A SQL revoke attempt was denied because the current identity cannot revoke a membership granted by `cloud_admin`. These grants do not provide `SET ROLE`, but they remain an administrative cleanup item and must not be described as removed.
+**Signing key:**
+- One 32-byte active key was generated inside the Preview database and inserted into `app_keys.context_signing_keys` as `preview-20261225-a`.
+- The matching base64url keyring and active key ID were provisioned to Vercel. The key material is stored as a sensitive environment variable and is not reproduced in this document or chat.
+- A database verification probe generated a valid signed subject context and confirmed that the runtime policy helper accepted it. The same payload with an invalid signature was denied. This verifies the stored signing key, HMAC verifier, and runtime policy-helper path agree.
 
-**Acceptance boundary:** Database-side migration and integration proof are complete for this Preview branch. End-to-end Preview tenant isolation is **not accepted** until application traffic uses the restricted runtime/worker identities, a signing key is securely provisioned and configured, and live application-level authorization tests pass. Do not infer this from disposable PostgreSQL CI or catalog state alone.
+**Vercel Preview configuration:**
+- Five variables are configured only for Preview Git branch `feat/preview-tenant-db-boundary`: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `DATABASE_WORKER_URL`, `DATABASE_CONTEXT_ACTIVE_KEY_ID`, and `DATABASE_CONTEXT_SIGNING_KEYS`.
+- Connection variables and the keyring are marked sensitive. The active key ID is plain metadata.
+- The Neon compute has pooling disabled. The connection variables were therefore corrected to use the direct host `ep-dark-night-bopev3ad.c-11.us-east-2.aws.neon.tech`, not Neon's generated `-pooler` host. `DATABASE_URL_UNPOOLED` is direct as required by the advisory-lock validation.
+- Vercel metadata was re-read with decryption disabled and confirmed exactly these five branch-scoped Preview records. No environment values were read back.
+
+**Residual Neon administrative membership:** `engineering_director` remains recorded by managed grantor `cloud_admin` as a member of `ed_runtime_login` and `ed_worker_login` with `ADMIN OPTION=true`, `SET OPTION=false`. Neon denied revocation through the available SQL identity. These memberships do not allow `SET ROLE` and do not grant either application login additional privileges. Neither application login is a member of `neon_superuser` or any owner role. Record this as a Neon-managed administrative cleanup limitation, not as runtime access.
+
+**Still pending:** No Vercel deployment was triggered. The environment changes apply to the next Preview deployment of `feat/preview-tenant-db-boundary`; actual application startup, request-level authorization, worker execution, and post-deploy health checks therefore remain unverified. End-to-end Preview tenant isolation must not be marked accepted until that candidate is deployed under separate deployment approval and those live application checks pass. Production remains untouched.
 
 No Production database, Production environment, deployment, PR merge, paid provisioning, or billing change was performed. PR #35 remains open, draft, and unmerged. The recovery branch remains retained.
 
 
-### Vercel Preview configuration metadata check (2026-12-25)
+### Vercel Preview configuration metadata check before runtime transition (2026-12-25, historical)
 
 A read-only Vercel environment inventory was performed for the linked `engineering-director` project with decryption disabled. No environment-variable values were requested or read.
 
