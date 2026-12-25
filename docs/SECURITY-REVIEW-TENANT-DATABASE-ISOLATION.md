@@ -319,3 +319,27 @@ The signed context is still not a complete application authorization boundary. M
 Failure mapping preserves the endpoint's previous authorization behavior: missing/inactive workspace access and missing selected-tenant membership return 403; invalid tenant selection returns 400; unexpected database/context failures return 503. The route test now verifies the signed-helper invocation, unauthenticated denial before database access, and both workspace and tenant-membership denial before model invocation.
 
 This is a source-level adoption record only. The latest change is commit `5be6be68afce24cd0ca4a7200edecbba4d56c8af`; no CI run for that commit was visible at the time of this checkpoint. The previously passing Platform/Android runs on `6be12e6` do not verify this follow-up. No Preview/Production database changes, RLS activation, deployments, or paid model calls were made.
+
+## Exact application-code verification checkpoint (2026-12-25, source head `83f4177a73d55ff145439f458da620d4c4a094bc`)
+
+Both required CI workflows completed successfully on the exact application-code head:
+
+- Platform CI [run 51700579788](https://github.com/lebowskism-beep/engineering-director/actions/runs/51700579788): success.
+- Android native client CI [run 51700579803](https://github.com/lebowskism-beep/engineering-director/actions/runs/51700579803): success. The full job completed, including universal and arm64-only debug APK builds, compiled-manifest permission checks, embedded JavaScript/Preview OAuth configuration checks, ABI validation, and both artifact uploads.
+
+The latest source adoption is `POST /api/vision/analyze`, which now uses `withAuthenticatedWorkspaceTransaction`. It verifies the authenticated provider subject's active tenant membership and workspace access in the same signed transaction before image processing and inference. The transaction closes before image processing, advisory locking, and model inference. The two read-only orchestration endpoints were migrated earlier. This is incremental call-site adoption, not completion of the transaction inventory or an active RLS authorization boundary.
+
+Both Android artifacts from run 51700579803 were downloaded and independently inspected:
+
+- Universal artifact ID `17815447204`: archive SHA-256 `199f080f870af46a94fd0bd177124082a60a0b27cf2b2589b6e15c550128c6b6`; APK SHA-256 `a0ffdbfbc5f8d1ed8b332f9f86cc10828ab3f9c581cf06d9aa482d7299bd0969`. The APK contains arm64-v8a, armeabi-v7a, x86, and x86_64 libraries.
+- arm64 artifact ID `17815800559`: archive SHA-256 `48bf9656e951aeb279ce82e9f9d0d8872e20930166409f60f90a949c79ddd2f8`; APK SHA-256 `e52e087ffbc1997bf4b68cd5101d348b784a05337d1bffea76c427d86f8720ce`. The APK contains arm64-v8a libraries only.
+- Both outer archives and nested APK ZIP structures passed integrity checks. Both APKs contain the Android manifest, 21 DEX files, app config, and a non-empty embedded JavaScript bundle. CI passed the compiled-manifest checks for absence of CAMERA and RECORD_AUDIO and the configured Preview OAuth values.
+- These are debuggable OAuth-only test APKs. The application API base URL remains unset, so they do not verify Android tenant/workspace APIs, Eve operations, or storage. They are not release-signed or physical-device-validated artifacts. Both GitHub artifacts expire 2027-01-08.
+
+### Current Preview blocker remains unchanged
+
+The read-only Preview inspection recorded for this candidate shows 29 application tables, migrations 0001–0011 applied and 0012–0013 unapplied, and all 29 tables owned by the `engineering_director` login. That role has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, and `neon_superuser` membership. RLS and FORCE RLS remain disabled. Separate restricted runtime, migration-owner, verifier-owner, and key-owner identities have not been established, and Vercel Preview lacks `DATABASE_CONTEXT_ACTIVE_KEY_ID` and `DATABASE_CONTEXT_SIGNING_KEYS`. No secret values were decrypted.
+
+Do not enable RLS, apply migrations, change roles, configure the runtime against the candidate signed-context boundary, or deploy until the Neon-specific verifier/key-owner trust split and restricted-role behavior are proven. Disposable PostgreSQL CI does not establish those Preview guarantees.
+
+The PR head was `83f4177` when these application-code checks completed. A subsequent documentation-only README update does not change application code and has not been represented as a new CI pass. PR #31 remains open, draft, and unmerged. No Preview/Production database changes, deployment, credential changes, or paid provider calls were made.
