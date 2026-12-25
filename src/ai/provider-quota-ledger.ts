@@ -1,6 +1,6 @@
 import { withDatabaseTransaction } from "../db/transaction.js";
 
-export type QuotaDailyWindow = "rolling-24h" | "utc-calendar-day" | "america-los-angeles";
+export type QuotaDailyWindow = "provider-header" | "rolling-24h" | "utc-calendar-day" | "america-los-angeles";
 
 export interface ProviderQuotaPolicy {
   providerId: "groq" | "gemini" | "nvidia-nim" | "cloudflare";
