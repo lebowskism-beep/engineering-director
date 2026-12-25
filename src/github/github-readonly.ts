@@ -212,6 +212,73 @@ export async function listRepositoryFiles(
   };
 }
 
+
+export interface RepositoryFileBatchEntry {
+  path: string;
+  sizeBytes: number | null;
+  content?: string;
+  omittedReason?: "aggregate_budget_exceeded" | "file_over_100_kb";
+}
+
+export interface RepositoryFileBatch {
+  repository: string;
+  ref: string | null;
+  files: RepositoryFileBatchEntry[];
+  includedBytes: number;
+  estimatedTokens: number;
+  truncated: boolean;
+}
+
+const MAX_BATCH_FILES = 8;
+const MAX_BATCH_BYTES = 48 * 1024;
+
+/**
+ * Read a small, ordered set of relevant files in one tool call. The byte cap
+ * bounds model context, while the per-file reader retains its 100 KB safety
+ * limit. Oversized entries are reported rather than silently truncated.
+ */
+export async function readRepositoryFiles(
+  repository: string,
+  paths: string[],
+  ref?: string,
+  options: GitHubReadOptions = {},
+): Promise<RepositoryFileBatch> {
+  if (!Array.isArray(paths) || paths.length < 1 || paths.length > MAX_BATCH_FILES) {
+    throw new RangeError(`Batch reads require between 1 and ${MAX_BATCH_FILES} paths.`);
+  }
+  if (new Set(paths).size !== paths.length) {
+    throw new Error("Batch read paths must be unique.");
+  }
+  const target = parseRepositoryTarget(repository);
+  const normalizedRef = safeRef(ref);
+  const files: RepositoryFileBatchEntry[] = [];
+  let includedBytes = 0;
+  for (const path of paths) {
+    try {
+      const file = await readRepositoryFile(target.canonical, path, normalizedRef, options);
+      if (includedBytes + file.sizeBytes > MAX_BATCH_BYTES) {
+        files.push({ path: file.path, sizeBytes: file.sizeBytes, omittedReason: "aggregate_budget_exceeded" });
+        continue;
+      }
+      files.push({ path: file.path, sizeBytes: file.sizeBytes, content: file.content });
+      includedBytes += file.sizeBytes;
+    } catch (error) {
+      if (error instanceof Error && error.message === "File exceeds the 100 KB read limit.") {
+        files.push({ path, sizeBytes: null, omittedReason: "file_over_100_kb" });
+        continue;
+      }
+      throw error;
+    }
+  }
+  return {
+    repository: target.canonical,
+    ref: normalizedRef ?? null,
+    files,
+    includedBytes,
+    estimatedTokens: Math.ceil(includedBytes / 4),
+    truncated: files.some((file) => file.omittedReason !== undefined),
+  };
+}
 export async function readRepositoryFile(
   repository: string,
   path: string,
