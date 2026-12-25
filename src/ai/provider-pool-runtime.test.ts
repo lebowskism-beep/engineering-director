@@ -9,6 +9,7 @@ const access = {
 };
 const geminiEnvironment = {
   GEMINI_API_KEY: "gemini-test-key",
+  GEMINI_FREE_TIER_CONFIRMED: "true",
   GEMINI_FLASH_LITE_RPD_CAP: "500",
   GEMINI_FLASH_LITE_RPM_CAP: "10",
   GEMINI_FLASH_LITE_TPM_CAP: "100000",
@@ -38,7 +39,7 @@ describe("provider pool runtime", () => {
       isAuthorizedInternalOwner: true,
       singleOwnerInternalDeployment: true,
       requiresToolCalling: true,
-    }, { ...geminiEnvironment, GROQ_API_KEY: "groq-test-key" });
+    }, { ...geminiEnvironment, GROQ_API_KEY: "groq-test-key", GROQ_FREE_PLAN_CONFIRMED: "true" });
     expect(selection.provider).toBe("groq");
     expect(selection.modelId).toBe("openai/gpt-oss-120b");
   });
@@ -51,6 +52,7 @@ describe("provider pool runtime", () => {
       requiresToolCalling: true,
     }, {
       NVIDIA_API_KEY: "nvidia-test-key",
+      NVIDIA_FREE_TRIAL_CONFIRMED: "true",
       NVIDIA_INTERNAL_EVALUATION_ENABLED: "true",
     });
     expect(selection.provider).toBe("nvidia-nim");
@@ -74,7 +76,7 @@ describe("provider pool runtime", () => {
   });
 
   it("uses Cloudflare Gemma 4 for small tasks including tool calling", () => {
-    const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token" };
+    const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "cf-test-token", CLOUDFLARE_FREE_PLAN_CONFIRMED: "true" };
     const selection = createProviderPoolModelSelection({
       taskStepId,
       tier: "small",
