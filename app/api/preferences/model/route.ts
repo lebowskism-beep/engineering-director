@@ -12,7 +12,7 @@ import {
   getUserModelPreference,
   setUserModelPreference,
 } from "../../../../src/db/model-preferences";
-import { withDatabaseTransaction } from "../../../../src/db/transaction";
+import { withDatabaseTransactionContext } from "../../../../src/db/transaction";
 import { hasActivePaidModelSubscription } from "../../../../src/ai/paid-model-entitlement";
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
@@ -54,8 +54,9 @@ export async function GET(request: Request): Promise<Response> {
   const auth = await identityOrResponse(request);
   if (auth.response) return auth.response;
   try {
-    const modelId = await withDatabaseTransaction((client) =>
-      getUserModelPreference(client, auth.identity.userSubject),
+    const modelId = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: auth.identity.userSubject },
+      (client) => getUserModelPreference(client, auth.identity.userSubject),
     );
     return privateJson({ modelId, defaultModelId: DEFAULT_AGENT_MODEL, paidModelsEnabled: hasActivePaidModelSubscription() });
   } catch {
@@ -95,8 +96,9 @@ export async function PUT(request: Request): Promise<Response> {
   }
 
   try {
-    const saved = await withDatabaseTransaction((client) =>
-      setUserModelPreference(client, {
+    const saved = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: auth.identity.userSubject },
+      (client) => setUserModelPreference(client, {
         userSubject: auth.identity.userSubject,
         modelId: modelId as AgentModelId,
       }),

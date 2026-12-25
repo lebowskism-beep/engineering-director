@@ -1,6 +1,6 @@
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../src/db/transaction";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../src/web/tenant-context";
+import { withAuthenticatedTenantTransaction } from "../../../../src/db/tenant-transaction";
+import { TenantSelectionError } from "../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 
@@ -50,12 +50,9 @@ export async function DELETE(
   }
 
   try {
-    const result = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client,
-        identity.userSubject,
-        request.headers.get(TENANT_HEADER),
-      );
+    const result = await withAuthenticatedTenantTransaction(
+      { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER) },
+      async (client, membership) => {
       if (membership.role !== "owner" && membership.role !== "admin") {
         return { kind: "forbidden" as const };
       }

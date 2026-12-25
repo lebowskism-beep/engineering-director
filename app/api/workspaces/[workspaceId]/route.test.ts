@@ -2,19 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
-  resolveActiveTenantForUser: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withAuthenticatedTenantTransaction: vi.fn(),
+  membership: { tenantId, userSubject, role: "owner" as const },
   query: vi.fn(),
 }));
 
 vi.mock("../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
-vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+vi.mock("../../../../src/db/tenant-transaction", () => ({
+  withAuthenticatedTenantTransaction: mocks.withAuthenticatedTenantTransaction,
 }));
 vi.mock("../../../../src/web/tenant-context", () => ({
-  resolveActiveTenantForUser: mocks.resolveActiveTenantForUser,
   TenantSelectionError: class TenantSelectionError extends Error {
     code: string;
     constructor(code: string, message: string) {
@@ -45,7 +44,7 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.resolveActiveTenantForUser.mockResolvedValue({ tenantId, userSubject, role: "owner" });
+    mocks.membership = { tenantId, userSubject, role: "owner" };
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql.includes("SELECT workspace.status")) {
         return { rows: [{ status: "active", repositoryUrl: "https://github.com/acme/project", activeOperationId: null }], rowCount: 1 };
@@ -55,8 +54,8 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
       }
       return { rows: [{ id: workspaceId }], rowCount: 1 };
     });
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => Promise<unknown>) =>
-      work({ query: mocks.query }),
+    mocks.withAuthenticatedTenantTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, membership: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }, mocks.membership),
     );
   });
 
@@ -83,7 +82,7 @@ describe("DELETE /api/workspaces/[workspaceId]", () => {
   });
 
   it("restricts deletion to owners and admins", async () => {
-    mocks.resolveActiveTenantForUser.mockResolvedValue({ tenantId, userSubject, role: "member" });
+    mocks.membership = { tenantId, userSubject, role: "member" };
     const response = await DELETE(makeRequest({ origin }), { params: Promise.resolve({ workspaceId }) });
     expect(response.status).toBe(403);
     expect(mocks.query).not.toHaveBeenCalled();

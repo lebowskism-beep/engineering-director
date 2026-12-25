@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   getUserModelPreference: vi.fn(),
   setUserModelPreference: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withDatabaseTransactionContext: vi.fn(),
 }));
 
 vi.mock("../../../../src/auth/neon-managed-auth", () => ({
@@ -15,7 +15,7 @@ vi.mock("../../../../src/db/model-preferences", () => ({
   setUserModelPreference: mocks.setUserModelPreference,
 }));
 vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
 
 import { GET, PUT } from "./route";
@@ -44,7 +44,7 @@ describe("model preference API cache policy", () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.getUserModelPreference.mockResolvedValue("openai/gpt-5.4-mini");
     mocks.setUserModelPreference.mockResolvedValue("openai/gpt-5.5");
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: object) => Promise<unknown>) =>
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: object) => Promise<unknown>) =>
       work({}),
     );
   });
@@ -66,7 +66,7 @@ describe("model preference API cache policy", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Paid models are locked until an active subscription is verified.",
     });
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 
@@ -90,7 +90,7 @@ describe("model preference API cache policy", () => {
     const response = await PUT(streamed);
     expect(response.status).toBe(413);
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 
