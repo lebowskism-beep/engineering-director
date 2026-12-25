@@ -6,6 +6,7 @@ export type QuotaDailyWindow = "rolling-24h" | "utc-calendar-day" | "america-los
 export interface ProviderQuotaPolicy {
   providerId: "groq" | "gemini" | "nvidia-nim" | "cloudflare";
   modelId: string;
+  quotaScope: "model" | "provider";
   requestsPerMinute?: number;
   requestsPerDay?: number;
   tokensPerMinute?: number;
@@ -52,7 +53,7 @@ export async function reserveProviderQuota(
   await withDatabaseTransaction(async (client) => {
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [`engineering-director:provider-quota:${policy.providerId}:${policy.modelId}`],
+      [`engineering-director:provider-quota:${policy.providerId}:${policy.quotaScope === "model" ? policy.modelId : "provider-account"}`],
     );
     const duplicate = await client.query(
       `SELECT status FROM app.provider_quota_reservations
@@ -77,9 +78,9 @@ export async function reserveProviderQuota(
          coalesce(sum(estimated_tokens), 0)::integer AS tpd,
          coalesce(sum(estimated_neurons), 0)::integer AS npd
        FROM app.provider_quota_reservations
-       WHERE provider_id = $1 AND model_id = $2
+       WHERE provider_id = $1 AND ($2::text IS NULL OR model_id = $2)
          AND reserved_at >= ${dailyWindowSql}`,
-      [policy.providerId, policy.modelId],
+      [policy.providerId, policy.quotaScope === "model" ? policy.modelId : null],
     );
     const usage = usageResult.rows[0] as { rpm: number; rpd: number; tpm: number; tpd: number; npd: number } | undefined;
     if (!usage) throw new Error("Provider quota usage could not be verified; inference is blocked.");
