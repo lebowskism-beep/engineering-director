@@ -27,6 +27,18 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
+      AND column_name = 'requests_reset_at'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'app' AND table_name = 'provider_quota_reservations'
+      AND column_name = 'tokens_reset_at'
+  ) THEN
+    RAISE EXCEPTION 'Groq reset-header checkpoint columns were not created';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM pg_indexes
     WHERE schemaname = 'app' AND indexname = 'provider_quota_reservations_window_idx'
   ) OR NOT EXISTS (
@@ -76,7 +88,10 @@ BEGIN
   SELECT app.update_provider_quota_reservation(request_id, 'submitted', NULL) INTO updated;
   IF updated IS NOT TRUE THEN RAISE EXCEPTION 'Groq submitted checkpoint was not recorded'; END IF;
 
-  SELECT app.update_provider_quota_reservation(request_id, 'response_received', 'ci-provider-request') INTO updated;
+  SELECT app.update_provider_quota_reservation(
+    request_id, 'response_received', 'ci-provider-request',
+    now() + interval '2 hours', now() + interval '5 seconds'
+  ) INTO updated;
   IF updated IS NOT TRUE THEN RAISE EXCEPTION 'Groq response checkpoint was not recorded'; END IF;
 
   BEGIN
@@ -100,6 +115,41 @@ BEGIN
   END;
 END;
 $reservation$;
+RESET ROLE;
+
+
+-- Groq daily requests and TPM windows use the reset durations returned by
+-- response headers. These seeded rows would exhaust rolling-24h/rolling-1m
+-- counters, but are outside the provider-reported current windows.
+RESET ROLE;
+SET ROLE ed_table_owner;
+INSERT INTO app.provider_quota_reservations (
+  id, provider_id, model_id, idempotency_key, estimated_tokens, estimated_neurons,
+  status, requests_reset_at, tokens_reset_at, reserved_at
+)
+SELECT
+  gen_random_uuid(), 'groq', 'qwen/qwen3.8-27b', lpad(to_hex(g), 64, '0'),
+  0, 0, 'response_received', now() + interval '2 hours',
+  now() + interval '5 seconds', now() - interval '23 hours'
+FROM generate_series(1, 100) AS g;
+INSERT INTO app.provider_quota_reservations (
+  id, provider_id, model_id, idempotency_key, estimated_tokens, estimated_neurons,
+  status, requests_reset_at, tokens_reset_at, reserved_at
+) VALUES (
+  gen_random_uuid(), 'groq', 'qwen/qwen3.8-27b', repeat('9', 64),
+  8000, 0, 'response_received', now() + interval '2 hours',
+  now() + interval '5 seconds', now() - interval '58 seconds'
+);
+RESET ROLE;
+SET ROLE ed_runtime_login;
+DO $header_windows$
+BEGIN
+  PERFORM * FROM app.reserve_provider_quota(
+    'groq', 'qwen/qwen3.8-27b', 'model', repeat('8', 64),
+    100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
+  );
+END;
+$header_windows$;
 RESET ROLE;
 
 -- Ten calls exhaust the per-model RPM budget; the eleventh is blocked before
