@@ -30,7 +30,8 @@ describe("OpenRouter free hosted agent model provider", () => {
   it("reads the provider-reported free quota and blocks inference at zero", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const quota = await readOpenRouterFreeQuota("quota-test-key", withQuota(fetch, 7));
-    expect(quota).toEqual({ used: 43, limit: 50, remaining: 7, resetAt: null });
+    expect(quota).toMatchObject({ used: 43, limit: 50, remaining: 7 });
+    expect(quota.resetAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$/);
 
     const selection = createOpenRouterAgentModelSelection(
       { OPENROUTER_API_KEY: "exhausted-test-key" },
