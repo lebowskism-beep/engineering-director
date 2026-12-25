@@ -49,6 +49,18 @@ describe("provider-neutral quota and request ledger", () => {
       .toEqual(["groq", "openai/gpt-oss-120b", idempotencyKey]);
   });
 
+  it("blocks a repeated task-step idempotency key before quota lookup or provider I/O", async () => {
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT status")) return { rows: [{ status: "ambiguous" }], rowCount: 1 };
+      if (sql.includes("SELECT count(*)")) return { rows: [{ rpm: 0, rpd: 0, tpm: 0, tpd: 0, npd: 0 }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    });
+    await expect(reserveProviderQuota({ policy, idempotencyKey: "a".repeat(64), estimatedTokens: 100 }))
+      .rejects.toThrow("already reserved or attempted");
+    expect(mocks.query).not.toHaveBeenCalledWith(expect.stringContaining("SELECT count(*)"), expect.anything());
+    expect(mocks.query).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO app.provider_quota_reservations"), expect.anything());
+  });
+
   it("uses a different independent ledger key for each model", async () => {
     await reserveProviderQuota({ policy, idempotencyKey: "b".repeat(64), estimatedTokens: 100 });
     await reserveProviderQuota({
@@ -90,7 +102,7 @@ describe("provider-neutral quota and request ledger", () => {
       work({ query: mocks.query }),
     );
     await reserveProviderQuota({
-      policy: { providerId: "cloudflare", modelId: "@cf/meta/llama-3.2-1b-instruct", neuronsPerDay: 10_000, dailyWindow: "utc-calendar-day" },
+      policy: { providerId: "cloudflare", modelId: "@cf/google/gemma-4-26b-a4b-it", neuronsPerDay: 10_000, dailyWindow: "utc-calendar-day" },
       idempotencyKey: "f".repeat(64),
       estimatedNeurons: 100,
     });
