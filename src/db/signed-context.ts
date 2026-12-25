@@ -107,7 +107,8 @@ function validateContext(context: DatabaseIdentityContext): void {
   if (
     !UUID_PATTERN.test(context.tenantId) ||
     (context.workspaceId !== undefined &&
-      !UUID_PATTERN.test(context.workspaceId))
+      !UUID_PATTERN.test(context.workspaceId)) ||
+    (context.purpose !== undefined && context.purpose !== "archive")
   ) {
     throw new Error("Database identity context is invalid.");
   }
@@ -138,6 +139,7 @@ export function signDatabaseIdentityContext(
     tenant: context.kind === "tenant" ? context.tenantId : null,
     workspace:
       context.kind === "tenant" ? context.workspaceId ?? null : null,
+    purpose: context.kind === "tenant" ? context.purpose ?? null : null,
     iat: String(nowSeconds),
     exp: String(nowSeconds + CONTEXT_LIFETIME_SECONDS),
     nonce: randomUUID(),

@@ -168,19 +168,11 @@ BEGIN
 
   context_kind := claims->>'kind';
   subject_value := claims->>'sub';
-  IF context_kind IN ('subject', 'bootstrap', 'tenant') THEN
-    IF subject_value IS NULL
-       OR length(subject_value) NOT BETWEEN 1 AND 255
-       OR subject_value ~ '[[:cntrl:]]'
-       OR claims->>'service' IS NOT NULL THEN
-      RETURN NULL;
-    END IF;
-  ELSIF context_kind = 'service' THEN
-    IF claims->>'service' IS DISTINCT FROM 'sprites-termination-reconciler'
-       OR subject_value IS DISTINCT FROM 'sprites-termination-reconciler' THEN
-      RETURN NULL;
-    END IF;
-  ELSE
+  IF context_kind NOT IN ('subject', 'bootstrap', 'tenant')
+     OR subject_value IS NULL
+     OR length(subject_value) NOT BETWEEN 1 AND 255
+     OR subject_value ~ '[[:cntrl:]]'
+     OR claims->>'service' IS NOT NULL THEN
     RETURN NULL;
   END IF;
 
@@ -191,11 +183,11 @@ BEGIN
          claims->>'workspace' IS NOT NULL
          AND claims->>'workspace' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
        )
-       OR claims->>'service' IS NOT NULL THEN
+       OR (claims->>'purpose' IS NOT NULL AND claims->>'purpose' <> 'archive') THEN
       RETURN NULL;
     END IF;
   ELSE
-    IF claims->>'tenant' IS NOT NULL OR claims->>'workspace' IS NOT NULL THEN
+    IF claims->>'tenant' IS NOT NULL OR claims->>'workspace' IS NOT NULL OR claims->>'purpose' IS NOT NULL THEN
       RETURN NULL;
     END IF;
   END IF;
@@ -306,7 +298,10 @@ BEGIN
   FROM app.workspaces AS workspace
   WHERE workspace.tenant_id = target_tenant
     AND workspace.id = target_workspace
-    AND workspace.status = 'active'
+    AND (
+      workspace.status = 'active'
+      OR (workspace.status = 'quarantined' AND claims->>'purpose' = 'archive')
+    )
   FOR SHARE;
   RETURN COALESCE(active_workspace, false);
 EXCEPTION WHEN OTHERS THEN

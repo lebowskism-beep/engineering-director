@@ -7,7 +7,8 @@ CREATE FUNCTION pg_temp.set_test_context(
   context_kind text,
   subject text,
   tenant uuid DEFAULT NULL,
-  workspace uuid DEFAULT NULL
+  workspace uuid DEFAULT NULL,
+  context_purpose text DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -30,6 +31,7 @@ BEGIN
     'sub', subject,
     'tenant', CASE WHEN tenant IS NULL THEN NULL ELSE tenant::text END,
     'workspace', CASE WHEN workspace IS NULL THEN NULL ELSE workspace::text END,
+    'purpose', context_purpose,
     'iat', issued_at::text,
     'exp', (issued_at + 180)::text,
     'nonce', gen_random_uuid()::text
@@ -146,6 +148,40 @@ BEGIN
   END IF;
 END;
 $assert_workspace_scope$;
+
+-- A quarantined workspace is hidden from ordinary workspace-scoped
+-- operations. Only the signed archive-purpose context can inspect its child
+-- data long enough to verify that archival is safe.
+UPDATE app.workspaces
+SET status = 'quarantined'
+WHERE tenant_id = '10000000-0000-4000-8000-000000000001'
+  AND id = '20000000-0000-4000-8000-000000000002';
+DO $assert_quarantined_denial$
+BEGIN
+  IF (SELECT count(*) FROM app.project_memory_records) <> 0 THEN
+    RAISE EXCEPTION 'ordinary workspace scope read quarantined workspace data';
+  END IF;
+END;
+$assert_quarantined_denial$;
+RESET ROLE;
+
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_test_context(
+  'tenant',
+  'ci-rls-user',
+  '10000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000002',
+  'archive'
+);
+RESET ROLE;
+SET ROLE ed_runtime_login;
+DO $assert_archive_scope$
+BEGIN
+  IF (SELECT count(*) FROM app.project_memory_records) <> 1 THEN
+    RAISE EXCEPTION 'archive-purpose context could not inspect quarantined workspace data';
+  END IF;
+END;
+$assert_archive_scope$;
 
 -- Archival remains possible for the authorized workspace, but removes access
 -- to its child data while preserving tenant-directory visibility.

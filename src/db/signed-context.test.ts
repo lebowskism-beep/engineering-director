@@ -74,6 +74,18 @@ describe("signDatabaseIdentityContext", () => {
     expect(claims.workspace).toBeNull();
   });
 
+  it("supports a narrowly typed archive-purpose workspace context", () => {
+    const signed = signDatabaseIdentityContext(
+      { kind: "tenant", userSubject: "subject-a", tenantId, workspaceId, purpose: "archive" },
+      { env, nowSeconds: 1_800_000_000 },
+    );
+    expect(JSON.parse(signed.payload).purpose).toBe("archive");
+    expect(() => signDatabaseIdentityContext(
+      { kind: "tenant", userSubject: "subject-a", tenantId, purpose: "admin" } as never,
+      { env, nowSeconds: 1_800_000_000 },
+    )).toThrow("Database identity context is invalid.");
+  });
+
   it("uses the active key while allowing an overlapping previous key in configuration", () => {
     const signed = signDatabaseIdentityContext(
       { kind: "subject", userSubject: "subject-a" },
