@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  FlatList,
   Image,
+  Keyboard,
   Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -82,8 +86,46 @@ function terminalColor(token: string): string {
   if (/^(https?:\/\/|\/)/.test(token)) return "#5FFFFF";
   return "";
 }
+function WorkingDots() {
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(progress, {
+        toValue: 3,
+        duration: 1200,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [progress]);
+
+  return (
+    <Text style={styles.workingDots}>
+      { [0, 1, 2].map((index) => (
+        <Animated.Text
+          key={index}
+          style={{
+            color: "#5FFF87",
+            opacity: progress.interpolate({
+              inputRange: [index, index + 0.5, index + 1],
+              outputRange: [0.12, 1, 0.12],
+              extrapolate: "clamp",
+            }),
+          }}
+        >.</Animated.Text>
+      )) }
+    </Text>
+  );
+}
+
 function renderTerminalText(value: string, role: ChatLine["role"]) {
   const baseColor = role === "user" ? "#5FD7FF" : role === "activity" ? "#FFD75F" : "#E8F1FF";
+  // Re-tokenizing a growing assistant response on every render is unbounded work.
+  // Keep long output plain; short messages retain terminal syntax coloring.
+  if (value.length > 2_048) return value;
   return value.split(TERMINAL_TOKEN).filter(Boolean).map((part, index) => (
     <Text key={index} style={{ color: terminalColor(part) || baseColor }}>{part}</Text>
   ));
@@ -118,6 +160,25 @@ function projectPendingInteractions(view: SessionView): Interaction[] {
   return openInteractions(view).filter((item) => item.request.kind !== "sign-in");
 }
 
+function eventIdentity(event: SessionStreamEvent): string | null {
+  const meta = eventRecord(event).meta;
+  if (typeof meta !== "object" || meta === null) return null;
+  const position = (meta as Record<string, unknown>).position;
+  if (typeof position !== "object" || position === null) return null;
+  const value = position as Record<string, unknown>;
+  if (typeof value.line !== "number" || typeof value.index !== "number") return null;
+  return `${value.line}:${value.index}`;
+}
+
+function snapshotEventIdentities(events: readonly SessionStreamEvent[]): Set<string> {
+  const identities = new Set<string>();
+  for (const event of events) {
+    const id = eventIdentity(event);
+    if (id) identities.add(id);
+  }
+  return identities;
+}
+
 function activityFor(event: SessionStreamEvent): string | null {
   const data = dataRecord(event);
   switch (event.type) {
@@ -150,9 +211,44 @@ function activityFor(event: SessionStreamEvent): string | null {
   }
 }
 
+function applyEventBatch(lines: ChatLine[], events: readonly SessionStreamEvent[]): ChatLine[] {
+  let result = lines;
+  let pendingPartId: string | null = null;
+  let pendingEvent: SessionStreamEvent | null = null;
+  let pendingDelta = "";
+
+  const flushDelta = () => {
+    if (!pendingEvent) return;
+    const combined = {
+      ...pendingEvent,
+      data: { ...dataRecord(pendingEvent), delta: pendingDelta },
+    } as SessionStreamEvent;
+    result = applyEvent(result, combined);
+    pendingEvent = null;
+    pendingPartId = null;
+    pendingDelta = "";
+  };
+
+  for (const event of events) {
+    const data = dataRecord(event);
+    if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
+      const partId = typeof data.partId === "string" ? data.partId : "reply";
+      if (pendingEvent && pendingPartId !== partId) flushDelta();
+      pendingEvent ??= event;
+      pendingPartId = partId;
+      pendingDelta += data.delta;
+      continue;
+    }
+    flushDelta();
+    result = applyEvent(result, event);
+  }
+  flushDelta();
+  return result;
+}
+
 function applyEvent(lines: ChatLine[], event: SessionStreamEvent): ChatLine[] {
   const data = dataRecord(event);
-  if (event.type === "content.delta" && typeof data.delta === "string") {
+  if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
     const partId = typeof data.partId === "string" ? data.partId : "reply";
     const id = `assistant:${partId}`;
     const existing = lines.find((line) => line.id === id);
@@ -201,8 +297,10 @@ export function AgentWorkspace(props: Props) {
   const pendingVoiceControllerRef = useRef<LiveVoiceController | null>(null);
   const pendingVoiceDelegationRef = useRef<string | null>(null);
   const transcriptWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const transcriptRef = useRef<ScrollViewInstance | null>(null);
+  const transcriptRef = useRef<FlatList<ChatLine> | null>(null);
   const followTranscriptRef = useRef(true);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const foregroundSnapshotInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -259,8 +357,17 @@ export function AgentWorkspace(props: Props) {
       let savedId: string | null = null;
       try {
         savedId = await props.storage.getItemAsync(activeSessionStorageKey);
-      } catch {
-        // Continue with a device-local draft transcript if the session pointer is unavailable.
+      } catch (caught) {
+        // A storage read failure is not equivalent to an empty store. Do not silently
+        // present a fresh conversation, which could cause the user to duplicate work.
+        if (active) {
+          setStatus("Unable to check your saved agent session.");
+          setError(caught instanceof Error
+            ? `Secure session storage could not be read: ${caught.message}`
+            : "Secure session storage could not be read. Your server-side session has not been deleted.");
+          setVoiceTranscriptReady(true);
+        }
+        return;
       }
       if (!active) return;
 
@@ -287,13 +394,15 @@ export function AgentWorkspace(props: Props) {
         const session = client.sessions.attach(savedId);
         const snapshot = await session.snapshot();
         if (!active) return;
+        const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+        seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
         const received = snapshot.events as unknown as ReceivedEvent[];
         viewRef.current = foldEvents(emptySessionView(), received);
         lifecycleRef.current = createInteractionLifecycle(received);
         setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
         setInteractions(projectPendingInteractions(viewRef.current));
         setSessionId(savedId);
-        setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+        setLines(applyEventBatch([], snapshotEvents));
         setStatus("Restored your saved agent session.");
       } catch {
         if (active) {
@@ -307,6 +416,41 @@ export function AgentWorkspace(props: Props) {
     void restore();
     return () => { active = false; };
   }, [activeSessionStorageKey, client, props.storage, props.tenantId, props.workspaceId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active" || (!busyRef.current && submittingInteractionId === null) || foregroundSnapshotInFlightRef.current) return;
+      foregroundSnapshotInFlightRef.current = true;
+      void (async () => {
+        try {
+          const snapshot = await client.sessions.attach(sessionId).snapshot();
+          if (!active) return;
+          const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+          seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
+          const received = snapshot.events as unknown as ReceivedEvent[];
+          viewRef.current = foldEvents(emptySessionView(), received);
+          lifecycleRef.current = createInteractionLifecycle(received);
+          setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+          setInteractions(projectPendingInteractions(viewRef.current));
+          setLines(applyEventBatch([], snapshotEvents));
+          setStatus(busyRef.current
+            ? "Conversation synchronized. The agent is still processing."
+            : "Conversation synchronized.");
+        } catch {
+          if (active) setError("The conversation could not be refreshed after returning to the app.");
+        } finally {
+          foregroundSnapshotInFlightRef.current = false;
+        }
+      })();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+      foregroundSnapshotInFlightRef.current = false;
+    };
+  }, [client, sessionId, submittingInteractionId]);
 
   useEffect(() => {
     if (!voiceTranscriptReady || !voiceTranscriptScope) return;
@@ -327,62 +471,152 @@ export function AgentWorkspace(props: Props) {
   }, []);
 
   const followTranscript = useCallback(() => {
-    if (followTranscriptRef.current) {
-      transcriptRef.current?.scrollToEnd({ animated: false });
-    }
+    if (!followTranscriptRef.current) return;
+    // Wait for FlatList to commit the new content and calculate its final
+    // viewport before scrolling. This also covers restored snapshots whose
+    // rows arrive after the first layout pass.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (followTranscriptRef.current) {
+          transcriptRef.current?.scrollToEnd({ animated: false });
+        }
+      });
+    });
   }, []);
 
+  useEffect(() => {
+    // Keyboard resizing changes the transcript viewport without changing its
+    // data. Re-apply bottom-follow after Android finishes the resize.
+    const show = Keyboard.addListener("keyboardDidShow", followTranscript);
+    const hide = Keyboard.addListener("keyboardDidHide", followTranscript);
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [followTranscript]);
+
+  useEffect(() => {
+    followTranscript();
+  }, [lines, followTranscript]);
+
   const consume = useCallback(async (
-    response: { stream(): AsyncIterable<SessionStreamEvent> },
+    response: { deliveryId: string; stream(): AsyncIterable<SessionStreamEvent> },
     onProgress?: (message: string) => void,
   ) => {
-    let replyText = "";
+    const replyChunks: string[] = [];
+    let completedReplyText: string | null = null;
     let interactionRequired = false;
     let interactionSettled = false;
     let turnSettled = false;
+    let deliverySettled = false;
+    const pendingEvents: SessionStreamEvent[] = [];
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushPending = () => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (pendingEvents.length === 0) return;
+      const batch = pendingEvents.splice(0, pendingEvents.length);
+      const freshBatch = batch.filter((event) => {
+        const id = eventIdentity(event);
+        if (!id) return true;
+        if (seenEventIdsRef.current.has(id)) return false;
+        seenEventIdsRef.current.add(id);
+        return true;
+      });
+      if (freshBatch.length === 0) return;
+
+      const receivedBatch = freshBatch as unknown as ReceivedEvent[];
+      viewRef.current = foldEvents(viewRef.current, receivedBatch);
+      let lifecycleChanged = false;
+      for (const event of freshBatch) {
+        const data = dataRecord(event);
+        const received = event as unknown as ReceivedEvent;
+        if (
+          event.type === "response.submitted" ||
+          event.type === "response.settled" ||
+          event.type === "interaction.opened" ||
+          event.type === "interaction.settled"
+        ) lifecycleChanged = true;
+        applyInteractionLifecycleEvent(received, lifecycleRef.current);
+
+        if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
+          replyChunks.push(data.delta);
+        }
+        if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
+          completedReplyText = data.value;
+        }
+        if (event.type === "interaction.opened") interactionRequired = true;
+        if (event.type === "interaction.settled") interactionSettled = true;
+        if (event.type === "turn.settled") turnSettled = true;
+        const progress = activityFor(event);
+        if (progress) onProgress?.(progress);
+
+        if (event.type === "interaction.opened") {
+          const request = data.request;
+          const kind = typeof request === "object" && request !== null
+            ? (request as Record<string, unknown>).kind
+            : undefined;
+          setStatus(kind === "sign-in"
+            ? "Sign-in required. Complete this connection in the web client."
+            : "Waiting for your decision.");
+        }
+        if (event.type === "response.submitted") {
+          setStatus("Response sent. Waiting for the agent service to confirm it.");
+        }
+        if (event.type === "interaction.settled") {
+          const outcome = data.outcome;
+          setStatus(typeof outcome === "string"
+            ? `Agent request settled: ${outcome}.`
+            : "Agent request settled.");
+        }
+        if (event.type === "turn.settled") {
+          setStatus("Turn ended. Confirming delivery state…");
+        }
+        if (event.type === "delivery.settled" && data.deliveryId === response.deliveryId) {
+          deliverySettled = true;
+          setStatus("Ready for your next instruction.");
+        }
+      }
+
+      setLines((current) => applyEventBatch(current, freshBatch));
+      if (lifecycleChanged) {
+        setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+        setInteractions(projectPendingInteractions(viewRef.current));
+      }
+    };
 
     for await (const event of response.stream()) {
-      const received = event as unknown as ReceivedEvent;
-      const data = dataRecord(event);
-      if (event.type === "content.delta" && typeof data.delta === "string") replyText += data.delta;
-      if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
-        replyText = data.value;
-      }
+      // Delivery-scoped terminal and interaction flags must survive a foreground
+      // snapshot that already folded the same event into the transcript.
       if (event.type === "interaction.opened") interactionRequired = true;
       if (event.type === "interaction.settled") interactionSettled = true;
       if (event.type === "turn.settled") turnSettled = true;
-      const progress = activityFor(event);
-      if (progress) onProgress?.(progress);
+      if (event.type === "delivery.settled" && dataRecord(event).deliveryId === response.deliveryId) {
+        deliverySettled = true;
+        setStatus("Ready for your next instruction.");
+      }
+      pendingEvents.push(event);
+      if (pendingEvents.length >= 8) {
+        flushPending();
+      } else if (flushTimer === null) {
+        // Preserve progressive rendering for low-volume streams while coalescing bursts.
+        flushTimer = setTimeout(flushPending, 50);
+      }
 
-      viewRef.current = foldEvents(viewRef.current, [received]);
-      applyInteractionLifecycleEvent(received, lifecycleRef.current);
-      setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
-      setInteractions(projectPendingInteractions(viewRef.current));
-      setLines((current) => applyEvent(current, event));
-      if (event.type === "turn.settled") setStatus("Ready for your next instruction.");
-      if (event.type === "interaction.opened") {
-        const request = data.request;
-        const kind = typeof request === "object" && request !== null
-          ? (request as Record<string, unknown>).kind
-          : undefined;
-        setStatus(kind === "sign-in"
-          ? "Sign-in required. Complete this connection in the web client."
-          : "Waiting for your decision.");
-      }
-      if (event.type === "response.submitted") {
-        setStatus("Response sent. Waiting for the agent service to confirm it.");
-      }
-      if (event.type === "interaction.settled") {
-        const outcome = data.outcome;
-        setStatus(typeof outcome === "string"
-          ? `Agent request settled: ${outcome}.`
-          : "Agent request settled.");
+      if (event.type === "turn.settled") flushPending();
+      if (event.type === "delivery.settled" && dataRecord(event).deliveryId === response.deliveryId) {
+        flushPending();
+        break;
       }
     }
 
-    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled };
+    flushPending();
+    const replyText = completedReplyText ?? replyChunks.join("");
+    return { replyText: replyText.trim(), interactionRequired, interactionSettled, turnSettled, deliverySettled };
   }, []);
-
   const sendMessage = useCallback(async (
     message: string,
     voiceDelegationId?: string,
@@ -446,6 +680,7 @@ export function AgentWorkspace(props: Props) {
         const created = await client.sessions.create({ message: agentMessage });
         session = created.session;
         response = created.delivery;
+        seenEventIdsRef.current = new Set();
         viewRef.current = emptySessionView();
         lifecycleRef.current = createInteractionLifecycle();
         setInteractions([]);
@@ -458,10 +693,46 @@ export function AgentWorkspace(props: Props) {
           .catch(() => {
             setError("The previous voice transcript draft could not be cleared from this device.");
           });
-        await props.storage.setItemAsync(activeSessionStorageKey, session.id);
+        try {
+          await props.storage.setItemAsync(activeSessionStorageKey, session.id);
+        } catch (caught) {
+          // Session creation already succeeded. Do not abandon its live delivery just
+          // because this device could not persist the pointer for a future restart.
+          setError(caught instanceof Error
+            ? `The agent session was created, but could not be saved on this device: ${caught.message}`
+            : "The agent session was created, but could not be saved on this device. Keep this screen open to continue.");
+        }
       }
       setStatus("Agent is working…");
       const result = await consume(response, onProgress);
+
+      // A stream can close normally without carrying turn.settled. Reconcile the
+      // authoritative session snapshot before leaving the UI in a working state.
+      // This also recovers any reply events that were missed by the live stream.
+      if (!result.turnSettled && session) {
+        setStatus("Response stream ended. Checking the saved session…");
+        try {
+          const snapshot = await session.snapshot();
+          const snapshotEvents = snapshot.events as unknown as SessionStreamEvent[];
+          seenEventIdsRef.current = snapshotEventIdentities(snapshotEvents);
+          const received = snapshot.events as unknown as ReceivedEvent[];
+          viewRef.current = foldEvents(emptySessionView(), received);
+          lifecycleRef.current = createInteractionLifecycle(received);
+          setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+          setInteractions(projectPendingInteractions(viewRef.current));
+          setLines(applyEventBatch([], snapshotEvents));
+          const confirmedSettled = snapshot.events.some((event) => event.type === "turn.settled");
+          setStatus(confirmedSettled
+            ? "Ready for your next instruction."
+            : "Response stream closed, but the agent's completion is unconfirmed.");
+        } catch (snapshotError) {
+          setStatus("Response stream closed. Could not confirm the agent's final state.");
+          setError(snapshotError instanceof Error
+            ? `The final session snapshot could not be loaded: ${snapshotError.message}`
+            : "The final session snapshot could not be loaded.");
+        }
+      }
+
       if (voiceDelegationId && result.interactionRequired) {
         pendingVoiceDelegationRef.current = voiceDelegationId;
       }
@@ -598,6 +869,7 @@ export function AgentWorkspace(props: Props) {
       pendingVoiceControllerRef.current = null;
       viewRef.current = emptySessionView();
       lifecycleRef.current = createInteractionLifecycle();
+      seenEventIdsRef.current = new Set();
       setAwaitingSettlementIds([]);
       setInteractions([]);
       setSessionId(null);
@@ -605,6 +877,8 @@ export function AgentWorkspace(props: Props) {
       setVoiceTranscriptScope("draft");
       setVoiceTranscriptReady(true);
       setLines([]);
+      setDraft("");
+      setScreenshots([]);
       setError(null);
       setStatus("New conversation ready. The previous server-side session remains available.");
     } catch {
@@ -612,11 +886,22 @@ export function AgentWorkspace(props: Props) {
     }
   }, [activeSessionStorageKey, busy, props.storage, props.tenantId, props.workspaceId, sessionId, submittingInteractionId, voiceActive, voiceTranscriptScope]);
 
+  const confirmClearChat = useCallback(() => {
+    Alert.alert(
+      "Clear this chat?",
+      "This clears the conversation from this device and starts a fresh chat. The previous server-side session is not deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Clear chat", style: "destructive", onPress: () => void newSession() },
+      ],
+    );
+  }, [newSession]);
+
   return (
     <View style={styles.panel}>
       <View style={styles.header}>
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>Engineering Director</Text>
+          <Text style={styles.title}>AutoDev</Text>
         </View>
         <View style={styles.headerActions}>
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null} onPress={() => void pickScreenshots()} style={styles.smallButton}>
@@ -625,35 +910,45 @@ export function AgentWorkspace(props: Props) {
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive} onPress={() => void newSession()} style={styles.smallButton}>
             <Text style={styles.smallButtonText}>New chat</Text>
           </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || !voiceTranscriptReady || voiceActive || (lines.length === 0 && !sessionId && screenshots.length === 0 && !draft)} onPress={confirmClearChat} style={styles.smallButton}>
+            <Text style={styles.smallButtonText}>Clear chat</Text>
+          </Pressable>
         </View>
       </View>
-      <Text style={styles.status}>{busy ? "● " : ""}{status}</Text>
+      {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
-      <ScrollView
+      <FlatList
         ref={transcriptRef}
         style={styles.transcript}
         contentContainerStyle={styles.transcriptContent}
+        data={lines}
+        keyExtractor={(line) => line.id}
+        initialNumToRender={16}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
         onContentSizeChange={followTranscript}
+        onLayout={followTranscript}
         onScroll={handleTranscriptScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
-      >
-        {lines.length === 0 ? (
+        ListEmptyComponent={(
           <Text style={styles.empty}>Describe what you want to build, inspect, or fix. The agent will work in the selected workspace.</Text>
-        ) : lines.map((line) => (
-          <View key={line.id} style={[
+        )}
+        renderItem={({ item: line }) => (
+          <View style={[
             styles.message,
             line.role === "user" ? styles.userMessage : null,
             line.role === "activity" ? styles.activityMessage : null,
           ]}>
             <Text style={[styles.messageRole, line.role === "user" ? styles.userRole : line.role === "activity" ? styles.activityRole : styles.assistantRole]}>
-              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ ENGINEERING DIRECTOR"}
+              {line.role === "user" ? "› YOU" : line.role === "activity" ? "• SYSTEM" : "◆ AUTODEV"}
             </Text>
             <Text style={[styles.messageText, line.role === "activity" && styles.activityText]}>{renderTerminalText(line.text, line.role)}</Text>
           </View>
-        ))}
-      </ScrollView>
+        )}
+      />
 
       {screenshots.length > 0 ? (
         <View style={styles.screenshotList}>
@@ -691,7 +986,7 @@ export function AgentWorkspace(props: Props) {
         />
         <View style={styles.composerActions}>
           <Pressable accessibilityRole="button" disabled={busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)} onPress={() => void send()} style={[styles.sendButton, (busy || submittingInteractionId !== null || (!draft.trim() && screenshots.length === 0)) && styles.disabled]}>
-            <Text style={styles.sendText}>{busy ? "Working…" : "Send"}</Text>
+            <Text style={styles.sendText}>{busy ? "Working" : "Send"}</Text>
           </Pressable>
           {busy ? (
             <Pressable accessibilityRole="button" disabled={!sessionId} onPress={() => void cancel()} style={[styles.cancelButton, !sessionId && styles.disabled]}>
@@ -797,6 +1092,7 @@ const styles = StyleSheet.create({
   messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
   activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
   status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
+  workingDots: { color: "#5FFF87", fontSize: 10, fontFamily: "monospace" },
   error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },

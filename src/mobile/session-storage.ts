@@ -10,7 +10,13 @@ function encodeScopePart(value: string, label: string): string {
   ) {
     throw new Error(`The mobile ${label} storage scope is invalid.`);
   }
-  return encodeURIComponent(value);
+
+  // Android Expo SecureStore keys are restricted to [A-Za-z0-9._-].
+  // Hex-encode UTF-8 bytes so arbitrary scope IDs remain reversible and
+  // cannot introduce separators or unsupported characters into the key.
+  return Array.from(new TextEncoder().encode(value), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 export function mobileSessionStorageKey(tenantId: string, workspaceId: string): string {
@@ -18,7 +24,7 @@ export function mobileSessionStorageKey(tenantId: string, workspaceId: string): 
     ACTIVE_SESSION_PREFIX,
     encodeScopePart(tenantId, "tenant"),
     encodeScopePart(workspaceId, "workspace"),
-  ].join(":");
+  ].join(".");
 }
 
 export function mobileVoiceTranscriptStorageKey(
@@ -31,5 +37,5 @@ export function mobileVoiceTranscriptStorageKey(
     encodeScopePart(tenantId, "tenant"),
     encodeScopePart(workspaceId, "workspace"),
     encodeScopePart(scope, "transcript"),
-  ].join(":");
+  ].join(".");
 }

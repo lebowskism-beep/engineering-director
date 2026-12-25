@@ -20,8 +20,21 @@ describe("native session storage isolation", () => {
     expect(mobileVoiceTranscriptStorageKey("tenant-a", "workspace-a", "session-1")).not.toBe(first);
   });
 
-  it("encodes scope values and rejects empty or control-character identifiers", () => {
-    expect(mobileSessionStorageKey("tenant:a", "workspace/a")).toContain("tenant%3Aa");
+  it("uses only Android SecureStore-compatible key characters", () => {
+    const keys = [
+      mobileSessionStorageKey("tenant:a", "workspace/a"),
+      mobileVoiceTranscriptStorageKey("tenant:a", "workspace/a", "draft/session"),
+    ];
+    for (const key of keys) {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      expect(key).not.toContain(":");
+      expect(key).not.toContain("%");
+    }
+  });
+
+  it("encodes scope values without collisions and rejects invalid identifiers", () => {
+    expect(mobileSessionStorageKey("tenant:a", "workspace/a"))
+      .not.toBe(mobileSessionStorageKey("tenant", "a.workspace/a"));
     expect(() => mobileSessionStorageKey("", "workspace")).toThrow("tenant");
     expect(() => mobileVoiceTranscriptStorageKey("tenant", "workspace", "bad\nkey")).toThrow("transcript");
   });
