@@ -81,7 +81,7 @@ BEGIN
   SELECT request_key INTO request_id
   FROM app.reserve_provider_quota(
     'groq', 'openai/gpt-oss-120b', 'model', repeat('a', 64),
-    100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+    100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
   );
   IF request_id IS NULL THEN RAISE EXCEPTION 'Groq quota reservation returned no request ID'; END IF;
 
@@ -97,7 +97,7 @@ BEGIN
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
       'groq', 'openai/gpt-oss-120b', 'model', repeat('a', 64),
-      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+      100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'duplicate idempotency key was accepted';
   EXCEPTION WHEN raise_exception THEN
@@ -107,7 +107,7 @@ BEGIN
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
       'groq', 'openai/gpt-oss-20b', 'model', repeat('b', 64),
-      100, 0, 11, 100, 8000, 200000, NULL, 'rolling-24h'
+      100, 0, 11, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'Groq RPM limit above the reviewed free ceiling was accepted';
   EXCEPTION WHEN raise_exception THEN
@@ -162,13 +162,13 @@ BEGIN
   FOR i IN 1..10 LOOP
     PERFORM * FROM app.reserve_provider_quota(
       'groq', 'openai/gpt-oss-20b', 'model', lpad(to_hex(i), 64, '0'),
-      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+      100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
   END LOOP;
   BEGIN
     PERFORM * FROM app.reserve_provider_quota(
       'groq', 'openai/gpt-oss-20b', 'model', repeat('c', 64),
-      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+      100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
     );
     RAISE EXCEPTION 'Groq 11th request exceeded the RPM budget without a hard stop';
   EXCEPTION WHEN raise_exception THEN
@@ -178,7 +178,7 @@ BEGIN
   -- The same provider quota for GPT-OSS 120B remains independent.
   PERFORM * FROM app.reserve_provider_quota(
     'groq', 'openai/gpt-oss-120b', 'model', repeat('d', 64),
-    100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+    100, 0, 10, 100, 8000, 200000, NULL, 'provider-header'
   );
 END;
 $rpm$;
