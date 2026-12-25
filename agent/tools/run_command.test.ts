@@ -6,8 +6,12 @@ const mocks = vi.hoisted(() => ({
   },
   environment: { name: "sprites-test-environment" },
   requireWorkspaceCaller: vi.fn(),
-  findWorkspaceAccess: vi.fn(),
-  withDatabaseTransaction: vi.fn(async (work: (client: any) => any) => work({})),
+  workspaceAccess: { status: "active", role: "member" },
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+  withAuthenticatedWorkspaceTransaction: vi.fn(
+    async (_scope: unknown, work: (client: unknown, access: { status: string; role: string }) => unknown) =>
+      work({}, mocks.workspaceAccess),
+  ),
 }));
 
 vi.mock("eve/tools", () => ({
@@ -19,11 +23,9 @@ vi.mock("../sandbox.js", () => ({
 vi.mock("../../src/auth/tenant-caller.js", () => ({
   requireWorkspaceCaller: mocks.requireWorkspaceCaller,
 }));
-vi.mock("../../src/db/workspaces.js", () => ({
-  findWorkspaceAccess: mocks.findWorkspaceAccess,
-}));
-vi.mock("../../src/db/transaction.js", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+vi.mock("../../src/db/workspace-transaction.js", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: mocks.WorkspaceAccessError,
 }));
 
 import runCommandTool from "./run_command.js";
@@ -79,10 +81,8 @@ describe("run_command", () => {
       userSubject: "managed-auth-subject-a",
       tenantRole: "member",
     });
-    mocks.findWorkspaceAccess.mockResolvedValue({
-      status: "active",
-      role: "member",
-    });
+    mocks.workspaceAccess.status = "active";
+    mocks.workspaceAccess.role = "member";
   });
 
   afterEach(() => {
@@ -114,23 +114,27 @@ describe("run_command", () => {
   });
 
   it("blocks viewer-role members using the current database membership before opening the sandbox", async () => {
-    mocks.findWorkspaceAccess.mockResolvedValue({ status: "active", role: "viewer" });
+    mocks.workspaceAccess.role = "viewer";
     const ctx = context();
 
     await expect(definition.execute({ command: "touch protected.txt" }, ctx))
       .rejects.toThrow("write access");
-    expect(mocks.findWorkspaceAccess).toHaveBeenCalledWith(
-      expect.anything(),
-      "10000000-0000-4000-8000-000000000001",
-      "20000000-0000-4000-8000-000000000002",
-      "managed-auth-subject-a",
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      {
+        userSubject: "managed-auth-subject-a",
+        tenantId: "10000000-0000-4000-8000-000000000001",
+        workspaceId: "20000000-0000-4000-8000-000000000002",
+      },
+      expect.any(Function),
     );
     expect(ctx.getSandbox).not.toHaveBeenCalled();
     expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
   });
 
   it("blocks revoked or inactive workspace membership before provider access", async () => {
-    mocks.findWorkspaceAccess.mockResolvedValue(null);
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValueOnce(
+      new mocks.WorkspaceAccessError(),
+    );
     const ctx = context();
 
     await expect(definition.execute({ command: "touch protected.txt" }, ctx))
@@ -146,6 +150,14 @@ describe("run_command", () => {
       workingDirectory: "/home/sprite/workspace/project",
     }, ctx);
 
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      {
+        userSubject: "managed-auth-subject-a",
+        tenantId: "10000000-0000-4000-8000-000000000001",
+        workspaceId: "20000000-0000-4000-8000-000000000002",
+      },
+      expect.any(Function),
+    );
     expect(mocks.sandbox.runDurable).toHaveBeenCalledWith({
       callId: "eve-call-command-42",
       command: "npm test",
