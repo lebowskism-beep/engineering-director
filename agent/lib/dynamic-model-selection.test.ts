@@ -37,16 +37,15 @@ describe("hosted and paid model routing", () => {
       .rejects.toThrow("durable Eve turn ID");
     expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
-  it("retires stale Nemotron preferences and defaults to Groq Qwen 3.8", async () => {
+  it("does not silently replace a stale model preference with a default", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
     vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
     vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
-    const selection = await resolveAgentModelSelection({
+    await expect(resolveAgentModelSelection({
       session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } }, current: { principalType: "user", principalId: "owner-123" } } },
       turn: { id: "turn-12345678" },
-    });
-    expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith("qwen/qwen3.8-27b", "turn-12345678");
-    expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
+    })).rejects.toThrow("explicit model selection; no model is the default");
+    expect(mocks.createGroqAgentModelSelection).not.toHaveBeenCalled();
   });
   it("selects the provider pool by task tier and authenticated internal-owner context", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
