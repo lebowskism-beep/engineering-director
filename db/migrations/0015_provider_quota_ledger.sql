@@ -100,7 +100,7 @@ BEGIN
 
   -- Database-enforced hard ceilings prevent a caller from raising free limits.
   IF p_provider_id = 'groq' THEN
-    IF p_model_id IS NULL OR p_model_id NOT IN ('openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b')
+    IF p_model_id IS NULL OR p_model_id NOT IN ('openai/gpt-oss-120b', 'qwen/qwen3.8-27b')
        OR p_quota_scope IS DISTINCT FROM 'model'
        OR p_requests_per_minute IS NULL OR p_requests_per_minute < 1 OR p_requests_per_minute > 10
        OR p_requests_per_day IS NULL OR p_requests_per_day < 1 OR p_requests_per_day > 100
@@ -127,8 +127,8 @@ BEGIN
       RAISE EXCEPTION 'Gemini quota policy exceeds reviewed free-tier ceilings';
     END IF;
   ELSIF p_provider_id = 'nvidia-nim' THEN
-    IF p_model_id IS DISTINCT FROM 'nvidia/nemotron-3.5-lightning-30b-a3b'
-       OR p_quota_scope IS DISTINCT FROM 'model'
+    IF p_model_id NOT IN ('moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3-ultra-550b-a55b')
+       OR p_quota_scope IS DISTINCT FROM 'provider'
        OR p_requests_per_minute IS NULL OR p_requests_per_minute < 1 OR p_requests_per_minute > 40
        OR p_requests_per_day IS NULL OR p_requests_per_day < 1 OR p_requests_per_day > 400
        OR p_tokens_per_minute IS NOT NULL
@@ -138,7 +138,7 @@ BEGIN
       RAISE EXCEPTION 'NVIDIA NIM quota policy exceeds internal evaluation self-caps';
     END IF;
   ELSIF p_provider_id = 'cloudflare' THEN
-    IF p_model_id IS DISTINCT FROM '@cf/google/gemma-4-26b-a4b-it'
+    IF p_model_id IS DISTINCT FROM '@cf/qwen/qwen3.8-27b'
        OR p_quota_scope IS DISTINCT FROM 'provider'
        OR p_requests_per_minute IS NOT NULL
        OR p_requests_per_day IS NOT NULL
