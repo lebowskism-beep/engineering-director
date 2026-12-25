@@ -8,6 +8,7 @@ export type DatabaseIdentityContext =
       userSubject: string;
       tenantId: string;
       workspaceId?: string;
+      purpose?: "archive";
     }
 ;
 
