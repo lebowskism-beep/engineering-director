@@ -34,8 +34,7 @@ async function readTenantOptions(
      WHERE membership.user_subject = $1
        AND membership.status = 'active'
        AND tenant.status = 'active'
-     ORDER BY membership.created_at ASC, membership.tenant_id ASC
-     FOR SHARE OF membership, tenant`,
+     ORDER BY membership.created_at ASC, membership.tenant_id ASC`,
     [userSubject],
   );
 
