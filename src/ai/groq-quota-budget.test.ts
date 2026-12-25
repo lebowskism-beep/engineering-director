@@ -27,6 +27,7 @@ describe("Groq quota policy adapter", () => {
       policy: {
         providerId: "groq",
         modelId: "openai/gpt-oss-120b",
+        quotaScope: "model",
         requestsPerMinute: 10,
         requestsPerDay: 100,
         tokensPerMinute: 8_000,
