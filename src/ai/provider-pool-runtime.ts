@@ -39,18 +39,6 @@ export interface ProviderPoolModelSelection {
   fallbackIndex: number;
 }
 
-function geminiQuotaConfigured(environment: ProviderPoolEnvironment): boolean {
-  const values = [
-    environment.GEMINI_FLASH_LITE_RPD_CAP,
-    environment.GEMINI_FLASH_LITE_RPM_CAP,
-    environment.GEMINI_FLASH_LITE_TPM_CAP,
-    environment.GEMINI_FLASH_RPD_CAP,
-    environment.GEMINI_FLASH_RPM_CAP,
-    environment.GEMINI_FLASH_TPM_CAP,
-  ];
-  return values.every((value) => typeof value === "string" && /^\d+$/.test(value) && Number(value) > 0);
-}
-
 function candidate(
   provider: ProviderPoolId,
   modelId: string,
