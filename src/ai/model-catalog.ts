@@ -18,6 +18,13 @@ export const GROQ_SPECIALIZED_MODELS = [
 ] as const;
 
 export type GroqSpecializedModelId = (typeof GROQ_SPECIALIZED_MODELS)[number]["id"];
+
+export const PROVIDER_POOL_MODELS = [
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Google free tier)", provider: "Google Gemini", description: "Workhorse tier. Project-specific free quotas must be verified in AI Studio. Prompts and responses may be used to improve Google products; sensitive code is blocked." },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Google free tier)", provider: "Google Gemini", description: "Higher-reasoning tier. Free quota is limited and project-specific. Prompts and responses may be used to improve Google products; sensitive code is blocked." },
+  { id: "nvidia/nemotron-3.5-lightning-30b-a3b", label: "Nemotron 3.5 Lightning (NVIDIA NIM trial)", provider: "NVIDIA NIM", description: "Internal testing/evaluation only, not production-authorized. Self-capped at 40 RPM and 400 requests per rolling 24 hours. Inputs and outputs may be recorded to improve NVIDIA products; sensitive code is blocked." },
+  { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B A4B (Cloudflare Workers AI free)", provider: "Cloudflare Workers AI", description: "Small-task and tool-capable tier. 10,000 Neurons/day, reset at 00:00 UTC. Free-plan-only; fails closed at the cap. Zero data retention." },
+] as const;
 export type FreeAgentModelId = (typeof FREE_AGENT_MODELS)[number]["id"];
 export const AGENT_MODELS = [
   { id: "openai/gpt-5.4-mini", label: "GPT-5.4 Mini", provider: "OpenAI", billing: "paid-api", description: "Lower-cost default for everyday coding and iterative work." },
@@ -39,5 +46,5 @@ export function isFreeAgentModel(value: unknown): value is FreeAgentModelId {
   return typeof value === "string" && FREE_AGENT_MODEL_IDS.has(value);
 }
 export function getAgentModelLabel(value: string): string {
-  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
+  return FREE_AGENT_MODELS.find((model) => model.id === value)?.label ?? GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.label ?? PROVIDER_POOL_MODELS.find((model) => model.id === value)?.label ?? AGENT_MODELS.find((model) => model.id === value)?.label ?? "Unknown model";
 }
