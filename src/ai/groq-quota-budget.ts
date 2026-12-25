@@ -2,6 +2,7 @@ import {
   reserveProviderQuota,
   updateProviderQuotaReservation,
   type ProviderQuotaReservation,
+  type ProviderQuotaResponseMetadata,
 } from "./provider-quota-ledger.js";
 import type { FreeAgentModelId } from "./model-catalog.js";
 
@@ -36,7 +37,7 @@ export async function reserveGroqQuota(
 export async function markGroqQuotaReservation(
   requestKey: string,
   status: "submitted" | "response_received" | "ambiguous",
-  providerRequestId?: string,
+  metadata?: ProviderQuotaResponseMetadata,
 ): Promise<void> {
-  return updateProviderQuotaReservation(requestKey, status, providerRequestId);
+  return updateProviderQuotaReservation(requestKey, status, metadata);
 }
