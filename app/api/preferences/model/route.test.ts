@@ -56,6 +56,12 @@ describe("free model preference API", () => {
     await expect(response.json()).resolves.toMatchObject({ modelId: "qwen/qwen3.8-27b", billing: "free-only", models: [expect.objectContaining({ id: "qwen/qwen3.8-27b", provider: "Groq" })] });
   });
 
+  it("returns null rather than a default when the user has no model preference", async () => {
+    mocks.getUserModelPreference.mockResolvedValue(null);
+    const response = await GET(request("GET"));
+    await expect(response.json()).resolves.toMatchObject({ modelId: null, billing: "free-only" });
+  });
+
   it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {
     const response = await PUT(request("PUT", { body: JSON.stringify({ modelId: "qwen/qwen3.8-27b" }), headers: { "content-type": "application/json", authorization: "Bearer native-access-token" }, includeOrigin: false }));
     expect(response.status).toBe(200);
