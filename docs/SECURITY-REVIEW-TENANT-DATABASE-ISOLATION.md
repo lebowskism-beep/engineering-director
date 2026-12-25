@@ -481,3 +481,26 @@ The PR's `.github/workflows/ci.yml` starts the disposable PostgreSQL 17 service 
 Consequently, the successful migration run in Platform CI proves that the SQL executes in a superuser-owned disposable database and that the later RLS tests pass under the test setup. It does **not** prove that migration 0014 can transfer ownership when executed by the intended non-superuser Neon migration identity. The current CI test also does not reproduce the Neon managed-role privilege model.
 
 A required CI improvement is a second migration execution path using a non-superuser migration role with explicitly provisioned, production-equivalent privileges. It must fail if the migration relies on superuser bypass, and it must assert that temporary database/schema CREATE grants are absent from the restricted owner/runtime roles after completion. Keep the existing superuser-based schema bootstrap only where earlier migrations require it; do not label that run as the restricted-identity compatibility proof.
+
+
+## Follow-up: restricted migration ownership prerequisites verified in CI (2026-12-25)
+
+The source-level ownership-transfer blockers recorded above were corrected in migration 0014. The migration now grants temporary database-level and `app`-schema `CREATE` privileges to the relevant target owner roles before ownership transfers, revokes those temporary grants after the transfers, and asserts the final ownership and absence of retained database `CREATE` privileges.
+
+The new `scripts/test-restricted-tenant-migration.sh` runs the migration as an actual non-superuser `CREATEROLE` migration login in disposable PostgreSQL. It exercises both:
+- A fresh schema path.
+- A pre-existing `app_private` / `app_keys` schema path where those schemas are owned by another role.
+
+The test verifies the migration session's identity and restricted attributes, applies the migrations without superuser bypass, and checks the resulting ownership and privilege boundary. CI runs this restricted-identity test before the ordinary superuser-based migration/bootstrap path.
+
+**Exact candidate verification:** Platform CI [run 51739768516](https://github.com/lebowskism-beep/engineering-director/actions/runs/51739768516) passed on exact PR #35 head `1f09c877bb2105975771b50b1995dfeedf95b0a9`. All steps passed, including the restricted non-superuser migration test, migrations 0001–0014, signed-context and forced-RLS integration proof, typecheck, unit tests, application builds, self-hosted smoke tests, durable Postgres workflow evaluation, and process-restart recovery.
+
+The previous ownership-transfer blockers are therefore resolved for the tested disposable PostgreSQL 17 scenarios. This is **not** proof of Neon-managed-role compatibility: the test does not reproduce Neon-specific role inheritance, managed privileges, extension availability, or platform restrictions. The exact Preview catalog findings above remain the operative live-environment evidence. Preview and Production remain unchanged; no role, DDL, migration, key, credential, environment, or deployment operation is authorized by this CI result.
+
+### Application transaction propagation review
+
+A source review of the relevant API and agent call paths found the formerly unscoped workspace-operation transactions and corrected them to use `withAuthenticatedWorkspaceTransaction`. Operation claim, lease renewal, completion, failure, workspace revision reads, and snapshot locking now establish the signed subject/tenant/workspace context. The snapshot lock reuses the wrapper's same-transaction verified membership result.
+
+The focused tests assert that the signed workspace scope is passed to the transaction boundary. The exact-head CI run above passed the unit tests and typecheck. Other reviewed protected paths use the tenant-, workspace-, or worker-scoped transaction runners; bootstrap and subject-owned paths use their explicit signed context types.
+
+This work retains the database execution boundary and existing application membership checks. It does not add product-facing user administration or expand the frozen FWRC scope. For this single-operator product, further end-user role or membership features remain out of scope unless a concrete product requirement is approved.
