@@ -35,6 +35,27 @@ describe("durable Groq quota reservations", () => {
     ]));
     const insert = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("INSERT INTO app.groq_quota_reservations"));
     expect(insert?.[1]).toEqual(expect.arrayContaining(["openai/gpt-oss-120b", 1_500]));
+    const usageQuery = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("SELECT count(*)"));
+    expect(usageQuery?.[1]).toEqual(["openai/gpt-oss-120b"]);
+  });
+
+  it("keeps each Groq model's organization quota independent", async () => {
+    await reserveGroqQuota({ modelId: "openai/gpt-oss-120b", estimatedTokens: 100 });
+    const usageQuery = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("SELECT count(*)"));
+    expect(usageQuery?.[1]).toEqual(["openai/gpt-oss-120b"]);
+    vi.clearAllMocks();
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT count(*)")) {
+        return { rows: [{ rpm: 0, rpd: 0, tpm: 0, tpd: 0 }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: { query: typeof mocks.query }) => Promise<unknown>) =>
+      work({ query: mocks.query }),
+    );
+    await reserveGroqQuota({ modelId: "openai/gpt-oss-20b", estimatedTokens: 100 });
+    const otherModelQuery = mocks.query.mock.calls.find((call: unknown[]) => String(call[0]).includes("SELECT count(*)"));
+    expect(otherModelQuery?.[1]).toEqual(["openai/gpt-oss-20b"]);
   });
 
   it("hard-stops at the requests-per-minute limit before inserting", async () => {
