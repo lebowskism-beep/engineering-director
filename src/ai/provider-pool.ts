@@ -34,8 +34,8 @@ export interface ProviderPoolSelection {
 
 const ROUTE_ORDER: Readonly<Record<AgentTaskTier, readonly ProviderPoolId[]>> = {
   reasoning: ["nvidia-nim", "gemini", "groq", "cloudflare"],
-  workhorse: ["gemini", "groq", "cloudflare", "nvidia-nim"],
-  compact: ["groq", "gemini", "cloudflare", "nvidia-nim"],
+  workhorse: ["gemini", "nvidia-nim", "groq", "cloudflare"],
+  compact: ["groq", "cloudflare", "gemini", "nvidia-nim"],
   small: ["cloudflare", "groq", "gemini", "nvidia-nim"],
 };
 
@@ -58,13 +58,11 @@ export function selectProviderPoolRoute(
   const ordered = ROUTE_ORDER[request.tier];
   for (let index = 0; index < ordered.length; index += 1) {
     const provider = ordered[index]!;
-    const candidate = request.candidates.find((item) => item.provider === provider);
-    if (!candidate || candidate.availability !== "ready") continue;
-    if (request.requiresToolCalling && candidate.supportsToolCalling !== true) continue;
-    if (candidate.internalEvaluationOnly && (
-      !request.isAuthorizedInternalOwner || !request.singleOwnerInternalDeployment
-    )) continue;
-    if ((candidate.provider === "gemini" || candidate.provider === "nvidia-nim") && request.dataClassification === "sensitive") continue;
+    const candidate = request.candidates.find((item) => item.provider === provider && item.availability === "ready" &&
+      (!request.requiresToolCalling || item.supportsToolCalling === true) &&
+      (!item.internalEvaluationOnly || (request.isAuthorizedInternalOwner && request.singleOwnerInternalDeployment)) &&
+      (!((item.provider === "gemini" || item.provider === "nvidia-nim") && request.dataClassification === "sensitive")));
+    if (!candidate) continue;
     return {
       provider,
       modelId: candidate.modelId,
