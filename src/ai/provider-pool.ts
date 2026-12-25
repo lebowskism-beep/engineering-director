@@ -38,7 +38,7 @@ const ROUTE_ORDER: Readonly<Record<AgentTaskTier, readonly ProviderPoolId[]>> = 
 };
 
 const PROVIDER_DISCLOSURES: Readonly<Record<ProviderPoolId, string>> = {
-  "nvidia-nim": "NVIDIA NIM free developer endpoint: internal testing/evaluation only. Trial service; not production-authorized. Inputs and outputs may be recorded to improve NVIDIA products.",
+  "nvidia-nim": "NVIDIA NIM free developer endpoint: internal testing/evaluation only. Trial service; not production-authorized. Inputs and outputs may be recorded to improve NVIDIA products. Do not send confidential source code.",
   gemini: "Google Gemini API free tier: prompts and responses may be used to improve Google products. Do not route sensitive source code, credentials, or confidential data.",
   groq: "Groq free API plan: organization-level per-model limits apply. Bounded sessions only; no paid fallback.",
   cloudflare: "Cloudflare Workers AI free allocation: 10,000 Neurons/day, resets 00:00 UTC. Requests fail at the free allocation ceiling; paid overage is not enabled.",
@@ -61,7 +61,7 @@ export function selectProviderPoolRoute(
     if (candidate.internalEvaluationOnly && (
       !request.isAuthorizedInternalOwner || !request.singleOwnerInternalDeployment
     )) continue;
-    if (candidate.provider === "gemini" && request.dataClassification === "sensitive") continue;
+    if ((candidate.provider === "gemini" || candidate.provider === "nvidia-nim") && request.dataClassification === "sensitive") continue;
     return {
       provider,
       modelId: candidate.modelId,
