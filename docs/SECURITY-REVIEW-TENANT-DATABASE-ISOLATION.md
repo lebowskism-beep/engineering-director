@@ -407,3 +407,22 @@ Platform CI [run 51713090917](https://github.com/lebowskism-beep/engineering-dir
 Disposable PostgreSQL success does not prove the Neon-specific role and key boundary. The existing Preview blocker remains unchanged: the current `engineering_director` login and its `neon_superuser` membership must not be used as the application runtime; separate restricted roles, actual Neon ownership and privilege behavior, key provisioning, and runtime configuration still require independent verification. Preview was previously at migration 0011, so migrations 0012 and 0013 must precede 0014.
 
 Do not apply these migrations, change Neon roles, seed keys, set Preview environment variables, enable the worker, or deploy until the Neon-specific boundary has been verified and the user explicitly authorizes the rollout. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed for PR #35. PR #31 remains open, draft, and unmerged; PR #35 is also open and draft, stacked on PR #31.
+
+
+## Exact Neon Preview catalog verification (2026-12-25, read-only)
+
+A follow-up read-only inspection was executed against Neon project `still-sun-84911556`, branch `br-soft-lab-bo3vkdfp` (`preview/feat/android-native-client-final`), database `neondb`. The catalog query completed at `2026-12-25T06:09:53.226Z`, using the existing `engineering_director` database connection. No application rows or secret values were queried.
+
+Observed results:
+
+- Migration ledger contains exactly `0001` through `0011`. Migrations `0012_durable_task_activity_events` and `0013_unverified_worker_actor_attribution` are absent. The repository candidate contains both migrations before `0014_signed_tenant_rls_boundary`; they must be applied in that order if a future rollout is approved.
+- The `app` schema contains 29 ordinary/partitioned application tables. All 29 are owned by `engineering_director`.
+- RLS is disabled on all 29 tables; FORCE RLS is disabled on all 29. The `app` schema has zero policies in `pg_policies`.
+- `engineering_director` is a LOGIN role with `CREATEDB`, `CREATEROLE`, and `BYPASSRLS` set. The role is a member of `neon_superuser`; that role also has `BYPASSRLS`. The inspection did not find any of the candidate roles `ed_runtime`, `ed_runtime_login`, `ed_worker_runtime`, `ed_worker_login`, `ed_table_owner`, `ed_context_verifier`, `ed_context_key_owner`, or `ed_function_owner`.
+- `app_keys.context_signing_keys` does not exist.
+- Three application SECURITY DEFINER functions exist: `prune_expired_sprites_exec_output_chunks`, `release_sprites_exec_output_bytes`, and `reserve_sprites_exec_output_bytes`. All are owned by `engineering_director` and have `search_path=app, pg_temp`, not the candidate's restricted owner and pinned search path.
+- The database connection reported `current_user=engineering_director` and PostgreSQL `17.12`.
+
+This independently reconfirms the Preview blocker. It is stronger evidence than a migration-ledger-only check: the actual role attributes, role membership, table ownership, RLS flags, policies, key-table absence, and SECURITY DEFINER metadata all fail the candidate's required boundary. Do not apply 0012, 0013, or 0014, create roles, transfer ownership, enable RLS, seed keys, or change application credentials based on this inspection. The current Preview remains unchanged.
+
+The next permitted work is isolated compatibility testing and planning. Any Preview DDL, role/ownership change, key provisioning, environment change, migration, or deployment still requires explicit user authorization. This inspection does not establish Production state.
