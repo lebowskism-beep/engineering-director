@@ -132,8 +132,8 @@ export function createProviderPoolModelSelection(
     // No provider is permitted to receive sensitive inputs until exact free-tier
     // data-use terms have been reviewed and admitted into this allowlist.
     allowedDataClasses: item.provider === "cloudflare"
-      ? ["public-synthetic", "private-code"]
-      : ["public-synthetic"],
+      ? (["public-synthetic", "private-code"] as const)
+      : (["public-synthetic"] as const),
     supportsToolCalling: item.supportsToolCalling === true,
     supportsStructuredOutput: true,
     supportsStreaming: true,
