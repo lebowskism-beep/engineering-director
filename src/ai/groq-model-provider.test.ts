@@ -100,7 +100,7 @@ describe("Groq free hosted agent model provider", () => {
       },
     );
     const reserve = vi.fn(async () => ({ requestKey: "00000000-0000-4000-8000-000000000001", estimatedTokens: 64 }));
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch, reserve);
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key" }, fetch, reserve, vi.fn(async () => undefined));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
 
     const result = await generateText({
