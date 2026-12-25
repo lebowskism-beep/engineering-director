@@ -4,8 +4,12 @@ import { AGENT_MODELS, DEFAULT_AGENT_MODEL, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QU
 describe("agent model catalog", () => {
   it("exposes reviewed general-purpose Groq free models with quota metadata", () => {
     expect(isSupportedAgentModel(DEFAULT_AGENT_MODEL)).toBe(true);
+    expect(isSupportedAgentModel("openai/gpt-oss-120b")).toBe(true);
+    expect(isFreeAgentModel("openai/gpt-oss-120b")).toBe(false);
     expect(DEFAULT_AGENT_MODEL).toBe("qwen/qwen3.8-27b");
-    expect(FREE_AGENT_MODELS.map((model) => model.id)).toEqual(["openai/gpt-oss-120b", "qwen/qwen3.8-27b"]);
+    expect(FREE_AGENT_MODELS.map((model) => model.id)).toEqual(["qwen/qwen3.8-27b"]);
+    expect(getAgentModelLabel("openai/gpt-oss-120b")).toContain("fallback only");
+    expect(getAgentModelDisclosure("openai/gpt-oss-120b")).toContain("Secondary fallback only");
     expect(FREE_AGENT_MODELS.every((model) => model.provider === "Groq" && model.billing === "free-api" && model.operatingMode === "bounded-sessions")).toBe(true);
     expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);
     expect(GROQ_FREE_PLAN_QUOTA).toEqual({ requestsPerMinute: 10, requestsPerDay: 100, tokensPerMinute: 8_000, tokensPerDay: 200_000 });
