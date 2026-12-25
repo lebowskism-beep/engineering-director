@@ -1,5 +1,6 @@
 import {
   DEFAULT_AGENT_MODEL,
+  NEMOTRON_AGENT_MODEL_ID,
   isFreeAgentModel,
 } from "../../src/ai/model-catalog.js";
 import {
@@ -8,6 +9,7 @@ import {
 } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
+import { createNemotronAgentModelSelection } from "../../src/ai/nemotron-model-provider.js";
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
@@ -45,7 +47,9 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
     return createVerifiedLocalAgentModelSelection();
   }
   if (routingMode === "groq") {
-    return createGroqAgentModelSelection();
+    return modelId === NEMOTRON_AGENT_MODEL_ID
+      ? createNemotronAgentModelSelection()
+      : createGroqAgentModelSelection();
   }
 
   // Metered hosted routes remain blocked until trusted subscription
