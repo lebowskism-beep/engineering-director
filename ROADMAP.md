@@ -12,6 +12,10 @@ This section supersedes older aspirational and historical checklist entries belo
 - The normal operating path must remain free. Paid hosting, providers, model usage, or resource tiers may be documented as optional upgrades only. No paid usage or provisioning without explicit approval for that specific cost.
 - Preview/staging deployment is authorized by the user only when release gates pass and the current free-tier quota/usage balance is verified. Production deployment remains gated on full release acceptance and a verified rollback path. No paid upgrades, overages, billing changes, or paid provisioning without separate approval.
 
+## Post-FWRC platform evolution
+
+After the FWRC is formally accepted, use `docs/POST-FWRC-PLATFORM-EVOLUTION.md` as the strategic architecture and sequencing plan. This is a post-release roadmap, not an expansion of the current release cutline. Do not pull its work into FWRC unless a release-critical defect requires it.
+
 ## Core release acceptance gates
 - [ ] Platform and Android CI pass on the final release candidate; archive and verify the Android debug/release build output appropriate to the current authorization.
 - [ ] Complete browser and Android authentication, token refresh/expiry, tenant/workspace selection, Eve session creation/resume, approval interactions, streaming, and sign-out verification. Clearly distinguish automated CI from physical-device and live-service verification.
