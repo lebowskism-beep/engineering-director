@@ -74,6 +74,20 @@ describe("hosted and paid model routing", () => {
     expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
 
+  it("routes specialist model preferences to the reasoning tier", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    await resolveAgentModelSelection({
+      session: { auth: { current: { principalType: "user", principalId: "owner-123" } } },
+      turn: { id: "turn-12345678", input: "Review the implementation." },
+    }, "nvidia/nemotron-3-ultra-550b-a55b");
+    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith(expect.objectContaining({
+      tier: "reasoning",
+      preferredNvidiaModelId: "nvidia/nemotron-3-ultra-550b-a55b",
+    }));
+  });
+
   it("defaults provider-pool data classification to sensitive for the authenticated owner", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
