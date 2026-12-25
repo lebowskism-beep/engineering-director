@@ -50,7 +50,7 @@ describe("authenticated workspace transaction", () => {
   it("starts subject-scoped, checks live membership, then promotes in the same transaction", async () => {
     const h = harness({ role: "member", status: "active" });
     await expect(h.withWorkspace(scope, h.work)).resolves.toBe("protected-result");
-    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "workspace-access-lookup", "context:tenant"]);
+    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "context:tenant", "workspace-access-lookup"]);
     expect(h.resolveTenant).toHaveBeenCalledWith(h.client, scope.userSubject, scope.tenantId);
     expect(h.lookup).toHaveBeenCalledWith(h.client, scope.tenantId, scope.workspaceId, scope.userSubject);
     expect(h.install).toHaveBeenCalledWith(h.client, {
@@ -71,15 +71,15 @@ describe("authenticated workspace transaction", () => {
     expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "workspace-access-lookup", "context:tenant"]);
   });
 
-  it("does not promote or execute protected work when membership is missing", async () => {
+  it("does not promote or execute protected work when tenant membership is missing", async () => {
     const h = harness(null);
     await expect(h.withWorkspace(scope, h.work)).rejects.toThrow("active workspace membership");
     expect(h.install).not.toHaveBeenCalled();
     expect(h.work).not.toHaveBeenCalled();
-    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup", "workspace-access-lookup"]);
+    expect(h.events).toEqual(["context:subject", "tenant-membership-lookup"]);
   });
 
-  it.each(["quarantined", "archived"])("rejects a %s workspace before protected work", async (status) => {
+  it.each(["quarantined", "archived"])("rejects a %s workspace after database scope promotion", async (status) => {
     const h = harness({ status });
     await expect(h.withWorkspace(scope, h.work)).rejects.toThrow("active workspace membership");
     expect(h.install).toHaveBeenCalledOnce();

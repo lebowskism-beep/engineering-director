@@ -65,6 +65,16 @@ export function createDatabaseWorkspaceTransactionRunner(
           scope.tenantId,
         );
         const tenantId = membership.tenantId;
+        // Promote before reading workspace rows. Under forced RLS, the
+        // database verifier validates the signed tenant/workspace claim and
+        // exposes only an active workspace to the lookup below.
+        await installIdentityContext(client, {
+          kind: "tenant",
+          userSubject: scope.userSubject,
+          tenantId,
+          workspaceId: scope.workspaceId,
+        });
+
         const access = await lookupWorkspaceAccess(
           client,
           tenantId,
@@ -75,12 +85,6 @@ export function createDatabaseWorkspaceTransactionRunner(
           throw new WorkspaceAccessError();
         }
 
-        await installIdentityContext(client, {
-          kind: "tenant",
-          userSubject: scope.userSubject,
-          tenantId,
-          workspaceId: scope.workspaceId,
-        });
         return work(client, access);
       },
       options,
