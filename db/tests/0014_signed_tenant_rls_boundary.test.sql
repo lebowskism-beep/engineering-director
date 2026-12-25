@@ -176,8 +176,7 @@ BEGIN
      OR has_table_privilege('ed_worker_login', 'app.sprites_exec_termination_outbox', 'INSERT')
      OR has_table_privilege('ed_worker_login', 'app.sprites_exec_termination_outbox', 'DELETE')
      OR has_table_privilege('ed_worker_login', 'app.sprites_exec_processes', 'SELECT')
-     OR has_table_privilege('ed_worker_login', 'app.workspaces', 'SELECT')
-     OR has_table_privilege('ed_worker_login', 'app_keys.context_signing_keys', 'SELECT') THEN
+     OR has_table_privilege('ed_worker_login', 'app.workspaces', 'SELECT') THEN
     RAISE EXCEPTION 'termination worker has privileges outside its outbox boundary';
   END IF;
 END;
@@ -188,6 +187,7 @@ RESET ROLE;
 DO $assert_key_separation$
 BEGIN
   IF has_table_privilege('ed_runtime_login', 'app_keys.context_signing_keys', 'SELECT')
+     OR has_table_privilege('ed_worker_login', 'app_keys.context_signing_keys', 'SELECT')
      OR has_table_privilege('ed_runtime_login', 'app_keys.context_signing_keys', 'INSERT')
      OR has_table_privilege('ed_runtime_login', 'app_keys.context_signing_keys', 'UPDATE')
      OR has_table_privilege('ed_runtime_login', 'app_keys.context_signing_keys', 'DELETE') THEN
