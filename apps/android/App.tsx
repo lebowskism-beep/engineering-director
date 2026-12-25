@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  SafeAreaView,
   TextInput,
   ScrollView,
   StatusBar,
@@ -12,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { fetch as expoFetch } from "expo/fetch";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
@@ -152,7 +152,7 @@ function ActionButton(props: {
   );
 }
 
-export default function App() {
+function AppContent() {
   const [screen, setScreen] = useState<ScreenState>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -639,3 +639,10 @@ const styles = StyleSheet.create({
   error: { color: "#B64C52", backgroundColor: "#FCEEEF", borderRadius: 10, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
   footer: { color: "#8A959E", fontSize: 10, lineHeight: 16, marginTop: "auto", paddingTop: 28 },
 });
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
