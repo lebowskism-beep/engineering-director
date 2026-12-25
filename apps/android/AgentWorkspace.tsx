@@ -9,7 +9,6 @@ import {
   Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
