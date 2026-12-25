@@ -16,8 +16,8 @@ type CachedRepositoryFile = {
 const immutableFileCache = new Map<string, CachedRepositoryFile>();
 let immutableFileCacheBytes = 0;
 
-function immutableFileCacheKey(repository: string, path: string, ref: string, token?: string): string {
-  const credentialScope = createHash("sha256").update(token ?? "").digest("hex");
+function immutableFileCacheKey(repository: string, path: string, ref: string, token?: string, cacheScope?: string): string {
+  const credentialScope = createHash("sha256").update(token ?? "").update(String.fromCharCode(0)).update(cacheScope ?? "").digest("hex");
   return [credentialScope, repository.toLowerCase(), ref.toLowerCase(), path].join(String.fromCharCode(0));
 }
 
@@ -68,6 +68,8 @@ export class GitHubReadError extends Error {
 
 export interface GitHubReadOptions {
   token?: string;
+  /** Isolates cached private source across authenticated workspaces and sessions. */
+  cacheScope?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -337,7 +339,7 @@ export async function readRepositoryFile(
   const normalizedRef = safeRef(ref);
   const immutableRef = normalizedRef && /^[a-f0-9]{40}$/i.test(normalizedRef) ? normalizedRef : null;
   const cacheKey = immutableRef
-    ? immutableFileCacheKey(target.canonical, normalizedPath, immutableRef, optionalToken(options.token))
+    ? immutableFileCacheKey(target.canonical, normalizedPath, immutableRef, optionalToken(options.token), options.cacheScope)
     : null;
   if (cacheKey) {
     const cached = getCachedImmutableFile(cacheKey);

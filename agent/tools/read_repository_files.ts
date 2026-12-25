@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { z } from "zod";
 import { readRepositoryFiles } from "../../src/github/github-readonly.js";
 
@@ -9,7 +10,9 @@ export default defineTool({
     paths: z.array(z.string().min(1).max(500)).min(1).max(8),
     ref: z.string().min(1).max(255).optional(),
   }),
-  execute({ repository, paths, ref }) {
-    return readRepositoryFiles(repository, paths, ref);
+  execute({ repository, paths, ref }, ctx) {
+    const caller = requireWorkspaceCaller(ctx);
+    const cacheScope = [caller.tenantId, caller.workspaceId, caller.userSubject, ctx.session.id].join(":");
+    return readRepositoryFiles(repository, paths, ref, { cacheScope });
   },
 });

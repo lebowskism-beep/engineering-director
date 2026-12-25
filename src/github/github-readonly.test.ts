@@ -114,6 +114,12 @@ describe("read-only GitHub adapter", () => {
 
     await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, { token: "different-read-token", fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(4);
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, {
+      ...options(fetchImpl),
+      cacheScope: "tenant-two/workspace-two/session-two",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
   it("reads a bounded ordered batch at one immutable ref and reports omitted files", async () => {
     const contents = new Map([
