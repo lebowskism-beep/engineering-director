@@ -35,7 +35,7 @@ This is not authorization for unlimited or unspecified paid usage. Obtain a conc
 - PR #35 exact-head Platform CI [run 51748144322](https://github.com/lebowskism-beep/engineering-director/actions/runs/51748144322) completed successfully on `78047019fd85f1faa82566aa5fdcb548162343e1). All 33 substantive checks passed, including restricted-role migrations 0001–0014, signed-context/forced-RLS proof, concurrency and migration dry-run safety, typecheck, unit tests, local Ollama/OpenCode harness checks, Eve/Nitro and Next.js builds, portable container build, OAuth smoke tests, self-hosted integration, durable Postgres workflow evaluation, and process-restart recovery.
 - PR #31 Platform CI and Android native-client CI both passed on its exact head `f58e0fc7290bb30634e14c13944fed8e16e59f7c`. Android CI includes Expo compatibility, Android/shared TypeScript, JavaScript bundle export, native project generation, Gradle debug APK build, and artifact upload. The artifact is a debug build, not a release-signed or physical-device-accepted build.
 - No outstanding inline review threads were found on either PR at the last review. Neither PR has been merged.
-- The release branch is based on `feat/product-app`, not `main`. The branches have diverged from a shared ancestor; do not retarget or merge into `main` without an explicit branch-integration plan. Main-only commits were reviewed for overlap: the dedicated metered open-weight key separation is already present in the release branch; other main changes are either represented by newer release-branch code or unrelated to the frozen release scope.
+- The release branch is based on `feat/product-app`, not `main`. `main` is eight commits ahead of `feat/product-app`, while `feat/product-app` contains a much larger separate history. The dedicated metered open-weight key separation is present in the release branch. The remaining main-only commits have not all been reconciled file-by-file; do not retarget or merge into `main` without a deliberate branch-integration review.
 
 ## Neon Preview database
 
@@ -90,6 +90,10 @@ These checks establish server health and unauthenticated denial only. Real brows
 The storage smoke route is intentionally POST-only, Preview-only, branch-pinned, and protected by a dedicated bearer token. The available deployment-fetch interface supports GET only; the live upload/read-back/delete smoke test has therefore not been run. Do not claim storage acceptance from configuration or mocked tests.
 
 A storage credential was rotated after an earlier response exposed the original value. The replacement is configured in Preview; the original credential secret was rotated and is no longer valid. Never disclose storage credential values.
+
+### Neon branch mapping note
+
+The Neon/Vercel integration also created `preview/feat/preview-tenant-db-boundary` (`br-nameless-silence-bojuc9f8`) as a child of the default branch. Read-only inspection shows it has the Neon Auth schema but no application `app` schema or application migrations, and no usage. It is not the database configured in this Preview deployment. The deployment intentionally uses `preview/feat/android-native-client-final` (`br-soft-lab-bo3vkdfp`), where migrations 0001–0014, the restricted runtime/worker roles, signing key, and private bucket are installed. Do not switch the app to the automatically created branch without first provisioning and verifying the full application database boundary there.
 
 ## Remaining critical acceptance gates
 
