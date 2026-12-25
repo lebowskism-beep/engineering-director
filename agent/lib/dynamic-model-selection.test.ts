@@ -50,7 +50,7 @@ describe("hosted and paid model routing", () => {
   });
   it("selects the provider pool by task tier and authenticated internal-owner context", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
-    vi.stubEnv("ENGINEERING_PROVIDER_DATA_CLASSIFICATION", "non-sensitive");
+    vi.stubEnv("ENGINEERING_PROVIDER_DATA_CLASSIFICATION", "public-synthetic");
     vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
     vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
     const result = await resolveAgentModelSelection({
@@ -62,15 +62,21 @@ describe("hosted and paid model routing", () => {
       },
       turn: { id: "turn-12345678", input: "Design the architecture and analyze trade-offs." },
     });
-    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith({
+    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith(expect.objectContaining({
       taskStepId: "turn-12345678",
+      taskStep: expect.objectContaining({
+        taskType: "plan-architect",
+        dataClass: "public-synthetic",
+        checkpointId: "turn-12345678",
+        idempotencyKey: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
       tier: "reasoning",
       dataClassification: "non-sensitive",
       isAuthorizedInternalOwner: true,
       singleOwnerInternalDeployment: true,
       requiresToolCalling: true,
       preferredGroqModelId: "qwen/qwen3.8-27b",
-    });
+    }));
     expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
 
