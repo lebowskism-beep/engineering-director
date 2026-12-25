@@ -32,7 +32,7 @@ describe("provider quota-aware fetch", () => {
       estimatedNeurons: 0,
     }));
     const mark = vi.fn(async () => undefined);
-    const fetchImpl = vi.fn<MockFetch>(async () => new Response("unused")).mockResolvedValue(new Response("ok", {
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response("unused")).mockResolvedValue(new Response("ok", {
       status: 200,
       headers: {
         "x-request-id": "provider-request-1",
@@ -85,7 +85,7 @@ describe("provider quota-aware fetch", () => {
       estimatedNeurons: 0,
     }));
     const mark = vi.fn(async () => undefined);
-    const fetchImpl = vi.fn<MockFetch>(async () => { throw new Error("socket timeout"); });
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => { throw new Error("socket timeout"); });
     const fetch = createProviderQuotaFetch({
       policy,
       taskStepId: "task-step-00000002",
@@ -111,7 +111,7 @@ describe("provider quota-aware fetch", () => {
       estimatedNeurons: 0,
     }));
     const mark = vi.fn(async () => undefined);
-    const fetchImpl = vi.fn<MockFetch>().mockResolvedValue(new Response(new ReadableStream<Uint8Array>({
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response(new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode("data: partial"));
         controller.error(new Error("stream interrupted"));
@@ -142,7 +142,7 @@ describe("provider quota-aware fetch", () => {
   it("does not call a provider when quota reservation fails", async () => {
     const reserve = vi.fn(async () => { throw new Error("quota exhausted"); });
     const mark = vi.fn(async () => undefined);
-    const fetchImpl = vi.fn<MockFetch>(async () => new Response("unused"));
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response("unused"));
     const fetch = createProviderQuotaFetch({
       policy,
       taskStepId: "task-step-00000003",
@@ -162,7 +162,7 @@ describe("provider quota-aware fetch", () => {
 
   it("blocks model substitution and invalid request bodies before quota reservation", async () => {
     const reserve = vi.fn();
-    const fetchImpl = vi.fn<MockFetch>();
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response("unused"));
     const fetch = createProviderQuotaFetch({
       policy,
       taskStepId: "task-step-00000004",
