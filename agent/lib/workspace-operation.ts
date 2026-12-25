@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
-import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
 import {
+  findWorkspaceAccess,
   getWorkspaceDatabaseRevision,
   getWorkspaceDatabaseRevisionState,
-  type ActiveWorkspaceAccess,
 } from "../../src/db/workspaces.js";
 import {
   claimOperation,
@@ -13,30 +13,10 @@ import {
   renewOperationLease,
   type OperationFenceInput,
 } from "../../src/db/operations.js";
-import type { DatabaseTransactionClient, DatabaseTransactionOptions } from "../../src/db/transaction.js";
-import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
+import { withDatabaseTransaction } from "../../src/db/transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
-
-function withCallerWorkspaceTransaction<T>(
-  caller: WorkspaceCaller,
-  work: (
-    client: DatabaseTransactionClient,
-    access: ActiveWorkspaceAccess,
-  ) => Promise<T>,
-  options: DatabaseTransactionOptions = {},
-): Promise<T> {
-  return withAuthenticatedWorkspaceTransaction(
-    {
-      userSubject: caller.userSubject,
-      tenantId: caller.tenantId,
-      workspaceId: caller.workspaceId,
-    },
-    work,
-    options,
-  );
-}
 
 function stableJson(value: unknown): string {
   if (value === null) return "null";
@@ -91,7 +71,7 @@ export async function beginWorkspaceOperation(
 
   let claim: Awaited<ReturnType<typeof claimOperation>>;
   try {
-    claim = await withCallerWorkspaceTransaction(caller, async (client) => {
+    claim = await withDatabaseTransaction(async (client) => {
     const session = await findRegisteredAgentSession(client, {
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
@@ -154,13 +134,13 @@ export async function beginWorkspaceOperation(
     status: "claimed",
     operationId: claim.operationId,
     async renewBeforeWrite() {
-      const result = await withCallerWorkspaceTransaction(caller, (client) =>
+      const result = await withDatabaseTransaction((client) =>
         renewOperationLease(client, { ...fence, leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS }),
       );
       requireFenceStatus(result);
     },
     async complete(result) {
-      const outcome = await withCallerWorkspaceTransaction(caller, (client) =>
+      const outcome = await withDatabaseTransaction((client) =>
         completeOperation(client, {
           ...fence,
           outcome: "succeeded",
@@ -175,7 +155,7 @@ export async function beginWorkspaceOperation(
       }
     },
     async fail(errorCode = "workspace_mutation_failed") {
-      const outcome = await withCallerWorkspaceTransaction(caller, (client) =>
+      const outcome = await withDatabaseTransaction((client) =>
         completeOperation(client, {
           ...fence,
           outcome: "failed",
@@ -196,7 +176,7 @@ export async function getCallerWorkspaceDatabaseRevision(
   ctx: SessionContext,
 ): Promise<number> {
   const caller = requireWorkspaceCaller(ctx);
-  return withCallerWorkspaceTransaction(caller, (client) =>
+  return withDatabaseTransaction((client) =>
     getWorkspaceDatabaseRevision(
       client,
       caller.tenantId,
@@ -223,7 +203,13 @@ export async function withWorkspaceSnapshotLock<T>(
   if (caller.tenantRole === "viewer") {
     throw new Error("An active workspace member with write access is required to run project code.");
   }
-  return withCallerWorkspaceTransaction(caller, async (client, access) => {
+  return withDatabaseTransaction(async (client) => {
+    const access = await findWorkspaceAccess(
+      client,
+      caller.tenantId,
+      caller.workspaceId,
+      caller.userSubject,
+    );
     if (!access || access.status !== "active") {
       throw new Error("The selected workspace is no longer active for this user.");
     }
@@ -238,7 +224,7 @@ export async function withWorkspaceSnapshotLock<T>(
          (lease_expires_at > now()) AS "leaseValid"
        FROM app.workspaces
        WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
-       FOR SHARE`,
+       `
       [caller.tenantId, caller.workspaceId],
     );
     const workspace = workspaceResult.rows[0] as {
@@ -279,7 +265,7 @@ export async function getCallerWorkspaceDatabaseRevisionState(
   ctx: SessionContext,
 ): Promise<{ revision: number; stable: boolean; leaseValid: boolean | null; repositoryCommit: string | null; repository: string }> {
   const caller = requireWorkspaceCaller(ctx);
-  return withCallerWorkspaceTransaction(caller, (client) =>
+  return withDatabaseTransaction((client) =>
     getWorkspaceDatabaseRevisionState(
       client,
       caller.tenantId,

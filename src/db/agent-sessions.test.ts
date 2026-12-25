@@ -125,8 +125,8 @@ describe("tenant-scoped Eve session registry", () => {
       created: true,
     });
     expect(query).toHaveBeenCalledTimes(5);
-    expect(query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
-    expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE");
+    expect(query.mock.calls[0]?.[0]).not.toContain("FOR SHARE");
+    expect(query.mock.calls[1]?.[0]).not.toContain("FOR SHARE");
     expect(query.mock.calls[2]?.[0]).toContain("ON CONFLICT (tenant_id, eve_session_id) DO NOTHING");
     expect(query.mock.calls[4]?.[0]).toContain("'session.registered'");
     expect(query.mock.calls[4]?.[0]).toContain("jsonb_build_object('eveSessionId', $5::text)");

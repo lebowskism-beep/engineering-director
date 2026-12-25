@@ -106,7 +106,7 @@ export async function registerAgentSession(
      FROM app.workspaces
      WHERE tenant_id = $1::uuid
        AND id = $2::uuid
-     FOR SHARE`,
+`,
     [input.tenantId, input.workspaceId],
   );
   const workspace = workspaceResult.rows[0] as WorkspaceStatusRow | undefined;
