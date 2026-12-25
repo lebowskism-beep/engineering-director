@@ -2,8 +2,10 @@ import { posix } from "node:path";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
-import { findWorkspaceAccess } from "../../src/db/workspaces.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import {
+  withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError,
+} from "../../src/db/workspace-transaction.js";
 import type { SpritesExecProcess } from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { SPRITES_WORKSPACE_ROOT } from "../providers/sprites-sandbox.js";
 import { environment } from "../sandbox.js";
@@ -119,13 +121,26 @@ export default defineTool({
   },
   async execute(input, ctx) {
     const caller = requireWorkspaceCaller(ctx);
-    // Eve's route authenticator checks membership when the request begins.
-    // Recheck it immediately before provider access so a revoked, archived,
-    // or demoted session cannot rely solely on its captured auth attributes.
-    const access = await withDatabaseTransaction((client) =>
-      findWorkspaceAccess(client, caller.tenantId, caller.workspaceId, caller.userSubject),
-    );
-    if (!access || access.status !== "active" || access.role === "viewer") {
+    // Revalidate membership and workspace access in the same signed transaction
+    // immediately before provider access. The caller identity comes only from
+    // Eve's verified workspace context, never from tool input.
+    let access;
+    try {
+      access = await withAuthenticatedWorkspaceTransaction(
+        {
+          userSubject: caller.userSubject,
+          tenantId: caller.tenantId,
+          workspaceId: caller.workspaceId,
+        },
+        async (_client, verifiedAccess) => verifiedAccess,
+      );
+    } catch (error) {
+      if (error instanceof WorkspaceAccessError) {
+        throw new Error("An active workspace member with write access is required to run commands.");
+      }
+      throw error;
+    }
+    if (access.role === "viewer") {
       throw new Error("An active workspace member with write access is required to run commands.");
     }
     if (process.env.ENGINEERING_DIRECTOR_SANDBOX_PROVIDER !== "sprites") {
