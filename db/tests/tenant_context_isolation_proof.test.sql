@@ -1,6 +1,6 @@
 -- Disposable PostgreSQL proof for a signed, transaction-local tenant context.
 -- This is deliberately isolated from the application's real schema and roles.
--- Run as the CI database owner/superuser in a fresh test database.
+-- Run after migration 0014 as the CI database owner/superuser.
 BEGIN;
 
 CREATE ROLE isolation_proof_owner
@@ -13,7 +13,8 @@ CREATE ROLE isolation_proof_runtime
 CREATE SCHEMA isolation_proof AUTHORIZATION CURRENT_USER;
 CREATE SCHEMA isolation_proof_private AUTHORIZATION isolation_proof_owner;
 CREATE SCHEMA isolation_proof_keys AUTHORIZATION isolation_proof_key_owner;
-CREATE EXTENSION pgcrypto WITH SCHEMA isolation_proof_private;
+GRANT USAGE ON SCHEMA app_private TO isolation_proof_owner;
+GRANT EXECUTE ON FUNCTION app_private.hmac(bytea, bytea, text) TO isolation_proof_owner;
 GRANT USAGE ON SCHEMA isolation_proof_private TO isolation_proof_owner, isolation_proof_runtime;
 GRANT USAGE ON SCHEMA isolation_proof_keys TO isolation_proof_owner;
 
@@ -119,7 +120,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  expected_mac := isolation_proof_private.hmac(
+  expected_mac := app_private.hmac(
     convert_to(payload_text, 'UTF8'), key_material, 'sha256'
   );
   supplied_mac := decode(signature_text, 'hex');
@@ -301,7 +302,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -344,7 +345,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -380,7 +381,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -450,7 +451,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-previous-key', 'UTF8'),
       'sha256'
@@ -502,7 +503,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -539,7 +540,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -576,7 +577,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -612,7 +613,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -646,7 +647,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -671,7 +672,7 @@ SELECT set_config('app.context_payload', '{', true);
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
@@ -709,7 +710,7 @@ SELECT set_config(
 SELECT set_config(
   'app.context_signature',
   encode(
-    isolation_proof_private.hmac(
+    app_private.hmac(
       convert_to(current_setting('app.context_payload'), 'UTF8'),
       convert_to('disposable-ci-only-signing-key', 'UTF8'),
       'sha256'
