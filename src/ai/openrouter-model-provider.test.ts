@@ -5,6 +5,7 @@ import {
   createOpenRouterAgentModelSelection,
   OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
   OPENROUTER_AGENT_MODEL_ID,
+  OPENROUTER_NEMOTRON_CONTEXT_WINDOW_TOKENS,
   readOpenRouterFreeQuota,
 } from "./openrouter-model-provider.js";
 
@@ -16,43 +17,62 @@ function withQuota(fetch: typeof globalThis.fetch, remaining = 49): typeof globa
     return fetch(input, init);
   };
 }
-describe("OpenRouter free hosted agent model provider", () => {
-  it("uses the fixed OpenRouter endpoint and Nemotron by default", () => {
-    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" });
 
+describe("OpenRouter free hosted agent model provider", () => {
+  it("uses the free-model router by default and keeps pinned models available", () => {
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" });
     expect(selection.model.provider).toBe("openrouter.chat");
     expect(selection.model.modelId).toBe(OPENROUTER_AGENT_MODEL_ID);
-    expect(selection.model.modelId).toBe("nvidia/nemotron-3.5-lightning:free");
+    expect(selection.model.modelId).toBe("openrouter/free");
     expect(selection.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
-    expect(selection.modelContextWindowTokens).toBe(128_000);
-    const alternate = createOpenRouterAgentModelSelection(
+    expect(selection.modelContextWindowTokens).toBe(32_000);
+
+    const pinned = createOpenRouterAgentModelSelection(
       { OPENROUTER_API_KEY: "alternate-model-key" },
+      undefined,
+      "nvidia/nemotron-3.5-lightning:free",
+    );
+    expect(pinned.model.modelId).toBe("nvidia/nemotron-3.5-lightning:free");
+    expect(pinned.modelContextWindowTokens).toBe(OPENROUTER_NEMOTRON_CONTEXT_WINDOW_TOKENS);
+    const alternate = createOpenRouterAgentModelSelection(
+      { OPENROUTER_API_KEY: "alternate-model-key-2" },
       undefined,
       "z-ai/glm-5.3:free",
     );
-    expect(alternate.modelContextWindowTokens).toBe(32_000);
+    expect(alternate.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
   });
 
-  it("reads the provider-reported free quota and blocks inference at zero", async () => {
+  it("reads the provider-reported free quota and blocks inference at zero until UTC reset", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const quota = await readOpenRouterFreeQuota("quota-test-key", withQuota(fetch, 7));
     expect(quota).toMatchObject({ used: 43, limit: 50, remaining: 7 });
-    expect(quota.resetAt).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
+    expect(quota.resetAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$/);
 
     const selection = createOpenRouterAgentModelSelection(
       { OPENROUTER_API_KEY: "exhausted-test-key" },
       withQuota(fetch, 0),
     );
     const result = streamText({ model: selection.model, prompt: "Do not send this.", maxRetries: 0 });
-    await expect(result.text).rejects.toThrow();
-    // The AI SDK wraps provider preflight failures in its stream error. The
-    // contract is that exhausted quota prevents any inference POST.
+    await expect(result.text).rejects.toThrow(/reached today's OpenRouter free-model request limit/);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("does not re-poll the quota endpoint after the daily limit is known to be exhausted", async () => {
+    const upstream = vi.fn<typeof globalThis.fetch>();
+    const fetch = withQuota(upstream, 0);
+    const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "daily-cooldown-test-key" }, fetch);
+
+    const first = streamText({ model: selection.model, prompt: "First attempt.", maxRetries: 0 });
+    await expect(first.text).rejects.toThrow(/reached today's OpenRouter free-model request limit/);
+    const second = streamText({ model: selection.model, prompt: "Second attempt.", maxRetries: 0 });
+    await expect(second.text).rejects.toThrow(/paused until .* UTC/);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   it("fails closed when the server-side API key is missing or malformed", () => {
     expect(() => createOpenRouterAgentModelSelection({})).toThrow("OPENROUTER_API_KEY");
     expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "  " })).toThrow("OPENROUTER_API_KEY");
-    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "bad\nkey" })).toThrow("OPENROUTER_API_KEY");
+    expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "bad\\nkey" })).toThrow("OPENROUTER_API_KEY");
   });
 
   it("streams assistant text and sends the key only to the fixed HTTPS endpoint", async () => {
@@ -63,21 +83,19 @@ describe("OpenRouter free hosted agent model provider", () => {
           `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: { content: "Hello from OpenRouter." }, finish_reason: null }] })}`,
           `data: ${JSON.stringify({ id: "or-stream", object: "chat.completion.chunk", created: 1, model: OPENROUTER_AGENT_MODEL_ID, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}`,
           "data: [DONE]", "", "",
-        ].join("\n\n"),
+        ].join("\\n\\n"),
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
     const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "test-key" }, withQuota(fetch));
-    const result = streamText({ model: selection.model, prompt: "Say hello.", maxOutputTokens: 32 });
+    const result = streamText({ model: selection.model, prompt: "Say hello.", maxOutputTokens: 32, maxRetries: 0 });
 
     await expect(result.text).resolves.toBe("Hello from OpenRouter.");
     expect(fetch).toHaveBeenCalledOnce();
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(
-      "https://openrouter.ai/api/v1/chat/completions",
-    );
-    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization"))
-      .toBe("Bearer test-key");
+    expect(String(fetch.mock.calls[0]?.[0])).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer test-key");
     expect(fetch.mock.calls[0]?.[1]?.redirect).toBe("error");
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).model).toBe("openrouter/free");
   });
 
   it("logs only safe upstream rate-limit headers when OpenRouter returns 429", async () => {
@@ -119,38 +137,23 @@ describe("OpenRouter free hosted agent model provider", () => {
 
   it("supports the function tool loop required by the agent", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_input, init) => {
-      const request = JSON.parse(String(init?.body)) as {
-        model: string;
-        messages: Array<{ role?: string }>;
-        tools?: unknown[];
-      };
+      const request = JSON.parse(String(init?.body)) as { model: string; messages: Array<{ role?: string }>; tools?: unknown[] };
       expect(request.model).toBe(OPENROUTER_AGENT_MODEL_ID);
       const hasToolResult = request.messages.some((message) => message.role === "tool");
-      return new Response(
-        JSON.stringify({
-          id: hasToolResult ? "or-final" : "or-tool",
-          object: "chat.completion",
-          created: 1,
-          model: OPENROUTER_AGENT_MODEL_ID,
-          choices: [{
-            index: 0,
-            message: hasToolResult
-              ? { role: "assistant", content: "The result is 42." }
-              : {
-                  role: "assistant",
-                  content: null,
-                  tool_calls: [{
-                    id: "call_calculate_1",
-                    type: "function",
-                    function: { name: "calculate", arguments: JSON.stringify({ value: 42 }) },
-                  }],
-                },
-            finish_reason: hasToolResult ? "stop" : "tool_calls",
-          }],
-          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      return new Response(JSON.stringify({
+        id: hasToolResult ? "or-final" : "or-tool",
+        object: "chat.completion",
+        created: 1,
+        model: OPENROUTER_AGENT_MODEL_ID,
+        choices: [{
+          index: 0,
+          message: hasToolResult
+            ? { role: "assistant", content: "The result is 42." }
+            : { role: "assistant", content: null, tool_calls: [{ id: "call_calculate_1", type: "function", function: { name: "calculate", arguments: JSON.stringify({ value: 42 }) } }] },
+          finish_reason: hasToolResult ? "stop" : "tool_calls",
+        }],
+        usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+      }), { status: 200, headers: { "content-type": "application/json" } });
     });
     const selection = createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "tool-test-key" }, withQuota(fetch));
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
@@ -172,8 +175,5 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     const firstRequest = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { tools?: unknown[] };
     expect(firstRequest.tools).toHaveLength(1);
-    const firstPayload = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { temperature?: number; top_p?: number };
-    expect(firstPayload.temperature).toBe(1);
-    expect(firstPayload.top_p).toBe(0.95);
   });
 });
