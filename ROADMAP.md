@@ -2,6 +2,28 @@
 
 This section supersedes older aspirational and historical checklist entries below when they conflict with the current release scope.
 
+## Current verified checkpoint (2026-12-25)
+
+This checkpoint supersedes older environment, migration, deployment, and release-readiness statements below where they conflict.
+
+- Product identity is AutoDev. `engineering-director` remains the canonical repository/interim development identity until a coordinated compatibility-preserving migration. The intended operating model is a single operator; do not add elaborate end-user or administrator privilege systems without an approved requirement. Retain tenant/workspace isolation because it protects application data and execution resources.
+- FWRC scope is frozen. Complete, test, harden, and document existing in-scope workflows; do not pull post-FWRC roadmap items into the release.
+- PR #31 (`feat/android-native-client-final`) and PR #35 (`feat/preview-tenant-db-boundary`) remain open, draft, and unmerged.
+- Platform CI [run 51741655199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51741655199) is the last complete application-code pass on head `ab4639c1e6274fa752c058f9c7c7f9cd4d2bf773`. Current exact-head CI status is tracked separately; never transfer a passing result from one SHA to another.
+- Neon Preview project `still-sun-84911556`, branch `preview/feat/android-native-client-final` (`br-soft-lab-bo3vkdfp`), has migrations 0001–0014 applied. A pre-migration recovery branch is retained. All 30 application tables have RLS enabled and FORCE RLS, 120 policies are installed, and application tables are owned by `ed_table_owner`.
+- `ed_runtime_login` is a non-superuser, NOBYPASSRLS login inheriting only `ed_runtime`, with intended access across 29 application tables. `ed_worker_login` is a non-superuser, NOBYPASSRLS login inheriting only `ed_worker_runtime`, with SELECT/UPDATE access only to `app.sprites_exec_termination_outbox`. Neither login can access signing keys or assume owner roles.
+- The active 32-byte signing key is installed in Preview as `preview-20261225-a`. Valid signed context was accepted and invalid signature denied. Five Vercel variables are scoped to Preview branch `feat/preview-tenant-db-boundary`; sensitive values were not read back or disclosed.
+- Neon retains platform-managed `cloud_admin` ADMIN OPTION memberships from `engineering_director` to the two application logins with `SET OPTION=false`. The logins cannot assume administrative or owner roles; cleanup is constrained by the managed grantor.
+- The private `engineering-workspaces` Preview bucket exists but is empty. Application upload/read-back/integrity/deletion and restore tests remain open.
+- **No Vercel Preview deployment has been triggered.** Application startup under restricted credentials, live request authorization, worker execution, post-deployment health, browser/mobile E2E, and rollback are not accepted. Production remains untouched.
+- Android debug APKs are not release-signed and have not been accepted on a physical device. App Link, physical-device lifecycle, private distribution, and release signing remain open.
+- FWRC is **not achieved**. The ten-gate acceptance contract in `docs/FULLY-WORKING-RELEASE-CANDIDATE.md` is authoritative. Any blocked or unverified critical gate prevents FWRC designation.
+
+### Approval boundaries
+
+Explicit approval remains required for Preview deployment, Production changes/deployment, database mutations beyond the already approved Preview migrations, credential/environment changes, paid provider/resource use, destructive actions, and PR merge. The approvals for Preview migrations 0012–0014 and Preview credential/signing-key/environment provisioning do not authorize deployment, merge, or Production operations.
+
+
 ## Scope decisions
 - Android distribution target is private and controlled, not public app-market publication. Google Play submission, store listing, and marketplace review are out of scope. Retain protected release signing, a verified Android App Link, physical-device acceptance, artifact integrity/provenance, and documented recipient/update/revocation procedures. See `docs/PRIVATE-ANDROID-DISTRIBUTION.md`.
 - Local voice is experimental and optional. It is not a release requirement, and its absence must not block core product completion. Keep it isolated and off by default; retain or remove it based on maintainability and demonstrated value.
@@ -57,7 +79,7 @@ The release is a dependable engineering workflow, not a showcase of every experi
 
 Do not remove security, privacy, tenant isolation, evidence provenance, cost controls, or recovery safeguards to shorten the schedule. If a deferred feature blocks a core milestone, disable or remove that feature rather than weakening a release-critical boundary.
 
-## Current continuation checkpoint (2026-12-24)
+## Historical continuation checkpoint (2026-12-24, superseded by 2026-12-25)
 
 - PR #31 remains open and draft. No merge or production release action has been taken.
 - Isolated Neon Preview branch `preview/feat/android-native-client-final` has migrations `0001` through `0011` applied. All 12 project-intelligence/orchestration tables and all three task-lease columns are present; there are no running tasks.
@@ -202,7 +224,7 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 - Contract: `docs/SPRITES-EVE-ADAPTER-CONTRACT.md`.
 
 
-## Current Sprites provider checkpoint (2026-12-23)
+## Historical Sprites provider checkpoint (2026-12-23)
 
 - [x] Tenant-bound session registration and deterministic Sprite identity.
 - [x] Fail-closed resume: verify exact Sprite identity and deny-all policy before starting an existing stopped resource; never recreate a missing resource during resume.
@@ -214,7 +236,7 @@ Do not remove security, privacy, tenant isolation, evidence provenance, cost con
 - [ ] Verify live Eve workflow replay after worker loss, including call-ID stability, output replay, and tool-result completion. The end-to-end recovery contract is not yet proven.
 
 
-## Deployment safety and current verification addendum (2026-12-24, 18:10 UTC)
+## Historical deployment safety and verification addendum (2026-12-24, 18:10 UTC)
 
 This addendum supersedes earlier statements in this file about the current Preview environment and deployment readiness.
 
@@ -228,7 +250,7 @@ This addendum supersedes earlier statements in this file about the current Previ
 - Remaining live acceptance still includes authenticated browser/Android E2E, actual Preview storage upload/read-back/integrity/delete, local vision-model execution, physical-device Android testing, App Link verification, and release signing. Passing CI does not close those gates.
 
 
-## FWRC continuation checkpoint (2026-12-24, 18:40 UTC)
+## Historical FWRC continuation checkpoint (2026-12-24, 18:40 UTC)
 
 This checkpoint supersedes earlier verification claims above where they conflict with the current branch state.
 
