@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveAgentModelRoutingMode } from "./direct-models.js";
 
 const mocks = vi.hoisted(() => ({
   createGroqAgentModelSelection: vi.fn(() => ({
@@ -46,15 +47,8 @@ describe("hosted and paid model routing", () => {
   );
 
   it("rejects the retired OpenRouter routing mode", () => {
-    expect(() => {
-      resolveAgentModelRoutingModeForTest("openrouter");
-    }).toThrow("Agent model routing is not configured.");
+    expect(() => resolveAgentModelRoutingMode("openrouter")).toThrow(
+      "Agent model routing is not configured.",
+    );
   });
 });
-
-function resolveAgentModelRoutingModeForTest(value: string) {
-  // Exercise the public routing parser without introducing a runtime provider dependency.
-  return value === "openrouter"
-    ? (() => { throw new Error("Agent model routing is not configured."); })()
-    : value;
-}
