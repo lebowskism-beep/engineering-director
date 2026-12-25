@@ -1,8 +1,8 @@
 # Tenant Database Isolation Review
 
-**Current status (2026-12-25):** Migration 0014 and migrations 0012–0013 have been applied to the specifically authorized Neon Preview branch. All 30 application tables have RLS enabled and forced, and the database-side signed-context integration proof passed. The Preview application runtime has **not** completed its restricted-credential and signing-key transition. The initial findings and rollout notes below are historical; the latest verified state is recorded at the end of this document.
+**Current status (2026-12-25):** Migrations 0012–0014 are applied to the specifically authorized Neon Preview branch. All 30 application tables have RLS enabled and forced, with 120 policies. Restricted runtime and worker logins, the private signing key, and five branch-scoped Vercel Preview variables are provisioned. Direct Neon checks confirm that valid signed context is accepted and invalid context is denied. **No Preview application deployment has been triggered**, so application startup, request-level authorization, worker execution, and post-deployment health checks remain unverified. The initial findings and rollout notes below are historical; the latest verified state is recorded at the end of this document.
 
-## Verified Preview findings
+## Initial Preview findings (historical, before migrations 0012–0014)
 
 Read-only inspection of Neon Preview project `still-sun-84911556`, branch `br-soft-lab-bo3vkdfp`, database `neondb`, found:
 
@@ -36,7 +36,7 @@ The 29 tables do not share one uniform tenant key:
 - **Global operational metadata:** `schema_migrations` must be owned and writable only by the migration identity.
 - **Tenant-scoped execution records:** Sprites process, output, quota, and termination tables are tenant-keyed but not workspace-keyed. They still require tenant enforcement and worker-specific capabilities.
 
-## Required architecture before enabling RLS
+## Required architecture before enabling RLS (historical design checklist)
 
 1. **Separate identities.** Use a non-login migration owner for schema changes and a restricted runtime login that neither owns application tables nor has `BYPASSRLS`, `CREATEROLE`, or `CREATEDB`. The application runtime must not be able to alter policies, triggers, or migration metadata.
 2. **Establish trusted transaction context.** Context must be derived from a verified identity and an active membership check. Do not trust raw request headers, Eve tool arguments, or unsigned custom GUC values. Evaluate a short-lived, signed transaction-context envelope or an equivalent database-verifiable mechanism. Bind it to subject, tenant, optional workspace, context type, expiry, and audience. Keep signing material inaccessible to the runtime database role and protect its rotation.
@@ -132,13 +132,13 @@ The proof covers:
 
 The SQL proof uses disposable test keys and test-only schemas. It does not install roles, keys, policies, or migrations in Neon Preview or Production. The bytewise XOR/OR MAC comparison avoids an early-exit comparison in the test function; this is not a claim that PL/pgSQL execution has been proven constant-time.
 
-## Neon Preview role boundary remains open
+## Neon Preview role boundary before migration 0014 (historical findings)
 
 Initial read-only inspection of Preview branch `br-soft-lab-bo3vkdfp` found that the current `engineering_director` login inherits `neon_superuser`, has effective CREATEDB/CREATEROLE/BYPASSRLS capability, and owns all 29 application tables. RLS remains disabled on those tables. The later temporary role probes described below did not alter the existing application role, grants, schemas, policies, credentials, or migrations.
 
 Neon's current role documentation distinguishes schema-scoped `read_write` roles from the default administrative role and documents the API `no_login` attribute. It also warns that a passwordless role created without that setting may still have PostgreSQL `rolcanlogin = true`. Any role provisioning must therefore be verified from `pg_roles` and `pg_auth_members`, not inferred from a tool response. The application runtime role must be separate from the migration identity and must not own protected tables or inherit `neon_superuser`.
 
-## Remaining work before application RLS
+## Remaining work before application RLS (historical checklist)
 
 The proof establishes a PostgreSQL security pattern, not a deployed application boundary. Still required:
 
@@ -181,7 +181,7 @@ Neon supports the required basic restricted-role shape: a schema-scoped runtime 
 
 This is a useful prerequisite, not an application security boundary yet. Because RLS is currently disabled, the probe role can still access every row in the 29 application tables. **Do not configure the application to use this role until table-specific RLS policies, verifier/key ownership, and actual restricted-role integration tests are complete.** The probe does not prove that the HMAC verifier ownership split, key rotation, or security-definer behavior has been implemented on Neon.
 
-## Updated remaining work before application RLS
+## Updated remaining work before application RLS (historical checklist)
 
 1. Provision durable, separately scoped migration, verifier-owner, key-owner, and runtime identities. Verify effective grants and role memberships after every provisioning step.
 2. Implement and test the Neon-specific verifier/key ownership split, including pinned SECURITY DEFINER behavior and key rotation. Do not assume the disposable PostgreSQL proof automatically transfers to Neon.
