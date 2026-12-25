@@ -102,7 +102,7 @@ function WorkingDots() {
   }, [progress]);
 
   return (
-    <Text accessibilityLabel="Agent working" style={styles.status}>
+    <Text style={styles.workingDots}>
       { [0, 1, 2].map((index) => (
         <Animated.Text
           key={index}
@@ -1068,6 +1068,7 @@ const styles = StyleSheet.create({
   messageText: { color: "#E8F1FF", fontSize: 12, lineHeight: 19, fontFamily: "monospace" },
   activityText: { color: "#A8C7D8", fontSize: 10, lineHeight: 16, fontFamily: "monospace" },
   status: { color: "#5FFF87", fontSize: 10, marginTop: 8, fontFamily: "monospace" },
+  workingDots: { color: "#5FFF87", fontSize: 10, fontFamily: "monospace" },
   error: { color: "#FF6B81", fontSize: 12, lineHeight: 18, marginTop: 8 },
   composerRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, padding: 7, borderWidth: 1, borderColor: "#263B48", borderRadius: 5, backgroundColor: "#0B151C" },
   composerActions: { gap: 6, alignItems: "stretch" },
