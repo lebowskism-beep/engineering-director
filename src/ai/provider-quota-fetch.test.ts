@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
+import { createProviderQuotaFetch, parseProviderResetDuration } from "./provider-quota-fetch.js";
 
 const policy = {
   providerId: "gemini" as const,
@@ -12,6 +12,12 @@ const policy = {
 };
 
 describe("provider quota-aware fetch", () => {
+  it("parses Groq duration-style reset headers", () => {
+    expect(parseProviderResetDuration("2m59.56s")).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+    expect(parseProviderResetDuration("7.66s")).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+    expect(parseProviderResetDuration("invalid")).toBeUndefined();
+  });
+
   it("reserves and marks submitted before sending, then records provider response", async () => {
     const reserve = vi.fn(async () => ({
       requestKey: "00000000-0000-4000-8000-000000000001",
@@ -22,7 +28,7 @@ describe("provider quota-aware fetch", () => {
     const mark = vi.fn(async () => undefined);
     const fetchImpl = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok", {
       status: 200,
-      headers: { "x-request-id": "provider-request-1" },
+      headers: { "x-request-id": "provider-request-1", "x-ratelimit-reset-requests": "2m59.56s", "x-ratelimit-reset-tokens": "7.66s" },
     }));
     const fetch = createProviderQuotaFetch({
       policy,
@@ -45,7 +51,16 @@ describe("provider quota-aware fetch", () => {
     expect(reserve.mock.calls[0]?.[0].idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
     expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(fetchImpl.mock.invocationCallOrder[0]!);
     expect(mark).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000001", "submitted");
-    expect(mark).toHaveBeenNthCalledWith(2, "00000000-0000-4000-8000-000000000001", "response_received", "provider-request-1");
+    expect(mark).toHaveBeenNthCalledWith(
+      2,
+      "00000000-0000-4000-8000-000000000001",
+      "response_received",
+      expect.objectContaining({
+        providerRequestId: "provider-request-1",
+        requestsResetAt: expect.any(String),
+        tokensResetAt: expect.any(String),
+      }),
+    );
   });
 
   it("marks a network timeout ambiguous and never performs an automatic retry", async () => {
@@ -103,7 +118,11 @@ describe("provider quota-aware fetch", () => {
     });
     await expect(response.text()).rejects.toThrow("stream interrupted");
     expect(mark).toHaveBeenNthCalledWith(1, "00000000-0000-4000-8000-000000000003", "submitted");
-    expect(mark).toHaveBeenLastCalledWith("00000000-0000-4000-8000-000000000003", "ambiguous", undefined);
+    expect(mark).toHaveBeenLastCalledWith(
+      "00000000-0000-4000-8000-000000000003",
+      "ambiguous",
+      expect.objectContaining({ providerRequestId: undefined }),
+    );
   });
 
   it("does not call a provider when quota reservation fails", async () => {
