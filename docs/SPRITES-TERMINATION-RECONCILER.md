@@ -1,6 +1,12 @@
 # Sprites termination reconciliation operator runbook
 
 ## Purpose and safety boundary
+## Current Preview configuration (2026-12-25)
+
+The restricted Preview database logins and credentials are provisioned. Vercel Preview branch `feat/preview-tenant-db-boundary` has branch-scoped `DATABASE_URL` for `ed_runtime_login` and `DATABASE_WORKER_URL` for `ed_worker_login`. The worker login is limited to SELECT/UPDATE on the termination outbox.
+
+This does **not** mean the worker is active. No Preview deployment has been triggered, no scheduler has been created or enabled, and no live provider termination or idle-period reconciliation has been demonstrated. Do not enable Sprites for customer workloads without separate approval and completion of the provider, isolation, compliance, and recovery gates.
+
 
 The Sprites execution adapter persists remote process-termination intents in the database outbox. The API route at `POST /api/internal/sprites-termination-reconcile` is a bounded, operator-triggered worker entry point that drains at most ten due intents per invocation.
 
@@ -36,7 +42,7 @@ Authorization: Bearer <ED_SPRITES_TERMINATION_RECONCILER_TOKEN>
 
 No request body is required. Each invocation processes at most ten due records. The JSON response reports `attempted`, `resolved`, and `deferred`; deferred work remains in the durable outbox with retry scheduling and lease expiry.
 
-A scheduler may invoke this endpoint periodically only after an operator has deliberately enabled it and configured the dedicated token. The database migration creates the non-login `ed_worker_runtime` privilege group and the separate `ed_worker_login` login. The normal application also uses the separate `ed_runtime_login` role after the signed-RLS migration is provisioned. Both login roles are created without passwords; set credentials out of band and configure `DATABASE_URL` for `ed_runtime_login` and `DATABASE_WORKER_URL` for `ed_worker_login`. Never reuse the migration-owner connection for application traffic. This repository change does not create, configure, or activate a scheduler. Do not treat the endpoint's existence as proof that idle-period reconciliation is running.
+A scheduler may invoke this endpoint periodically only after an operator has deliberately enabled it and configured the dedicated token. The database migration creates the non-login `ed_worker_runtime` privilege group and the separate `ed_worker_login` login. The normal application uses the separate `ed_runtime_login` role. Preview credentials for both logins are provisioned and branch-scoped `DATABASE_URL` / `DATABASE_WORKER_URL` variables are configured, but the application has not been deployed with them. For any other environment, provision credentials out of band and verify role grants before configuring corresponding variables. Never reuse the migration-owner connection for application traffic or use the runtime `DATABASE_URL_UNPOOLED` as a migration credential. This repository change does not create, configure, or activate a scheduler. Do not treat the endpoint's existence as proof that idle-period reconciliation is running.
 
 ## Operational checks
 
