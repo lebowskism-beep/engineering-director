@@ -143,7 +143,7 @@ The Director remains accountable for the consolidated result even when specialis
 
 Apply the project's mandatory development protocol:
 
-**INSPECT → PLAN → BACKUP → IMPLEMENT → TEST → REVIEW → VERIFY → COMMIT**
+**INSPECT → PLAN → BACKUP → IMPLEMENT → TEST → REVIEW → VERIFY → COMPLETE**
 
 Preserve recoverability. Work in scoped, coherent increments. Keep changes on the authorized non-production branch. Do not merge, deploy, spend money, change credentials, apply live migrations, perform destructive operations, or export sensitive data without the required explicit approval.
 
