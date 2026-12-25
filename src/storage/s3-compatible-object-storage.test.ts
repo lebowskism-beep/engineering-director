@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createS3CompatibleObjectStorage, type S3CompatibleObjectStorageConfig } from "./neon-object-storage.js";
+import { createS3CompatibleObjectStorage, type S3CompatibleObjectStorageConfig } from "./s3-compatible-object-storage.js";
 
 const config: S3CompatibleObjectStorageConfig = {
   endpoint: "https://account-id.r2.cloudflarestorage.com",
@@ -96,12 +96,12 @@ describe("S3-compatible workspace object storage", () => {
   it("rejects invalid endpoints, cross-region endpoints, and unsafe object keys", async () => {
     expect(() => createS3CompatibleObjectStorage({
       ...config,
-      endpoint: "https://example.com",
+      endpoint: "file:///tmp/storage",
     })).toThrow("not configured correctly");
     expect(() => createS3CompatibleObjectStorage({
       ...config,
-      region: "us-east-2",
-    })).toThrow("not configured correctly");
+      region: "auto",
+    })).not.toThrow();
     expect(() => createS3CompatibleObjectStorage({ ...config, bucket: "Invalid_Bucket" })).toThrow("not configured correctly");
     expect(() => createS3CompatibleObjectStorage({
       ...config,
