@@ -42,6 +42,29 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(alternate.modelContextWindowTokens).toBe(OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS);
   });
 
+  it("applies Nemotron sampling defaults only when that pinned model is selected", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({
+        id: "nemotron-response",
+        object: "chat.completion",
+        created: 1,
+        model: "nvidia/nemotron-3.5-lightning:free",
+        choices: [{ index: 0, message: { role: "assistant", content: "Ready." }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
+      }),
+    );
+    const selection = createOpenRouterAgentModelSelection(
+      { OPENROUTER_API_KEY: "pinned-nemotron-test-key" },
+      withQuota(fetch),
+      "nvidia/nemotron-3.5-lightning:free",
+    );
+    const result = await generateText({ model: selection.model, prompt: "Say ready.", maxRetries: 0 });
+    expect(result.text).toBe("Ready.");
+    const request = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { temperature?: number; top_p?: number };
+    expect(request.temperature).toBe(1);
+    expect(request.top_p).toBe(0.95);
+  });
+
   it("reads the provider-reported free quota and blocks inference at zero until UTC reset", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const quota = await readOpenRouterFreeQuota("quota-test-key", withQuota(fetch, 7));
