@@ -484,6 +484,32 @@ export function AgentWorkspace(props: Props) {
       }
       setStatus("Agent is working…");
       const result = await consume(response, onProgress);
+
+      // A stream can close normally without carrying turn.settled. Reconcile the
+      // authoritative session snapshot before leaving the UI in a working state.
+      // This also recovers any reply events that were missed by the live stream.
+      if (!result.turnSettled && session) {
+        setStatus("Response stream ended. Checking the saved session…");
+        try {
+          const snapshot = await session.snapshot();
+          const received = snapshot.events as unknown as ReceivedEvent[];
+          viewRef.current = foldEvents(emptySessionView(), received);
+          lifecycleRef.current = createInteractionLifecycle(received);
+          setAwaitingSettlementIds([...lifecycleRef.current.awaitingSettlement]);
+          setInteractions(projectPendingInteractions(viewRef.current));
+          setLines(snapshot.events.reduce(applyEvent, [] as ChatLine[]));
+          const confirmedSettled = snapshot.events.some((event) => event.type === "turn.settled");
+          setStatus(confirmedSettled
+            ? "Ready for your next instruction."
+            : "Response stream closed, but the agent's completion is unconfirmed.");
+        } catch (snapshotError) {
+          setStatus("Response stream closed. Could not confirm the agent's final state.");
+          setError(snapshotError instanceof Error
+            ? `The final session snapshot could not be loaded: ${snapshotError.message}`
+            : "The final session snapshot could not be loaded.");
+        }
+      }
+
       if (voiceDelegationId && result.interactionRequired) {
         pendingVoiceDelegationRef.current = voiceDelegationId;
       }
