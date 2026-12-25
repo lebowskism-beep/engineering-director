@@ -72,7 +72,7 @@ function buildCandidates(
 
   const groqModel = request.preferredGroqModelId === "openai/gpt-oss-120b" ? "qwen/qwen3.8-27b" : (request.preferredGroqModelId ?? "qwen/qwen3.8-27b");
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
-  const nvidiaModels = request.tier === "reasoning"
+  const nvidiaModels: PoolModelId[] = request.tier === "reasoning"
     ? ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b", "z-ai/glm-5.3-flash"]
     : ["z-ai/glm-5.3-flash", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"];
   if (request.preferredNvidiaModelId) {
