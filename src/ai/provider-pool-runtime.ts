@@ -65,6 +65,15 @@ function processEnvironment(): ProviderPoolEnvironment {
   };
 }
 
+function modelFamily(modelId: string, provider: ProviderPoolId): string {
+  if (modelId.startsWith("moonshotai/")) return "moonshot";
+  if (modelId.startsWith("z-ai/")) return "zai";
+  if (modelId.startsWith("nvidia/")) return "nvidia";
+  if (modelId.startsWith("gemini-")) return "google";
+  if (modelId.includes("qwen")) return "qwen";
+  return provider;
+}
+
 function candidate(
   provider: ProviderPoolId,
   modelId: string,
@@ -127,7 +136,7 @@ export function createProviderPoolModelSelection(
   const policyCandidates: TaskRoutingCandidate[] = candidates.map((item) => ({
     provider: item.provider,
     modelId: item.modelId,
-    family: item.provider === "nvidia-nim" ? "nvidia" : item.provider === "cloudflare" ? "qwen-cloudflare" : item.provider,
+    family: modelFamily(item.modelId, item.provider),
     freeAndAttested: item.availability === "ready",
     // No provider is permitted to receive sensitive inputs until exact free-tier
     // data-use terms have been reviewed and admitted into this allowlist.
