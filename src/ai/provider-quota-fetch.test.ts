@@ -13,8 +13,8 @@ const policy = {
 
 describe("provider quota-aware fetch", () => {
   it("parses Groq duration-style reset headers", () => {
-    expect(parseProviderResetDuration("2m59.56s")).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
-    expect(parseProviderResetDuration("7.66s")).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+    expect(parseProviderResetDuration("2m59.56s")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(parseProviderResetDuration("7.66s")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(parseProviderResetDuration("invalid")).toBeUndefined();
   });
 
