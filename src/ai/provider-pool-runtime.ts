@@ -26,6 +26,7 @@ export interface ProviderPoolRuntimeRequest {
   isAuthorizedInternalOwner: boolean;
   singleOwnerInternalDeployment: boolean;
   requiresToolCalling: boolean;
+  preferredGroqModelId?: FreeAgentModelId;
 }
 
 export interface ProviderPoolModelSelection {
@@ -77,11 +78,11 @@ function buildCandidates(
   const cloudflareReady = environment.CLOUDFLARE_FREE_PLAN_CONFIRMED === "true" && Boolean(environment.CLOUDFLARE_API_TOKEN?.trim()) &&
     Boolean(environment.CLOUDFLARE_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(environment.CLOUDFLARE_ACCOUNT_ID));
 
-  const groqModel = request.tier === "small"
+  const groqModel = request.preferredGroqModelId ?? (request.tier === "small"
     ? "openai/gpt-oss-20b"
     : request.tier === "compact"
       ? "qwen/qwen3.8-27b"
-      : "openai/gpt-oss-120b";
+      : "openai/gpt-oss-120b");
   const geminiModel = request.tier === "reasoning" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
   return [
     candidate("nvidia-nim", "nvidia/nemotron-3.5-lightning-30b-a3b", nvidiaReady, true, true),
