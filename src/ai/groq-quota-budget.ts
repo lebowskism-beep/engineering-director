@@ -42,7 +42,8 @@ export async function reserveGroqQuota(
        FROM app.groq_quota_reservations
        WHERE model_id = $1
          AND reserved_at >= now() - interval '24 hours'`,
-    , [input.modelId]);
+      , [input.modelId],
+    );
     const usage = result.rows[0] as { rpm: number; rpd: number; tpm: number; tpd: number } | undefined;
     if (!usage) throw new Error("Groq quota usage could not be verified; inference is blocked.");
     if (
