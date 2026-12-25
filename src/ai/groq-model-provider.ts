@@ -47,6 +47,7 @@ export function createGroqAgentModelSelection(
   const policy = {
     providerId: "groq" as const,
     modelId,
+    quotaScope: "model" as const,
     requestsPerMinute: 10,
     requestsPerDay: 100,
     tokensPerMinute: 8_000,
