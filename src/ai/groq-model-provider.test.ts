@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   createGroqAgentModelSelection,
   GROQ_AGENT_CONTEXT_WINDOW_TOKENS,
-  GROQ_AGENT_MODEL_ID,
+  GROQ_FALLBACK_MODEL_ID,
 } from "./groq-model-provider.js";
 
 describe("Groq free hosted agent model provider", () => {
