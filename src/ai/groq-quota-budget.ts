@@ -40,8 +40,9 @@ export async function reserveGroqQuota(
          coalesce(sum(estimated_tokens) FILTER (WHERE reserved_at >= now() - interval '1 minute'), 0)::integer AS tpm,
          coalesce(sum(estimated_tokens), 0)::integer AS tpd
        FROM app.groq_quota_reservations
-       WHERE reserved_at >= now() - interval '24 hours'`,
-    );
+       WHERE model_id = $1
+         AND reserved_at >= now() - interval '24 hours'`,
+    , [input.modelId]);
     const usage = result.rows[0] as { rpm: number; rpd: number; tpm: number; tpd: number } | undefined;
     if (!usage) throw new Error("Groq quota usage could not be verified; inference is blocked.");
     if (
