@@ -7,7 +7,7 @@ export type PoolModelId =
   | "gemini-3.5-flash-lite"
   | "gemini-3.8-flash"
   | "nvidia/nemotron-3.5-lightning-30b-a3b"
-  | "@cf/meta/llama-3.2-1b-instruct";
+  | "@cf/google/gemma-4-26b-a4b-it";
 
 export interface FreeProviderEnvironment {
   GEMINI_API_KEY?: string;
@@ -191,11 +191,11 @@ export function createFreeProviderModelSelection(
       dailyWindow: "utc-calendar-day",
     },
     maxOutputTokens: 256,
-    contextTokens: 8_000,
-    // Official published price for this model: 2,457 input and 18,252
+    contextTokens: 16_000,
+    // Official published price for this model: 9,091 input and 27,273
     // output Neurons per million tokens. Round upward before reservation.
     estimateNeurons: (inputTokens, outputTokens) =>
-      Math.ceil(inputTokens * 2_457 / 1_000_000 + outputTokens * 18_252 / 1_000_000),
+      Math.ceil(inputTokens * 9_091 / 1_000_000 + outputTokens * 27_273 / 1_000_000),
     disclosure: DISCLOSURES.cloudflare,
   });
 }
