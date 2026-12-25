@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { withDatabaseTransaction } from "../db/transaction.js";
 
 export type QuotaDailyWindow = "rolling-24h" | "utc-calendar-day" | "america-los-angeles";
