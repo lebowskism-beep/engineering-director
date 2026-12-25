@@ -1,35 +1,161 @@
-DO $$
+-- The provider quota ledger is global by provider/model, but the app runtime
+-- can reach it only through narrow SECURITY DEFINER functions. This test runs
+-- under the same restricted migration identity used by CI.
+BEGIN;
+
+GRANT ed_runtime_login TO CURRENT_USER;
+
+DO $schema$
+DECLARE
+  table_owner text;
+  rls_enabled boolean;
+  rls_forced boolean;
+  reserve_is_definer boolean;
+  reserve_owner text;
 BEGIN
   IF to_regclass('app.provider_quota_reservations') IS NULL THEN
     RAISE EXCEPTION 'provider quota reservation ledger table was not created';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_indexes
-    WHERE schemaname = 'app'
-      AND indexname = 'provider_quota_reservations_window_idx'
-  ) THEN
-    RAISE EXCEPTION 'provider quota window index was not created';
+  SELECT pg_get_userbyid(c.relowner), c.relrowsecurity, c.relforcerowsecurity
+  INTO table_owner, rls_enabled, rls_forced
+  FROM pg_class c
+  WHERE c.oid = 'app.provider_quota_reservations'::regclass;
+
+  IF table_owner <> 'ed_table_owner' OR NOT rls_enabled OR NOT rls_forced THEN
+    RAISE EXCEPTION 'provider quota ledger is not owned and forced behind the application RLS boundary';
   END IF;
 
   IF NOT EXISTS (
-    SELECT 1
-    FROM pg_indexes
-    WHERE schemaname = 'app'
-      AND indexname = 'provider_quota_reservations_provider_window_idx'
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'app' AND indexname = 'provider_quota_reservations_window_idx'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'app' AND indexname = 'provider_quota_reservations_provider_window_idx'
   ) THEN
-    RAISE EXCEPTION 'provider-wide quota window index was not created';
+    RAISE EXCEPTION 'provider quota window indexes were not created';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = 'app'
-      AND table_name = 'provider_quota_reservations'
-      AND column_name = 'idempotency_key'
-  ) THEN
-    RAISE EXCEPTION 'provider quota idempotency key column was not created';
+  IF has_table_privilege('ed_runtime_login', 'app.provider_quota_reservations', 'SELECT')
+     OR has_table_privilege('ed_runtime_login', 'app.provider_quota_reservations', 'INSERT')
+     OR has_table_privilege('ed_runtime_login', 'app.provider_quota_reservations', 'UPDATE') THEN
+    RAISE EXCEPTION 'runtime login received direct provider quota table privileges';
   END IF;
-END
-$$;
+
+  SELECT p.prosecdef, pg_get_userbyid(p.proowner)
+  INTO reserve_is_definer, reserve_owner
+  FROM pg_proc p
+  WHERE p.oid = 'app.reserve_provider_quota(text,text,text,text,integer,integer,integer,integer,integer,integer,integer,text)'::regprocedure;
+
+  IF reserve_is_definer IS NOT TRUE OR reserve_owner <> 'ed_function_owner' THEN
+    RAISE EXCEPTION 'provider quota reservation function is not SECURITY DEFINER under ed_function_owner';
+  END IF;
+
+  IF has_function_privilege('ed_runtime_login',
+      'app.reserve_provider_quota(text,text,text,text,integer,integer,integer,integer,integer,integer,integer,text)',
+      'EXECUTE') IS NOT TRUE THEN
+    RAISE EXCEPTION 'runtime login cannot execute the provider quota reservation function';
+  END IF;
+END;
+$schema$;
+
+-- The runtime can reserve and advance a request without direct table access.
+SET ROLE ed_runtime_login;
+DO $reservation$
+DECLARE
+  request_id uuid;
+  updated boolean;
+BEGIN
+  SELECT request_key INTO request_id
+  FROM app.reserve_provider_quota(
+    'groq', 'openai/gpt-oss-120b', 'model', repeat('a', 64),
+    100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+  );
+  IF request_id IS NULL THEN RAISE EXCEPTION 'Groq quota reservation returned no request ID'; END IF;
+
+  SELECT app.update_provider_quota_reservation(request_id, 'submitted', NULL) INTO updated;
+  IF updated IS NOT TRUE THEN RAISE EXCEPTION 'Groq submitted checkpoint was not recorded'; END IF;
+
+  SELECT app.update_provider_quota_reservation(request_id, 'response_received', 'ci-provider-request') INTO updated;
+  IF updated IS NOT TRUE THEN RAISE EXCEPTION 'Groq response checkpoint was not recorded'; END IF;
+
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'groq', 'openai/gpt-oss-120b', 'model', repeat('a', 64),
+      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+    );
+    RAISE EXCEPTION 'duplicate idempotency key was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%already reserved or attempted%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'groq', 'openai/gpt-oss-20b', 'model', repeat('b', 64),
+      100, 0, 11, 100, 8000, 200000, NULL, 'rolling-24h'
+    );
+    RAISE EXCEPTION 'Groq RPM limit above the reviewed free ceiling was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%Groq quota policy exceeds reviewed free-plan limits%' THEN RAISE; END IF;
+  END;
+END;
+$reservation$;
+RESET ROLE;
+
+-- Ten calls exhaust the per-model RPM budget; the eleventh is blocked before
+-- insertion. A different Groq model has an independent budget.
+SET ROLE ed_runtime_login;
+DO $rpm$
+DECLARE
+  i integer;
+BEGIN
+  FOR i IN 1..10 LOOP
+    PERFORM * FROM app.reserve_provider_quota(
+      'groq', 'openai/gpt-oss-20b', 'model', lpad(to_hex(i), 64, '0'),
+      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+    );
+  END LOOP;
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'groq', 'openai/gpt-oss-20b', 'model', repeat('c', 64),
+      100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+    );
+    RAISE EXCEPTION 'Groq 11th request exceeded the RPM budget without a hard stop';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%free quota exhausted or insufficient%' THEN RAISE; END IF;
+  END;
+
+  -- The same provider quota for GPT-OSS 120B remains independent.
+  PERFORM * FROM app.reserve_provider_quota(
+    'groq', 'openai/gpt-oss-120b', 'model', repeat('d', 64),
+    100, 0, 10, 100, 8000, 200000, NULL, 'rolling-24h'
+  );
+END;
+$rpm$;
+RESET ROLE;
+
+-- Cloudflare's 10,000-Neuron ceiling is provider-account-wide, not per model.
+SET ROLE ed_table_owner;
+INSERT INTO app.provider_quota_reservations (
+  id, provider_id, model_id, idempotency_key, estimated_tokens, estimated_neurons, status
+) VALUES (
+  gen_random_uuid(), 'cloudflare', '@cf/test/another-model', repeat('e', 64), 100, 9900, 'ambiguous'
+);
+RESET ROLE;
+SET ROLE ed_runtime_login;
+DO $cloudflare$
+BEGIN
+  BEGIN
+    PERFORM * FROM app.reserve_provider_quota(
+      'cloudflare', '@cf/google/gemma-4-26b-a4b-it', 'provider', repeat('f', 64),
+      100, 200, NULL, NULL, NULL, NULL, 10000, 'utc-calendar-day'
+    );
+    RAISE EXCEPTION 'Cloudflare account-wide Neuron budget was not enforced across models';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%free quota exhausted or insufficient%' THEN RAISE; END IF;
+  END;
+END;
+$cloudflare$;
+RESET ROLE;
+
+ROLLBACK;
