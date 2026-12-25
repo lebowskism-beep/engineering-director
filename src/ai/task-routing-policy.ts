@@ -63,7 +63,7 @@ export interface TaskRoutingCandidate {
   contextWindowTokens: number;
   safetySpecialized?: boolean;
   cooldownUntil?: string;
-  recentFailureRate: number;
+  recentFailureRate?: number;
   quota?: ModelQuotaForecast;
   benchmark?: CodingBenchmarkEvidence;
   latencyScore: number;
@@ -300,7 +300,8 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
     if (candidate.quota.tokensPerDayRemaining < step.requirements.estimatedTotalInputTokens + step.requirements.estimatedTotalOutputTokens) reasons.push("whole-task-daily-token-budget-insufficient");
   }
   if (candidate.cooldownUntil && Date.parse(candidate.cooldownUntil) > now) reasons.push("provider-in-cooldown");
-  if (!Number.isFinite(candidate.recentFailureRate) || candidate.recentFailureRate > 0.2) reasons.push("recent-failure-rate-above-threshold");
+  if (candidate.recentFailureRate === undefined) reasons.push("health-history-unavailable");
+  else if (!Number.isFinite(candidate.recentFailureRate) || candidate.recentFailureRate > 0.2) reasons.push("recent-failure-rate-above-threshold");
   return reasons;
 }
 
