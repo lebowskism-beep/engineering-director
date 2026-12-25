@@ -52,11 +52,15 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
   if (routingMode === "openrouter") {
     return createOpenRouterAgentModelSelection();
   }
-  if (routingMode === "open-weight") {
-    return createOpenWeightAgentModelSelection();
-  }
+
+  // Paid routes are blocked centrally. In particular, the operator feature
+  // flag on the hosted open-weight provider must never bypass user entitlement.
   if (!hasActivePaidModelSubscription()) {
     throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
+  }
+
+  if (routingMode === "open-weight") {
+    return createOpenWeightAgentModelSelection();
   }
   if (routingMode === "direct") {
     return createDirectAgentModelSelection(modelId);
