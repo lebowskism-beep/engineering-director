@@ -7,7 +7,6 @@ import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
 import {
-  DEFAULT_AGENT_MODEL,
   FREE_AGENT_MODELS,
   getAgentModelDisclosure,
   getAgentModelLabel,
@@ -289,13 +288,13 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [showCreator, setShowCreator] = useState(false);
   const [showOrganizationCreator, setShowOrganizationCreator] = useState(false);
   const [error, setError] = useState("");
-  const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState<FreeAgentModelId | null>(null);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelError, setModelError] = useState("");
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ modelId: string }>("/api/preferences/model")
+    apiRequest<{ modelId: string | null }>("/api/preferences/model")
       .then((result) => {
         if (!active) return;
         if (isFreeAgentModel(result.modelId)) setModelId(result.modelId);
