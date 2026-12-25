@@ -21,7 +21,12 @@ describe("hosted and paid model routing", () => {
   it.each(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])(
     "routes %s to the direct Groq provider", async (modelId) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-      const selection = await resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId } } } }, turn: { id: "turn-12345678" } });
+      vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+      vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+      const selection = await resolveAgentModelSelection({
+        session: { auth: { initiator: { attributes: { modelId } }, current: { principalType: "user", principalId: "owner-123" } } },
+        turn: { id: "turn-12345678" },
+      });
       expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith(modelId, "turn-12345678");
       expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
     },
@@ -34,7 +39,12 @@ describe("hosted and paid model routing", () => {
   });
   it("retires stale Nemotron preferences and defaults to Groq GPT-OSS", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
-    const selection = await resolveAgentModelSelection({ session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } } } }, turn: { id: "turn-12345678" } });
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    const selection = await resolveAgentModelSelection({
+      session: { auth: { initiator: { attributes: { modelId: "nvidia/nemotron-3.5-lightning:free" } }, current: { principalType: "user", principalId: "owner-123" } } },
+      turn: { id: "turn-12345678" },
+    });
     expect(mocks.createGroqAgentModelSelection).toHaveBeenCalledWith("openai/gpt-oss-120b", "turn-12345678");
     expect(selection).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
@@ -64,7 +74,24 @@ describe("hosted and paid model routing", () => {
     expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
   });
 
-  it("defaults provider-pool data classification to sensitive and refuses NVIDIA owner status without an authenticated match", async () => {
+  it("defaults provider-pool data classification to sensitive for the authenticated owner", async () => {
+    vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
+    vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
+    vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
+    const result = await resolveAgentModelSelection({
+      session: { auth: { current: { principalType: "user", principalId: "owner-123" } } },
+      turn: { id: "turn-12345678", input: "Implement a small fix." },
+    });
+    expect(mocks.createProviderPoolModelSelection).toHaveBeenCalledWith(expect.objectContaining({
+      tier: "workhorse",
+      dataClassification: "sensitive",
+      isAuthorizedInternalOwner: true,
+      singleOwnerInternalDeployment: true,
+    }));
+    expect(result).toMatchObject({ modelContextWindowTokens: 6_000 });
+  });
+
+  it("blocks provider-pool access for a different authenticated user", async () => {
     vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "pool");
     vi.stubEnv("ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID", "owner-123");
     vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
