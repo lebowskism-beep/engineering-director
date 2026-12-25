@@ -12,7 +12,7 @@ const mock = vi.hoisted(() => {
     tenantRole: "member",
     principalId: `${tenantId}:${userSubject}`,
   };
-  const query = vi.fn(async () => ({
+  const query = vi.fn(async (_sql: string, _params?: unknown[]) => ({
     rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
     rowCount: 1,
   }));
