@@ -21,7 +21,7 @@ The AutoDev mark is an angular capital A with a terminal-like crossbar and a sma
 - Web typography: condensed display stack (`Arial Narrow`, `Roboto Condensed`, then system sans-serif) for wordmarks and primary headings; existing UI sans and monospace stacks remain for body and technical content.
 - Android typography: native `sans-serif-condensed` for brand and display text.
 
-The mark should remain high contrast. Do not use the accent green for long body copy or low-contrast status text.
+The mark should remain high contrast. Do not use the accent green for long body copy or low-contrast status text. The current display stacks use platform/system fonts and add no runtime font dependency; verify the rendered fallback on supported browsers and Android devices.
 
 ## Product language
 
