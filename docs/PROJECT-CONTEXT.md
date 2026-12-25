@@ -59,6 +59,8 @@ Compute endpoint: `ep-dark-night-bopev3ad`
 
 Neon's default branch is named `preview` (`br-morning-pond-boov0e71`) and is marked by Neon as the Vercel production branch through restricted-action metadata. Read-only schema inspection found the provider-managed `neon_auth` schema and an empty `public` schema; no application `app` schema or application migration ledger is present. Vercel Production environment variables exist, but no Production database migration or application deployment has been performed in this continuation. This branch must not be treated as a ready application database. Production migration planning, backup/restore proof, and full FWRC acceptance must precede any Production schema or deployment change.
 
+Vercel's Production target currently follows `main`, whose current tree does not contain a root `package.json`. Recent automatic Production deployment attempts failed with `NEXT_NO_VERSION` ("No Next.js version detected"). The Vercel project currently reports `live=false`; no live Production deployment is established. The complete application and current release candidate live on the separate `feat/product-app` / stacked PR branches. A deliberate, reviewed branch-integration and Vercel Production-branch plan is therefore required after FWRC acceptance. Do not change the Production branch or trigger a Production build as a shortcut.
+
 ## Vercel Preview deployment
 
 Project: `engineering-director` (`prj_RrlhYIEplfOEOs3QzwCbsGyM1plI`)  
