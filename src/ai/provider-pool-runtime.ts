@@ -5,13 +5,13 @@ import {
   type FreeProviderModelSelection,
   type PoolModelId,
 } from "./free-provider-models.js";
+import type { DataClassification, ProviderPoolCandidate, ProviderPoolId } from "./provider-pool.js";
 import {
-  selectProviderPoolRoute,
-  type AgentTaskTier,
-  type DataClassification,
-  type ProviderPoolCandidate,
-  type ProviderPoolId,
-} from "./provider-pool.js";
+  selectTaskModel,
+  VERIFIED_CODING_BENCHMARKS,
+  type TaskStepSpec,
+  type TaskRoutingCandidate,
+} from "./task-routing-policy.js";
 import { createGroqAgentModelSelection } from "./groq-model-provider.js";
 
 export interface ProviderPoolEnvironment extends FreeProviderEnvironment {
@@ -21,7 +21,8 @@ export interface ProviderPoolEnvironment extends FreeProviderEnvironment {
 
 export interface ProviderPoolRuntimeRequest {
   taskStepId: string;
-  tier: AgentTaskTier;
+  taskStep: TaskStepSpec;
+  tier: "reasoning" | "workhorse" | "compact" | "small";
   dataClassification: DataClassification;
   isAuthorizedInternalOwner: boolean;
   singleOwnerInternalDeployment: boolean;
@@ -37,6 +38,8 @@ export interface ProviderPoolModelSelection {
   modelContextWindowTokens: number;
   disclosure: string;
   fallbackIndex: number;
+  routingScore: ReturnType<typeof selectTaskModel>["score"];
+  routingLedger: ReturnType<typeof selectTaskModel>["ledger"];
 }
 
 function processEnvironment(): ProviderPoolEnvironment {
@@ -121,14 +124,54 @@ export function createProviderPoolModelSelection(
   environment: ProviderPoolEnvironment = processEnvironment(),
 ): ProviderPoolModelSelection {
   const candidates = buildCandidates(request, environment);
-  const route = selectProviderPoolRoute({
-    tier: request.tier,
-    dataClassification: request.dataClassification,
-    isAuthorizedInternalOwner: request.isAuthorizedInternalOwner,
-    singleOwnerInternalDeployment: request.singleOwnerInternalDeployment,
-    requiresToolCalling: request.requiresToolCalling,
-    candidates,
+  const policyCandidates: TaskRoutingCandidate[] = candidates.map((item) => ({
+    provider: item.provider,
+    modelId: item.modelId,
+    family: item.provider === "nvidia-nim" ? "nvidia" : item.provider === "cloudflare" ? "qwen-cloudflare" : item.provider,
+    freeAndAttested: item.availability === "ready",
+    // No provider is permitted to receive sensitive inputs until exact free-tier
+    // data-use terms have been reviewed and admitted into this allowlist.
+    allowedDataClasses: item.provider === "groq" || item.provider === "cloudflare"
+      ? ["public-synthetic", "private-code"]
+      : ["public-synthetic"],
+    supportsToolCalling: item.supportsToolCalling === true,
+    supportsStructuredOutput: true,
+    supportsStreaming: true,
+    contextWindowTokens: item.provider === "groq" ? 6_000 :
+      item.provider === "cloudflare" ? 262_144 :
+      item.provider === "gemini" ? 16_000 : 32_000,
+    recentFailureRate: 0,
+    // Self-caps do not prove current headroom. Until a live quota snapshot is
+    // supplied by the ledger, this candidate is intentionally ineligible.
+    quota: undefined,
+    benchmark: VERIFIED_CODING_BENCHMARKS.find((entry) => entry.modelId === item.modelId),
+    latencyScore: 0,
+  }));
+  const decision = selectTaskModel({ step: request.taskStep, candidates: policyCandidates });
+  console.info("engineering_director.model_routing_decision", {
+    ...decision.ledger,
+    status: decision.status,
+    selectedModel: decision.selected?.modelId,
+    score: decision.score,
+    ranked: decision.ranked,
+    exclusions: decision.exclusions,
   });
+  if (decision.status !== "selected" || !decision.selected) {
+    const reasons = decision.exclusions.map((entry) => `${entry.modelId}: ${entry.reasons.join(",")}`).join("; ");
+    throw new Error(`No proven coder is currently eligible for this task step. Checkpoint ${request.taskStep.checkpointId} is preserved; no provider call was made. ${reasons}`);
+  }
+  const route = {
+    provider: decision.selected.provider as ProviderPoolId,
+    modelId: decision.selected.modelId,
+    disclosure: decision.selected.provider === "nvidia-nim"
+      ? "NVIDIA NIM free trial: internal evaluation only; only synthetic/public data is eligible."
+      : decision.selected.provider === "cloudflare"
+        ? "Cloudflare Workers AI Free: account-wide allocation; only admitted data classes are eligible."
+        : decision.selected.provider === "groq"
+          ? "Groq Free: per-model quotas; only admitted data classes are eligible."
+          : "Gemini Free: only admitted data classes and signature-safe tool calls are eligible.",
+    fallbackIndex: 0,
+  };
 
   if (route.provider === "groq") {
     const modelId = route.modelId as FreeAgentModelId;
@@ -140,6 +183,8 @@ export function createProviderPoolModelSelection(
       modelContextWindowTokens: selection.modelContextWindowTokens,
       disclosure: route.disclosure,
       fallbackIndex: route.fallbackIndex,
+      routingScore: decision.score,
+      routingLedger: decision.ledger,
     };
   }
 
@@ -156,5 +201,7 @@ export function createProviderPoolModelSelection(
     modelContextWindowTokens: selection.modelContextWindowTokens,
     disclosure: selection.disclosure,
     fallbackIndex: route.fallbackIndex,
+    routingScore: decision.score,
+    routingLedger: decision.ledger,
   };
 }
