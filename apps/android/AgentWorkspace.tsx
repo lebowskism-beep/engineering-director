@@ -290,6 +290,7 @@ export function AgentWorkspace(props: Props) {
   const [modelId, setModelId] = useState<FreeAgentModelId>(DEFAULT_AGENT_MODEL);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
+  const [quota, setQuota] = useState<{ available: boolean; remaining?: number; limit?: number; resetAt?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [submittingInteractionId, setSubmittingInteractionId] = useState<string | null>(null);
@@ -342,6 +343,28 @@ export function AgentWorkspace(props: Props) {
     }),
     fetch: props.fetch,
   }), [props.baseUrl, props.getAccessToken, props.tenantId, props.workspaceId, props.fetch]);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    async function refreshQuota() {
+      try {
+        const token = await props.getAccessToken();
+        if (!token) return;
+        const response = await props.fetch(props.baseUrl.replace(/\\/+$/, "") + "/api/openrouter/quota", {
+          headers: { authorization: "Bearer " + token },
+        });
+        if (!response.ok) throw new Error("Quota unavailable");
+        const payload = await response.json() as { available?: boolean; remaining?: number; limit?: number; resetAt?: string | null };
+        if (active) setQuota(payload.available ? payload : { available: false });
+      } catch {
+        if (active) setQuota({ available: false });
+      }
+    }
+    void refreshQuota();
+    timer = setInterval(() => void refreshQuota(), 60_000);
+    return () => { active = false; if (timer) clearInterval(timer); };
+  }, [props.baseUrl, props.getAccessToken, props.fetch]);
 
   useEffect(() => {
     let active = true;
@@ -949,6 +972,11 @@ export function AgentWorkspace(props: Props) {
         </View>
       </View>
       {modelMenuOpen ? <View style={styles.modelMenu}>{FREE_AGENT_MODELS.map((model) => <Pressable key={model.id} accessibilityRole="button" accessibilityState={{ selected: model.id === modelId }} onPress={() => void updateModelPreference(model.id)} style={[styles.modelOption, model.id === modelId && styles.modelOptionSelected]}><Text style={styles.modelOptionText}>{model.label}</Text><Text style={styles.modelOptionDescription}>{model.description}</Text></Pressable>)}</View> : null}
+      {quota?.available && typeof quota.remaining === "number" && typeof quota.limit === "number" ? (
+        <Text style={styles.status}>OpenRouter free quota: {quota.remaining}/{quota.limit} requests remaining today. {quota.resetAt ? "Resets " + new Date(quota.resetAt).toLocaleTimeString() + "." : ""}</Text>
+      ) : quota && !quota.available ? (
+        <Text style={styles.status}>OpenRouter quota status unavailable. Requests pause if the server cannot verify quota.</Text>
+      ) : null}
       {busy ? <Text accessibilityLiveRegion="polite" accessibilityLabel={`${status.replace(/[.…]+$/, "")}, agent working`} style={styles.status}>{status.replace(/[.…]+$/, "")}<WorkingDots /></Text> : <Text style={styles.status}>{status}</Text>}
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
