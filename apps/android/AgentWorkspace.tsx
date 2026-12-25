@@ -517,7 +517,7 @@ export function AgentWorkspace(props: Props) {
         ) lifecycleChanged = true;
         applyInteractionLifecycleEvent(received, lifecycleRef.current);
 
-        if (event.type === "content.delta" && typeof data.delta === "string") {
+        if (event.type === "content.delta" && data.phase === "reply" && typeof data.delta === "string") {
           replyChunks.push(data.delta);
         }
         if (event.type === "content.completed" && data.phase === "reply" && typeof data.value === "string") {
