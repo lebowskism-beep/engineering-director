@@ -35,7 +35,8 @@ describe("Groq free hosted agent model provider", () => {
         { status: 200, headers: { "content-type": "text/event-stream" } },
       ),
     );
-    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch);
+    const reserve = vi.fn(async () => undefined);
+    const selection = createGroqAgentModelSelection(GROQ_AGENT_MODEL_ID, { GROQ_API_KEY: "test-key" }, fetch, reserve);
 
     const result = streamText({
       model: selection.model,
@@ -44,6 +45,8 @@ describe("Groq free hosted agent model provider", () => {
     });
 
     await expect(result.text).resolves.toBe("Hello from Groq.");
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[0]!);
     expect(fetch).toHaveBeenCalledOnce();
     expect(String(fetch.mock.calls[0]?.[0])).toBe(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -112,6 +115,7 @@ describe("Groq free hosted agent model provider", () => {
     expect(result.text).toBe("The result is 42.");
     expect(execute).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(reserve).toHaveBeenCalledTimes(2);
     const firstRequest = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as {
       tools?: unknown[];
     };
