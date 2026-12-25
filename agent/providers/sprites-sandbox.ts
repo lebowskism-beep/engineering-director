@@ -12,6 +12,7 @@ import { requireWorkspaceCaller, type WorkspaceCaller } from "../../src/auth/ten
 import { registerAgentSession } from "../../src/db/agent-sessions.js";
 import { finishActiveSpritesExecsForSession } from "../../src/db/sprites-exec-registry.js";
 import type { SpritesExecIdentity } from "../../src/db/sprites-exec-registry.js";
+import { withAuthenticatedTenantTransaction } from "../../src/db/tenant-transaction.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import {
   createSpritesExecProcessAdapter,
@@ -217,8 +218,8 @@ export function createSpritesSandboxImplementation(dependencies: SpritesSandboxD
     if (dependencies.finishSessionProcesses) {
       return dependencies.finishSessionProcesses(input);
     }
-    return withAuthenticatedWorkspaceTransaction(
-      { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+    return withAuthenticatedTenantTransaction(
+      { userSubject: caller.userSubject, tenantId: caller.tenantId },
       (client) => finishActiveSpritesExecsForSession(client, input),
     );
   }
