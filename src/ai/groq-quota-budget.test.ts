@@ -32,7 +32,7 @@ describe("Groq quota policy adapter", () => {
         requestsPerDay: 100,
         tokensPerMinute: 8_000,
         tokensPerDay: 200_000,
-        dailyWindow: "rolling-24h",
+        dailyWindow: "provider-header",
       },
       idempotencyKey,
       estimatedTokens: 1_500,
