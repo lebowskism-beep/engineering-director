@@ -15,6 +15,15 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1
+    FROM pg_indexes
+    WHERE schemaname = 'app'
+      AND indexname = 'provider_quota_reservations_provider_window_idx'
+  ) THEN
+    RAISE EXCEPTION 'provider-wide quota window index was not created';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
     FROM information_schema.columns
     WHERE table_schema = 'app'
       AND table_name = 'provider_quota_reservations'
