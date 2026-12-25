@@ -8,9 +8,9 @@ export const GROQ_FREE_PLAN_QUOTA = {
 } as const;
 
 export const FREE_AGENT_MODELS = [
-  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
-  { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Smaller general-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
-  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD. Bounded sessions only, not continuous autonomous operation." },
+  { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
+  { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "Smaller general-purpose agent model. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
+  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
 ] as const;
 
 export const GROQ_SPECIALIZED_MODELS = [
