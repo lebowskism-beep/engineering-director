@@ -8,7 +8,6 @@ import {
 } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
 import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
-import { createOpenRouterAgentModelSelection } from "../../src/ai/openrouter-model-provider.js";
 import { createOpenWeightAgentModelSelection } from "../../src/ai/open-weight-model-provider.js";
 import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
@@ -48,9 +47,6 @@ export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext
   }
   if (routingMode === "groq") {
     return createGroqAgentModelSelection();
-  }
-  if (routingMode === "openrouter") {
-    return createOpenRouterAgentModelSelection(undefined, undefined, modelId);
   }
 
   // Paid routes are blocked centrally. In particular, the operator feature
