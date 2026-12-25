@@ -8,10 +8,14 @@ function streamedRequest(
   chunks: Uint8Array[],
   onCancel?: () => void,
 ): Request {
+  let index = 0;
   const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk);
-      controller.close();
+    pull(controller) {
+      if (index < chunks.length) {
+        controller.enqueue(chunks[index++]!);
+      } else {
+        controller.close();
+      }
     },
     cancel() {
       onCancel?.();
@@ -32,7 +36,7 @@ describe("readBoundedRequestText", () => {
       new TextEncoder().encode("\"ok\"}"),
     ]);
 
-    await expect(readBoundedRequestText(request, 12)).resolves.toBe("{\"name\":\"ok\"}");
+    await expect(readBoundedRequestText(request, 13)).resolves.toBe("{\"name\":\"ok\"}");
   });
 
   it("cancels a streamed body as soon as the byte limit is exceeded", async () => {
