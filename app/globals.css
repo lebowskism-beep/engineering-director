@@ -1146,5 +1146,11 @@ input:focus, select:focus, textarea:focus, .oauth-form input:focus,
 .activity-event-meta { text-transform: capitalize; }
 .activity-more { font-size: 10px; margin-top: 10px; padding: 6px 8px; }
 .activity-refresh-note { margin: 10px 0 0; }
-\n.brand-mark { overflow: hidden; }\n.brand-symbol { display: block; height: 100%; object-fit: contain; width: 100%; }\n.brand-mark.small { overflow: hidden; }\n.wordmark > span:last-child { font-family: var(--display); font-size: 14px; font-weight: 900; letter-spacing: .045em; text-transform: uppercase; }\n.brand, .chat-heading h3 { font-family: var(--display); font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }\n
-.auth-card h1, .dashboard-heading h1, .chat-welcome h3 { font-family: var(--display); font-weight: 900; letter-spacing: -.025em; }\n
+
+.brand-mark { overflow: hidden; }
+.brand-symbol { display: block; height: 100%; object-fit: contain; width: 100%; }
+.brand-mark.small { overflow: hidden; }
+.wordmark > span:last-child { font-family: var(--display); font-size: 14px; font-weight: 900; letter-spacing: .045em; text-transform: uppercase; }
+.brand, .chat-heading h3 { font-family: var(--display); font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+
+.auth-card h1, .dashboard-heading h1, .chat-welcome h3 { font-family: var(--display); font-weight: 900; letter-spacing: -.025em; }
