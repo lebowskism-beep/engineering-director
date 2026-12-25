@@ -100,13 +100,13 @@ async function readResponse(response: Response): Promise<unknown> {
   return parsed;
 }
 
-async function requestJson(
+async function requestJson<T = GitHubApiResponse>(
   fetchImpl: typeof fetch,
   token: string,
   path: string,
   method = "GET",
   body?: unknown,
- ): Promise<GitHubApiResponse> {
+): Promise<T> {
   let response: Response;
   try {
     response = await fetchImpl(apiUrl(path), {
@@ -138,7 +138,7 @@ async function requestJson(
     }
     throw new Error("GitHub API operation failed with HTTP " + response.status + ".");
   }
-  return await readResponse(response) as GitHubApiResponse;
+  return await readResponse(response) as T;
 }
 
 async function createAppJwt(appId: string, privateKey: string): Promise<string> {
