@@ -21,6 +21,7 @@ function processEnvironment(): GroqAgentModelEnvironment {
 }
 
 function createQuotaAwareFetch(
+  expectedModelId: FreeAgentModelId,
   fetchImpl: typeof globalThis.fetch,
   reserve: GroqQuotaReserver,
 ): typeof globalThis.fetch {
@@ -47,11 +48,13 @@ function createQuotaAwareFetch(
     // BPE tokenization. It is a safety budget, not provider-reported usage.
     const estimatedTokens = Math.ceil(body.length / 2) + outputTokens;
     const modelId = payload.model;
-    if (typeof modelId !== "string") {
-      throw new Error("Groq request model could not be verified; inference is blocked.");
+    if (modelId !== expectedModelId) {
+      throw new Error("Groq request model does not match the selected catalog entry; inference is blocked.");
     }
-    await reserve({ modelId: modelId as FreeAgentModelId, estimatedTokens });
-    return fetchImpl(input, { ...init, body, redirect: "error" });
+    const reservation = await reserve({ modelId: expectedModelId, estimatedTokens });
+    const headers = new Headers(init.headers);
+    headers.set("x-engineering-director-request-key", reservation.requestKey);
+    return fetchImpl(input, { ...init, headers, body, redirect: "error" });
   };
 }
 
@@ -76,7 +79,7 @@ export function createGroqAgentModelSelection(
     baseURL: "https://api.groq.com/openai/v1",
     apiKey,
     includeUsage: true,
-    fetch: createQuotaAwareFetch(fetchImpl, reserve),
+    fetch: createQuotaAwareFetch(modelId, fetchImpl, reserve),
   });
   return {
     model: provider(modelId),
