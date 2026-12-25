@@ -652,6 +652,10 @@ ALTER FUNCTION app.record_agent_task_activity()
   OWNER TO ed_function_owner;
 ALTER FUNCTION app.record_agent_task_activity()
   SET search_path = pg_catalog, app, pg_temp;
+ALTER FUNCTION app.reject_agent_task_activity_mutation()
+  OWNER TO ed_function_owner;
+ALTER FUNCTION app.reject_agent_task_activity_mutation()
+  SET search_path = pg_catalog, app, pg_temp;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 
 -- Verify the exact table inventory before enforcing policies. A new application
