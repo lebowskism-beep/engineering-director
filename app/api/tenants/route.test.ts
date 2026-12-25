@@ -218,6 +218,30 @@ describe("tenant API", () => {
     });
   });
 
+  it("rejects an oversized streamed body without a Content-Length header", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2049));
+      },
+    });
+    const streamed = new Request(endpoint, {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer native-access-token",
+        "content-type": "application/json",
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(streamed);
+    expect(response.status).toBe(413);
+    expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.createTenantForUser).not.toHaveBeenCalled();
+    expect(mocks.client.query).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed JSON and oversized request bodies", async () => {
     const malformed = await POST(request("POST", {
       body: "{",
