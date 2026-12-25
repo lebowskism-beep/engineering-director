@@ -1,14 +1,10 @@
 import type { DatabaseTransactionClient } from "./transaction.js";
-import {
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-  type AgentModelId,
-} from "../ai/model-catalog.js";
+import { isFreeAgentModel, type FreeAgentModelId } from "../ai/model-catalog.js";
 
 export async function getUserModelPreference(
   client: DatabaseTransactionClient,
   userSubject: string,
-): Promise<AgentModelId> {
+): Promise<FreeAgentModelId | null> {
   const result = await client.query(
     `SELECT model_id AS "modelId"
      FROM app.user_preferences
@@ -27,8 +23,8 @@ export async function getUserModelPreference(
 export async function setUserModelPreference(
   client: DatabaseTransactionClient,
   input: { userSubject: string; modelId: string },
-): Promise<AgentModelId> {
-  if (!isSupportedAgentModel(input.modelId)) {
+): Promise<FreeAgentModelId> {
+  if (!isFreeAgentModel(input.modelId)) {
     throw new Error("The selected model is not supported.");
   }
   await client.query(
