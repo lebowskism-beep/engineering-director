@@ -4,7 +4,10 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   WorkspaceAccessError: class WorkspaceAccessError extends Error {},
-  TenantSelectionError: mocks.TenantSelectionError,
+  TenantSelectionError: class TenantSelectionError extends Error {
+    code: string;
+    constructor(code: string, message: string) { super(message); this.code = code; }
+  },
   query: vi.fn(),
 }));
 
@@ -16,10 +19,7 @@ vi.mock("../../../../../src/db/workspace-transaction", () => ({
   WorkspaceAccessError: mocks.WorkspaceAccessError,
 }));
 vi.mock("../../../../../src/web/tenant-context", () => ({
-  TenantSelectionError: class TenantSelectionError extends Error {
-    code: string;
-    constructor(code: string, message: string) { super(message); this.code = code; }
-  },
+  TenantSelectionError: mocks.TenantSelectionError,
 }));
 
 import { GET } from "./route";
