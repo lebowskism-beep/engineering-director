@@ -117,3 +117,18 @@ Andrew must create/configure these accounts and secrets. Never send keys in chat
 - Quota selection requires a current ledger forecast covering per-minute and per-day budgets and the entire task. The runtime currently has no forecast reader wired into this policy, so candidates fail closed with `quota-forecast-unavailable`; the existing durable pre-call reservation remains the final hard guard.
 - A checkpoint-safe rate-limit fallback planner applies cooldown, enforces a fallback cap, and carries completed step/effect keys forward while replaying only the next uncompleted step. The planner is unit-tested. The Eve execution loop does not yet consume this plan to perform an automatic provider switch; automatic fallback is therefore **not live-enabled or claimed**.
 - No provider defaults. No provider was added. Nemotron is eligible only after real benchmark evidence and all per-step hard gates pass.
+
+
+### Task-type score weights
+
+| Task type | Quality | Quota | Context | Latency | Reviewer diversity | Stickiness |
+|---|---:|---:|---:|---:|---:|---:|
+| Plan/architect | 55 | 15 | 15 | 3 | 0 | 12 |
+| Implement | 45 | 25 | 12 | 8 | 0 | 10 |
+| Debug | 55 | 15 | 15 | 3 | 0 | 12 |
+| Adversarial review | 50 | 15 | 12 | 3 | 15 | 5 |
+| Test-write | 45 | 25 | 12 | 8 | 0 | 10 |
+| Summarize/compact | 45 | 30 | 10 | 10 | 0 | 5 |
+| Classify/route | 45 | 30 | 10 | 10 | 0 | 5 |
+
+Data classification remains sensitive by default. A global environment variable or prompt wording cannot downgrade a real task. Only a trusted per-step classification path may mark synthetic/public or private-code input.
