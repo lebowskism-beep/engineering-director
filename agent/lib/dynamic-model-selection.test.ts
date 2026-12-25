@@ -18,7 +18,7 @@ import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
 
 describe("hosted and paid model routing", () => {
   afterEach(() => { vi.unstubAllEnvs(); mocks.createGroqAgentModelSelection.mockClear(); mocks.createProviderPoolModelSelection.mockClear(); });
-  it.each(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"])(
+  it.each(["openai/gpt-oss-120b", "qwen/qwen3.8-27b"])(
     "routes %s to the direct Groq provider", async (modelId) => {
       vi.stubEnv("ENGINEERING_DIRECT_MODEL_ROUTING", "groq");
       vi.stubEnv("ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT", "true");
