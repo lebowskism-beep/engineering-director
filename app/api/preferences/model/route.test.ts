@@ -53,7 +53,7 @@ describe("free model preference API", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-oss-120b", defaultModelId: "openai/gpt-oss-120b", billing: "free-only", models: [expect.objectContaining({ id: "openai/gpt-oss-120b", provider: "Groq" })] });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-oss-120b", defaultModelId: "openai/gpt-oss-120b", billing: "free-only", models: [expect.objectContaining({ id: "openai/gpt-oss-120b", provider: "Groq" }), expect.objectContaining({ id: "nvidia/nemotron-3.5-lightning:free", provider: "NVIDIA via OpenRouter", billing: "free-api" })] });
   });
 
   it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {
