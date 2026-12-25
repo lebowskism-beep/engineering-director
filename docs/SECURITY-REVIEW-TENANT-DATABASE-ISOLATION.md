@@ -290,3 +290,24 @@ A narrow application-side propagation primitive has now been added:
 **Adoption status: not wired into application callsites.** The workspace runner is currently a tested helper, not an enforced application boundary. Its unit tests inject a mocked transaction runner and mocked context installer; they verify control-flow ordering, not the complete Node-to-PostgreSQL context path. The SQL proof independently validates the database verifier pattern, but uses isolated test-only schemas, roles, and keys. Neither test establishes that Neon Preview can host the equivalent verifier/key-owner split.
 
 The next safe implementation step is to select one authenticated workspace operation whose verified subject is available at the server boundary and whose existing same-transaction membership/role checks can be preserved. Convert only that callsite, add an integration test that exercises the real transaction runner against disposable PostgreSQL, and verify its failure behavior before expanding adoption. Do not enable RLS, change Neon roles, or migrate Preview as part of this step.
+
+
+## Latest application propagation checkpoint (2026-12-24, application-code head `6be12e672f21e4b455db87220d7ca2b89bc0b4a2`)
+
+The membership-verified workspace transaction primitive has now been adopted by two read-only orchestration endpoints:
+
+- `GET /api/workspaces/[workspaceId]/orchestrations/[orchestrationId]/activity`
+- `GET /api/workspaces/[workspaceId]/orchestrations`
+
+Both endpoints now resolve the verified subject's active tenant membership and workspace access in the same signed transaction before reading tenant-scoped orchestration/task data. The selected tenant comes from the verified membership result, not directly from the request. The routes retain their existing role/read-access behavior and bounded response behavior. Access failures are mapped to not-found responses where appropriate; tenant-selection errors retain their established response mapping.
+
+Verification on the exact application-code head:
+
+- Platform CI run [51698534959](https://github.com/lebowskism-beep/engineering-director/actions/runs/51698534959) passed.
+- Android CI run [51698535046](https://github.com/lebowskism-beep/engineering-director/actions/runs/51698535046) passed.
+- Platform CI includes the PostgreSQL-backed workspace transaction integration test. It uses a real PostgreSQL transaction and the actual membership/workspace lookup functions to verify successful context promotion and denial before protected work for a non-member subject.
+- Route tests verify the signed workspace transaction boundary and preserve tenant-selection error behavior.
+
+This is a measured adoption step, not completion of the inventory. The remaining workspace deletion route is not a drop-in candidate because it intentionally preserves idempotent behavior for already-archived workspaces, while the current helper requires an active workspace. Workspace collection listing is tenant-scoped rather than workspace-scoped and needs a separately designed tenant-level transaction primitive. Neither was forced through the workspace helper.
+
+The signed context is still not a complete application authorization boundary. Most legacy transaction consumers, subject/bootstrap paths, injected service/worker paths, and storage metadata paths remain to be classified and migrated. No Preview or Production RLS policies were enabled; no Preview migrations or role changes were made. The inspected Preview role/key-owner boundary remains a hard blocker. The README's current status section records the exact Preview findings and operational prohibition.
