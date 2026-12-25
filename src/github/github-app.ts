@@ -313,6 +313,19 @@ export async function createDraftPullRequestFromWorkspace(
     throw new Error("GitHub did not return the source commit's root tree.");
   }
 
+  const tree = await requestJson(fetchImpl, token, repositoryPath + "/git/trees", "POST", {
+    base_tree: baseTreeSha,
+    tree: input.files.map((file) => ({
+      path: file.path,
+      mode: "100644",
+      type: "blob",
+      content: file.content,
+    })),
+  });
+  if (typeof tree.sha !== "string" || !/^[a-f0-9]{40}$/i.test(tree.sha)) {
+    throw new Error("GitHub did not create a valid repository tree.");
+  }
+
   const refPath = repositoryPath + "/git/ref/heads/" + encodeURIComponent(input.branchName);
   const existingRef = await requestJson(fetchImpl, token, refPath).catch((error: unknown) => {
     if (error instanceof Error && error.message.includes("was not found")) return null;
@@ -332,24 +345,16 @@ export async function createDraftPullRequestFromWorkspace(
       Boolean(parent) && typeof parent === "object" &&
       (parent as Record<string, unknown>).sha === input.baseCommitSha.toLowerCase()
     );
-    if (!isSameTask || existingCommit.message !== input.commitMessage.trim()) {
+    const existingTreeSha = (existingCommit.tree as Record<string, unknown> | undefined)?.sha;
+    if (
+      !isSameTask ||
+      existingCommit.message !== input.commitMessage.trim() ||
+      existingTreeSha !== tree.sha
+    ) {
       throw new Error("The requested AutoDev branch already exists with different work. Choose a new branch name; AutoDev will not overwrite it.");
     }
     branchCommitSha = existingSha;
   } else {
-    const tree = await requestJson(fetchImpl, token, repositoryPath + "/git/trees", "POST", {
-      base_tree: baseTreeSha,
-      tree: input.files.map((file) => ({
-        path: file.path,
-        mode: "100644",
-        type: "blob",
-        content: file.content,
-      })),
-    });
-    if (typeof tree.sha !== "string" || !/^[a-f0-9]{40}$/i.test(tree.sha)) {
-      throw new Error("GitHub did not create a valid repository tree.");
-    }
-
     const commit = await requestJson(fetchImpl, token, repositoryPath + "/git/commits", "POST", {
       message: input.commitMessage.trim(),
       tree: tree.sha,
