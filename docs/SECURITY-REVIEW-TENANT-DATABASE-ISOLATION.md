@@ -377,3 +377,33 @@ Exact-head verification:
 - Both APKs were downloaded and independently checked for archive integrity, manifest presence, 21 DEX files, embedded JavaScript bundle, and expected ABI contents. They remain debug artifacts and are not physical-device or release-signing evidence.
 
 The Neon Preview verifier/key-owner and restricted-runtime blocker documented above is unchanged. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed. PR #31 remains open, draft, and unmerged.
+
+## Signed tenant/workspace RLS candidate (2026-12-25, PR #35, source head `9acfade7301224f68ba686b01535db9d846f1896`)
+
+PR #35 adds migration `0014_signed_tenant_rls_boundary.sql` and the corresponding runtime transaction changes. This is a candidate implementation only. It has **not** been applied to Neon Preview or Production.
+
+The migration:
+- Creates separate non-login owner roles for application tables, the signed-context verifier, signing-key storage, and existing SECURITY DEFINER trigger functions.
+- Creates `ed_runtime_login` and `ed_worker_login` without passwords. The former inherits only the restricted `ed_runtime` role. The latter inherits only `ed_worker_runtime`.
+- Enables and forces RLS on the complete 30-table application schema, after checking the expected table inventory.
+- Verifies short-lived HMAC-signed subject, bootstrap, and tenant contexts in PostgreSQL. The verifier reads key material from `app_keys.context_signing_keys`; the runtime database role has no schema or table access to that key store. The application process still requires the matching signing key in its configured environment to create signed contexts.
+- Transfers all application SECURITY DEFINER trigger functions to `ed_function_owner` and pins their search paths. Verifier functions are owned by `ed_context_verifier` and also use pinned search paths.
+- Separates tenant-level workspace-directory visibility from workspace-scoped child-data access.
+- Preserves workspace archival semantics. Ordinary contexts cannot read quarantined child data. A signed archive-purpose context may read quarantined child data to check for outstanding work, but its RLS policies deny writes to those child records. It may update the workspace status; once archived, child data is no longer visible.
+- Gives the Sprites termination worker a separate database login with only SELECT and UPDATE privileges on `app.sprites_exec_termination_outbox`. It does not receive tenant-table, workspace, process-registry, owner-role, verifier, or signing-key access.
+
+The application uses `DATABASE_URL` with `ed_runtime_login` and `DATABASE_WORKER_URL` with `ed_worker_login`. Both credentials must be provisioned out of band. The migration intentionally sets no passwords, does not configure Vercel, and does not seed signing keys. The matching context-signing key must be provisioned separately in the verifier key table and application signing configuration.
+
+**Disposable PostgreSQL verification passed** on the exact source head:
+- Migration 0014 applied after migrations 0001–0013.
+- Forced-RLS tenant isolation, tenant-only directory access, workspace-scoped child access, bootstrap and workspace-creation paths, quarantined-workspace denial, read-only archive-purpose access, and archived-workspace child-data denial.
+- Runtime and worker privilege separation, including inability to read the signing-key table.
+- Existing signed-context proof, concurrent quota reservation tests, typecheck, unit tests, builds, self-hosted OAuth and application smoke tests, durable Postgres Workflow evaluation, and process-restart recovery.
+
+Platform CI [run 51713090917](https://github.com/lebowskism-beep/engineering-director/actions/runs/51713090917) completed successfully on the exact source head above. PR #35 changes no Android files; Android native CI [run 51706129418](https://github.com/lebowskism-beep/engineering-director/actions/runs/51706129418) passed on PR #31's Android source head, which is unchanged in PR #35.
+
+### Remaining Neon Preview gate
+
+Disposable PostgreSQL success does not prove the Neon-specific role and key boundary. The existing Preview blocker remains unchanged: the current `engineering_director` login and its `neon_superuser` membership must not be used as the application runtime; separate restricted roles, actual Neon ownership and privilege behavior, key provisioning, and runtime configuration still require independent verification. Preview was previously at migration 0011, so migrations 0012 and 0013 must precede 0014.
+
+Do not apply these migrations, change Neon roles, seed keys, set Preview environment variables, enable the worker, or deploy until the Neon-specific boundary has been verified and the user explicitly authorizes the rollout. No Preview or Production database, role, RLS, credential, deployment, or provider operation was performed for PR #35. PR #31 remains open, draft, and unmerged; PR #35 is also open and draft, stacked on PR #31.
