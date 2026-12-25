@@ -25,7 +25,7 @@ import { withDatabaseTransactionContext } from "../db/transaction.js";
 import { withAuthenticatedTenantTransaction } from "../db/tenant-transaction.js";
 import { withAuthenticatedWorkspaceTransaction } from "../db/workspace-transaction.js";
 import { getUserModelPreference } from "../db/model-preferences.js";
-import { DEFAULT_AGENT_MODEL, isFreeAgentModel, type AgentModelId } from "../ai/model-catalog.js";
+import { isFreeAgentModel, type AgentModelId } from "../ai/model-catalog.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -268,7 +268,7 @@ export interface NeonManagedAuthOptions {
     userSubject: string,
   ) => Promise<ActiveWorkspaceAccess[]>;
   /** Test seam for the user's reviewed AI Gateway model preference. */
-  resolveModelPreference?: (userSubject: string) => Promise<AgentModelId>;
+  resolveModelPreference?: (userSubject: string) => Promise<AgentModelId | null>;
 }
 
 class TenantSelectionRequiredError extends Error {}
@@ -498,7 +498,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       }
     }
 
-    let modelId: AgentModelId = DEFAULT_AGENT_MODEL;
+    let modelId: AgentModelId | undefined;
     try {
       const savedModelId = options.resolveModelPreference
         ? await options.resolveModelPreference(userSubject)
@@ -506,12 +506,10 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
             { kind: "subject", userSubject },
             (client) => getUserModelPreference(client, userSubject),
           );
-      // Legacy paid preferences must never leak into the free Preview route.
-      modelId = isFreeAgentModel(savedModelId) ? savedModelId : DEFAULT_AGENT_MODEL;
+      // Legacy paid or unsupported preferences never become an implicit default.
+      if (isFreeAgentModel(savedModelId)) modelId = savedModelId;
     } catch {
-      // Model choice is optional. Keep authenticated sessions available on the
-      // reviewed default if the preference table or lookup is temporarily unavailable.
-      modelId = DEFAULT_AGENT_MODEL;
+      // Model choice is optional. Authentication remains available without a model preference.
     }
 
     return {
@@ -523,7 +521,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
-        modelId,
+        ...(modelId ? { modelId } : {}),
         ...(workspaceId ? { workspaceId } : {}),
       },
     };
