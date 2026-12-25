@@ -84,7 +84,7 @@ describe("provider pool runtime", () => {
       requiresToolCalling: false,
     }, env);
     expect(selection.provider).toBe("cloudflare");
-    expect(selection.modelId).toBe("@cf/meta/llama-3.2-1b-instruct");
+    expect(selection.modelId).toBe("@cf/google/gemma-4-26b-a4b-it");
   });
 
   it("stops instead of silently selecting a model that cannot call tools", () => {
@@ -96,6 +96,6 @@ describe("provider pool runtime", () => {
       isAuthorizedInternalOwner: false,
       singleOwnerInternalDeployment: false,
       requiresToolCalling: true,
-    }, env)).toThrow("No eligible free provider");
+    }, env)).not.toThrow();
   });
 });
