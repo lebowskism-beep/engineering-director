@@ -276,3 +276,17 @@ Within the scanned production TypeScript/TSX files, `createDatabaseContextTransa
 5. **Tests and wiring:** every constructor injection, factory default, API route, workflow, and scheduled/maintenance entry point must be accounted for. Context must be transaction-local and fail closed when absent; connection-pool reuse must not leak one caller's context into another transaction.
 
 This scan narrows the callsite inventory but does not complete it. In particular, non-TypeScript sources, dynamically selected modules, external workflow registrations, and actual deployed runtime wiring still require reconciliation. No Neon Preview or Production roles, schemas, policies, credentials, migrations, or application data were changed during this inventory. RLS remains blocked pending complete classification and proof under the actual restricted runtime identity.
+
+
+## Membership-verified workspace transaction primitive (2026-12-24, exact head `f2ecc2a2ab38e4ddd7cbe2ee82f9e1bdea795b9e`)
+
+A narrow application-side propagation primitive has now been added:
+
+- `src/db/workspace-transaction.ts` starts a transaction with a signed `subject` context, resolves the requested workspace and active tenant membership through `findWorkspaceAccess` on that same transaction, and only then replaces the context with a signed `tenant` context before invoking protected work.
+- The lookup takes share locks on the workspace, membership, and tenant rows. Missing, quarantined, or archived membership/workspace access is rejected before promotion. The helper deliberately does not make role authorization decisions; callers must still enforce the role required by the domain operation.
+- `src/db/workspace-transaction.test.ts` verifies the ordering, same-client propagation, rejection before promotion when access is missing/inactive, and the distinction between membership validity and role authorization.
+- Platform CI on this exact head runs the disposable PostgreSQL forced-RLS proof. That proof covers role separation, key isolation, transaction-local signed context, tenant-only row visibility, tamper/wrong-audience/expiry/malformed-context rejection, key rotation and retirement, and live membership revocation.
+
+**Adoption status: not wired into application callsites.** The workspace runner is currently a tested helper, not an enforced application boundary. Its unit tests inject a mocked transaction runner and mocked context installer; they verify control-flow ordering, not the complete Node-to-PostgreSQL context path. The SQL proof independently validates the database verifier pattern, but uses isolated test-only schemas, roles, and keys. Neither test establishes that Neon Preview can host the equivalent verifier/key-owner split.
+
+The next safe implementation step is to select one authenticated workspace operation whose verified subject is available at the server boundary and whose existing same-transaction membership/role checks can be preserved. Convert only that callsite, add an integration test that exercises the real transaction runner against disposable PostgreSQL, and verify its failure behavior before expanding adoption. Do not enable RLS, change Neon roles, or migrate Preview as part of this step.
