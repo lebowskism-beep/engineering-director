@@ -102,7 +102,7 @@ function AuthScreen() {
     <main className="auth-shell">
       <section className="auth-card">
         <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
-        <p className="eyebrow">ENGINEERING DIRECTOR</p>
+        <p className="eyebrow">AUTODEV</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
         <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
@@ -1038,7 +1038,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "ENGINEERING DIRECTOR"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "AUTODEV"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
