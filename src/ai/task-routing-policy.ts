@@ -147,7 +147,7 @@ export interface RateLimitFallbackPlan {
 export function retryAfterToCooldownUntil(retryAfter: string | null | undefined, now = Date.now()): string | undefined {
   const value = retryAfter?.trim();
   if (!value) return undefined;
-  const timestamp = /^\\d+(?:\\.\\d+)?$/.test(value)
+  const timestamp = /^\d+(?:\.\d+)?$/.test(value)
     ? now + Number(value) * 1_000
     : Date.parse(value);
   return Number.isFinite(timestamp) && timestamp > now ? new Date(timestamp).toISOString() : undefined;
