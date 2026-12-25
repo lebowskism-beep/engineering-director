@@ -68,7 +68,7 @@ describe("workspace snapshot coordination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.requireWorkspaceCaller.mockReturnValue(mock.caller);
-        mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
+    mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
