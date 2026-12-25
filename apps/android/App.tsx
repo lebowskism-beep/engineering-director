@@ -426,7 +426,7 @@ function AppContent() {
     if (screen === "checking") return "Restoring secure session";
     if (screen === "signed-out") return "Your native workspace for building software";
     if (screen === "session-error") return "Your saved sign-in is waiting to reconnect";
-    return "Signed in to Engineering Director";
+    return "Signed in to AutoDev";
   }, [screen]);
 
   if (screen === "signed-in" && selectedWorkspace && selectedTenant && authClient && apiBaseUrl) {
@@ -438,7 +438,7 @@ function AppContent() {
             <Text style={styles.chatBackText}>‹ Workspaces</Text>
           </Pressable>
           <View style={styles.chatTopbarCopy}>
-            <Text style={styles.chatTopbarTitle}>Engineering Director</Text>
+            <View style={styles.chatBrand}><View style={styles.chatBrandMark}><Text style={styles.chatBrandMarkText}>A</Text></View><Text style={styles.chatTopbarTitle}>AutoDev</Text></View>
             <Text style={styles.chatTopbarSubtitle} numberOfLines={1}>{selectedWorkspace.repositoryUrl.replace("https://github.com/", "")}</Text>
           </View>
           <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
@@ -463,7 +463,7 @@ function AppContent() {
       <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <View style={styles.mark}><Text style={styles.markText}>ED</Text></View>
+          <View style={styles.mark}><Text style={styles.markText}>A</Text><View style={styles.markAccent} /></View>
           <View style={styles.headerCopy}>
             <Text style={styles.brand}>ENGINEERING DIRECTOR</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
@@ -498,7 +498,7 @@ function AppContent() {
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Saved sign-in is available</Text>
             <Text style={styles.panelText}>
-              Your saved sign-in has not been erased. Engineering Director could not confirm the session state or refresh it right now. Check your connection and retry.
+              Your saved sign-in has not been erased. AutoDev could not confirm the session state or refresh it right now. Check your connection and retry.
             </Text>
             <ActionButton title={busy ? "Restoring session…" : "Retry saved sign-in"} onPress={() => void retrySavedSession()} disabled={busy || !authClient} />
             <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
@@ -596,15 +596,19 @@ const styles = StyleSheet.create({
   chatBack: { minHeight: 42, justifyContent: "center", paddingHorizontal: 4 },
   chatBackText: { color: "#526B80", fontSize: 13, fontWeight: "700" },
   chatTopbarCopy: { flex: 1, minWidth: 0 },
-  chatTopbarTitle: { color: "#26333E", fontSize: 14, fontWeight: "800" },
+  chatTopbarTitle: { color: "#26333E", fontFamily: "sans-serif-condensed", fontSize: 17, fontWeight: "900", letterSpacing: 1.1 },
   chatTopbarSubtitle: { color: "#77848F", fontSize: 10, marginTop: 3 },
   chatBody: { flex: 1, padding: 10 },
   content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
-  mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#E8EEF3", borderWidth: 1, borderColor: "#C4D0D9", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
-  markText: { color: "#536B80", fontSize: 17, fontWeight: "900", letterSpacing: -1 },
+  mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#0B0D11", borderWidth: 1, borderColor: "#9FE870", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
+  markText: { color: "#9FE870", fontFamily: "sans-serif-condensed", fontSize: 29, fontWeight: "900", letterSpacing: -2, lineHeight: 34 },
+  markAccent: { position: "absolute", width: 17, height: 3, borderRadius: 2, backgroundColor: "#D2FFB7", bottom: 11 },
+  chatBrand: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chatBrandMark: { width: 28, height: 28, borderRadius: 8, backgroundColor: "#0B0D11", borderWidth: 1, borderColor: "#9FE870", alignItems: "center", justifyContent: "center" },
+  chatBrandMarkText: { color: "#9FE870", fontFamily: "sans-serif-condensed", fontSize: 18, fontWeight: "900" },
   headerCopy: { marginLeft: 13, flex: 1 },
-  brand: { color: "#273541", fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
+  brand: { color: "#273541", fontFamily: "sans-serif-condensed", fontSize: 15, fontWeight: "900", letterSpacing: 2.2 },
   subtitle: { color: "#77848F", fontSize: 12, marginTop: 4 },
   hero: { marginBottom: 24 },
   eyebrow: { color: "#6F879B", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
