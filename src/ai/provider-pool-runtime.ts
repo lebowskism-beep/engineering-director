@@ -1,7 +1,4 @@
-import {
-  FREE_AGENT_MODELS,
-  type FreeAgentModelId,
-} from "./model-catalog.js";
+import type { FreeAgentModelId } from "./model-catalog.js";
 import {
   createFreeProviderModelSelection,
   type FreeProviderEnvironment,
