@@ -5,12 +5,13 @@ import {
   createOpenRouterAgentModelSelection,
   OPENROUTER_AGENT_CONTEXT_WINDOW_TOKENS,
   OPENROUTER_AGENT_MODEL_ID,
+  readOpenRouterFreeQuota,
 } from "./openrouter-model-provider.js";
 
-function withQuota(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+function withQuota(fetch: typeof globalThis.fetch, remaining = 49): typeof globalThis.fetch {
   return async (input, init) => {
     if (String(input).endsWith("/key")) {
-      return Response.json({ data: { free_model_daily_requests: { used: 1, limit: 50, remaining: 49 } } });
+      return Response.json({ data: { free_model_daily_requests: { used: 50 - remaining, limit: 50, remaining } } });
     }
     return fetch(input, init);
   };
@@ -26,6 +27,19 @@ describe("OpenRouter free hosted agent model provider", () => {
     expect(selection.modelContextWindowTokens).toBe(32_000);
   });
 
+  it("reads the provider-reported free quota and blocks inference at zero", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const quota = await readOpenRouterFreeQuota("quota-test-key", withQuota(fetch, 7));
+    expect(quota).toEqual({ used: 43, limit: 50, remaining: 7, resetAt: null });
+
+    const selection = createOpenRouterAgentModelSelection(
+      { OPENROUTER_API_KEY: "exhausted-test-key" },
+      withQuota(fetch, 0),
+    );
+    const result = streamText({ model: selection.model, prompt: "Do not send this.", maxRetries: 0 });
+    await expect(result.text).rejects.toThrow("reached today's OpenRouter free-model request limit");
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("fails closed when the server-side API key is missing or malformed", () => {
     expect(() => createOpenRouterAgentModelSelection({})).toThrow("OPENROUTER_API_KEY");
     expect(() => createOpenRouterAgentModelSelection({ OPENROUTER_API_KEY: "  " })).toThrow("OPENROUTER_API_KEY");
