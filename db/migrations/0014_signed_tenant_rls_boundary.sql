@@ -50,6 +50,20 @@ GRANT ed_context_verifier TO CURRENT_USER;
 GRANT ed_context_key_owner TO CURRENT_USER;
 GRANT ed_function_owner TO CURRENT_USER;
 
+-- PostgreSQL requires temporary database CREATE on the new owner for schema
+-- ownership transfers, and schema CREATE on the target for function/table
+-- ownership transfers. The migration identity must own (or be a member of the
+-- current owner of) any pre-existing private/key schema before transferring it.
+DO $temporary_database_create$
+BEGIN
+  EXECUTE format(
+    'GRANT CREATE ON DATABASE %I TO ed_table_owner, ed_context_verifier, ed_context_key_owner',
+    current_database()
+  );
+END;
+$temporary_database_create$;
+GRANT CREATE ON SCHEMA app TO ed_function_owner, ed_table_owner;
+
 CREATE SCHEMA IF NOT EXISTS app_private AUTHORIZATION ed_context_verifier;
 ALTER SCHEMA app_private OWNER TO ed_context_verifier;
 CREATE SCHEMA IF NOT EXISTS app_keys AUTHORIZATION ed_context_key_owner;
@@ -762,7 +776,17 @@ END;
 $inventory$;
 
 ALTER SCHEMA app OWNER TO ed_table_owner;
-REVOKE CREATE ON SCHEMA app FROM PUBLIC, ed_runtime;
+-- The ownership transfers are complete. Remove every temporary grant so none
+-- of the restricted owner roles can create arbitrary database/schema objects.
+REVOKE CREATE ON SCHEMA app FROM ed_function_owner, ed_table_owner, PUBLIC, ed_runtime;
+DO $revoke_temporary_database_create$
+BEGIN
+  EXECUTE format(
+    'REVOKE CREATE ON DATABASE %I FROM ed_table_owner, ed_context_verifier, ed_context_key_owner',
+    current_database()
+  );
+END;
+$revoke_temporary_database_create$;
 GRANT USAGE ON SCHEMA app TO ed_runtime;
 
 -- The verifier may inspect and lock only these authorization rows. It does not
@@ -997,6 +1021,21 @@ BEGIN
   IF NOT pg_has_role('ed_runtime_login', 'ed_runtime', 'MEMBER')
      OR NOT pg_has_role('ed_worker_login', 'ed_worker_runtime', 'MEMBER') THEN
     RAISE EXCEPTION 'Runtime login role membership is incomplete';
+  END IF;
+
+  IF has_database_privilege('ed_table_owner', current_database(), 'CREATE')
+     OR has_database_privilege('ed_context_verifier', current_database(), 'CREATE')
+     OR has_database_privilege('ed_context_key_owner', current_database(), 'CREATE')
+     OR has_database_privilege('ed_function_owner', current_database(), 'CREATE')
+     OR has_database_privilege('ed_runtime', current_database(), 'CREATE')
+     OR has_database_privilege('ed_runtime_login', current_database(), 'CREATE')
+     OR has_database_privilege('ed_worker_runtime', current_database(), 'CREATE')
+     OR has_database_privilege('ed_worker_login', current_database(), 'CREATE') THEN
+    RAISE EXCEPTION 'A restricted owner or runtime role retained database CREATE';
+  END IF;
+
+  IF has_schema_privilege('ed_function_owner', 'app', 'CREATE') THEN
+    RAISE EXCEPTION 'The SECURITY DEFINER function owner retained app schema CREATE';
   END IF;
 
   IF pg_has_role('ed_runtime_login', 'ed_worker_runtime', 'MEMBER')
