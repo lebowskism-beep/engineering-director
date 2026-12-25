@@ -32,14 +32,42 @@ BEGIN
 END;
 $roles$;
 
-ALTER ROLE ed_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_table_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_context_verifier NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_context_key_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_function_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_runtime_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE ed_worker_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-ALTER ROLE ed_worker_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- A restricted CREATEROLE migration identity cannot change SUPERUSER,
+-- CREATEDB, or BYPASSRLS on existing roles. CREATE ROLE above sets safe values
+-- for new roles; existing roles must already satisfy this precondition.
+DO $role_preconditions$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_roles
+    WHERE rolname IN (
+      'ed_runtime',
+      'ed_table_owner',
+      'ed_context_verifier',
+      'ed_context_key_owner',
+      'ed_function_owner',
+      'ed_runtime_login',
+      'ed_worker_runtime',
+      'ed_worker_login'
+    )
+      AND (rolsuper OR rolcreatedb OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION
+      'Existing tenant-boundary roles must be non-superuser, NOCREATEDB, and NOBYPASSRLS before migration';
+  END IF;
+END;
+$role_preconditions$;
+
+-- CREATEROLE can safely manage login and inheritance attributes on roles it
+-- created, but it cannot grant itself stronger database/RLS attributes.
+ALTER ROLE ed_runtime NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_table_owner NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_context_verifier NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_context_key_owner NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_function_owner NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_runtime_login LOGIN INHERIT NOCREATEROLE;
+ALTER ROLE ed_worker_runtime NOLOGIN NOCREATEROLE NOINHERIT;
+ALTER ROLE ed_worker_login LOGIN INHERIT NOCREATEROLE;
 GRANT ed_runtime TO ed_runtime_login;
 GRANT ed_worker_runtime TO ed_worker_login;
 
