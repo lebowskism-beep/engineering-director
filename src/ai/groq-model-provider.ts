@@ -17,7 +17,7 @@ export const GROQ_AGENT_MODEL_ID = "openai/gpt-oss-120b" as const;
 export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
 export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 1_024;
 export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<GroqQuotaReservation>;
-export type GroqQuotaMarker = (requestKey: string, status: "submitted" | "response_received" | "ambiguous", providerRequestId?: string) => Promise<void>;
+export type GroqQuotaMarker = (requestKey: string, status: "submitted" | "response_received" | "ambiguous", metadata?: ProviderQuotaResponseMetadata) => Promise<void>;
 
 function processEnvironment(): GroqAgentModelEnvironment {
   return { GROQ_API_KEY: process.env.GROQ_API_KEY, GROQ_FREE_PLAN_CONFIRMED: process.env.GROQ_FREE_PLAN_CONFIRMED };
