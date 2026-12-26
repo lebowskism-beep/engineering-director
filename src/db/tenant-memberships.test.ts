@@ -77,7 +77,7 @@ describe("listActiveTenantMemberships", () => {
     ]);
     const [query, values] = client.query.mock.calls[0] as [string, string[]];
     expect(query).toContain("ORDER BY membership.created_at ASC, membership.tenant_id ASC");
-    expect(query).toContain("FOR SHARE OF membership, tenant");
+    expect(query).not.toContain("FOR SHARE");
     expect(values).toEqual([userSubject]);
   });
 

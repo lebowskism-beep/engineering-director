@@ -37,7 +37,12 @@ function createHarness(
 }
 
 describe("guarded SQL migration runner", () => {
-  it("prefers the explicit migration URL and falls back to the Neon integration direct URL", () => {
+  it("prefers the dedicated migration-only URL, then the direct Neon integration URL", () => {
+    expect(resolveMigrationConnectionString({
+      MIGRATION_DATABASE_URL: "postgresql://migration-only:secret@db.example/neondb",
+      POSTGRES_URL_NON_POOLING: "postgresql://explicit:secret@db.example/neondb",
+      DATABASE_URL_UNPOOLED: "postgresql://integration:secret@db.example/neondb",
+    })).toBe("postgresql://migration-only:secret@db.example/neondb");
     expect(resolveMigrationConnectionString({
       POSTGRES_URL_NON_POOLING: "postgresql://explicit:secret@db.example/neondb",
       DATABASE_URL_UNPOOLED: "postgresql://integration:secret@db.example/neondb",

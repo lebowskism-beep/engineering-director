@@ -12,24 +12,26 @@ const mock = vi.hoisted(() => {
     tenantRole: "member",
     principalId: `${tenantId}:${userSubject}`,
   };
-  const query = vi.fn(async () => ({
+  const query = vi.fn(async (_sql: string, _params?: unknown[]) => ({
     rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
     rowCount: 1,
   }));
   const client = { query, release: vi.fn() };
-  const findWorkspaceAccess = vi.fn(async () => ({ status: "active" }));
+  const withAuthenticatedWorkspaceTransaction = vi.fn(async (
+    _scope: unknown,
+    work: (dbClient: typeof client, access: { status: string; role: string }) => Promise<unknown>,
+  ) => work(client, { status: "active", role: "member" }));
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
     revision: 5, stable: true, leaseValid: null, repositoryCommit: null, repository: "acme/engineering-director",
   }));
   const requireWorkspaceCaller = vi.fn(() => caller);
-  const withDatabaseTransaction = vi.fn(async (work: (dbClient: typeof client) => Promise<unknown>) => work(client));
   return {
     tenantId, workspaceId, userSubject, sessionDbId, caller,
-    query, client, findWorkspaceAccess, findRegisteredAgentSession,
+    query, client, withAuthenticatedWorkspaceTransaction, findRegisteredAgentSession,
     getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
-    requireWorkspaceCaller, withDatabaseTransaction,
+    requireWorkspaceCaller,
   };
 });
 
@@ -40,7 +42,6 @@ vi.mock("../../src/db/agent-sessions.js", () => ({
   findRegisteredAgentSession: mock.findRegisteredAgentSession,
 }));
 vi.mock("../../src/db/workspaces.js", () => ({
-  findWorkspaceAccess: mock.findWorkspaceAccess,
   getWorkspaceDatabaseRevision: mock.getWorkspaceDatabaseRevision,
   getWorkspaceDatabaseRevisionState: mock.getWorkspaceDatabaseRevisionState,
 }));
@@ -49,8 +50,8 @@ vi.mock("../../src/db/operations.js", () => ({
   completeOperation: vi.fn(),
   renewOperationLease: vi.fn(),
 }));
-vi.mock("../../src/db/transaction.js", () => ({
-  withDatabaseTransaction: mock.withDatabaseTransaction,
+vi.mock("../../src/db/workspace-transaction.js", () => ({
+  withAuthenticatedWorkspaceTransaction: mock.withAuthenticatedWorkspaceTransaction,
 }));
 
 import {
@@ -67,7 +68,6 @@ describe("workspace snapshot coordination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.requireWorkspaceCaller.mockReturnValue(mock.caller);
-    mock.findWorkspaceAccess.mockResolvedValue({ status: "active" });
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
@@ -87,16 +87,22 @@ describe("workspace snapshot coordination", () => {
         { path: "README.md" },
       ),
     ).rejects.toThrow("write access");
-    expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
   });
 
   it("holds a shared workspace-row lock while the immutable snapshot is collected", async () => {
     const collect = vi.fn(async () => ["snapshot"]);
     await expect(withWorkspaceSnapshotLock(ctx, 5, collect)).resolves.toEqual(["snapshot"]);
+    expect(mock.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      { userSubject: mock.userSubject, tenantId: mock.tenantId, workspaceId: mock.workspaceId },
+      expect.any(Function),
+      { statementTimeoutMs: 10_000, lockTimeoutMs: 5_000 },
+    );
     expect(mock.query).toHaveBeenCalledWith(
-      expect.stringContaining("FOR SHARE"),
+      expect.stringContaining("FROM app.workspaces"),
       [mock.tenantId, mock.workspaceId],
     );
+    expect(mock.query.mock.calls[0]?.[0]).toContain("FOR SHARE");
     expect(mock.findRegisteredAgentSession).toHaveBeenCalledWith(
       expect.anything(),
       {
@@ -139,7 +145,7 @@ describe("workspace snapshot coordination", () => {
       tenantRole: "viewer",
     });
     await expect(withWorkspaceSnapshotLock(ctx, 5, async () => undefined)).rejects.toThrow("write access");
-    expect(mock.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
   });
 
   it("binds read tools to the caller's selected durable workspace repository", async () => {

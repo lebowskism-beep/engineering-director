@@ -21,7 +21,7 @@ Copy .env.example to .env and set the Preview-only public client values. These a
 
 The Preview OAuth callback bridge currently returns to `engineeringdirector://oauth/callback`. This custom scheme is for development and controlled Preview testing only. Before a privately distributed release, replace it with a verified Android App Link backed by a domain association file and the actual release signing certificate fingerprint. Do not ship the custom-scheme callback as a production authentication destination.
 
-The app can complete sign-in without an API host, but organization/workspace loading and agent health checks require EXPO_PUBLIC_API_BASE_URL to point to a running self-hosted Engineering Director backend.
+The checked-in example points `EXPO_PUBLIC_API_BASE_URL` at the isolated Preview backend for the current release branch. This enables authenticated organization/workspace loading and agent health checks; API routes still enforce Neon bearer authentication and tenant/workspace authorization. Override the value for local or self-hosted development. Never embed the Production host in a debug build.
 
 ## Local development
 
@@ -51,4 +51,4 @@ This is a prototype, not a release-ready voice feature. Physical-device audio ro
 
 ## Build status
 
-The repository's Android CI builds a debug APK artifact. A debug APK is for controlled testing only. A privately distributed release requires a protected signing key, a verified Android App Link, a configured private-distribution OAuth client/resource, a running backend, and physical-device acceptance. No release signing credentials or production resources are configured here.
+The repository's Android CI builds a debug APK artifact configured for the isolated Preview API. A debug APK is for controlled testing only. A privately distributed release requires a protected signing key, a verified Android App Link, a configured private-distribution OAuth client/resource, a running backend, and physical-device acceptance. No release signing credentials or production resources are configured here.

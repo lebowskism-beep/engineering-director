@@ -1,6 +1,7 @@
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth";
-import { withDatabaseTransaction, type DatabaseTransactionClient } from "../../../../src/db/transaction";
-import { resolveActiveTenantForUser, TenantSelectionError } from "../../../../src/web/tenant-context";
+import { withAuthenticatedTenantTransaction } from "../../../../src/db/tenant-transaction";
+import { setDatabaseTransactionIdentityContext } from "../../../../src/db/transaction";
+import { TenantSelectionError } from "../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 
@@ -50,12 +51,9 @@ export async function DELETE(
   }
 
   try {
-    const result = await withDatabaseTransaction(async (client: DatabaseTransactionClient) => {
-      const membership = await resolveActiveTenantForUser(
-        client,
-        identity.userSubject,
-        request.headers.get(TENANT_HEADER),
-      );
+    const result = await withAuthenticatedTenantTransaction(
+      { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER) },
+      async (client, membership) => {
       if (membership.role !== "owner" && membership.role !== "admin") {
         return { kind: "forbidden" as const };
       }
@@ -74,7 +72,7 @@ export async function DELETE(
            AND membership.user_subject = $3
            AND membership.status = 'active'
            AND tenant.status = 'active'
-         FOR UPDATE OF workspace, membership, tenant`,
+         FOR UPDATE OF workspace`,
         [membership.tenantId, workspaceId, identity.userSubject],
       );
       const row = selected.rows[0] as {
@@ -90,6 +88,16 @@ export async function DELETE(
       if (row.activeOperationId !== null) {
         return { kind: "busy" as const };
       }
+
+      // Archival is the only operation allowed to inspect a quarantined
+      // workspace. The signed purpose is checked by the database verifier.
+      await setDatabaseTransactionIdentityContext(client, {
+        kind: "tenant",
+        userSubject: identity.userSubject,
+        tenantId: membership.tenantId,
+        workspaceId,
+        purpose: "archive",
+      });
 
       // The workspace operation pointer does not cover every durable execution
       // path. Check task DAGs, operation ledger entries, and pending approvals

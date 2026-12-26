@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Engineering Director",
+    "name": "AutoDev",
     "slug": "engineering-director",
     "version": "0.1.0",
     "scheme": "engineeringdirector",
@@ -26,7 +26,8 @@
       ],
       "@config-plugins/react-native-webrtc",
       "./plugins/with-android-voice-permission-gate",
-      "./plugins/with-android-debug-bundle"
+      "./plugins/with-android-debug-bundle",
+      "./plugins/with-autodev-icon"
     ]
   }
 }

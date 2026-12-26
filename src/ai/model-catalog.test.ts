@@ -1,38 +1,38 @@
 import { describe, expect, it } from "vitest";
-import {
-  AGENT_MODELS,
-  DEFAULT_AGENT_MODEL,
-  getAgentModelLabel,
-  isSupportedAgentModel,
-} from "./model-catalog.js";
+import { AGENT_MODELS, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, GROQ_SPECIALIZED_MODELS, PROVIDER_POOL_MODELS, getAgentModelDisclosure, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
 
 describe("agent model catalog", () => {
-  it("has a supported default and only exposes the reviewed providers", () => {
-    expect(isSupportedAgentModel(DEFAULT_AGENT_MODEL)).toBe(true);
+  it("exposes reviewed general-purpose Groq free models with quota metadata", () => {
+    expect(isSupportedAgentModel("openai/gpt-oss-120b")).toBe(true);
+    expect(isFreeAgentModel("openai/gpt-oss-120b")).toBe(false);
+    expect(FREE_AGENT_MODELS.map((model) => model.id)).toEqual(["qwen/qwen3.8-27b"]);
+    expect(getAgentModelLabel("openai/gpt-oss-120b")).toContain("fallback only");
+    expect(getAgentModelDisclosure("openai/gpt-oss-120b")).toContain("Secondary fallback only");
+    expect(FREE_AGENT_MODELS.every((model) => model.provider === "Groq" && model.billing === "free-api" && model.operatingMode === "bounded-sessions")).toBe(true);
+    expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);
+    expect(GROQ_FREE_PLAN_QUOTA).toEqual({ requestsPerMinute: 10, requestsPerDay: 100, tokensPerMinute: 8_000, tokensPerDay: 200_000 });
+    expect(isFreeAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
+    expect(isSupportedAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
     expect(new Set(AGENT_MODELS.map((model) => model.id)).size).toBe(AGENT_MODELS.length);
-    expect(AGENT_MODELS.map((model) => model.provider)).toEqual([
-      "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "OpenAI", "Anthropic", "Anthropic",
-    ]);
-    expect(AGENT_MODELS.map((model) => model.id)).toEqual([
-      "openai/gpt-5.4-mini",
-      "openai/gpt-5.5",
-      "openai/gpt-6.3-astra",
-      "openai/gpt-6.2-sol",
-      "openai/gpt-6.1-terra",
-      "openai/gpt-6-luna",
-      "anthropic/claude-sonnet-5.5",
-      "anthropic/claude-sonnet-5.6",
-    ]);
-    expect(AGENT_MODELS.every((model) => model.id.includes("/"))).toBe(true);
     expect(AGENT_MODELS.every((model) => model.billing === "paid-api")).toBe(true);
+    expect(GROQ_SPECIALIZED_MODELS).toHaveLength(0);
+    expect(PROVIDER_POOL_MODELS.map((model) => model.id)).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "moonshotai/kimi-k3.1-pro",
+      "z-ai/glm-5.3-flash",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "@cf/qwen/qwen3.8-27b",
+    ]);
+    expect(getAgentModelDisclosure("gemini-3.5-flash-lite")).toContain("Not activated for tool calls yet");
+    expect(getAgentModelDisclosure("moonshotai/kimi-k3.1-pro")).toContain("Internal testing/evaluation only");
+    expect(getAgentModelDisclosure("@cf/qwen/qwen3.8-27b")).toContain("10,000 Neurons/day");
+    expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
-
   it("rejects unknown and malformed model IDs", () => {
     expect(isSupportedAgentModel("openai/unknown")).toBe(false);
     expect(isSupportedAgentModel("anthropic/claude-sonnet-5.6-batch")).toBe(false);
     expect(isSupportedAgentModel("openai/gpt-5.6-luna")).toBe(false);
-    expect(isSupportedAgentModel("anthropic/claude-fable-5.2")).toBe(false);
     expect(isSupportedAgentModel(null)).toBe(false);
-    expect(getAgentModelLabel("unknown/model")).toBe("Unknown model");
   });
 });

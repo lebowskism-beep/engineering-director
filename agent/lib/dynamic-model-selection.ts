@@ -1,70 +1,85 @@
-import {
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-} from "../../src/ai/model-catalog.js";
-import {
-  createDirectAgentModelSelection,
-  resolveAgentModelRoutingMode,
-} from "./direct-models.js";
+import { isFreeAgentModel } from "../../src/ai/model-catalog.js";
+import { resolveAgentModelRoutingMode } from "./direct-models.js";
 import { createVerifiedLocalAgentModelSelection } from "../../src/ai/local-model-provider.js";
-import { createGroqAgentModelSelection } from "../../src/ai/groq-model-provider.js";
-import { createOpenRouterAgentModelSelection } from "../../src/ai/openrouter-model-provider.js";
-import { createOpenWeightAgentModelSelection } from "../../src/ai/open-weight-model-provider.js";
-import { hasActivePaidModelSubscription } from "../../src/ai/paid-model-entitlement.js";
+import { createProviderPoolModelSelection } from "../../src/ai/provider-pool-runtime.js";
+import type { AgentTaskTier } from "../../src/ai/provider-pool.js";
+import { classifyTaskStep } from "../../src/ai/task-routing-policy.js";
 import { MOCK_MODELS, SCRIPTED_MODEL } from "./mock-model.js";
 
 interface AgentModelSelectionContext {
   session: {
     auth: {
-      initiator?: {
-        attributes?: {
-          modelId?: unknown;
-        };
-      } | null;
+      initiator?: { attributes?: { modelId?: unknown } | null } | null;
+      current?: { principalId?: string | null; principalType?: string | null } | null;
     };
   };
+  turn?: { id?: string; input?: unknown } | null;
 }
 
-/**
- * Shared policy resolver. Each agent wraps this function in defineDynamic
- * at its own model property so Eve can infer the correct model-context type.
- */
-export async function resolveAgentModelSelection(ctx: AgentModelSelectionContext) {
+function inferAgentTaskTier(input: unknown): AgentTaskTier {
+  const text = typeof input === "string" ? input : JSON.stringify(input ?? "");
+  if (/\b(architect(?:ure)?|design|security|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning)\b/i.test(text)) {
+    return "reasoning";
+  }
+  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect)\b/i.test(text)) {
+    return "small";
+  }
+  if (/\b(implement|build|write|create|add|fix|refactor|test|change|update|patch)\b/i.test(text)) {
+    return "workhorse";
+  }
+  return "compact";
+}
+
+export async function resolveAgentModelSelection(
+  ctx: AgentModelSelectionContext,
+  preferredNvidiaModelId?: "moonshotai/kimi-k3.1-pro" | "z-ai/glm-5.3-flash" | "nvidia/nemotron-3-ultra-550b-a55b",
+) {
   if (MOCK_MODELS) {
+    return { model: SCRIPTED_MODEL, modelContextWindowTokens: 1_000_000 };
+  }
+  const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
+  const preferredGroqModel = isFreeAgentModel(selectedModel) ? selectedModel : undefined;
+  const routingMode = resolveAgentModelRoutingMode();
+  if (routingMode === "local") return createVerifiedLocalAgentModelSelection();
+  if (routingMode === "pool") {
+    const turnId = ctx.turn?.id;
+    if (typeof turnId !== "string" || turnId.length < 8 || turnId.length > 200) {
+      throw new Error("Provider pool routing requires the durable Eve turn ID for request idempotency.");
+    }
+    const currentCaller = ctx.session.auth.current;
+    const ownerPrincipalId = process.env.ENGINEERING_INTERNAL_OWNER_PRINCIPAL_ID;
+    const singleOwnerInternalDeployment = process.env.ENGINEERING_SINGLE_OWNER_INTERNAL_DEPLOYMENT === "true";
+    const isAuthorizedInternalOwner = currentCaller?.principalType === "user" &&
+      typeof ownerPrincipalId === "string" && ownerPrincipalId.length > 0 &&
+      currentCaller.principalId === ownerPrincipalId;
+    if (process.env.VERCEL_ENV === "production" || !singleOwnerInternalDeployment || !isAuthorizedInternalOwner) {
+      throw new Error("Free provider routing is restricted to the authenticated single-owner internal Preview deployment; public multi-user and Production use are blocked.");
+    }
+    // User prompt text and a global environment flag cannot downgrade privacy.
+    // Until a trusted per-step classifier supplies a lower class, default to sensitive.
+    const taskStep = classifyTaskStep(ctx.turn?.input, turnId);
+    const dataClassification = "sensitive";
+    const selection = createProviderPoolModelSelection({
+      taskStepId: turnId,
+      taskStep,
+      tier: preferredNvidiaModelId ? "reasoning" : inferAgentTaskTier(ctx.turn?.input),
+      dataClassification,
+      isAuthorizedInternalOwner,
+      singleOwnerInternalDeployment,
+      requiresToolCalling: taskStep.requirements.toolCalling,
+      preferredGroqModelId: preferredGroqModel,
+      ...(preferredNvidiaModelId ? { preferredNvidiaModelId } : {}),
+    });
     return {
-      model: SCRIPTED_MODEL,
-      modelContextWindowTokens: 1_000_000,
+      model: selection.model,
+      modelContextWindowTokens: selection.modelContextWindowTokens,
     };
   }
-
-  const selectedModel = ctx.session.auth.initiator?.attributes?.modelId;
-  const modelId = isSupportedAgentModel(selectedModel)
-    ? selectedModel
-    : DEFAULT_AGENT_MODEL;
-  const routingMode = resolveAgentModelRoutingMode();
-
-  if (routingMode === "local") {
-    return createVerifiedLocalAgentModelSelection();
-  }
   if (routingMode === "groq") {
-    return createGroqAgentModelSelection();
+    throw new Error("Direct Groq routing bypasses per-step benchmark, privacy, and quota policy. Use policy-controlled pool routing; no model is selected by default.");
   }
-  if (routingMode === "openrouter") {
-    return createOpenRouterAgentModelSelection();
+  if (routingMode === "direct" || routingMode === "gateway") {
+    throw new Error("Metered hosted inference is disabled by the $0 policy. No paid fallback is permitted.");
   }
-
-  // Paid routes are blocked centrally. In particular, the operator feature
-  // flag on the hosted open-weight provider must never bypass user entitlement.
-  if (!hasActivePaidModelSubscription()) {
-    throw new Error("Paid hosted models are unavailable until an active subscription is verified.");
-  }
-
-  if (routingMode === "open-weight") {
-    return createOpenWeightAgentModelSelection();
-  }
-  if (routingMode === "direct") {
-    return createDirectAgentModelSelection(modelId);
-  }
-  // The Gateway route is metered and must be explicitly selected.
-  return modelId;
+  throw new Error("No model routing mode is configured. Select an explicitly verified route; no default model is available.");
 }

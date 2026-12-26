@@ -175,7 +175,7 @@ const QUALIFIED_SNAPSHOT_COLUMNS = `
 
 /**
  * Creates the durable intent before any object-storage side effect.
- * Call inside withDatabaseTransaction() after the operation claim is durable.
+ * Call inside the corresponding authenticated transaction after the operation claim is durable.
  * The object key is generated server-side from verified tenant/workspace IDs
  * and the archive digest; caller-supplied storage locations are never accepted.
  */

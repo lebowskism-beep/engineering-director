@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   getUserModelPreference: vi.fn(),
   setUserModelPreference: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withDatabaseTransactionContext: vi.fn(),
 }));
 
 vi.mock("../../../../src/auth/neon-managed-auth", () => ({
@@ -15,7 +15,7 @@ vi.mock("../../../../src/db/model-preferences", () => ({
   setUserModelPreference: mocks.setUserModelPreference,
 }));
 vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
 
 import { GET, PUT } from "./route";
@@ -38,13 +38,13 @@ function request(method: "GET" | "PUT", options: {
   });
 }
 
-describe("model preference API cache policy", () => {
+describe("free model preference API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.getUserModelPreference.mockResolvedValue("openai/gpt-5.4-mini");
-    mocks.setUserModelPreference.mockResolvedValue("openai/gpt-5.5");
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: object) => Promise<unknown>) =>
+    mocks.getUserModelPreference.mockResolvedValue("qwen/qwen3.8-27b");
+    mocks.setUserModelPreference.mockResolvedValue("qwen/qwen3.8-27b");
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: object) => Promise<unknown>) =>
       work({}),
     );
   });
@@ -53,20 +53,33 @@ describe("model preference API cache policy", () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    await expect(response.json()).resolves.toMatchObject({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false });
+    await expect(response.json()).resolves.toMatchObject({ modelId: "qwen/qwen3.8-27b", billing: "free-only", models: [expect.objectContaining({ id: "qwen/qwen3.8-27b", provider: "Groq" })] });
   });
 
-  it("rejects paid model preference updates until an active subscription is verified", async () => {
+  it("returns null rather than a default when the user has no model preference", async () => {
+    mocks.getUserModelPreference.mockResolvedValue(null);
+    const response = await GET(request("GET"));
+    await expect(response.json()).resolves.toMatchObject({ modelId: null, billing: "free-only" });
+  });
+
+  it("allows a reviewed free model preference update with bearer auth and no Origin header", async () => {
+    const response = await PUT(request("PUT", { body: JSON.stringify({ modelId: "qwen/qwen3.8-27b" }), headers: { "content-type": "application/json", authorization: "Bearer native-access-token" }, includeOrigin: false }));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ modelId: "qwen/qwen3.8-27b" });
+    expect(mocks.setUserModelPreference).toHaveBeenCalledOnce();
+  });
+
+  it("rejects paid model preference updates", async () => {
     const response = await PUT(request("PUT", {
       body: JSON.stringify({ modelId: "openai/gpt-5.5" }),
       headers: { "content-type": "application/json" },
     }));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
-      error: "Paid models are locked until an active subscription is verified.",
+      error: "Choose a supported model.",
     });
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 
@@ -90,7 +103,7 @@ describe("model preference API cache policy", () => {
     const response = await PUT(streamed);
     expect(response.status).toBe(413);
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.setUserModelPreference).not.toHaveBeenCalled();
   });
 

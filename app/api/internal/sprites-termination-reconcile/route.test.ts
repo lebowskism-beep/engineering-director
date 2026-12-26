@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  withDatabaseTransaction: vi.fn(),
+  withWorkerDatabaseTransaction: vi.fn(async (work: (client: object) => Promise<unknown>) => work({})),
   createSpritesExecProcessAdapter: vi.fn(),
   createNodeSpritesWebSocketFactory: vi.fn(),
   createSpritesWebSocketConnector: vi.fn(),
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../src/db/transaction.js", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withWorkerDatabaseTransaction: mocks.withWorkerDatabaseTransaction,
 }));
 vi.mock("../../../../src/sandbox/sprites/exec-process-adapter.js", () => ({
   createSpritesExecProcessAdapter: mocks.createSpritesExecProcessAdapter,
@@ -35,6 +35,7 @@ function request(token?: string): Request {
 describe("Sprites termination reconciliation endpoint", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.withWorkerDatabaseTransaction.mockImplementation(async (work) => work({}));
     vi.stubEnv("ED_SPRITES_TERMINATION_RECONCILER_ENABLED", "true");
     vi.stubEnv("ED_SPRITES_TERMINATION_RECONCILER_TOKEN", configuredToken);
     vi.stubEnv("SPRITES_API_TOKEN", spritesToken);
@@ -83,11 +84,18 @@ describe("Sprites termination reconciliation endpoint", () => {
       token: spritesToken,
       webSocketFactory: "websocket-factory",
     });
-    expect(mocks.createSpritesExecProcessAdapter).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.withWorkerDatabaseTransaction).not.toHaveBeenCalled();
+    const adapterOptions = mocks.createSpritesExecProcessAdapter.mock.calls[0]?.[0] as {
+      withTransaction: (work: (client: object) => Promise<unknown>) => Promise<unknown>;
+    };
+    expect(adapterOptions).toEqual(expect.objectContaining({
       connector: "connector",
-      withTransaction: mocks.withDatabaseTransaction,
+      withTransaction: expect.any(Function),
       workerId: expect.stringMatching(/^termination-reconciler-/),
     }));
+    const databaseWork = vi.fn(async () => "worker-db-result");
+    await expect(adapterOptions.withTransaction(databaseWork)).resolves.toBe("worker-db-result");
+    expect(mocks.withWorkerDatabaseTransaction).toHaveBeenCalledWith(databaseWork);
     expect(mocks.reconcileTerminations).toHaveBeenCalledWith({ limit: 10 });
   });
 

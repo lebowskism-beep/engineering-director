@@ -29,31 +29,42 @@ const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
 const DEFAULT_LOCK_TIMEOUT_MS = 1_500;
 const MAX_TIMEOUT_MS = 60_000;
 
+function validateDatabaseUrl(
+  value: string | undefined,
+  variableName: string,
+): string {
+  if (!value) {
+    throw new Error(`Database is not configured: ${variableName} is missing.`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Database is not configured: ${variableName} is invalid.`);
+  }
+  if (
+    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
+    !parsed.hostname || !parsed.username || !parsed.password
+  ) {
+    throw new Error(`Database is not configured: ${variableName} is invalid.`);
+  }
+  return value;
+}
+
 export function getDatabaseConnectionString(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  const connectionString = env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("Database is not configured: DATABASE_URL is missing.");
-  }
+  return validateDatabaseUrl(env.DATABASE_URL, "DATABASE_URL");
+}
 
-  let parsed: URL;
-  try {
-    parsed = new URL(connectionString);
-  } catch {
-    throw new Error("Database is not configured: DATABASE_URL is invalid.");
-  }
-
-  if (
-    (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") ||
-    !parsed.hostname ||
-    !parsed.username ||
-    !parsed.password
-  ) {
-    throw new Error("Database is not configured: DATABASE_URL is invalid.");
-  }
-
-  return connectionString;
+/**
+ * Dedicated login used only by the bounded cross-tenant Sprites termination
+ * worker. Its database role has access only to the termination outbox.
+ */
+export function getDatabaseWorkerConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return validateDatabaseUrl(env.DATABASE_WORKER_URL, "DATABASE_WORKER_URL");
 }
 
 /** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
@@ -91,7 +102,10 @@ function validateTimeout(name: string, value: number): number {
  * The callback must perform database work only: external side effects belong
  * after a durable operation intent has committed.
  */
-export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
+export function createDatabaseTransactionRunner(
+  poolFactory: PoolFactory,
+  connectionStringProvider: () => string = getDatabaseConnectionString,
+) {
   return async function withDatabaseTransaction<T>(
     work: (client: DatabaseTransactionClient) => Promise<T>,
     options: DatabaseTransactionOptions = {},
@@ -105,7 +119,7 @@ export function createDatabaseTransactionRunner(poolFactory: PoolFactory) {
       options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS,
     );
 
-    const connectionString = getDatabaseConnectionString();
+    const connectionString = connectionStringProvider();
     const pool = poolFactory(connectionString);
     let client: DatabaseTransactionClient | undefined;
     let committed = false;
@@ -206,6 +220,10 @@ const runContextTransaction = createDatabaseContextTransactionRunner(createPool)
 
 export const withDatabaseTransaction = runTransaction;
 export const withDatabaseTransactionContext = runContextTransaction;
+export const withWorkerDatabaseTransaction = createDatabaseTransactionRunner(
+  createPool,
+  getDatabaseWorkerConnectionString,
+);
 
 export type AdvisoryLockResult<T> =
   | { acquired: true; value: T }

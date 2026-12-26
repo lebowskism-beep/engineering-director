@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Pressable,
-  SafeAreaView,
   TextInput,
   ScrollView,
   StatusBar,
@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { fetch as expoFetch } from "expo/fetch";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
@@ -52,6 +53,15 @@ const oauthRedirectUri = process.env.EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI ?? "";
 const oauthPageOrigin = process.env.EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN ?? "";
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "";
 const appCallbackUri = "engineeringdirector://oauth/callback";
+// Expo's Android fetch currently advertises Brotli although its bundled
+// OkHttp decoder can fail to initialize it on some devices. Keep API traffic
+// uncompressed until the native Brotli path is validated across supported phones.
+const expoFetchWithoutBrotli: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  headers.set("Accept-Encoding", "identity");
+  return expoFetch(input, { ...init, headers });
+};
+
 const mobileChatStorage = {
   getItemAsync: SecureStore.getItemAsync,
   setItemAsync: SecureStore.setItemAsync,
@@ -86,7 +96,7 @@ if (authUrl && oauthClientId && oauthResource && oauthRedirectUri && oauthPageOr
           return digest.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
         },
       },
-      fetch: expoFetch,
+      fetch: expoFetchWithoutBrotli,
       openAuthorizationSession: async (
         authorizationUrl: string,
         returnUrl: string,
@@ -108,7 +118,7 @@ const apiClient = apiBaseUrl && authClient
   ? createMobileApiClient({
       baseUrl: apiBaseUrl,
       getAccessToken: () => authClient!.getAccessToken(),
-      fetch: expoFetch,
+      fetch: expoFetchWithoutBrotli,
     })
   : null;
 
@@ -143,7 +153,7 @@ function ActionButton(props: {
   );
 }
 
-export default function App() {
+function AppContent() {
   const [screen, setScreen] = useState<ScreenState>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -396,7 +406,7 @@ export default function App() {
           tenantId: selectedTenant.tenantId,
           workspaceId: workspace.workspaceId,
         }),
-        fetch: expoFetch,
+        fetch: expoFetchWithoutBrotli,
       });
       await agent.health();
       if (requestId === workspaceRequestRef.current) {
@@ -417,7 +427,7 @@ export default function App() {
     if (screen === "checking") return "Restoring secure session";
     if (screen === "signed-out") return "Your native workspace for building software";
     if (screen === "session-error") return "Your saved sign-in is waiting to reconnect";
-    return "Signed in to Engineering Director";
+    return "Signed in to AutoDev";
   }, [screen]);
 
   if (screen === "signed-in" && selectedWorkspace && selectedTenant && authClient && apiBaseUrl) {
@@ -429,22 +439,24 @@ export default function App() {
             <Text style={styles.chatBackText}>‹ Workspaces</Text>
           </Pressable>
           <View style={styles.chatTopbarCopy}>
-            <Text style={styles.chatTopbarTitle}>Engineering Director</Text>
+            <View style={styles.chatBrand}><View style={styles.chatBrandMark}><Text style={styles.chatBrandMarkText}>A</Text></View><Text style={styles.chatTopbarTitle}>AutoDev</Text></View>
             <Text style={styles.chatTopbarSubtitle} numberOfLines={1}>{selectedWorkspace.repositoryUrl.replace("https://github.com/", "")}</Text>
           </View>
           <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
         </View>
-        <View style={styles.chatBody}>
+        <KeyboardAvoidingView style={styles.chatKeyboardArea} behavior="height">
+          <View style={styles.chatBody}>
           <AgentWorkspace
             key={`${selectedTenant.tenantId}:${selectedWorkspace.workspaceId}`}
             baseUrl={apiBaseUrl}
             getAccessToken={getMobileAccessToken}
             tenantId={selectedTenant.tenantId}
             workspaceId={selectedWorkspace.workspaceId}
-            fetch={expoFetch}
+            fetch={expoFetchWithoutBrotli}
             storage={mobileChatStorage}
           />
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -454,9 +466,9 @@ export default function App() {
       <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <View style={styles.mark}><Text style={styles.markText}>ED</Text></View>
+          <View style={styles.mark}><Text style={styles.markText}>A</Text><View style={styles.markAccent} /></View>
           <View style={styles.headerCopy}>
-            <Text style={styles.brand}>ENGINEERING DIRECTOR</Text>
+            <Text style={styles.brand}>AUTODEV</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
           </View>
         </View>
@@ -489,7 +501,7 @@ export default function App() {
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Saved sign-in is available</Text>
             <Text style={styles.panelText}>
-              Your saved sign-in has not been erased. Engineering Director could not confirm the session state or refresh it right now. Check your connection and retry.
+              Your saved sign-in has not been erased. AutoDev could not confirm the session state or refresh it right now. Check your connection and retry.
             </Text>
             <ActionButton title={busy ? "Restoring session…" : "Retry saved sign-in"} onPress={() => void retrySavedSession()} disabled={busy || !authClient} />
             <ActionButton title="Sign out" secondary onPress={() => void signOut()} disabled={busy} />
@@ -587,19 +599,24 @@ const styles = StyleSheet.create({
   chatBack: { minHeight: 42, justifyContent: "center", paddingHorizontal: 4 },
   chatBackText: { color: "#526B80", fontSize: 13, fontWeight: "700" },
   chatTopbarCopy: { flex: 1, minWidth: 0 },
-  chatTopbarTitle: { color: "#26333E", fontSize: 14, fontWeight: "800" },
+  chatTopbarTitle: { color: "#26333E", fontFamily: "sans-serif-condensed", fontSize: 17, fontWeight: "900", letterSpacing: 1.1 },
   chatTopbarSubtitle: { color: "#77848F", fontSize: 10, marginTop: 3 },
-  chatBody: { flex: 1, padding: 10 },
+  chatKeyboardArea: { flex: 1, minHeight: 0 },
+  chatBody: { flex: 1, minHeight: 0, padding: 10 },
   content: { flexGrow: 1, padding: 22, paddingBottom: 44 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 34 },
-  mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#E8EEF3", borderWidth: 1, borderColor: "#C4D0D9", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
-  markText: { color: "#536B80", fontSize: 17, fontWeight: "900", letterSpacing: -1 },
+  mark: { width: 48, height: 48, borderRadius: 15, backgroundColor: "#0B0D11", borderWidth: 1, borderColor: "#9FE870", alignItems: "center", justifyContent: "center", shadowColor: "#536879", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 7, elevation: 3 },
+  markText: { color: "#9FE870", fontFamily: "sans-serif-condensed", fontSize: 29, fontWeight: "900", letterSpacing: -2, lineHeight: 34 },
+  markAccent: { position: "absolute", width: 17, height: 3, borderRadius: 2, backgroundColor: "#D2FFB7", bottom: 11 },
+  chatBrand: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chatBrandMark: { width: 28, height: 28, borderRadius: 8, backgroundColor: "#0B0D11", borderWidth: 1, borderColor: "#9FE870", alignItems: "center", justifyContent: "center" },
+  chatBrandMarkText: { color: "#9FE870", fontFamily: "sans-serif-condensed", fontSize: 18, fontWeight: "900" },
   headerCopy: { marginLeft: 13, flex: 1 },
-  brand: { color: "#273541", fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
+  brand: { color: "#273541", fontFamily: "sans-serif-condensed", fontSize: 15, fontWeight: "900", letterSpacing: 2.2 },
   subtitle: { color: "#77848F", fontSize: 12, marginTop: 4 },
   hero: { marginBottom: 24 },
   eyebrow: { color: "#6F879B", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
-  title: { color: "#202B35", fontSize: 31, lineHeight: 37, fontWeight: "800", letterSpacing: -0.8, maxWidth: 420 },
+  title: { color: "#202B35", fontFamily: "sans-serif-condensed", fontSize: 34, lineHeight: 38, fontWeight: "900", letterSpacing: -0.8, maxWidth: 420 },
   body: { color: "#687681", fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 520 },
   panel: { backgroundColor: "#FBFCFD", borderColor: "#CAD4DC", borderWidth: 1, borderRadius: 20, padding: 18, marginBottom: 14, shadowColor: "#536879", shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.075, shadowRadius: 16, elevation: 2 },
   panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
@@ -630,3 +647,10 @@ const styles = StyleSheet.create({
   error: { color: "#B64C52", backgroundColor: "#FCEEEF", borderRadius: 10, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
   footer: { color: "#8A959E", fontSize: 10, lineHeight: 16, marginTop: "auto", paddingTop: 28 },
 });
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}

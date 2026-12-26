@@ -17,7 +17,7 @@ export type MigrationPoolFactory = (connectionString: string) => MigrationPool;
 export function resolveMigrationConnectionString(
   env: Record<string, string | undefined>,
 ): string {
-  return env.POSTGRES_URL_NON_POOLING?.trim() || env.DATABASE_URL_UNPOOLED?.trim() || "";
+  return env.MIGRATION_DATABASE_URL?.trim() || env.POSTGRES_URL_NON_POOLING?.trim() || env.DATABASE_URL_UNPOOLED?.trim() || "";
 }
 
 export interface SqlMigration {
@@ -49,7 +49,7 @@ function validateInput(input: ApplyMigrationsInput): "development" | "preview" {
     throw new Error("Database migrations are restricted to explicitly selected development or preview targets.");
   }
   if (!input.connectionString) {
-    throw new Error("POSTGRES_URL_NON_POOLING or DATABASE_URL_UNPOOLED is required for database migrations.");
+    throw new Error("MIGRATION_DATABASE_URL, POSTGRES_URL_NON_POOLING, or DATABASE_URL_UNPOOLED is required for database migrations.");
   }
 
   let parsed: URL;
