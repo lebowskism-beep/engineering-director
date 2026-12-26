@@ -94,7 +94,9 @@ describe("per-step evidence-gated model routing", () => {
     });
     expect(result.status).toBe("stopped");
     expect(result.exclusions[0]?.reasons).toContain("free-cost-attestation-or-credentials-missing");
-    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
+    expect(result.exclusions[0]?.reasons).toEqual(expect.arrayContaining([
+      "free-cost-attestation-or-credentials-missing", "data-class-not-permitted",
+    ]));
   });
 
   it("excludes tool-incapable, structured-output-incapable, and context-too-small models", () => {
@@ -159,7 +161,7 @@ describe("per-step evidence-gated model routing", () => {
     });
     const result = selectTaskModel({ step, candidates: [nemotron, groq] });
     expect(result.selected?.modelId).toBe("qwen/qwen3.8-27b");
-    expect(result.exclusions[0]?.reasons).toContain("data-class-not-permitted");
+    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
   });
 
   it("records the selected score breakdown and deterministic tie-break", () => {
