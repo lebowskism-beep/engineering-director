@@ -261,13 +261,13 @@ describe("Neon Managed Better Auth verification", () => {
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
   });
 
-  it("ignores legacy paid preferences and selects the reviewed free default", async () => {
+  it("ignores legacy paid preferences without inventing a default model", async () => {
     const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => ({ tenantId, userSubject, role: "owner" as const })), resolveDefaultWorkspaces: vi.fn(async () => []), resolveModelPreference: vi.fn(async () => "openai/gpt-5.5" as never) });
     const request = new Request("https://agent.example.test/eve/v1/session", { headers: { authorization: `Bearer ${validToken}`, "x-engineering-director-tenant": tenantId } });
-    await expect(auth(request)).resolves.toMatchObject({ attributes: { modelId: TEST_MODEL_ID } });
+    await expect(auth(request)).resolves.not.toHaveProperty("attributes.modelId");
   });
 
-  it("falls back to the reviewed default when model preference storage is unavailable", async () => {
+  it("leaves model selection unset when preference storage is unavailable", async () => {
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -287,9 +287,7 @@ describe("Neon Managed Better Auth verification", () => {
       },
     });
 
-    await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: TEST_MODEL_ID },
-    });
+    await expect(auth(request)).resolves.not.toHaveProperty("attributes.modelId");
   });
 
   it("skips requests without a bearer token so trusted service auth can continue", async () => {
