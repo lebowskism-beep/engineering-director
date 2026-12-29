@@ -37,6 +37,7 @@ export interface ReviewAndPublishModelKnowledgeInput {
   userSubject: string;
   insightId: string;
   modelId: string;
+  expectedClaim: string;
 }
 
 export interface PublishedModelKnowledgeResult {
@@ -267,6 +268,9 @@ export function createModelKnowledgePublicationStore(
       if (!isValidTenantId(input.insightId)) {
         throw new Error("Academy review requires a valid insight ID.");
       }
+      if (typeof input.expectedClaim !== "string" || input.expectedClaim.trim().length < 1 || input.expectedClaim.length > 16_000) {
+        throw new Error("Academy review requires the exact proposed claim displayed for reviewer approval.");
+      }
       return withTransaction(async (client) => {
         const access = await findWorkspaceAccess(client, input.tenantId, input.workspaceId, input.userSubject);
         if (!access || access.status !== "active") {
@@ -307,6 +311,9 @@ export function createModelKnowledgePublicationStore(
         const row = selected.rows[0] as ReviewableInsightRow;
         if (row.validation !== "proposed") {
           throw new Error("Only a proposed Academy insight can enter independent review.");
+        }
+        if (row.claim !== input.expectedClaim) {
+          throw new Error("The Academy claim changed after reviewer approval; reload the insight and review the current version.");
         }
         if (row.authorId === input.userSubject) {
           throw new Error("Academy insights require a reviewer different from the original author.");
