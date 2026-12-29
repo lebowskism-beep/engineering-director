@@ -1,0 +1,233 @@
+-- Durable, tenant-scoped queue, fenced attempts and immutable worker results.
+BEGIN;
+
+DO $preconditions$
+BEGIN
+  IF NOT pg_has_role(current_user, 'ed_table_owner', 'MEMBER') THEN
+    RAISE EXCEPTION 'Migration identity must be a member of ed_table_owner';
+  END IF;
+END;
+$preconditions$;
+
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
+SET ROLE ed_table_owner;
+
+CREATE TABLE app.local_worker_jobs (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  orchestration_id uuid NOT NULL,
+  task_id uuid NOT NULL,
+  capability text NOT NULL CHECK (capability IN ('node_builtin_tests')),
+  task_digest text NOT NULL CHECK (task_digest ~ '^[0-9a-f]{64}$'),
+  workspace_revision bigint NOT NULL CHECK (workspace_revision >= 0),
+  repository_commit text CHECK (repository_commit IS NULL OR repository_commit ~ '^[0-9a-f]{40}$'),
+  snapshot_sha256 text NOT NULL CHECK (snapshot_sha256 ~ '^[0-9a-f]{64}$'),
+  snapshot_bytes integer NOT NULL CHECK (snapshot_bytes BETWEEN 1 AND 20000000),
+  snapshot_files integer NOT NULL CHECK (snapshot_files BETWEEN 1 AND 400),
+  status text NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued', 'leased', 'passed', 'failed', 'blocked', 'cancelled')),
+  priority integer NOT NULL DEFAULT 0 CHECK (priority BETWEEN -100 AND 100),
+  attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  max_attempts integer NOT NULL DEFAULT 2 CHECK (max_attempts BETWEEN 1 AND 10),
+  max_runtime_ms integer NOT NULL CHECK (max_runtime_ms BETWEEN 1000 AND 60000),
+  fencing_token bigint NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+  lease_worker_id uuid,
+  lease_expires_at timestamptz,
+  available_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  completed_at timestamptz,
+  error_code text CHECK (error_code IS NULL OR length(error_code) <= 100),
+  UNIQUE (tenant_id, workspace_id, id),
+  FOREIGN KEY (tenant_id, workspace_id, orchestration_id, task_id)
+    REFERENCES app.agent_tasks (tenant_id, workspace_id, orchestration_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, lease_worker_id)
+    REFERENCES app.local_workers (tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  CHECK (attempt_count <= max_attempts),
+  CHECK (
+    (status = 'leased' AND lease_worker_id IS NOT NULL AND lease_expires_at IS NOT NULL AND completed_at IS NULL)
+    OR
+    (status = 'queued' AND lease_worker_id IS NULL AND lease_expires_at IS NULL AND completed_at IS NULL)
+    OR
+    (status IN ('passed', 'failed', 'blocked', 'cancelled')
+      AND lease_worker_id IS NULL AND lease_expires_at IS NULL AND completed_at IS NOT NULL)
+  )
+);
+
+CREATE INDEX local_worker_jobs_claim_idx
+  ON app.local_worker_jobs (tenant_id, workspace_id, capability, priority DESC, available_at, created_at)
+  WHERE status = 'queued';
+CREATE INDEX local_worker_jobs_lease_expiry_idx
+  ON app.local_worker_jobs (tenant_id, workspace_id, lease_expires_at)
+  WHERE status = 'leased';
+
+CREATE TABLE app.local_worker_job_attempts (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  job_id uuid NOT NULL,
+  worker_id uuid NOT NULL,
+  attempt_number integer NOT NULL CHECK (attempt_number BETWEEN 1 AND 10),
+  fencing_token bigint NOT NULL CHECK (fencing_token > 0),
+  status text NOT NULL DEFAULT 'leased'
+    CHECK (status IN ('leased', 'passed', 'failed', 'blocked', 'cancelled', 'expired')),
+  leased_at timestamptz NOT NULL DEFAULT now(),
+  lease_expires_at timestamptz NOT NULL,
+  completed_at timestamptz,
+  result_sha256 text CHECK (result_sha256 IS NULL OR result_sha256 ~ '^[0-9a-f]{64}$'),
+  UNIQUE (tenant_id, workspace_id, job_id, id),
+  UNIQUE (tenant_id, workspace_id, job_id, attempt_number),
+  UNIQUE (tenant_id, workspace_id, job_id, fencing_token),
+  FOREIGN KEY (tenant_id, workspace_id, job_id)
+    REFERENCES app.local_worker_jobs (tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, worker_id)
+    REFERENCES app.local_workers (tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  CHECK (
+    (status = 'leased' AND completed_at IS NULL AND result_sha256 IS NULL)
+    OR (status <> 'leased' AND completed_at IS NOT NULL)
+  )
+);
+
+CREATE INDEX local_worker_job_attempts_worker_idx
+  ON app.local_worker_job_attempts (tenant_id, workspace_id, worker_id, leased_at DESC);
+
+CREATE TABLE app.local_worker_job_results (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  job_id uuid NOT NULL,
+  attempt_id uuid NOT NULL,
+  worker_id uuid NOT NULL,
+  fencing_token bigint NOT NULL CHECK (fencing_token > 0),
+  capability text NOT NULL CHECK (capability IN ('node_builtin_tests')),
+  status text NOT NULL CHECK (status IN ('passed', 'failed', 'blocked', 'cancelled')),
+  exit_code integer CHECK (exit_code IS NULL OR exit_code BETWEEN 0 AND 255),
+  snapshot_sha256 text NOT NULL CHECK (snapshot_sha256 ~ '^[0-9a-f]{64}$'),
+  duration_ms integer NOT NULL CHECK (duration_ms BETWEEN 0 AND 60000),
+  runtime_id text NOT NULL CHECK (length(runtime_id) BETWEEN 1 AND 120),
+  stdout text NOT NULL DEFAULT '' CHECK (octet_length(stdout) <= 16000),
+  stderr text NOT NULL DEFAULT '' CHECK (octet_length(stderr) <= 16000),
+  artifacts jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(artifacts) = 'array' AND octet_length(artifacts::text) <= 8192),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, workspace_id, job_id, attempt_id),
+  FOREIGN KEY (tenant_id, workspace_id, job_id, attempt_id)
+    REFERENCES app.local_worker_job_attempts (tenant_id, workspace_id, job_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, worker_id)
+    REFERENCES app.local_workers (tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  CHECK (
+    (status = 'passed' AND exit_code = 0)
+    OR (status = 'failed' AND exit_code IS NOT NULL AND exit_code <> 0)
+    OR (status IN ('blocked', 'cancelled') AND exit_code IS NULL)
+  )
+);
+
+CREATE INDEX local_worker_job_results_task_idx
+  ON app.local_worker_job_results (tenant_id, workspace_id, job_id, created_at DESC);
+
+ALTER TABLE app.local_worker_jobs OWNER TO ed_table_owner;
+ALTER TABLE app.local_worker_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.local_worker_jobs FORCE ROW LEVEL SECURITY;
+CREATE POLICY ed_table_owner_all ON app.local_worker_jobs
+  FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
+CREATE POLICY ed_runtime_local_worker_jobs_read ON app.local_worker_jobs
+  FOR SELECT TO ed_runtime
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND EXISTS (
+      SELECT 1 FROM app.agent_tasks task
+      WHERE task.tenant_id = local_worker_jobs.tenant_id
+        AND task.workspace_id = local_worker_jobs.workspace_id
+        AND task.orchestration_id = local_worker_jobs.orchestration_id
+        AND task.id = local_worker_jobs.task_id
+        AND task.status IN ('queued', 'ready', 'running')
+    )
+  );
+CREATE POLICY ed_runtime_local_worker_jobs_update ON app.local_worker_jobs
+  FOR UPDATE TO ed_runtime
+  USING (app_private.context_allows_workspace(tenant_id, workspace_id))
+  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+
+ALTER TABLE app.local_worker_job_attempts OWNER TO ed_table_owner;
+ALTER TABLE app.local_worker_job_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.local_worker_job_attempts FORCE ROW LEVEL SECURITY;
+CREATE POLICY ed_table_owner_all ON app.local_worker_job_attempts
+  FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
+CREATE POLICY ed_runtime_local_worker_attempts_read ON app.local_worker_job_attempts
+  FOR SELECT TO ed_runtime
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_local_worker_attempts_insert ON app.local_worker_job_attempts
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND EXISTS (
+      SELECT 1 FROM app.local_worker_jobs job
+      WHERE job.tenant_id = local_worker_job_attempts.tenant_id
+        AND job.workspace_id = local_worker_job_attempts.workspace_id
+        AND job.id = local_worker_job_attempts.job_id
+        AND job.status = 'leased'
+        AND job.lease_worker_id = local_worker_job_attempts.worker_id
+        AND job.fencing_token = local_worker_job_attempts.fencing_token
+        AND job.lease_expires_at = local_worker_job_attempts.lease_expires_at
+    )
+  );
+CREATE POLICY ed_runtime_local_worker_attempts_update ON app.local_worker_job_attempts
+  FOR UPDATE TO ed_runtime
+  USING (app_private.context_allows_workspace(tenant_id, workspace_id) AND status = 'leased')
+  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+
+ALTER TABLE app.local_worker_job_results OWNER TO ed_table_owner;
+ALTER TABLE app.local_worker_job_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.local_worker_job_results FORCE ROW LEVEL SECURITY;
+CREATE POLICY ed_table_owner_all ON app.local_worker_job_results
+  FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
+CREATE POLICY ed_runtime_local_worker_results_read ON app.local_worker_job_results
+  FOR SELECT TO ed_runtime
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_local_worker_results_insert ON app.local_worker_job_results
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND EXISTS (
+      SELECT 1
+      FROM app.local_worker_jobs job
+      INNER JOIN app.local_worker_job_attempts attempt
+        ON attempt.tenant_id = job.tenant_id
+       AND attempt.workspace_id = job.workspace_id
+       AND attempt.job_id = job.id
+      WHERE job.tenant_id = local_worker_job_results.tenant_id
+        AND job.workspace_id = local_worker_job_results.workspace_id
+        AND job.id = local_worker_job_results.job_id
+        AND attempt.id = local_worker_job_results.attempt_id
+        AND job.status = 'leased'
+        AND job.lease_worker_id = local_worker_job_results.worker_id
+        AND job.fencing_token = local_worker_job_results.fencing_token
+        AND job.snapshot_sha256 = local_worker_job_results.snapshot_sha256
+        AND job.capability = local_worker_job_results.capability
+        AND attempt.status = 'leased'
+        AND attempt.worker_id = local_worker_job_results.worker_id
+        AND attempt.fencing_token = local_worker_job_results.fencing_token
+        AND attempt.lease_expires_at > now()
+    )
+  );
+
+REVOKE ALL ON app.local_worker_jobs, app.local_worker_job_attempts, app.local_worker_job_results FROM PUBLIC;
+REVOKE ALL ON app.local_worker_jobs, app.local_worker_job_attempts, app.local_worker_job_results FROM ed_runtime;
+GRANT SELECT, INSERT ON app.local_worker_jobs TO ed_runtime;
+GRANT UPDATE (status, attempt_count, fencing_token, lease_worker_id, lease_expires_at, available_at, completed_at, error_code)
+  ON app.local_worker_jobs TO ed_runtime;
+GRANT SELECT, INSERT ON app.local_worker_job_attempts TO ed_runtime;
+GRANT UPDATE (status, lease_expires_at, completed_at, result_sha256)
+  ON app.local_worker_job_attempts TO ed_runtime;
+GRANT SELECT, INSERT ON app.local_worker_job_results TO ed_runtime;
+
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
+
+INSERT INTO app.schema_migrations (migration_id)
+VALUES ('0020_local_worker_job_queue')
+ON CONFLICT (migration_id) DO NOTHING;
+
+COMMIT;
