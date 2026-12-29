@@ -115,6 +115,7 @@ export async function beginWorkspaceOperation(
   const operationKey = sha256(`${ctx.session.id}\u0000${ctx.callId}\u0000${kind}`);
 
   let claim: Awaited<ReturnType<typeof claimOperation>>;
+  let registeredSessionId: string | null = null;
   try {
     claim = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
       const session = await findRegisteredAgentSession(client, {
@@ -126,6 +127,7 @@ export async function beginWorkspaceOperation(
       if (!session) {
         throw new Error("Register this Eve session to the active workspace before writing files.");
       }
+      registeredSessionId = session.id;
       const operation = await claimOperation(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
@@ -195,6 +197,10 @@ export async function beginWorkspaceOperation(
     throw new Error(messages[claim.status]);
   }
 
+  if (!registeredSessionId) {
+    throw new Error("The registered Eve session identity could not be verified for this workspace operation.");
+  }
+  const auditSessionId = registeredSessionId;
   const fence: OperationFenceInput = {
     tenantId: caller.tenantId,
     workspaceId: caller.workspaceId,
@@ -213,13 +219,35 @@ export async function beginWorkspaceOperation(
       requireFenceStatus(result);
     },
     async complete(result) {
-      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, (client) =>
-        completeOperation(client, {
+      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+        const finalized = await completeOperation(client, {
           ...fence,
           outcome: "succeeded",
           resultRef: result,
-        }),
-      );
+        });
+        if (selfRepairGrant && finalized.status === "completed") {
+          await client.query(
+            `INSERT INTO app.audit_events (
+               tenant_id, actor_subject, session_id, workspace_id, operation_id,
+               event_type, details
+             ) VALUES (
+               $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+               'workspace.self_repair_write_completed',
+               jsonb_build_object(
+                 'taskId', $6,
+                 'reportSha256', $7,
+                 'targetPath', $8,
+                 'action', 'modify_workspace_files',
+                 'outcome', 'succeeded'
+               )
+             )`,
+            [caller.tenantId, caller.userSubject, auditSessionId, caller.workspaceId,
+              claim.operationId, selfRepairGrant.taskId, sha256(selfRepairGrant.reportSummary),
+              selfRepairTargetPath],
+          );
+        }
+        return finalized;
+      });
       if (
         outcome.status !== "completed" &&
         !(outcome.status === "terminal" && outcome.terminalStatus === "succeeded")
@@ -228,13 +256,36 @@ export async function beginWorkspaceOperation(
       }
     },
     async fail(errorCode = "workspace_mutation_failed") {
-      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, (client) =>
-        completeOperation(client, {
+      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+        const finalized = await completeOperation(client, {
           ...fence,
           outcome: "failed",
           errorCode,
-        }),
-      );
+        });
+        if (selfRepairGrant && finalized.status === "completed") {
+          await client.query(
+            `INSERT INTO app.audit_events (
+               tenant_id, actor_subject, session_id, workspace_id, operation_id,
+               event_type, details
+             ) VALUES (
+               $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+               'workspace.self_repair_write_failed',
+               jsonb_build_object(
+                 'taskId', $6,
+                 'reportSha256', $7,
+                 'targetPath', $8,
+                 'action', 'modify_workspace_files',
+                 'outcome', 'failed',
+                 'errorCode', $9
+               )
+             )`,
+            [caller.tenantId, caller.userSubject, auditSessionId, caller.workspaceId,
+              claim.operationId, selfRepairGrant.taskId, sha256(selfRepairGrant.reportSummary),
+              selfRepairTargetPath, errorCode],
+          );
+        }
+        return finalized;
+      });
       if (
         outcome.status !== "completed" &&
         !(outcome.status === "terminal" && outcome.terminalStatus === "failed")
