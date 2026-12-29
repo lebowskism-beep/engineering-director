@@ -13,6 +13,9 @@ export interface ProjectPlanOrchestrationOptions {
   modelPolicy: TaskModelPolicy;
   maxAttempts?: number;
   idFactory?: () => string;
+  /** Caller-supplied retry key for the user's project-run creation request. */
+  projectRunIdempotencyKey?: string;
+  sourceRevision?: string;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -133,6 +136,28 @@ export function createProjectPlanOrchestrationInput(
   return {
     id: orchestrationId,
     tenantId: options.tenantId,
+    projectRun: {
+      projectName: plan.projectName,
+      objective: plan.objective,
+      brief: {
+        projectName: plan.projectName,
+        objective: plan.objective,
+        repository: plan.repository,
+        assumptions: plan.assumptions,
+        safetyGates: plan.safetyGates,
+      },
+      planSnapshot: {
+        projectName: plan.projectName,
+        objective: plan.objective,
+        repository: plan.repository,
+        phases: plan.phases,
+        assumptions: plan.assumptions,
+        safetyGates: plan.safetyGates,
+      },
+      acceptanceCriteria: plan.phases.flatMap((phase) => phase.acceptanceCriteria),
+      idempotencyKey: options.projectRunIdempotencyKey ?? orchestrationId,
+      sourceRevision: options.sourceRevision ?? null,
+    },
     workspaceId: options.workspaceId,
     userSubject: options.userSubject,
     maxConcurrency: options.maxConcurrency,
