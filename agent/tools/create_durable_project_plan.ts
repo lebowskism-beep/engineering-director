@@ -26,6 +26,35 @@ const inputSchema = z.object({
 export default defineWorkflowTool({
   description: "Create a project plan, obtain structured Architect and QA Reviewer assessments, and persist its tasks only when both reviews pass. Project-confidential plan content is sent only when the configured agent route is local Ollama. This queues work only: it does not assign agents, execute code, approve paid models, or deploy.",
   inputSchema,
+  approval: {
+    request: ({ toolInput }) => {
+      const parsed = inputSchema.safeParse(toolInput);
+      if (!parsed.success) {
+        return { type: "denied", reason: "The durable project plan request is invalid." };
+      }
+      if (resolveAgentModelRoutingMode() !== "local") {
+        return {
+          type: "denied",
+          reason: "Durable project-plan review requires the configured local model route; no hosted or metered fallback is permitted.",
+        };
+      }
+      return "user-approval";
+    },
+    prompt: ({ input }) => [
+      "Approve creating and durably queueing this reviewed project plan?",
+      "",
+      "Project: " + input.projectName,
+      "Repository: " + input.repository,
+      "Objective: " + input.objective,
+      "Constraints:",
+      ...(input.constraints.length ? input.constraints.map((item) => "- " + item) : ["- None supplied"]),
+      "",
+      "This starts separate Architect and QA Reviewer sessions on the configured local model route.",
+      "The task graph is persisted only if both reviews complete and accept the plan.",
+      "It queues tasks only. It does not assign agents, execute code, modify repository files, publish, or deploy.",
+      "No hosted or metered model fallback is permitted.",
+    ].join("\n"),
+  },
   async execute(input, ctx) {
     "use workflow";
 
