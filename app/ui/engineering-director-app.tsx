@@ -451,8 +451,8 @@ function WorkspaceDashboard({ email }: { email: string }) {
         {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
         <div className="dashboard-heading">
           <div>
-            <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
-            <h1>What are we building?</h1>
+            <p className="eyebrow">YOUR WORKSPACE</p>
+            <h1>A workspace for your next idea.</h1>
             <p className="muted">Bring a question, connect a project, or ask Apprentice to help you move work forward.</p>
           </div>
           <div className="heading-actions">
@@ -510,7 +510,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
               </div>
               {loadingWorkspaces ? <p className="muted">Loading workspaces…</p> : workspaces.length === 0 ? (
                 <div className="empty-state">
-                  <div className="empty-icon">⌘</div>
+                  <div className="empty-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></div>
                   <h3>Connect a project to begin.</h3>
                   <p className="muted">Connect a GitHub repository so Apprentice can understand and work with your project.</p>
                   <button className="primary-button" type="button" onClick={() => setShowCreator(true)}>Connect repository</button>
@@ -520,7 +520,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
                   {workspaces.map((workspace) => (
                     <div className="workspace-row" key={workspace.workspaceId}>
                       <button className="workspace-item" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
-                        <span className="repo-icon">⌘</span>
+                        <span className="repo-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></span>
                         <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
                         <span className="item-arrow">→</span>
                       </button>
