@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type SelfRepairAction = "modify_workspace_files" | "run_tests";
+export type SelfRepairAction = "modify_workspace_files";
 
 export interface SelfRepairGrant {
   taskId: string;
@@ -77,7 +77,7 @@ export function resolveSelfRepairAuthorization(input: {
       actorId: input.actorId,
       sessionId: input.sessionId,
       resourceScope: input.resourceScope,
-      actions: ["modify_workspace_files", "run_tests"],
+      actions: ["modify_workspace_files"],
       expiresAt: now + SELF_REPAIR_TTL_MS,
       reportSummary: report.slice(0, 500),
     },
