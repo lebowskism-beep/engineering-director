@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
         <p className="eyebrow">ACCOUNT RECOVERY</p>
         <h1>Choose a new password.</h1>
         {complete ? (
