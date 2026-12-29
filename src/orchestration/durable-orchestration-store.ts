@@ -118,9 +118,15 @@ export interface ProjectRunRecord {
   completedAt: string | null;
 }
 
+export interface CreateOrchestrationResult {
+  orchestrationId: string;
+  created: boolean;
+  status: string;
+}
+
 export interface DurableOrchestrationStore {
   /** Creates a run or returns the existing run for an identical idempotency key and payload. */
-  create(input: CreateOrchestrationInput): Promise<string>;
+  create(input: CreateOrchestrationInput): Promise<CreateOrchestrationResult>;
   getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -502,7 +508,7 @@ export function createDurableOrchestrationStore(
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
         if (input.projectRun && requestFingerprint) {
           const existing = await client.query(
-            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint"
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint", status
              FROM app.agent_orchestrations
              WHERE tenant_id = $1::uuid
                AND workspace_id = $2::uuid
@@ -510,12 +516,15 @@ export function createDurableOrchestrationStore(
              FOR SHARE`,
             [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
           );
-          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown } | undefined;
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown; status?: unknown } | undefined;
           if (typeof row?.id === "string") {
             if (row.requestFingerprint !== requestFingerprint) {
               throw new Error("This project-run idempotency key was already used for a different plan.");
             }
-            return row.id;
+            if (typeof row.status !== "string") {
+              throw new Error("Existing project-run status is invalid.");
+            }
+            return { orchestrationId: row.id, created: false, status: row.status };
           }
         }
         if (input.requireStableWorkspace === true) {
@@ -570,7 +579,7 @@ export function createDurableOrchestrationStore(
             throw new Error("Orchestration insert did not return its identifier.");
           }
           const existing = await client.query(
-            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint"
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint", status
              FROM app.agent_orchestrations
              WHERE tenant_id = $1::uuid
                AND workspace_id = $2::uuid
@@ -578,14 +587,17 @@ export function createDurableOrchestrationStore(
              FOR SHARE`,
             [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
           );
-          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown } | undefined;
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown; status?: unknown } | undefined;
           if (typeof row?.id !== "string") {
             throw new Error("Idempotency conflict could not be resolved to an existing project run.");
           }
           if (row.requestFingerprint !== requestFingerprint) {
             throw new Error("This project-run idempotency key was already used for a different plan.");
           }
-          return row.id;
+          if (typeof row.status !== "string") {
+            throw new Error("Existing project-run status is invalid.");
+          }
+          return { orchestrationId: row.id, created: false, status: row.status };
         }
         for (const task of input.tasks) {
           await client.query(
@@ -615,7 +627,7 @@ export function createDurableOrchestrationStore(
             );
           }
         }
-        return insertedId;
+        return { orchestrationId: insertedId, created: true, status: "queued" };
       });
     },
 
