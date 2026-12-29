@@ -29,6 +29,16 @@ function memory(
 }
 
 describe("conversation-quality memory evaluation", () => {
+  it("attaches multiple subject domains to a knowledge request", () => {
+    const context = resolveConversationContext([
+      { role: "user", content: "Explain how climate science, environmental policy, and economics interact." },
+    ]);
+    const ids = new Set(context?.subjects.map((subject) => subject.nodeId));
+    expect(ids.has("natural-sciences")).toBe(true);
+    expect(ids.has("environment")).toBe(true);
+    expect(ids.has("social-sciences")).toBe(true);
+  });
+
   it("reconstructs active topic and dialogue move for short follow-ups", () => {
     const context = resolveConversationContext([
       { role: "user", content: "We are implementing Apprentice's hierarchical knowledge and memory architecture." },
