@@ -137,7 +137,11 @@ export class LocalWorkerHttpClient {
     }
     const job = (payload as Record<string, unknown>).job;
     if (job === null) return null;
-    return LocalWorkerJobSchema.parse(job);
+    const parsed = LocalWorkerJobSchema.parse(job);
+    if (parsed.workerId !== this.options.identity.workerId) {
+      throw new Error("Apprentice assigned a job to a different paired worker identity.");
+    }
+    return parsed;
   }
 
   async renewLease(
