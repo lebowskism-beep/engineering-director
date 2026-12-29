@@ -230,10 +230,10 @@ export async function runBobSpecInIsolatedSandbox(
   signal?: AbortSignal,
 ): Promise<BobSpecReport> {
   const topic = input.topic?.trim() ?? "";
-  if (topic.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(topic)) {
+  if (topic.length > 120 || /[\u0000-\u001f\u007f]/.test(topic)) {
     throw new Error("Bob spec topic is invalid or exceeds 120 characters.");
   }
-  const topicArgs = topic ? topic.split(/\\s+/) : [];
+  const topicArgs = topic ? topic.split(/\s+/) : [];
   if (topicArgs.some((item) => !/^[a-zA-Z0-9_-]+$/.test(item))) {
     throw new Error("Bob spec topics may contain only letters, numbers, underscores, and hyphens.");
   }
