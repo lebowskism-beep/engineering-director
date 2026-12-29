@@ -746,3 +746,111 @@ export async function recoverExpiredLocalWorkerJobs(
 
   return { recovered: requeued + exhausted, requeued, exhausted };
 }
+
+
+export type CancelLocalWorkerJobResult =
+  | { kind: "cancelled" }
+  | { kind: "already-terminal" }
+  | { kind: "not-found" };
+
+/** Cancels one workspace job and its active attempt with a durable audit event. */
+export async function cancelLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    actorSubject: string;
+  },
+): Promise<CancelLocalWorkerJobResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    typeof input.actorSubject !== "string" ||
+    input.actorSubject.length < 1 ||
+    input.actorSubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.actorSubject)
+  ) {
+    throw new Error("Worker job cancellation identity is invalid.");
+  }
+
+  const selected = await client.query(
+    `SELECT id::text AS "jobId", status, lease_worker_id::text AS "workerId",
+            fencing_token::text AS "fencingToken"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  const job = selected.rows[0] as {
+    jobId?: unknown; status?: unknown; workerId?: unknown; fencingToken?: unknown;
+  } | undefined;
+  if (!job) return { kind: "not-found" };
+  if (job.status !== "queued" && job.status !== "leased") {
+    return { kind: "already-terminal" };
+  }
+
+  let cancelledAttemptId: string | null = null;
+  if (job.status === "leased") {
+    const attempt = await client.query(
+      `UPDATE app.local_worker_job_attempts
+       SET status = 'cancelled', completed_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND job_id = $3::uuid
+         AND worker_id = $4::uuid
+         AND fencing_token = $5::bigint
+         AND status = 'leased'
+       RETURNING id::text AS "attemptId"`,
+      [input.tenantId, input.workspaceId, input.jobId, job.workerId, job.fencingToken],
+    );
+    if (attempt.rowCount !== 1) {
+      throw new Error("The active worker attempt could not be cancelled.");
+    }
+    const row = attempt.rows[0] as { attemptId?: unknown } | undefined;
+    if (typeof row?.attemptId !== "string") {
+      throw new Error("The cancelled worker attempt identity is invalid.");
+    }
+    cancelledAttemptId = row.attemptId;
+  }
+
+  const updated = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = 'cancelled',
+         lease_worker_id = NULL,
+         lease_expires_at = NULL,
+         completed_at = now(),
+         error_code = 'cancelled_by_workspace_owner'
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status IN ('queued', 'leased')
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  if (updated.rowCount !== 1) {
+    throw new Error("The worker job could not be cancelled.");
+  }
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'worker.job_cancelled', $4::jsonb, now()
+     )`,
+    [
+      input.tenantId,
+      input.actorSubject,
+      input.workspaceId,
+      JSON.stringify({
+        jobId: input.jobId,
+        previousStatus: job.status,
+        workerId: typeof job.workerId === "string" ? job.workerId : null,
+        attemptId: cancelledAttemptId,
+        fencingToken: typeof job.fencingToken === "string" ? job.fencingToken : null,
+      }),
+    ],
+  );
+  return { kind: "cancelled" };
+}
