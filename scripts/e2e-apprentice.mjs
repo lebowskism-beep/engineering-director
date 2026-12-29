@@ -6,6 +6,20 @@ const browser = await chromium.launch({ headless: true });
 const failures = [];
 
 async function installAuthAndAppMocks(page, signedIn) {
+  await page.route("**/api/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const known = pathname.startsWith("/api/auth/")
+      || pathname === "/api/tenants"
+      || pathname === "/api/workspaces"
+      || pathname.startsWith("/api/workspaces/")
+      || pathname === "/api/local-model/status"
+      || pathname === "/api/preferences/model";
+    if (known) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
   await page.route("**/api/auth/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname.endsWith("/get-session")) {
