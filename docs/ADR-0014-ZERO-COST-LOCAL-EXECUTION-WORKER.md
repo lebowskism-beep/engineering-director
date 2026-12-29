@@ -1,6 +1,6 @@
 # ADR-0014: Zero-Cost Paired Local Execution Worker
 
-- Status: Proposed; design only. No worker endpoint, pairing flow, remote job dispatch, or local code-execution adapter is implemented by this ADR.
+- Status: Proposed. The design and pure protocol primitives are implemented: strict job/result schemas, Ed25519 request signing, route/body binding, and clock-window verification. Durable replay protection, pairing, worker endpoints, dispatch, and local isolated execution are not implemented.
 - Date: 2026-12-29
 
 ## Context
@@ -86,7 +86,7 @@ A worker may run only while the user has explicitly enabled it. It must not sile
 
 ## Required implementation sequence
 
-1. Define and adversarially test the versioned job/result schemas and canonical signature format.
+1. [Partially implemented] Define and adversarially test the versioned job/result schemas and canonical Ed25519 request-signature format. The pure helpers reject unknown job fields, arbitrary command/environment injection, invalid routes, altered bodies, stale timestamps, and malformed signatures. The API must still consume nonces atomically in durable storage to prevent replay.
 2. Add durable worker registration, revocation, job queue, attempt, lease, heartbeat, and result tables with forced tenant RLS and append-only audit events.
 3. Add authenticated pairing and signed outbound poll/heartbeat/result endpoints. Enforce rate, payload, replay, and per-worker concurrency limits.
 4. Implement the worker client with local key storage, explicit user start/stop, retry/backoff, revocation checks, and safe shutdown.
