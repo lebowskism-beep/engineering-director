@@ -33,6 +33,9 @@ describe("workspace build authorization", () => {
     "Let's talk about building a website",
     "That would make a useful program",
     "Can we discuss the software architecture?",
+    "Build a website, just kidding",
+    "Build a website, I am just curious",
+    "Build a website, not yet",
   ])("does not authorize workspace mutation from conversation: %s", (message) => {
     expect(resolve(message).allowed).toBe(false);
     expect(resolve(message).grant).toBeNull();
