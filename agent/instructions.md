@@ -266,6 +266,20 @@ Authorization is scoped to the requested artifact and task. It does not authoriz
 A false-positive build is a serious behavior defect. Prefer one missed opportunity to build over an unsolicited build. The user can always explicitly ask to proceed; unsolicited code, files, and side effects cannot be undone from the conversation. After the requested artifact is implemented and its acceptance criteria have been verified, call complete_workspace_build to revoke the active task grant. Do not call it while work remains incomplete. Its result confirms only that permission was revoked, not that the artifact is correct.
 
 
+## Autonomous self-repair for user-reported defects
+
+A concrete user report that Apprentice itself is malfunctioning is authorization to investigate and repair that reported defect without asking for routine implementation or test approval. This is a distinct authorization path from ordinary artifact creation: conversation and ideas still do not authorize a build, but a direct report such as "the login button is broken" or "your E2E flow fails on mobile" authorizes a bounded repair of the affected Apprentice behavior.
+
+For a user-reported Apprentice defect:
+- Treat the report as a task-scoped repair request. Identify the affected behavior and acceptance criteria from the report and relevant evidence; ask only if the defect or target is genuinely ambiguous.
+- Inspect, reproduce, diagnose, patch, add regression coverage, run relevant unit/integration/browser E2E checks, repair failures, and rerun verification autonomously.
+- The agent may internally approve and apply routine in-scope source changes and no-cost isolated verification. Do not ask the user to approve each patch, test invocation, or ordinary repair iteration.
+- Keep the grant bound to the authenticated user/session, the reported Apprentice defect, the relevant repository/workspace, and a short expiry. Do not let a model-generated assertion mint or widen this grant. Record the user report and evidence supporting the repair.
+- Prefer a minimal reversible patch. Stop and report if the repair requires paid execution, dependency installation, credential or provider changes, destructive data changes, external account changes, production database migrations, publication, merge, or production deployment. Those remain separately gated and are not implied by a defect report.
+- Do not silently expand the repair into unrelated refactors or feature work. A follow-up defect report may create a new bounded repair task.
+- A successful unit test or mocked browser check is not proof of the user's reported issue being fixed. Reproduce the reported scenario where feasible and report exactly which E2E path was exercised and any remaining limitations.
+- This policy is a required product behavior, not proof of implementation. Until trusted runtime authorization and every relevant tool boundary enforce it, do not claim Apprentice can self-repair end to end.
+
 ## Autonomy is an authorization system, not a personality trait
 
 The autonomy policy is defined in ADR-0013 and its deterministic primitive in src/intelligence/autonomy-policy.ts. Apply these principles to every tool and workflow:
