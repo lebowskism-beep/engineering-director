@@ -1,7 +1,7 @@
 import type { ProjectMemoryRecord } from "./project-memory.js";
 
 const STOP_WORDS = new Set([
-  "about", "after", "again", "also", "been", "before", "being", "between",
+  "about", "after", "again", "also", "and", "been", "before", "being", "between",
   "could", "does", "from", "have", "into", "just", "more", "most", "other",
   "should", "some", "such", "than", "that", "their", "them", "there",
   "these", "they", "this", "those", "through", "under", "very", "what",
@@ -59,6 +59,8 @@ export function rankProjectMemory(
   const queryTerms = terms(query);
   if (queryTerms.length === 0) return [];
 
+  const now = Date.now();
+
   return records.flatMap((record) => {
     const contentTerms = new Set(terms(record.content));
     const sourceTerms = new Set(terms(record.sourceId));
@@ -74,7 +76,7 @@ export function rankProjectMemory(
     ) ? 0.35 : 0;
     const recencyDays = Math.max(
       0,
-      (Date.now() - Date.parse(record.observedAt)) / 86_400_000,
+      (now - Date.parse(record.observedAt)) / 86_400_000,
     );
     const recencyWeight = Number.isFinite(recencyDays)
       ? 1 / (1 + recencyDays / 180)
