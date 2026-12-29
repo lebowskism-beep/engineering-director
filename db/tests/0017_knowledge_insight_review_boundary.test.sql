@@ -125,6 +125,41 @@ SET ROLE ed_runtime_login;
 DO $reject_untrusted_reviewer$
 BEGIN
   BEGIN
+    INSERT INTO app.knowledge_insights (
+      id, tenant_id, workspace_id, snapshot_id, claim, evidence,
+      confidence, validation, author_subject, validator_subject, validated_at
+    ) VALUES (
+      'd6000000-0000-4000-8000-000000000006',
+      'd1000000-0000-4000-8000-000000000001',
+      'd2000000-0000-4000-8000-000000000002',
+      'd3000000-0000-4000-8000-000000000003',
+      'A runtime-inserted insight cannot bypass independent review.',
+      '[{"kind":"test_backed","sourceId":"source-1","observedAt":"2026-12-29T07:55:00Z"}]',
+      0.95, 'validated', 'insight-author', 'insight-reviewer', now()
+    );
+    RAISE EXCEPTION 'Runtime inserted an already-validated insight';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO app.knowledge_insights (
+      id, tenant_id, workspace_id, snapshot_id, claim, evidence,
+      confidence, validation, author_subject
+    ) VALUES (
+      'd7000000-0000-4000-8000-000000000007',
+      'd1000000-0000-4000-8000-000000000001',
+      'd2000000-0000-4000-8000-000000000002',
+      'd3000000-0000-4000-8000-000000000003',
+      'Runtime cannot spoof the author identity.',
+      '[{"kind":"test_backed","sourceId":"source-1","observedAt":"2026-12-29T07:55:00Z"}]',
+      0.95, 'proposed', 'insight-reviewer'
+    );
+    RAISE EXCEPTION 'Runtime inserted an insight under another author identity';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
     UPDATE app.knowledge_insights
     SET validation = 'validated',
         validator_subject = 'insight-reviewer',
@@ -180,9 +215,12 @@ BEGIN
   END IF;
 
   IF has_table_privilege('ed_runtime_login', 'app.knowledge_insights', 'UPDATE')
+     OR has_table_privilege('ed_runtime_login', 'app.knowledge_insights', 'DELETE')
+     OR has_table_privilege('ed_runtime_login', 'app.knowledge_snapshots', 'UPDATE')
+     OR has_table_privilege('ed_runtime_login', 'app.knowledge_snapshots', 'DELETE')
      OR has_column_privilege('ed_runtime_login', 'app.knowledge_insights', 'claim', 'UPDATE')
      OR has_column_privilege('ed_runtime_login', 'app.knowledge_insights', 'evidence', 'UPDATE') THEN
-    RAISE EXCEPTION 'Runtime retained broad Academy insight mutation privileges';
+    RAISE EXCEPTION 'Runtime retained broad Academy insight or snapshot mutation privileges';
   END IF;
 END;
 $assert_valid_review$;
@@ -203,6 +241,31 @@ BEGIN
     SET validation = 'proposed'
     WHERE id = 'd4000000-0000-4000-8000-000000000004';
     RAISE EXCEPTION 'A validated Academy insight could be reopened';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM app.knowledge_insights
+    WHERE id = 'd4000000-0000-4000-8000-000000000004';
+    RAISE EXCEPTION 'A validated Academy insight could be deleted';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE app.knowledge_snapshots
+    SET manifest = '{}'::jsonb
+    WHERE id = 'd3000000-0000-4000-8000-000000000003';
+    RAISE EXCEPTION 'An Academy source snapshot could be rewritten';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM app.knowledge_snapshots
+    WHERE id = 'd3000000-0000-4000-8000-000000000003';
+    RAISE EXCEPTION 'An Academy source snapshot could be deleted';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
