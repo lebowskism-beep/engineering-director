@@ -52,6 +52,12 @@ function isAllowedRepairPath(path: string): boolean {
   if (!SELF_REPAIR_ALLOWED_ROOTS.has(segments[0] ?? "")) return false;
   if (segments.some((segment) => SELF_REPAIR_BLOCKED_SEGMENTS.has(segment))) return false;
   if (SELF_REPAIR_BLOCKED_FILES.has(base)) return false;
+  // Block conventional secret-bearing filenames even when placed inside an
+  // otherwise approved source directory. Keep this basename-specific so
+  // ordinary references such as secret.test.ts remain editable.
+  if (/^(?:credentials?|secrets?|private[-_.]?key|service[-_.]?account)(?:\\.[^.]+)*$/.test(base)) {
+    return false;
+  }
   if (
     base === ".env" ||
     (base.startsWith(".env.") && ![".env.example", ".env.sample", ".env.template"].includes(base)) ||
