@@ -68,7 +68,7 @@ describe("workspace local worker job enqueue API", () => {
 
   it("rejects viewers and members from this privileged execution enqueue path", async () => {
     mocks.membership.role = "member";
-    const response = await POST(request({ taskId, snapshotId }), params);
+    const response = await POST(request({ taskId, snapshotId, executionGrantId }}, params);
     expect(response.status).toBe(403);
     expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
   });
@@ -83,7 +83,7 @@ describe("workspace local worker job enqueue API", () => {
   });
 
   it("rejects enqueue without a task-specific execution grant", async () => {
-    const response = await POST(request({ taskId, snapshotId }), params);
+    const response = await POST(request({ taskId, snapshotId, executionGrantId }}, params);
     expect(response.status).toBe(400);
     expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe("workspace local worker job enqueue API", () => {
 
   it("returns an existing job idempotently", async () => {
     mocks.enqueueLocalWorkerJob.mockResolvedValue({ kind: "existing", jobId: "50000000-0000-4000-8000-000000000005", status: "leased" });
-    const response = await POST(request({ taskId, snapshotId }), params);
+    const response = await POST(request({ taskId, snapshotId, executionGrantId }}, params);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ existing: true, status: "leased" });
   });
