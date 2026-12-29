@@ -34,9 +34,9 @@ const membership = { tenantId: "11000000-0000-4000-8000-000000000001", role: "ow
 const workspaceId = "22000000-0000-4000-8000-000000000002";
 const jobId = "66000000-0000-4000-8000-000000000006";
 
-function request(origin = "https://apprentice.example") {
+function request(method: "GET" | "DELETE" = "DELETE", origin = "https://apprentice.example") {
   return new Request(`${origin}/api/workspaces/${workspaceId}/worker-jobs/${jobId}`, {
-    method: "DELETE",
+    method,
     headers: { origin, "x-engineering-director-tenant": membership.tenantId },
   });
 }
@@ -53,7 +53,7 @@ describe("workspace worker job status endpoint", () => {
   });
 
   it("returns bounded job and result metadata to an owner", async () => {
-    const response = await GET(request(), { params: Promise.resolve({ workspaceId, jobId }) });
+    const response = await GET(request("GET"), { params: Promise.resolve({ workspaceId, jobId }) });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
@@ -117,7 +117,7 @@ describe("workspace worker job cancellation endpoint", () => {
   });
 
   it("requires same-origin or native bearer authorization", async () => {
-    const response = await DELETE(request("https://attacker.example"), {
+    const response = await DELETE(request("DELETE", "https://attacker.example"), {
       params: Promise.resolve({ workspaceId, jobId }),
     });
     expect(response.status).toBe(403);
