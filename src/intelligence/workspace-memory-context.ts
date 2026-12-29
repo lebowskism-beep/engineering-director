@@ -37,7 +37,7 @@ function textFromContent(content: unknown): string {
     .join("\n");
 }
 
-/** Combine a small recent window of user-authored text so short follow-ups retain their topic. */
+/** Combine a small recent window of user-authored text so short follow-ups retain the topic. */
 export function extractRecentUserText(
   messages: readonly unknown[],
   maxCharacters = 1_000,
@@ -55,7 +55,7 @@ export function extractRecentUserText(
     recent.push(bounded);
     remaining -= bounded.length;
   }
-  return recent.reverse().join("\\n").slice(-maxCharacters);
+  return recent.reverse().join("\n").slice(-maxCharacters);
 }
 
 export interface WorkspaceMemoryContextRecord {
