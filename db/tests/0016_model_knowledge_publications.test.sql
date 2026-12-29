@@ -107,6 +107,18 @@ INSERT INTO app.knowledge_insights (
   '[{"kind":"source_backed","sourceId":"source-2","observedAt":"2026-12-28T00:00:00Z"}]',
   0.99, 'proposed', 'academy-author'
 );
+INSERT INTO app.knowledge_insights (
+  id, tenant_id, workspace_id, snapshot_id, claim, evidence,
+  confidence, validation, author_subject, validator_subject, validated_at
+) VALUES (
+  'c9000000-0000-4000-8000-000000000009',
+  'c1000000-0000-4000-8000-000000000001',
+  'c2000000-0000-4000-8000-000000000002',
+  'c3000000-0000-4000-8000-000000000003',
+  'An independently reviewed claim with inferred-only evidence.',
+  '[{"kind":"inferred","sourceId":"source-3","observedAt":"2026-12-28T00:00:00Z"}]',
+  0.99, 'validated', 'academy-author', 'academy-reviewer', now()
+);
 RESET ROLE;
 
 SET ROLE ed_context_verifier;
@@ -168,6 +180,26 @@ BEGIN
   END;
 END;
 $reject_unvalidated_publication$;
+
+DO $reject_inferred_publication$
+BEGIN
+  BEGIN
+    INSERT INTO app.model_knowledge_publications (
+      id, tenant_id, workspace_id, insight_id, target_model_id, published_by_subject
+    ) VALUES (
+      'ca000000-0000-4000-8000-00000000000a',
+      'c1000000-0000-4000-8000-000000000001',
+      'c2000000-0000-4000-8000-000000000002',
+      'c9000000-0000-4000-8000-000000000009',
+      'local/qwen3.5:9b',
+      'academy-author'
+    );
+    RAISE EXCEPTION 'inferred-only insight was published';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$reject_inferred_publication$;
 
 INSERT INTO app.model_knowledge_publication_revocations (
   id, tenant_id, workspace_id, publication_id, revoked_by_subject, reason
