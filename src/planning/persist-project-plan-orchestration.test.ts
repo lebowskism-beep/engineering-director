@@ -18,7 +18,7 @@ const policy: TaskModelPolicy = {
 
 describe("persistProjectPlanAsOrchestration", () => {
   it("persists a scoped task graph and reports that execution has not started", async () => {
-    const create = vi.fn(async (_input: CreateOrchestrationInput) => undefined);
+    const create = vi.fn(async (input: CreateOrchestrationInput) => input.id);
     const store = { create } as unknown as Pick<DurableOrchestrationStore, "create">;
     let sequence = 0;
     const result = await persistProjectPlanAsOrchestration({
@@ -29,6 +29,7 @@ describe("persistProjectPlanAsOrchestration", () => {
       planVersion: "plan-v1",
       maxConcurrency: 3,
       modelPolicy: policy,
+      projectRunIdempotencyKey: "request-brief-001",
       store,
       idFactory: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
     });
@@ -50,6 +51,7 @@ describe("persistProjectPlanAsOrchestration", () => {
       phaseCount: 3,
       status: "queued",
       executionStarted: false,
+      replayed: false,
     });
   });
 
@@ -66,6 +68,7 @@ describe("persistProjectPlanAsOrchestration", () => {
       planVersion: "plan-v1",
       maxConcurrency: 3,
       modelPolicy: policy,
+      projectRunIdempotencyKey: "request-brief-002",
       store,
     })).rejects.toThrow("workspace membership revoked");
   });
