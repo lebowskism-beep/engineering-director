@@ -43,8 +43,8 @@ ALTER TABLE app.local_worker_jobs
   ADD CONSTRAINT local_worker_jobs_execution_grant_fk
   FOREIGN KEY (tenant_id, workspace_id, execution_grant_id)
   REFERENCES app.local_worker_execution_grants (tenant_id, workspace_id, id) ON DELETE RESTRICT;
-CREATE INDEX local_worker_jobs_execution_grant_idx
-  ON app.local_worker_jobs (tenant_id, workspace_id, execution_grant_id)
+CREATE UNIQUE INDEX local_worker_jobs_execution_grant_unique_idx
+  ON app.local_worker_jobs (execution_grant_id)
   WHERE execution_grant_id IS NOT NULL;
 
 -- Every newly inserted job must reference a consumed, unrevoked grant bound
@@ -161,6 +161,13 @@ BEGIN
     END IF;
   ELSIF NEW.consumed_at IS NOT NULL OR NEW.revoked_at IS NOT NULL THEN
     RAISE EXCEPTION 'new execution grants must be active and unused'
+      USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE'
+     AND OLD.consumed_at IS NULL
+     AND NEW.consumed_at IS NOT NULL
+     AND (NEW.expires_at <= clock_timestamp() OR NEW.consumed_at > clock_timestamp()) THEN
+    RAISE EXCEPTION 'expired execution grants cannot be consumed'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
