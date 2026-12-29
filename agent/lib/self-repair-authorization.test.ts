@@ -48,6 +48,7 @@ describe("trusted self-repair authorization", () => {
       actorId: "tenant-1:user-1",
       resourceScope: "workspace:workspace-1",
       action: "modify_workspace_files",
+      targetPath: "src/chat/history.ts",
     })).toThrow(/concrete current user report/);
     expect(state.value).toBeNull();
   });
@@ -98,6 +99,7 @@ describe("trusted self-repair authorization", () => {
       actorId: "tenant-1:user-1",
       resourceScope: "workspace:workspace-1",
       action: "modify_workspace_files",
+      targetPath: "src/chat/history.ts",
     });
     expect(completeSelfRepairAuthorization()).toEqual({ status: "revoked" });
     expect(state.value).toBeNull();
