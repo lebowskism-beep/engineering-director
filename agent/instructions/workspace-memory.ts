@@ -54,7 +54,7 @@ export default defineDynamic(async (ctx) => {
     );
 
     const content = formatWorkspaceMemoryContext(memories);
-    return content ? defineInstructions({ content, role: "user" }) : null;
+    return content ? defineInstructions({ content, role: "system" }) : null;
   } catch {
     // Memory is an optional aid. A retrieval outage must not block conversation.
     return null;
