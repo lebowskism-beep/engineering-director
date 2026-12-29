@@ -10,6 +10,6 @@ Start with:
 - curriculum.json: machine-readable module catalog.
 - progress.example.json: progress schema example.
 
-The Academy is designed to run inside an existing, approved Apprentice workspace. It does not provision infrastructure, install dependencies, call a model API, or spend money.
+The curriculum is executed by the model-driven runner in [engineering-director-kernel](https://github.com/lebowskism-beep/engineering-director-kernel/tree/feat/apprentice-academy-runner). That runner reuses the existing provider pool, quota gates, checkpoints, test runner, and review gate. See AUTOMATION.md for the command. The local academy.py sequencer itself does not call a model.
 
 The existing Mathlib training branch remains separate under training/apprentice-mathlib/.
