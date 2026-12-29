@@ -21,8 +21,8 @@ const job = {
   snapshotFiles: 42,
   fencingToken: "9",
   issuedAt: 1_800_000_000_000,
-  leaseExpiresAt: 1_800_000_120_000,
-  heartbeatIntervalMs: 15_000,
+  leaseExpiresAt: 1_800_000_015_000,
+  heartbeatIntervalMs: 5_000,
   maxRuntimeMs: 60_000,
 };
 
@@ -77,15 +77,19 @@ describe("zero-cost local worker protocol contracts", () => {
     }).success).toBe(false);
   });
 
-  it("rejects a runtime or heartbeat that outlives its lease", () => {
+  it("requires a renewable lease to fit inside the total runtime ceiling", () => {
     expect(LocalWorkerJobSchema.safeParse({
       ...job,
       maxRuntimeMs: 180_000,
     }).success).toBe(false);
     expect(LocalWorkerJobSchema.safeParse({
       ...job,
-      leaseExpiresAt: job.issuedAt + 10_000,
-      heartbeatIntervalMs: 15_000,
+      leaseExpiresAt: job.issuedAt + 61_000,
+    }).success).toBe(false);
+    expect(LocalWorkerJobSchema.safeParse({
+      ...job,
+      leaseExpiresAt: job.issuedAt + 4_000,
+      heartbeatIntervalMs: 5_000,
     }).success).toBe(false);
   });
 
