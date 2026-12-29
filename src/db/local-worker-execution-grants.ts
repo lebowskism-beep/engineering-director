@@ -133,7 +133,8 @@ export async function grantLocalWorkerTaskExecution(
        $4::jsonb, now())`,
     [input.tenantId, input.actorSubject, input.workspaceId, JSON.stringify({
       grantId, taskId: task.taskId, orchestrationId: task.orchestrationId,
-      capability: "node_builtin_tests", taskDigest, expiresAt,
+      snapshotId: input.snapshotId, snapshotSha256: snapshot.snapshotSha256,
+      workspaceRevision, capability: "node_builtin_tests", taskDigest, expiresAt,
     })],
   );
   return { grantId, taskDigest, expiresAt, snapshotId: input.snapshotId, snapshotSha256: snapshot.snapshotSha256 as string, workspaceRevision };
