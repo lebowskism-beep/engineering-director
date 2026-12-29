@@ -81,7 +81,7 @@ export async function authenticateSignedLocalWorkerRequest(
   const identity = await withDatabaseTransaction((client) =>
     findLocalWorkerForAuthentication(client, values.workerId, values.keyId),
   );
-  if (!identity || identity.status !== "active") {
+  if (!identity || (identity.status !== "active" && identity.status !== "paused")) {
     throw new WorkerRequestRejectedError();
   }
 
