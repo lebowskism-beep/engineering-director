@@ -29,6 +29,15 @@ BEGIN
 END;
 $function$;
 
+DROP TRIGGER agent_orchestrations_reject_project_run_plan_mutation
+  ON app.agent_orchestrations;
+
+CREATE TRIGGER agent_orchestrations_reject_project_run_plan_mutation
+BEFORE UPDATE OF plan_version, project_name, objective, project_brief,
+  plan_snapshot, acceptance_criteria, request_key, source_revision, request_fingerprint
+ON app.agent_orchestrations
+FOR EACH ROW EXECUTE FUNCTION app.reject_project_run_plan_mutation();
+
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0023_project_run_idempotency_fingerprint')
 ON CONFLICT (migration_id) DO NOTHING;
