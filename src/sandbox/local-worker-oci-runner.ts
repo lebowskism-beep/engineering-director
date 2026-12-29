@@ -222,6 +222,9 @@ export async function runLocalWorkerNodeTests(
 
     onAbort = () => stop("cancelled");
     input.signal?.addEventListener("abort", onAbort, { once: true });
+    // Abort may land after the pre-spawn check but before this listener exists.
+    // Recheck synchronously so that race cannot leave an unowned container running.
+    if (input.signal?.aborted) stop("cancelled");
     timeout = setTimeout(() => stop("timeout"), MAX_RUNTIME_MS);
 
     stdoutStream.on("data", (chunk: Buffer | string) => {
