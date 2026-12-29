@@ -43,7 +43,7 @@ BEGIN
   ) VALUES (
     'aa000000-0000-4000-8000-00000000000a', tenant_id, workspace_id,
     '99000000-0000-4000-8000-000000000009', actor, 0, NULL,
-    'test-bucket', 'execution-grant-test.snapshot', repeat('2', 64),
+    'test-bucket', 'tenants/' || tenant_id::text || '/workspaces/' || workspace_id::text || '/snapshots/' || repeat('2', 64) || '.snapshot.gz', repeat('2', 64),
     repeat('3', 64), 128, 1, 'committed', now()
   );
 
@@ -106,6 +106,13 @@ BEGIN
     orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
     grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
   );
+
+  BEGIN
+    UPDATE app.local_worker_jobs SET execution_grant_id = NULL
+    WHERE id = '66000000-0000-4000-8000-000000000007';
+    RAISE EXCEPTION 'worker job execution grant mutation unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 
   BEGIN
     UPDATE app.local_worker_execution_grants SET revoked_at = now() WHERE id = grant_id;
