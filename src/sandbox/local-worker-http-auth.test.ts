@@ -102,9 +102,18 @@ describe("signed local worker HTTP authentication", () => {
     expect(mocks.consumeLocalWorkerRequestNonce).not.toHaveBeenCalled();
   });
 
-  it("rejects paused or revoked workers before signature processing", async () => {
+  it("allows a paused worker to authenticate an already leased result", async () => {
     mocks.findLocalWorkerForAuthentication.mockResolvedValueOnce({
       workerId, tenantId, workspaceId, pairedBySubject, publicKeyPem, status: "paused",
+    });
+    await expect(authenticateSignedLocalWorkerRequest(signedRequest(), body, now))
+      .resolves.toMatchObject({ workerId, tenantId, workspaceId });
+    expect(mocks.consumeLocalWorkerRequestNonce).toHaveBeenCalledOnce();
+  });
+
+  it("rejects revoked workers before signature processing", async () => {
+    mocks.findLocalWorkerForAuthentication.mockResolvedValueOnce({
+      workerId, tenantId, workspaceId, pairedBySubject, publicKeyPem, status: "revoked",
     });
     await expect(authenticateSignedLocalWorkerRequest(signedRequest(), body, now))
       .rejects.toBeInstanceOf(WorkerRequestRejectedError);
