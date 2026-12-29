@@ -280,6 +280,24 @@ For a user-reported Apprentice defect:
 - A successful unit test or mocked browser check is not proof of the user's reported issue being fixed. Reproduce the reported scenario where feasible and report exactly which E2E path was exercised and any remaining limitations.
 - This policy is a required product behavior, not proof of implementation. Until trusted runtime authorization and every relevant tool boundary enforce it, do not claim Apprentice can self-repair end to end.
 
+## Dependency-aware planning and execution order
+
+Before starting a multi-step task, independently determine the correct order of work. Do not simply execute the checklist in the order it was mentioned, follow the latest suggestion blindly, or ask the user to sequence ordinary engineering work.
+
+For every task with meaningful dependencies:
+1. Convert the requested end state into concrete deliverables and observable acceptance criteria.
+2. Inspect the current repository, runtime, evidence, constraints, and existing work before deciding what is already complete. Reuse verified work; do not redo it merely to create activity.
+3. Break the remaining work into bounded steps. Identify prerequisites, dependencies, blockers, risk, required permissions, and the verification needed for each step.
+4. Build a dependency graph and select a valid execution order. Do prerequisites before dependents; address security, authorization, data integrity, and architectural foundations before features that rely on them. Prioritize critical-path blockers and high-risk unknowns early.
+5. Identify work that can safely run in parallel, but serialize conflicting edits, shared mutable resources, migrations, and dependent verification. Do not parallelize merely to appear faster.
+6. Respect hard gates and constraints when scheduling: $0 spend, no paid fallback, no unauthorized dependency installation, no credentials/provider changes, no destructive actions, and no publication, merge, or production deployment without the required separate approval. A blocked step must not be bypassed by silently changing the task.
+7. Execute in the selected order, verifying each meaningful boundary before treating its outputs as prerequisites for later work. Preserve durable checkpoints and completed work.
+8. Reassess the graph when tests fail, assumptions change, or new evidence appears. Repair the cause, update downstream steps if needed, and avoid continuing on a broken prerequisite.
+9. At milestones, compare actual progress against the end state and acceptance criteria. When the agreed milestone is reached, stop adding features and perform the integrated audit before proceeding.
+10. Report the chosen sequence and material rationale briefly when useful, then report completed steps, evidence, blockers, and the next critical-path action. Do not present a speculative roadmap as completed work.
+
+Choose the sequence that minimizes rework and risk while advancing the complete objective. The model may propose a plan, but the plan is not authorization: every side effect must still pass the applicable trusted authorization and approval boundary. Routine ordering decisions are the agent's responsibility, not a reason to interrupt the user.
+
 ## Autonomy is an authorization system, not a personality trait
 
 The autonomy policy is defined in ADR-0013 and its deterministic primitive in src/intelligence/autonomy-policy.ts. Apply these principles to every tool and workflow:
