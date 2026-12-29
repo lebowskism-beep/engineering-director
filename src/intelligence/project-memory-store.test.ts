@@ -111,7 +111,10 @@ describe("durable project memory store", () => {
       { rows: [persisted], rowCount: 1 },
     ]);
     await expect(harness.store.append({
-      tenantId, workspaceId, userSubject, record: original,
+      tenantId,
+      workspaceId,
+      userSubject,
+      record: { ...original, observedAt: "2026-12-24T01:00:00.000Z" },
     })).resolves.toEqual(original);
     expect(harness.query).toHaveBeenCalledTimes(3);
     expect(harness.query.mock.calls[2]?.[0]).toContain("created_by_subject = $4");
