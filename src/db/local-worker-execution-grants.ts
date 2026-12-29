@@ -112,14 +112,16 @@ export async function grantLocalWorkerTaskExecution(
   const expiresAt = Date.now() + (input.expiresInMs ?? 900_000);
   const inserted = await client.query(
     `INSERT INTO app.local_worker_execution_grants (
-       id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+       id, tenant_id, workspace_id, orchestration_id, task_id,
+       snapshot_id, snapshot_sha256, workspace_revision, capability,
        task_digest, granted_by_subject, expires_at
      ) VALUES (
-       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'node_builtin_tests',
-       $6, $7, to_timestamp($8::double precision / 1000)
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+       $6::uuid, $7, $8::bigint, 'node_builtin_tests',
+       $9, $10, to_timestamp($11::double precision / 1000)
      )
      RETURNING id::text AS "grantId"`,
-    [grantId, input.tenantId, input.workspaceId, task.orchestrationId, task.taskId, taskDigest, input.actorSubject, expiresAt],
+    [grantId, input.tenantId, input.workspaceId, task.orchestrationId, task.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject, expiresAt],
   );
   if (inserted.rowCount !== 1 || (inserted.rows[0] as { grantId?: unknown } | undefined)?.grantId !== grantId) {
     throw new Error("The task execution grant could not be durably recorded.");
@@ -160,7 +162,8 @@ export async function revokeLocalWorkerTaskExecution(
        AND consumed_at IS NULL AND revoked_at IS NULL
        AND expires_at > now()
      RETURNING task_id::text AS "taskId", orchestration_id::text AS "orchestrationId",
-               capability, task_digest AS "taskDigest"`,
+               snapshot_id::text AS "snapshotId", snapshot_sha256 AS "snapshotSha256",
+               workspace_revision AS "workspaceRevision", capability, task_digest AS "taskDigest"`,
     [input.tenantId, input.workspaceId, input.grantId, input.actorSubject],
   );
   if (revoked.rowCount !== 1) return false;
@@ -172,8 +175,9 @@ export async function revokeLocalWorkerTaskExecution(
        $4::jsonb, now())`,
     [input.tenantId, input.actorSubject, input.workspaceId, JSON.stringify({
       grantId: input.grantId, taskId: row.taskId,
-      orchestrationId: row.orchestrationId, capability: row.capability,
-      taskDigest: row.taskDigest,
+      orchestrationId: row.orchestrationId, snapshotId: row.snapshotId,
+      snapshotSha256: row.snapshotSha256, workspaceRevision: row.workspaceRevision,
+      capability: row.capability, taskDigest: row.taskDigest,
     })],
   );
   return true;
