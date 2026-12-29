@@ -428,10 +428,14 @@ function WorkspaceDashboard({ email }: { email: string }) {
         }}>
           <span aria-hidden="true">＋</span> New chat
         </button>
-        <nav className="sidebar-nav">
-          <a href="#chat"><span aria-hidden="true">◌</span> Chat</a>
+        <nav className="sidebar-nav" aria-label="Workspace sections">
+          {workspaceId
+            ? <a href="#chat"><span aria-hidden="true">◌</span> Chat</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◌</span> Chat</span>}
           <a href="#projects"><span aria-hidden="true">▦</span> Projects</a>
-          <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
+          {workspaceId
+            ? <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◷</span> Activity</span>}
         </nav>
         <div className="sidebar-bottom">
           <span className="sidebar-status-dot" aria-hidden="true" />
