@@ -25,6 +25,16 @@ export interface CreateOrchestrationInput {
   maxConcurrency: number;
   planVersion: string;
   tasks: OrchestrationTask[];
+  /** Optional first-class project-run metadata persisted with the task graph in one transaction. */
+  projectRun?: {
+    projectName: string;
+    objective: string;
+    brief: Record<string, unknown>;
+    planSnapshot: Record<string, unknown>;
+    acceptanceCriteria: string[];
+    idempotencyKey: string;
+    sourceRevision?: string | null;
+  };
   /** Optional transactional guard used when creating work against a stable repository snapshot. */
   expectedRepository?: string;
   requireStableWorkspace?: boolean;
@@ -264,6 +274,26 @@ export function createDurableOrchestrationStore(
           (typeof input.expectedRepository !== "string" || input.expectedRepository.trim().length === 0 || input.expectedRepository.length > 300)) {
         throw new Error("Expected repository is invalid.");
       }
+      if (input.projectRun) {
+        const run = input.projectRun;
+        const briefBytes = new TextEncoder().encode(JSON.stringify(run.brief)).byteLength;
+        const planBytes = new TextEncoder().encode(JSON.stringify(run.planSnapshot)).byteLength;
+        const criteriaBytes = new TextEncoder().encode(JSON.stringify(run.acceptanceCriteria)).byteLength;
+        if (
+          typeof run.projectName !== "string" || !run.projectName.trim() || run.projectName.length > 160 ||
+          typeof run.objective !== "string" || !run.objective.trim() || run.objective.length > 4000 ||
+          !run.brief || typeof run.brief !== "object" || Array.isArray(run.brief) || briefBytes > 32_768 ||
+          !run.planSnapshot || typeof run.planSnapshot !== "object" || Array.isArray(run.planSnapshot) || planBytes > 65_536 ||
+          !Array.isArray(run.acceptanceCriteria) || run.acceptanceCriteria.length < 1 ||
+          run.acceptanceCriteria.length > 200 || criteriaBytes > 16_384 ||
+          run.acceptanceCriteria.some((item) => typeof item !== "string" || !item.trim() || item.length > 1000) ||
+          typeof run.idempotencyKey !== "string" || !run.idempotencyKey.trim() || run.idempotencyKey.length > 200 ||
+          (run.sourceRevision !== undefined && run.sourceRevision !== null &&
+            (typeof run.sourceRevision !== "string" || !run.sourceRevision.trim() || run.sourceRevision.length > 200))
+        ) {
+          throw new Error("Project-run metadata is invalid or exceeds its durable storage bounds.");
+        }
+      }
       const graph: TaskGraph = { tasks: input.tasks };
       const graphErrors = validateTaskGraph(graph);
       if (graphErrors.length > 0) {
@@ -319,9 +349,24 @@ export function createDurableOrchestrationStore(
         await client.query(
           `INSERT INTO app.agent_orchestrations (
              id, tenant_id, workspace_id, requested_by_subject,
-             status, max_concurrency, plan_version
-           ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6)`,
-          [input.id, input.tenantId, input.workspaceId, input.userSubject, input.maxConcurrency, input.planVersion],
+             status, max_concurrency, plan_version,
+             project_name, objective, project_brief, plan_snapshot,
+             acceptance_criteria, request_key, source_revision
+           ) VALUES (
+             $1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6,
+             $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13
+           )`,
+          [
+            input.id, input.tenantId, input.workspaceId, input.userSubject,
+            input.maxConcurrency, input.planVersion,
+            input.projectRun?.projectName ?? null,
+            input.projectRun?.objective ?? null,
+            input.projectRun ? JSON.stringify(input.projectRun.brief) : null,
+            input.projectRun ? JSON.stringify(input.projectRun.planSnapshot) : null,
+            input.projectRun ? JSON.stringify(input.projectRun.acceptanceCriteria) : null,
+            input.projectRun?.idempotencyKey ?? null,
+            input.projectRun?.sourceRevision ?? null,
+          ],
         );
         for (const task of input.tasks) {
           await client.query(
