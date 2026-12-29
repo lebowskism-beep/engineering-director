@@ -69,9 +69,9 @@ function resolveContextualBuildDeliverable(
   return matches.length === 1;
 }
 
-function taskIdFor(sessionId: string, actorId: string, resourceScope: string, request: string): string {
+function taskIdFor(sessionId: string, actorId: string, resourceScope: string, request: string, requestOrdinal: number): string {
   return createHash("sha256")
-    .update([sessionId, actorId, resourceScope, request.trim().toLocaleLowerCase("en-US")].join("\0"))
+    .update([sessionId, actorId, resourceScope, String(requestOrdinal), request.trim().toLocaleLowerCase("en-US")].join("\0"))
     .digest("hex");
 }
 
@@ -100,7 +100,7 @@ export function resolveWorkspaceBuildAuthorization(input: {
 
   if (!BUILD_CANCELLATION.test(message) && ((intent.mode === "build" && intent.explicitBuildRequest) || contextualBuild)) {
     grant = {
-      taskId: taskIdFor(input.sessionId, input.actorId, input.resourceScope, message),
+      taskId: taskIdFor(input.sessionId, input.actorId, input.resourceScope, message, userMessageHistory.length),
       actorId: input.actorId,
       actions: BUILD_ACTIONS,
       resourceScope: input.resourceScope,
