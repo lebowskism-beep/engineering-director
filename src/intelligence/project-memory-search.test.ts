@@ -27,7 +27,7 @@ function memory(
 describe("rankProjectMemory", () => {
   it("ranks records by lexical relevance and returns a bounded result set", () => {
     const results = rankProjectMemory([
-      memory("weak", "The workspace uses a modern runtime."),
+      memory("weak", "Apprentice uses a modern runtime."),
       memory("strong", "Apprentice chat memory preserves conversation decisions and user preferences."),
       memory("other", "The deployment pipeline runs tests."),
     ], "Apprentice chat memory decisions", 2);
