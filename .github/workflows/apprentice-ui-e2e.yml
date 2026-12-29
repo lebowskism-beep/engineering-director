@@ -1,0 +1,80 @@
+name: Apprentice UI E2E
+
+on:
+  push:
+    branches:
+      - feat/apprentice-chat-overhaul
+  pull_request:
+    paths:
+      - "app/**"
+      - "public/apprentice-*.svg"
+      - "scripts/e2e-apprentice.mjs"
+      - ".github/workflows/apprentice-ui-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apprentice-ui-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Desktop and mobile browser journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - name: Install locked application dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/apprentice-e2e" playwright
+          ln -s "$RUNNER_TEMP/apprentice-e2e/node_modules/playwright" node_modules/playwright
+      - name: Install Chromium and system dependencies
+        run: "$RUNNER_TEMP/apprentice-e2e/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Build Eve runtime
+        run: pnpm exec eve build --skip-sandbox-prewarm
+      - name: Build production application
+        run: pnpm build
+      - name: Start production server
+        run: |
+          mkdir -p artifacts
+          pnpm start --hostname 127.0.0.1 --port 3000 > /tmp/apprentice-next.log 2>&1 &
+          echo $! > /tmp/apprentice-next.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3000/ > /dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/apprentice-next.pid)" 2>/dev/null; then
+              cat /tmp/apprentice-next.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/apprentice-next.log
+          exit 1
+      - name: Run desktop and mobile browser journeys
+        run: node scripts/e2e-apprentice.mjs
+        env:
+          BASE_URL: http://127.0.0.1:3000
+      - name: Upload screenshots and server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apprentice-ui-e2e-evidence
+          path: |
+            artifacts/*.png
+            /tmp/apprentice-next.log
+          if-no-files-found: warn
+          retention-days: 14
