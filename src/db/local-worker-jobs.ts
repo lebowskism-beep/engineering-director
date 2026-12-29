@@ -377,6 +377,37 @@ export async function submitLocalWorkerJobResult(
     return { kind: "stale" };
   }
 
+  const canonicalResult = JSON.stringify(result);
+  const resultSha256 = createHash("sha256").update(canonicalResult, "utf8").digest("hex");
+
+  // A result acknowledgement can be lost after the transaction commits.
+  // Accept an exact replay of the already-recorded immutable result so the
+  // worker can safely retry without rerunning the job or creating duplicates.
+  const priorResult = await client.query(
+    `SELECT result.id::text AS "resultId", attempt.result_sha256 AS "resultSha256"
+     FROM app.local_worker_job_results AS result
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = result.tenant_id
+      AND attempt.workspace_id = result.workspace_id
+      AND attempt.job_id = result.job_id
+      AND attempt.id = result.attempt_id
+     WHERE result.tenant_id = $1::uuid
+       AND result.workspace_id = $2::uuid
+       AND result.job_id = $3::uuid
+       AND result.attempt_id = $4::uuid
+       AND result.worker_id = $5::uuid
+       AND result.fencing_token = $6::bigint
+     FOR UPDATE OF attempt`,
+    [input.tenantId, input.workspaceId, result.jobId, result.attemptId, input.workerId, result.fencingToken],
+  );
+  if (priorResult.rowCount === 1) {
+    const prior = priorResult.rows[0] as { resultId?: unknown; resultSha256?: unknown };
+    if (typeof prior.resultId === "string" && prior.resultSha256 === resultSha256) {
+      return { kind: "accepted", resultId: prior.resultId };
+    }
+    return { kind: "stale" };
+  }
+
   const leaseResult = await client.query(
     `SELECT
        job.capability,
@@ -414,8 +445,6 @@ export async function submitLocalWorkerJobResult(
     return { kind: "stale" };
   }
 
-  const canonicalResult = JSON.stringify(result);
-  const resultSha256 = createHash("sha256").update(canonicalResult, "utf8").digest("hex");
   const resultId = randomUUID();
   const inserted = await client.query(
     `INSERT INTO app.local_worker_job_results (
