@@ -82,14 +82,14 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .sidebar-brand { align-items: center; color: #2e4133; display: flex; font-size: 17px; font-weight: 680; gap: 11px; letter-spacing: -.045em; padding: 2px 7px; }
 .sidebar-brand .brand-mark { height: 38px; width: 38px; }
 .sidebar-new-chat { align-items: center; background: #fff; border: 1px solid #dce5d9; border-radius: 12px; box-shadow: 0 2px 7px rgba(48, 68, 51, .035); color: #3f5744; display: flex; font-size: 13px; font-weight: 620; gap: 10px; justify-content: flex-start; min-height: 44px; padding: 0 13px; }
-.sidebar-new-chat span { font-size: 19px; font-weight: 400; line-height: 1; }
+.sidebar-new-chat svg { fill: none; height: 17px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; width: 17px; }
 .sidebar-new-chat:hover:not(:disabled) { background: #fafff7; border-color: #b9cbb5; }
 .sidebar-nav { display: grid; gap: 5px; }
 .sidebar-nav a, .sidebar-nav-disabled { align-items: center; border-radius: 10px; color: #68776b; display: flex; font-size: 13px; gap: 12px; min-height: 41px; padding: 0 12px; transition: background .15s ease, color .15s ease; }
-.sidebar-nav a span, .sidebar-nav-disabled span { color: #80917f; font-size: 17px; text-align: center; width: 18px; }
+.sidebar-nav a svg, .sidebar-nav-disabled svg { color: #80917f; fill: none; flex: 0 0 18px; height: 18px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65; width: 18px; }
 .sidebar-nav a:hover, .sidebar-nav a:focus-visible { background: #e8eee4; color: #354d39; }
 .sidebar-nav-disabled { color: #b0b9ae; }
-.sidebar-nav-disabled span { color: #b9c3b5; }
+.sidebar-nav-disabled svg { color: #b9c3b5; }
 .sidebar-bottom { align-items: center; border-top: 1px solid #e0e7dc; color: #849087; display: flex; font-size: 11px; gap: 9px; margin-top: auto; padding: 17px 9px 3px; }
 .sidebar-status-dot { background: #83a17d; border-radius: 50%; height: 7px; width: 7px; }
 .app-main { min-width: 0; }
@@ -262,7 +262,7 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
   .sidebar-new-chat { font-size: 11px; min-height: 35px; padding: 0 9px; white-space: nowrap; }
   .sidebar-nav { display: flex; gap: 1px; }
   .sidebar-nav a, .sidebar-nav-disabled { font-size: 10px; gap: 5px; min-height: 34px; padding: 0 7px; }
-  .sidebar-nav a span, .sidebar-nav-disabled span { font-size: 14px; width: auto; }
+  .sidebar-nav a svg, .sidebar-nav-disabled svg { height: 15px; width: 15px; }
   .sidebar-bottom { display: none; }
   .topbar { min-height: 55px; padding: 8px 13px; position: relative; }
   .topbar-context { font-size: 10px; }
