@@ -27,6 +27,7 @@ describe("trusted self-repair authorization", () => {
       actorId: "tenant-1:user-1",
       resourceScope: "workspace:workspace-1",
       action: "modify_workspace_files",
+      targetPath: "src/chat/history.ts",
     });
     expect(grant).toMatchObject({
       actorId: "tenant-1:user-1",
@@ -68,12 +69,27 @@ describe("trusted self-repair authorization", () => {
       actorId: "tenant-1:user-1",
       resourceScope: "workspace:workspace-1",
       action: "modify_workspace_files" as const,
+      targetPath: "src/chat/history.ts",
     };
     const grant = requireSelfRepairAuthorization(input);
     state.value = { ...grant, expiresAt: 0 };
     expect(() => requireSelfRepairAuthorization(input)).toThrow(/expired/);
     expect(state.value).toMatchObject({ expiresAt: 0 });
   });
+
+  it.each(["package.json", "pnpm-lock.yaml", ".github/workflows/ci.yml", "migrations/001.sql", ".env.local"])(
+    "blocks self-repair writes to protected path %s",
+    (targetPath) => {
+      expect(() => requireSelfRepairAuthorization({
+        sessionId: "session-1",
+        messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+        actorId: "tenant-1:user-1",
+        resourceScope: "workspace:workspace-1",
+        action: "modify_workspace_files",
+        targetPath,
+      })).toThrow(/outside the self-repair file policy/);
+    },
+  );
 
   it("can only revoke its active grant", () => {
     requireSelfRepairAuthorization({
