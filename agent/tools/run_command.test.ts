@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  buildGrantState: { value: null as unknown },
   sandbox: {
     runDurable: vi.fn(),
   },
@@ -14,6 +15,14 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
+vi.mock("eve/context", () => ({
+  defineState: (_key: string, initial: () => unknown) => ({
+    get: () => mocks.buildGrantState.value ?? initial(),
+    update: (updater: (current: unknown) => unknown) => {
+      mocks.buildGrantState.value = updater(mocks.buildGrantState.value ?? initial());
+    },
+  }),
+}));
 vi.mock("eve/tools", () => ({
   defineTool: (definition: unknown) => definition,
 }));
@@ -64,6 +73,8 @@ function processResult(stdout = "hello\n", stderr = "") {
 function context() {
   return {
     callId: "eve-call-command-42",
+    session: { id: "eve-session-command-1" },
+    messages: [{ role: "user", content: "Build me a website" }],
     abortSignal: new AbortController().signal,
     getSandbox: vi.fn(async () => mocks.sandbox),
   };
@@ -81,6 +92,7 @@ describe("run_command", () => {
       userSubject: "managed-auth-subject-a",
       tenantRole: "member",
     });
+    mocks.buildGrantState.value = null;
     mocks.workspaceAccess.status = "active";
     mocks.workspaceAccess.role = "member";
   });
