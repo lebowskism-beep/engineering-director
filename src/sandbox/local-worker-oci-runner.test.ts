@@ -28,7 +28,7 @@ function archive() {
 }
 
 function fakeChild(options: { code?: number; stdout?: string; stderr?: string } = {}) {
-  const child = new EventEmitter() as ChildProcessWithoutNullStreams;
+  const child = new EventEmitter() as ChildProcessWithoutNullStreams & { start(): void };
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -36,13 +36,15 @@ function fakeChild(options: { code?: number; stdout?: string; stderr?: string } 
   child.stdout = stdout;
   child.stderr = stderr;
   child.kill = vi.fn(() => true);
-  queueMicrotask(() => {
-    if (options.stdout) stdout.write(options.stdout);
-    if (options.stderr) stderr.write(options.stderr);
-    stdout.end();
-    stderr.end();
-    child.emit("close", options.code ?? 0, null);
-  });
+  child.start = () => {
+    setImmediate(() => {
+      if (options.stdout) stdout.write(options.stdout);
+      if (options.stderr) stderr.write(options.stderr);
+      stdout.end();
+      stderr.end();
+      child.emit("close", options.code ?? 0, null);
+    });
+  };
   return child;
 }
 
@@ -73,6 +75,7 @@ describe("local worker OCI test runner", () => {
       const source = mount?.match(/(?:^|,)src=([^,]+)/)?.[1];
       expect(source).toBeDefined();
       expect(statSync(source!).mode & 0o777).toBe(0o755);
+      child.start();
       return child;
     });
     const spawnImplementation = spawnMock as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
@@ -169,7 +172,7 @@ describe("local worker OCI test runner", () => {
   it("bounds combined output and kills a noisy container process", async () => {
     const snapshot = archive();
     const child = fakeChild({ stdout: "x".repeat(16_001) });
-    const spawnImplementation = vi.fn(() => child) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
+    const spawnImplementation = vi.fn(() => { child.start(); return child; }) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
     const removeContainer = vi.fn(async () => undefined);
     const result = await runLocalWorkerNodeTests({
       archive: snapshot.body,
