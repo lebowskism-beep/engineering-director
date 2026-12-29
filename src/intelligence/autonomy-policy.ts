@@ -6,7 +6,7 @@
 export type AutonomyAction =
   | "read_context" | "research" | "propose_plan"
   | "create_workspace_files" | "modify_workspace_files" | "run_tests"
-  | "install_dependencies" | "publish_branch" | "create_pull_request"
+  | "install_dependencies" | "publish_branch" | "create_pull_request" | "persist_project_plan"
   | "merge_pull_request" | "deploy_preview" | "deploy_production"
   | "spend_money" | "change_credentials" | "change_external_account" | "delete_data";
 
@@ -32,7 +32,7 @@ export interface AuthorizationContext {
 const AMBIENT_READ_ACTIONS = new Set<AutonomyAction>(["read_context", "research", "propose_plan"]);
 const SEPARATE_APPROVAL_ACTIONS = new Set<AutonomyAction>([
   "merge_pull_request", "deploy_preview", "deploy_production", "spend_money",
-  "change_credentials", "change_external_account", "delete_data",
+  "change_credentials", "change_external_account", "delete_data", "persist_project_plan",
 ]);
 
 export function evaluateAutonomyAuthorization(
