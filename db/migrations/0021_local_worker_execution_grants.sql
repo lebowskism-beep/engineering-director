@@ -104,6 +104,10 @@ BEGIN
       AND grant_row.workspace_revision = NEW.workspace_revision
       AND grant_row.capability = NEW.capability
       AND grant_row.task_digest = NEW.task_digest
+      AND (
+        current_user = 'ed_table_owner'
+        OR app_private.context_allows_subject(grant_row.granted_by_subject)
+      )
       AND grant_row.consumed_at IS NOT NULL
       AND grant_row.revoked_at IS NULL
       AND grant_row.expires_at > grant_row.consumed_at
@@ -166,6 +170,13 @@ CREATE POLICY ed_runtime_execution_grants_insert ON app.local_worker_execution_g
   WITH CHECK (
     app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(granted_by_subject)
+    AND EXISTS (
+      SELECT 1 FROM app.tenant_memberships AS membership
+      WHERE membership.tenant_id = local_worker_execution_grants.tenant_id
+        AND membership.user_subject = local_worker_execution_grants.granted_by_subject
+        AND membership.status = 'active'
+        AND membership.role IN ('owner', 'admin')
+    )
     AND consumed_at IS NULL
     AND revoked_at IS NULL
     AND expires_at > now()
