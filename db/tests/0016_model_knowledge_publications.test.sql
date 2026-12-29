@@ -2,7 +2,7 @@
 -- and append-only revocation under the real signed runtime role.
 BEGIN;
 
-CREATE TEMP FUNCTION pg_temp.set_test_context(
+CREATE FUNCTION pg_temp.set_test_context(
   context_kind text,
   subject text,
   tenant uuid DEFAULT NULL,
@@ -56,19 +56,13 @@ RESET ROLE;
 SET ROLE ed_runtime_login;
 INSERT INTO app.tenants (id, name)
 VALUES ('c1000000-0000-4000-8000-000000000001', 'Academy publication tenant');
+RESET ROLE;
+
+-- Seed the second reviewer membership and workspace as the non-login table owner.
+SET ROLE ed_table_owner;
 INSERT INTO app.tenant_memberships (tenant_id, user_subject, role, status) VALUES
   ('c1000000-0000-4000-8000-000000000001', 'academy-author', 'owner', 'active'),
   ('c1000000-0000-4000-8000-000000000001', 'academy-reviewer', 'member', 'active');
-RESET ROLE;
-
-SET ROLE ed_context_verifier;
-SELECT pg_temp.set_test_context(
-  'tenant',
-  'academy-author',
-  'c1000000-0000-4000-8000-000000000001'
-);
-RESET ROLE;
-SET ROLE ed_runtime_login;
 INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
 VALUES (
   'c2000000-0000-4000-8000-000000000002',
