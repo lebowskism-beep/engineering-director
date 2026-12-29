@@ -112,11 +112,11 @@ function AuthScreen() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
-        <p className="eyebrow">AUTODEV</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
+        <p className="eyebrow">APPRENTICE</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -414,8 +414,34 @@ function WorkspaceDashboard({ email }: { email: string }) {
 
   return (
     <main className="app-shell">
+      <aside className="app-sidebar" aria-label="Primary navigation">
+        <a className="sidebar-brand" href="/" aria-label="Apprentice home">
+          <span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span>
+          <span>Apprentice</span>
+        </a>
+        <button className="sidebar-new-chat" type="button" disabled={!workspaceId} onClick={() => {
+          window.dispatchEvent(new Event("apprentice:new-session"));
+          window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(), 0);
+        }}>
+          <span aria-hidden="true">＋</span> New chat
+        </button>
+        <nav className="sidebar-nav" aria-label="Workspace sections">
+          {workspaceId
+            ? <a href="#chat"><span aria-hidden="true">◌</span> Chat</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◌</span> Chat</span>}
+          <a href="#projects"><span aria-hidden="true">▦</span> Projects</a>
+          {workspaceId
+            ? <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◷</span> Activity</span>}
+        </nav>
+        <div className="sidebar-bottom">
+          <span className="sidebar-status-dot" aria-hidden="true" />
+          <span>Private workspace</span>
+        </div>
+      </aside>
+      <div className="app-main">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
+        <div className="topbar-context"><span>Workspace</span><span className="topbar-divider">/</span><span>Assistant</span></div>
         <div className="account-area">
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
@@ -458,7 +484,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
         {error && <p className="form-error banner-error" role="alert">{error}</p>}
         {workspaceId ? (
-          <section className="workspace-selected">
+          <section className="workspace-selected" id="projects">
             <div className="workspace-selected-head">
               <div>
                 <p className="eyebrow">ACTIVE WORKSPACE</p>
@@ -476,7 +502,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
           </section>
         ) : (
-          <section className="workspace-grid">
+          <section className="workspace-grid" id="projects">
             <div className="workspace-list">
               <div className="section-title">
                 <div><p className="eyebrow">PROJECT WORKSPACES</p><h2>{selectedTenant?.name ?? "Your organization"}</h2></div>
@@ -485,8 +511,8 @@ function WorkspaceDashboard({ email }: { email: string }) {
               {loadingWorkspaces ? <p className="muted">Loading workspaces…</p> : workspaces.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-icon">⌘</div>
-                  <h3>Your first project starts here.</h3>
-                  <p className="muted">Connect a GitHub repository to give your agent a codebase to understand and improve.</p>
+                  <h3>Connect a project to begin.</h3>
+                  <p className="muted">Connect a GitHub repository so Apprentice can understand and work with your project.</p>
                   <button className="primary-button" type="button" onClick={() => setShowCreator(true)}>Connect repository</button>
                 </div>
               ) : (
@@ -517,6 +543,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           </section>
         )}
       </section>
+      </div>
     </main>
   );
 }
@@ -769,7 +796,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   }, [tenantId, workspaceId]);
 
   return (
-    <section className="orchestration-monitor" aria-label="Durable project work">
+    <section className="orchestration-monitor" id="activity" aria-label="Durable project work">
       <div className="orchestration-monitor-heading">
         <div>
           <p className="eyebrow">WORK QUEUE</p>
@@ -1016,10 +1043,18 @@ function AgentConversation({
     window.localStorage.removeItem(storageKey);
   }
 
+  useEffect(() => {
+    const handleNewSession = () => {
+      if (!busy) void startNewSession();
+    };
+    window.addEventListener("apprentice:new-session", handleNewSession);
+    return () => window.removeEventListener("apprentice:new-session", handleNewSession);
+  }, [busy]);
+
   return (
-    <section className="chat-panel">
+    <section className="chat-panel" id="chat">
       <div className="chat-heading">
-        <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
+        <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
@@ -1032,9 +1067,10 @@ function AgentConversation({
       <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
-            <span className="welcome-orb">ED</span>
-            <h3>Your engineering partner is ready.</h3>
-            <p>Start with a goal. The agent will inspect the repository, explain what it finds, and propose a plan before making changes.</p>
+            <span className="welcome-orb"><img src="/apprentice-mark.svg" alt="" /></span>
+            <p className="eyebrow">APPRENTICE</p>
+            <h3>What would you like to work on?</h3>
+            <p>Start with a question or a goal. Apprentice can help you think through ideas, work with your project, and explain the steps it takes.</p>
             <div className="starter-prompts">
               <button type="button" onClick={() => setDraft("Inspect this repository and explain its architecture, current state, and biggest risks.")}>Understand this codebase</button>
               <button type="button" onClick={() => setDraft("Review this project for bugs, security risks, and missing tests. Do not change files yet.")}>Review for problems</button>
@@ -1043,7 +1079,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "AUTODEV"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "APPRENTICE"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
@@ -1065,7 +1101,7 @@ function AgentConversation({
       </div>
       {sendError && <p className="form-error chat-error" role="alert">{sendError}</p>}
       <form className="composer" onSubmit={send}>
-        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Describe what you want to build, fix, or understand…" disabled={busy} />
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Ask a question or describe what you want to accomplish…" disabled={busy} />
         <div className="screenshot-attachments">
           <label className="quiet-button">
             Attach screenshots
@@ -1093,7 +1129,7 @@ function AgentConversation({
           </div>
         )}
         <div className="composer-footer">
-          <span className="muted">The agent will explain its plan and ask before consequential actions.</span>
+          <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
             <button className="primary-button" type="submit" disabled={busy || (!draft.trim() && screenshots.length === 0)}>Send message ↗</button>
