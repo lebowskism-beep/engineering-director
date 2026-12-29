@@ -423,15 +423,15 @@ function WorkspaceDashboard({ email }: { email: string }) {
           window.dispatchEvent(new Event("apprentice:new-session"));
           window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(), 0);
         }}>
-          <span aria-hidden="true">＋</span> New chat
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat
         </button>
         <nav className="sidebar-nav" aria-label="Workspace sections">
           {workspaceId
-            ? <a href="#chat"><span aria-hidden="true">◌</span> Chat</a>
+            ? <a href="#chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" /></svg> Chat</a>
             : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◌</span> Chat</span>}
-          <a href="#projects"><span aria-hidden="true">▦</span> Projects</a>
+          <a href="#projects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg> Projects</a>
           {workspaceId
-            ? <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
+            ? <a href="#activity"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></svg> Activity</a>
             : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◷</span> Activity</span>}
         </nav>
         <div className="sidebar-bottom">
