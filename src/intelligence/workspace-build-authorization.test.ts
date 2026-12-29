@@ -179,6 +179,6 @@ describe("workspace build authorization", () => {
   it("does not authorize actions outside the build grant", () => {
     const result = resolve("Build me a website", { action: "publish_branch" });
     expect(result.allowed).toBe(false);
-    expect(result.reason).toBe("no_authorization");
+    expect(result.reason).toBe("separate_approval_required");
   });
 });
