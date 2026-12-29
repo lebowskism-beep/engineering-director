@@ -72,7 +72,7 @@ describe("request-time Academy model instructions", () => {
   });
 
   it("retrieves and injects only knowledge for the model selected on this inference request", async () => {
-    const result = await (dynamicInstructions as (ctx: unknown) => Promise<unknown>)(
+    const result = await (dynamicInstructions as unknown as (ctx: unknown) => Promise<unknown>)(
       context("local/qwen3.5:9b"),
     );
 
@@ -98,7 +98,7 @@ describe("request-time Academy model instructions", () => {
       .mockResolvedValueOnce([publication])
       .mockResolvedValueOnce([]);
 
-    const run = dynamicInstructions as (ctx: unknown) => Promise<unknown>;
+    const run = dynamicInstructions as unknown as (ctx: unknown) => Promise<unknown>;
     const first = await run(context("local/qwen3.5:9b"));
     const second = await run(context("local/qwen3.5:9b"));
 
@@ -109,7 +109,7 @@ describe("request-time Academy model instructions", () => {
 
   it("does not inject knowledge when the selected model differs from the publication target", async () => {
     mocks.retrieveActive.mockResolvedValue([]);
-    const result = await (dynamicInstructions as (ctx: unknown) => Promise<unknown>)(
+    const result = await (dynamicInstructions as unknown as (ctx: unknown) => Promise<unknown>)(
       context("cloud/another-model"),
     );
 
@@ -121,7 +121,7 @@ describe("request-time Academy model instructions", () => {
 
   it("fails closed when authenticated workspace context or model identity is missing", async () => {
     mocks.resolveCaller.mockReturnValue(null);
-    const run = dynamicInstructions as (ctx: unknown) => Promise<unknown>;
+    const run = dynamicInstructions as unknown as (ctx: unknown) => Promise<unknown>;
     await expect(run(context("local/qwen3.5:9b"))).resolves.toBeNull();
     await expect(run({
       session: { auth: { current: { subject: caller.userSubject } } },
