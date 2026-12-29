@@ -115,6 +115,23 @@ try {
   await desktop.locator(".workspace-item").first().click();
   await desktop.locator("#chat").waitFor({ state: "visible" });
 
+  await check("coastal color system and brand artwork", async () => {
+    const palette = await desktop.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const mark = document.querySelector(".brand-symbol");
+      return {
+        canvas: style.getPropertyValue("--canvas").trim().toLowerCase(),
+        deepTeal: style.getPropertyValue("--sage-deep").trim().toLowerCase(),
+        terracotta: style.getPropertyValue("--accent").trim().toLowerCase(),
+        markLoaded: mark instanceof HTMLImageElement && mark.complete && mark.naturalWidth > 0,
+      };
+    });
+    assert.equal(palette.canvas, "#f5f2e9");
+    assert.equal(palette.deepTeal, "#205d5a");
+    assert.equal(palette.terracotta, "#c9795d");
+    assert.equal(palette.markLoaded, true);
+  });
+
   await check("desktop product identity and navigation", async () => {
     assert.equal(await desktop.title(), "Apprentice | Your AI workspace");
     await desktop.getByRole("link", { name: "Apprentice home" }).waitFor();
