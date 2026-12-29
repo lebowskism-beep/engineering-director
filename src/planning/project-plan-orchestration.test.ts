@@ -15,6 +15,8 @@ const options = {
   workspaceId: "22222222-2222-4222-8222-222222222222",
   userSubject: "user@example.test",
   planVersion: "plan-v1",
+  projectRunIdempotencyKey: "request-brief-001",
+  sourceRevision: "abc123",
   maxConcurrency: 3,
   modelPolicy: {
     requiredCapabilities: ["text"],
@@ -32,6 +34,14 @@ describe("createProjectPlanOrchestrationInput", () => {
     });
 
     expect(input.tasks).toHaveLength(9);
+    expect(input.projectRun).toMatchObject({
+      projectName: "Example",
+      objective: "Deliver a dashboard",
+      idempotencyKey: "request-brief-001",
+      sourceRevision: "abc123",
+    });
+    expect(input.projectRun?.planSnapshot).toMatchObject({ repository: "acme/dashboard" });
+    expect(input.projectRun?.acceptanceCriteria).toContain("Repository structure and current behavior are understood.");
     expect(input.tasks.every((task) =>
       task.orchestrationId === input.id &&
       task.tenantId === options.tenantId &&
