@@ -9,7 +9,7 @@ export const LOCAL_WORKER_MAX_ARTIFACT_BYTES = 5_000_000;
 
 const uuid = z.string().uuid();
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-const fencingToken = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const fencingToken = z.string().regex(/^[1-9][0-9]{0,18}$/);
 
 export const LocalWorkerCapabilitySchema = z.literal("node_builtin_tests");
 export type LocalWorkerCapability = z.infer<typeof LocalWorkerCapabilitySchema>;
