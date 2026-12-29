@@ -144,11 +144,13 @@ BEGIN
   END;
 
   INSERT INTO app.local_worker_execution_grants (
-    id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+    id, tenant_id, workspace_id, orchestration_id, task_id,
+    snapshot_id, snapshot_sha256, workspace_revision, capability,
     task_digest, granted_by_subject, created_at, expires_at
   ) VALUES (
     '81000000-0000-4000-8000-000000000002', tenant_id, workspace_id,
-    orchestration_id, task_id, 'node_builtin_tests', digest, actor,
+    orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+    repeat('2', 64), 0, 'node_builtin_tests', digest, actor,
     now() - interval '1 hour', now() - interval '1 minute'
   );
   BEGIN
