@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
@@ -22,6 +22,14 @@ const inputSchema = z.object({
 });
 
 type Input = z.infer<typeof inputSchema>;
+
+function stableMemoryId(scope: string, sourceId: string): string {
+  const bytes = createHash("sha256").update(`${scope}:${sourceId}`).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 function approvalPrompt(input: Input): string {
   return [
@@ -60,14 +68,15 @@ export default defineTool({
     const approvalFingerprint = createHash("sha256")
       .update(JSON.stringify({ category: input.category, content: input.content, sourceRevision: input.sourceRevision ?? null }))
       .digest("hex");
+    const sourceId = `eve-session:${ctx.session.id}:approved-memory:${approvalFingerprint}`;
     const record: ProjectMemoryRecord = {
-      id: randomUUID(),
+      id: stableMemoryId(`${caller.tenantId}:${caller.workspaceId}`, sourceId),
       tenantId: caller.tenantId,
       projectId: caller.workspaceId,
       kind: input.category,
       content: input.content,
       evidenceKind: input.category === "hypothesis" ? "inferred" : "explicit_user",
-      sourceId: `eve-session:${ctx.session.id}:approved-memory:${approvalFingerprint}`,
+      sourceId,
       ...(input.sourceRevision ? { sourceRevision: input.sourceRevision } : {}),
       observedAt: new Date().toISOString(),
       sensitivity: "project_confidential",
