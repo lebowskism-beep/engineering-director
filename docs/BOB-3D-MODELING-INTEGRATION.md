@@ -42,15 +42,17 @@ For every invocation, record the workspace/session identity from verified runtim
 
 ## Runtime and security gate
 
-**The Bob engine is not yet runtime-integrated in Apprentice.** The current default Eve workspace sandbox is JustBash with automatic installation disabled. The existing project-execution path is opt-in, metered Sprites/Vercel infrastructure and is not authorized under the current $0 policy. Bob's upstream MCP server uses stdio and launches a native Bob executable; merely adding an MCP configuration, a prompt, or this document does not make that executable available to Eve.
+An initial executable integration is now implemented in this branch:
+- `src/sandbox/isolated-bob.ts` downloads the Linux binary from the pinned upstream commit in the trusted app runtime, streams at most 2 MB, and verifies the exact SHA-256 before use.
+- `agent/tools/bob_model.ts` exposes the `bob_model` Eve tool. It checks the authenticated caller's active workspace repository and returns the editable `.pipe` script, GLB, and PNG preview as Eve file attachments.
+- Each call creates a fresh disposable Vercel Firecracker microVM: one vCPU, 2 GB RAM, deny-all network, no credentials, 120-second session timeout, 60-second command timeout, 100-KB script limit, and 2.2-MB combined artifact limit. The tool invokes only the fixed Bob executable and fixed argument vectors; it exposes no shell or arbitrary command interface.
+- The preview is fixed to Bob's 400x300 low-sample preview mode. The GLB header, JSON chunk, meshes, nodes, and PNG header/dimensions are independently checked before attachments are returned.
+- The optional `requireWatertight` mode withholds the GLB when any part is not reported watertight.
+- The dedicated `ENGINEERING_DIRECTOR_HOBBY_SANDBOX=1` gate is separate from the existing metered project-test/dependency runner. It is intended only for the connected Vercel Hobby project and Preview deployment. The current global `ALLOW_METERED_EXECUTION=false` remains unchanged; the other hosted execution tools remain disabled.
+- The Hobby allowance is not an unlimited free service. Keep one-vCPU short-lived runs, monitor included usage, and stop use if the connected project/team plan changes. Vercel documents that Hobby sandbox creation pauses when its included allowance is exhausted, rather than charging overage. Do not set the Hobby gate on a Pro or Enterprise project.
+- No production environment variable, production deployment, database migration, paid provider, or model-provider setting is changed.
 
-Therefore:
-- Do not claim that Apprentice can currently execute Bob, render models, or return validated 3D artifacts.
-- Do not install a binary into the Eve host process, execute Bob in the shared Eve process, enable network access, enable metered infrastructure, or use a paid provider as a workaround.
-- Do not download or execute a moving `latest` binary. When a runtime is approved, pin a specific upstream release and platform artifact, verify its SHA-256 against the upstream release manifest, record the version, and test the binary in the isolated runner.
-- Prefer the upstream MCP server as the protocol reference. The first safe runtime implementation may use its exact tool contract through a supervised isolated MCP stdio process, or a tightly allowlisted Bob CLI adapter. Do not build a generic remote-MCP or arbitrary-process feature solely for Bob.
-- Reuse the existing no-network isolated execution design only if it can run the native binary without a paid service. If not, report the blocker rather than weakening the execution boundary.
-- Any new hosted runner, provider, external service, material spend, production configuration change, or credential change requires separate explicit operator approval.
+**Verification status:** the pinned Bob 1.3.3 binary has been run manually in an isolated deny-network Vercel microVM. A three-part lamp produced three watertight solids, a 26,564-byte GLB with three meshes and five nodes, and a 30,848-byte 400x300 PNG preview; both artifacts passed independent structural checks. The runner has unit tests for checksum verification, isolation settings, output validation, print-readiness gating, limits, and cleanup. A live invocation of the new Eve tool through the deployed Apprentice Preview is still required before calling the application integration end-to-end complete.
 
 ## Acceptance criteria
 
