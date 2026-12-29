@@ -15,6 +15,7 @@ import {
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 import { requireBuildAuthorization } from "./workspace-authorization.js";
+import { requireSelfRepairAuthorization } from "./self-repair-authorization.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
 
@@ -63,7 +64,28 @@ export async function beginWorkspaceOperation(
     if (!ctx.messages) {
       throw new Error("Eve conversation history is unavailable. Workspace writes are denied.");
     }
-    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
+    const authorization = {
+      sessionId: ctx.session.id,
+      messages: ctx.messages,
+      actorId: `${caller.tenantId}:${caller.userSubject}`,
+      resourceScope: `workspace:${caller.workspaceId}`,
+      action: "modify_workspace_files" as const,
+    };
+    try {
+      requireBuildAuthorization(
+        authorization.sessionId,
+        authorization.messages,
+        authorization.actorId,
+        authorization.resourceScope,
+        authorization.action,
+      );
+    } catch (buildAuthorizationError) {
+      try {
+        requireSelfRepairAuthorization(authorization);
+      } catch {
+        throw buildAuthorizationError;
+      }
+    }
   }
   const databaseScope = {
     userSubject: caller.userSubject,
