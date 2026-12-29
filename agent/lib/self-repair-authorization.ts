@@ -4,7 +4,7 @@ import {
   type SelfRepairGrant,
 } from "../../src/intelligence/self-repair-authorization.js";
 
-const activeSelfRepairGrant = defineState<SelfRepairGrant | null>(
+const activeSelfRepairGrant = defineState<(SelfRepairGrant & { targetPath: string }) | null>(
   "apprentice.self-repair-authorization",
   () => null,
 );
@@ -101,7 +101,8 @@ export function requireSelfRepairAuthorization(input: {
     (
       existing.actorId !== input.actorId ||
       existing.sessionId !== input.sessionId ||
-      existing.resourceScope !== input.resourceScope
+      existing.resourceScope !== input.resourceScope ||
+      existing.targetPath !== input.targetPath
     )
   ) {
     throw new Error("The reported-defect repair grant is bound to a different actor, session, or workspace.");
@@ -127,8 +128,9 @@ export function requireSelfRepairAuthorization(input: {
       "Ideas, hypotheticals, and general discussion do not authorize workspace changes.",
     );
   }
-  activeSelfRepairGrant.update(() => result.grant);
-  return result.grant;
+  const scopedGrant = { ...result.grant, targetPath: input.targetPath! };
+  activeSelfRepairGrant.update(() => scopedGrant);
+  return scopedGrant;
 }
 
 /** Revokes repair authority; it cannot create or widen a grant. */
