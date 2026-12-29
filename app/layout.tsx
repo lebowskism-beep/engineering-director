@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  icons: { icon: "/autodev-mark.svg" },
-  title: "AutoDev",
-  description: "AutoDev is an autonomous software engineering agent that plans, builds, tests, and explains its work.",
+  icons: { icon: "/apprentice-mark.svg" },
+  title: "Apprentice | Your AI workspace",
+  description: "A calm, capable AI workspace for thinking, building, and getting real work done.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
