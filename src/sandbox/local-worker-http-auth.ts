@@ -23,7 +23,7 @@ const HEADER = {
   signature: "x-apprentice-worker-signature",
 } as const;
 
-export interface AuthenticatedLocalWorker {
+export class WorkerRequestRejectedError extends Error {\n  constructor() {\n    super("Worker request was not accepted.");\n    this.name = "WorkerRequestRejectedError";\n  }\n}\n\nexport interface AuthenticatedLocalWorker {
   workerId: string;
   tenantId: string;
   workspaceId: string;
@@ -42,7 +42,7 @@ export async function authenticateSignedLocalWorkerRequest(
 ): Promise<AuthenticatedLocalWorker> {
   const url = new URL(request.url);
   if (request.method !== "POST" || url.search || url.hash) {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
 
   const values = Object.fromEntries(
@@ -50,18 +50,18 @@ export async function authenticateSignedLocalWorkerRequest(
   );
   const timestampText = values.timestamp;
   if (!/^\\d{10,16}$/.test(timestampText)) {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
   const timestamp = Number(timestampText);
   if (!Number.isSafeInteger(timestamp)) {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
 
   const identity = await withDatabaseTransaction((client) =>
     findLocalWorkerForAuthentication(client, values.workerId, values.keyId),
   );
   if (!identity || identity.status !== "active") {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
 
   const signed: SignedWorkerRequest = {
@@ -86,7 +86,7 @@ export async function authenticateSignedLocalWorkerRequest(
     verified = false;
   }
   if (!verified) {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
 
   const accepted = await withDatabaseTransactionContext(
@@ -108,7 +108,7 @@ export async function authenticateSignedLocalWorkerRequest(
   );
 
   if (!accepted) {
-    throw new Error("Worker request was not accepted.");
+    throw new WorkerRequestRejectedError();
   }
 
   return {
