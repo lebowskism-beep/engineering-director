@@ -57,6 +57,33 @@ describe("workspace build authorization", () => {
     });
   });
 
+
+  it("accepts an explicit build go-ahead when the immediately preceding user turn names one clear deliverable", () => {
+    const result = resolve("Let's build this", {
+      userMessageHistory: ["I have an idea for a website", "Let's build this"],
+    });
+    expect(result.allowed).toBe(true);
+    expect(result.grant?.requestSummary).toBe("Let's build this");
+  });
+
+  it("does not resolve a build go-ahead through an intervening conversational turn", () => {
+    const result = resolve("Let's build this", {
+      userMessageHistory: [
+        "I have an idea for a website",
+        "What do you think about the color scheme?",
+        "Let's build this",
+      ],
+    });
+    expect(result.allowed).toBe(false);
+  });
+
+  it("does not resolve a pronoun build request when the preceding turn names multiple deliverables", () => {
+    const result = resolve("Let's build this", {
+      userMessageHistory: ["I need a website and a mobile app", "Let's build this"],
+    });
+    expect(result.allowed).toBe(false);
+  });
+
   it("allows a narrow continuation only while the matching task grant remains active", () => {
     expect(resolve("Keep going", { existingGrant, userMessageHistory: [existingGrant.requestSummary, "Keep going"] }).allowed).toBe(true);
     expect(resolve("Continue building", { existingGrant, userMessageHistory: [existingGrant.requestSummary, "Continue building"] }).allowed).toBe(true);
