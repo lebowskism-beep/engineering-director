@@ -1056,14 +1056,17 @@ export async function enqueueLocalWorkerJob(
        AND id = $3::uuid
        AND orchestration_id = $4::uuid
        AND task_id = $5::uuid
+       AND snapshot_id = $6::uuid
+       AND snapshot_sha256 = $7
+       AND workspace_revision = $8::bigint
        AND capability = 'node_builtin_tests'
-       AND task_digest = $6
+       AND task_digest = $9
        AND expires_at > now()
        AND consumed_at IS NULL
        AND revoked_at IS NULL
-       AND granted_by_subject = $7
+       AND granted_by_subject = $10
      FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, taskDigest, input.actorSubject],
+    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject],
   );
   if (grantResult.rowCount !== 1) {
     throw new Error("A current, unused task-specific execution grant is required.");
