@@ -24,7 +24,7 @@ export const NovaLaneAssignmentSchema = z.object({
   laneId: z.literal("nova"),
   transport: z.enum(["interactive-handoff", "direct-free-provider"]),
   billingPolicy: z.literal("free-only"),
-  privacyClass: z.enum(["public", "project-confidential", "sensitive"]),
+  privacyClass: z.enum(["public", "project-confidential"]),
   baseRevision: z.number().int().nonnegative(),
   baseCommit: z.string().regex(/^[0-9a-f]{40}$/).nullable(),
   snapshotSha256: SHA256,
@@ -35,6 +35,7 @@ export const NovaLaneAssignmentSchema = z.object({
     path: SAFE_RELATIVE_PATH,
     sha256: SHA256,
   }).strict()).max(100),
+  allowedPaths: z.array(SAFE_RELATIVE_PATH).min(1).max(100),
   excludedPaths: z.array(SAFE_RELATIVE_PATH).max(100),
   maxPatchFiles: z.number().int().min(1).max(64),
   maxPatchBytes: z.number().int().min(1_024).max(2_000_000),
@@ -127,8 +128,16 @@ export function validateNovaLaneResult(
   if (patchBytes > parsedAssignment.maxPatchBytes) {
     throw new Error("Nova result exceeds the assignment's patch byte limit.");
   }
-  const excluded = new Set(parsedAssignment.excludedPaths);
-  if (result.patches.some((patch) => excluded.has(patch.path))) {
+  const allowed = parsedAssignment.allowedPaths;
+  if (result.patches.some((patch) =>
+    !allowed.some((root) => patch.path === root || patch.path.startsWith(`${root}/`))
+  )) {
+    throw new Error("Nova result modifies a path outside the assignment's allowed roots.");
+  }
+  const excluded = parsedAssignment.excludedPaths;
+  if (result.patches.some((patch) =>
+    excluded.some((root) => patch.path === root || patch.path.startsWith(`${root}/`))
+  )) {
     throw new Error("Nova result modifies a path excluded by the assignment.");
   }
   return result;
