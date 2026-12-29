@@ -81,8 +81,16 @@ export async function beginWorkspaceOperation(
       );
     } catch (buildAuthorizationError) {
       try {
-        requireSelfRepairAuthorization(authorization);
-      } catch {
+        const targetPath = typeof payload === "object" && payload !== null &&
+          "path" in payload && typeof payload.path === "string"
+          ? payload.path
+          : undefined;
+        requireSelfRepairAuthorization({ ...authorization, targetPath });
+      } catch (repairAuthorizationError) {
+        if (
+          repairAuthorizationError instanceof Error &&
+          repairAuthorizationError.message.includes("outside the self-repair file policy")
+        ) throw repairAuthorizationError;
         throw buildAuthorizationError;
       }
     }
