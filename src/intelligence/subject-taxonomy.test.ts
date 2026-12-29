@@ -23,10 +23,15 @@ describe("universal subject taxonomy", () => {
     const computerScience = getSubjectNode("computer-science");
     const economics = getSubjectNode("economics");
     const psychology = getSubjectNode("psychology");
+    const pragmatics = getSubjectNode("pragmatics-linguistics");
+    const computational = getSubjectNode("computational-linguistics");
     expect(computerScience?.parentIds).toContain("engineering");
     expect(computerScience?.parentIds).toContain("formal-sciences");
     expect(economics?.parentIds).toContain("finance");
     expect(psychology?.parentIds).toContain("health-medicine");
+    expect(pragmatics?.parentIds).toContain("languages-linguistics");
+    expect(pragmatics?.parentIds).toContain("psychology");
+    expect(computational?.parentIds).toContain("computer-science");
   });
 
   it("routes interdisciplinary queries to multiple relevant domains", () => {
@@ -37,6 +42,15 @@ describe("universal subject taxonomy", () => {
     expect(ids.has("formal-sciences")).toBe(true);
     expect(ids.has("environment")).toBe(true);
     expect(ids.has("law-governance")).toBe(true);
+  });
+
+  it("routes language questions into specialist linguistics branches", () => {
+    const result = classifySubjects("Pragmatics, syntax, phonology, and sociolinguistics in natural language processing.");
+    const ids = new Set(result.map((item) => item.nodeId));
+    expect(ids.has("languages-linguistics")).toBe(true);
+    expect(ids.has("pragmatics-linguistics")).toBe(true);
+    expect(ids.has("syntax-linguistics")).toBe(true);
+    expect(ids.has("computational-linguistics")).toBe(true);
   });
 
   it("is deterministic, bounded, and rejects invalid queries", () => {
