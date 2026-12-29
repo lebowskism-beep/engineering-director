@@ -80,7 +80,7 @@ export async function GET(
   }
 }
 
-export async function POST(): Promise<Response> {
+export async function POST(_request: Request, _context: { params: Promise<{ workspaceId: string }> }): Promise<Response> {
   return privateJson(
     { error: "Direct worker registration is disabled. Use the proof-of-possession pairing flow." },
     { status: 410 },
