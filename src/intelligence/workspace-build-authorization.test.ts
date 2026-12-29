@@ -66,6 +66,26 @@ describe("workspace build authorization", () => {
     expect(result.grant?.requestSummary).toBe("Let's build this");
   });
 
+
+  it.each([
+    "Can you build this?",
+    "Please build it.",
+    "I want you to build this.",
+  ])("accepts a clear contextual build request: %s", (message) => {
+    const result = resolve(message, {
+      userMessageHistory: ["I have an idea for a website", message],
+    });
+    expect(result.allowed).toBe(true);
+  });
+
+  it.each([
+    "Build a website, but don't start yet.",
+    "Build me an app, but not now.",
+    "Build the website, hold off for now.",
+  ])("honors an explicit cancellation or deferral: %s", (message) => {
+    expect(resolve(message).allowed).toBe(false);
+  });
+
   it("does not resolve a build go-ahead through an intervening conversational turn", () => {
     const result = resolve("Let's build this", {
       userMessageHistory: [
