@@ -44,9 +44,11 @@ export async function POST(
     );
   }
   if (typeof body !== "object" || body === null || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || typeof (body as Record<string, unknown>).taskId !== "string" ||
-      !UUID.test((body as Record<string, unknown>).taskId as string)) {
-    return reply({ error: "Only one valid task ID can be approved." }, 400);
+      Object.keys(body).length !== 2 || typeof (body as Record<string, unknown>).taskId !== "string" ||
+      !UUID.test((body as Record<string, unknown>).taskId as string) ||
+      typeof (body as Record<string, unknown>).snapshotId !== "string" ||
+      !UUID.test((body as Record<string, unknown>).snapshotId as string)) {
+    return reply({ error: "Only one task ID and one exact committed snapshot ID can be approved." }, 400);
   }
 
   try {
@@ -63,6 +65,7 @@ export async function POST(
           grant: await grantLocalWorkerTaskExecution(client, {
             tenantId: membership.tenantId, workspaceId,
             taskId: (body as { taskId: string }).taskId,
+            snapshotId: (body as { snapshotId: string }).snapshotId,
             actorSubject: identity.userSubject,
           }),
         };
@@ -75,7 +78,7 @@ export async function POST(
       return reply({ error: error.message, code: error.code }, error.code === "tenant_selection_required" ? 409 : 403);
     }
     const message = error instanceof Error ? error.message : "";
-    if (message.includes("unavailable for explicit local execution approval")) {
+    if (message.includes("unavailable for explicit local execution approval") || message.includes("exact committed snapshot is unavailable")) {
       return reply({ error: "The task is not eligible for local execution approval." }, 409);
     }
     return reply({ error: "The task execution grant could not be created." }, 503);
