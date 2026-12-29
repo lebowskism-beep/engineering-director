@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from train_qwen35_2b_qlora import assistant_training_template, load_rows
+from train_qwen35_2b_qlora import assistant_training_template, load_rows, select_language_lora_targets
 
 
 class AssistantMaskTests(unittest.TestCase):
@@ -33,6 +33,22 @@ class AssistantMaskTests(unittest.TestCase):
             )
             template = assistant_training_template(tokenizer.chat_template)
             return load_rows(path, tokenizer, max_length, template)
+
+    def test_lora_targets_are_confined_to_language_decoder(self):
+        names = [
+            "model.visual.blocks.0.attn.q_proj",
+            "model.language_model.layers.0.self_attn.q_proj",
+            "model.language_model.layers.0.linear_attn.in_proj_qkv",
+            "model.language_model.layers.0.mlp.down_proj",
+        ]
+        selected = select_language_lora_targets(names)
+        self.assertEqual(len(selected), 3)
+        self.assertTrue(all(".language_model.layers." in name for name in selected))
+        self.assertNotIn("model.visual.blocks.0.attn.q_proj", selected)
+
+    def test_lora_target_selection_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "No expected Qwen3.5"):
+            select_language_lora_targets(["model.visual.blocks.0.attn.q_proj"])
 
     def test_template_marks_only_assistant_branch(self):
         patched = assistant_training_template(self.TEMPLATE)
