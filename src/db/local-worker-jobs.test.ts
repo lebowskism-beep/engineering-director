@@ -524,7 +524,8 @@ describe("local worker job enqueue", () => {
   const taskId = "55000000-0000-4000-8000-000000000005";
   const snapshotId = "aa000000-0000-4000-8000-00000000000a";
   const actorSubject = "owner@example.test";
-  const input = { tenantId, workspaceId, taskId, snapshotId, actorSubject };
+  const executionGrantId = "77000000-0000-4000-8000-000000000007";
+  const input = { tenantId, workspaceId, taskId, snapshotId, executionGrantId, actorSubject };
 
   function enqueueResponses(existingRows: unknown[] = []) {
     return [
@@ -547,6 +548,8 @@ describe("local worker job enqueue", () => {
         currentWorkspaceRevision: "12",
       }], rowCount: 1 },
       { rows: existingRows, rowCount: existingRows.length },
+      { rows: [{ grantId: executionGrantId }], rowCount: 1 },
+      { rows: [{ id: executionGrantId }], rowCount: 1 },
     ];
   }
 
@@ -561,13 +564,15 @@ describe("local worker job enqueue", () => {
       jobId: "66000000-0000-4000-8000-000000000006",
       status: "queued",
     });
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(7);
     expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
     expect(query.mock.calls[1]?.[0]).toContain("snapshot.status = 'committed'");
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
-    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
-    expect(query.mock.calls[3]?.[1]?.[6]).toMatch(/^[0-9a-f]{64}$/);
-    expect(query.mock.calls[4]?.[0]).toContain("'worker.job_queued'");
+    expect(query.mock.calls[3]?.[0]).toContain("execution_grant_id");
+    expect(query.mock.calls[4]?.[0]).toContain("SET consumed_at = now()");
+    expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
+    expect(query.mock.calls[5]?.[1]?.[7]).toMatch(/^[0-9a-f]{64}$/);
+    expect(query.mock.calls[6]?.[0]).toContain("'worker.job_queued'");
   });
 
   it("returns the existing task/snapshot job without creating duplicates", async () => {
