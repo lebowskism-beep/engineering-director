@@ -33,6 +33,7 @@ CREATE TABLE app.local_worker_jobs (
   max_runtime_ms integer NOT NULL CHECK (max_runtime_ms BETWEEN 1000 AND 60000),
   fencing_token bigint NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
   lease_worker_id uuid,
+  lease_started_at timestamptz,
   lease_expires_at timestamptz,
   available_at timestamptz NOT NULL DEFAULT now(),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -45,12 +46,12 @@ CREATE TABLE app.local_worker_jobs (
     REFERENCES app.local_workers (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   CHECK (attempt_count <= max_attempts),
   CHECK (
-    (status = 'leased' AND lease_worker_id IS NOT NULL AND lease_expires_at IS NOT NULL AND completed_at IS NULL)
+    (status = 'leased' AND lease_worker_id IS NOT NULL AND lease_started_at IS NOT NULL AND lease_expires_at IS NOT NULL AND completed_at IS NULL)
     OR
-    (status = 'queued' AND lease_worker_id IS NULL AND lease_expires_at IS NULL AND completed_at IS NULL)
+    (status = 'queued' AND lease_worker_id IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL AND completed_at IS NULL)
     OR
     (status IN ('passed', 'failed', 'blocked', 'cancelled')
-      AND lease_worker_id IS NULL AND lease_expires_at IS NULL AND completed_at IS NOT NULL)
+      AND lease_worker_id IS NULL AND lease_started_at IS NULL AND lease_expires_at IS NULL AND completed_at IS NOT NULL)
   )
 );
 
@@ -138,6 +139,7 @@ CREATE POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs
   WITH CHECK (
     status = 'queued'
     AND lease_worker_id IS NULL
+    AND lease_started_at IS NULL
     AND lease_expires_at IS NULL
     AND attempt_count = 0
     AND fencing_token = 0
@@ -229,6 +231,11 @@ DECLARE
   worker_active boolean;
 BEGIN
   IF NEW.status = 'leased' THEN
+    IF TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'leased' THEN
+      NEW.lease_started_at := now();
+    ELSE
+      NEW.lease_started_at := OLD.lease_started_at;
+    END IF;
     SELECT worker.status = 'active' AND NEW.capability = ANY(worker.capabilities)
       INTO worker_active
     FROM app.local_workers AS worker
@@ -237,10 +244,12 @@ BEGIN
       AND worker.id = NEW.lease_worker_id;
     IF COALESCE(worker_active, false) IS NOT TRUE
        OR NEW.lease_expires_at <= now()
-       OR NEW.lease_expires_at > now() + (NEW.max_runtime_ms * interval '1 millisecond') THEN
+       OR NEW.lease_expires_at > NEW.lease_started_at + (NEW.max_runtime_ms * interval '1 millisecond') THEN
       RAISE EXCEPTION 'worker job lease does not match an active capable worker or runtime bound'
         USING ERRCODE = '23514';
     END IF;
+  ELSE
+    NEW.lease_started_at := NULL;
   END IF;
 
   IF TG_OP = 'UPDATE'
@@ -277,7 +286,8 @@ BEGIN
     AND job.status = 'leased'
     AND job.lease_worker_id = NEW.worker_id
     AND job.fencing_token = NEW.fencing_token
-    AND job.lease_expires_at = NEW.lease_expires_at;
+    AND job.lease_expires_at = NEW.lease_expires_at
+    AND job.lease_started_at = NEW.leased_at;
   IF job_runtime_ms IS NULL
      OR NEW.lease_expires_at <= NEW.leased_at
      OR NEW.lease_expires_at > NEW.leased_at + (job_runtime_ms * interval '1 millisecond') THEN
