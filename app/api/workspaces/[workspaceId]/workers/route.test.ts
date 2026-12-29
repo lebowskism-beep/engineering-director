@@ -1,4 +1,3 @@
-import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -55,11 +54,6 @@ function makeRequest(method: "GET" | "POST", options: {
   });
 }
 
-function publicKeyPem(): string {
-  return generateKeyPairSync("ed25519").publicKey
-    .export({ type: "spki", format: "pem" }).toString();
-}
-
 describe("workspace paired-worker registry API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -105,71 +99,15 @@ describe("workspace paired-worker registry API", () => {
     );
   });
 
-  it("registers only a validated Ed25519 public key for an owner", async () => {
-    const pem = publicKeyPem();
+  it("rejects direct registration so pairing cannot bypass proof of possession", async () => {
     const response = await POST(makeRequest("POST", {
       headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: pem }),
+      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: "untrusted" }),
     }), params);
-    expect(response.status).toBe(201);
-    const body = await response.json();
-    expect(body.worker).toMatchObject({
-      label: "Desktop worker",
-      capabilities: ["node_builtin_tests"],
-      status: "active",
-    });
-    expect(body.worker.keyId).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
-    const insert = mocks.query.mock.calls.find(([sql]) =>
-      String(sql).includes("INSERT INTO app.local_workers"),
-    );
-    expect(insert).toBeDefined();
-    expect(insert?.[1]).toEqual([
-      body.worker.workerId,
-      tenantId,
-      workspaceId,
-      userSubject,
-      "Desktop worker",
-      body.worker.keyId,
-      pem,
-    ]);
-  });
-
-  it("rejects registration by a non-admin member", async () => {
-    mocks.membership = { tenantId, userSubject, role: "member" };
-    const response = await POST(makeRequest("POST", {
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: publicKeyPem() }),
-    }), params);
-    expect(response.status).toBe(403);
-    expect(mocks.query).not.toHaveBeenCalled();
-  });
-
-  it("rejects an RSA key even when its PEM is otherwise valid", async () => {
-    const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey
-      .export({ type: "spki", format: "pem" }).toString();
-    const response = await POST(makeRequest("POST", {
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: pem }),
-    }), params);
-    expect(response.status).toBe(400);
-    expect(mocks.query).not.toHaveBeenCalled();
-  });
-
-  it("rejects cross-origin cookie requests before authentication", async () => {
-    const response = await POST(makeRequest("POST", {
-      headers: { origin: "https://attacker.example", "content-type": "application/json" },
-      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: publicKeyPem() }),
-    }), params);
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(410);
+    expect((await response.json()).error).toContain("proof-of-possession");
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
-  });
-
-  it("rejects malformed workspace identifiers before database access", async () => {
-    const response = await POST(makeRequest("POST", {
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({ label: "Desktop worker", publicKeyPem: publicKeyPem() }),
-    }), { params: Promise.resolve({ workspaceId: "not-a-uuid" }) });
-    expect(response.status).toBe(400);
     expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
   });
+
 });
