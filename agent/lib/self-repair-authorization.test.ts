@@ -110,6 +110,24 @@ describe("trusted self-repair authorization", () => {
     },
   );
 
+  it.each([
+    ".git/config",
+    ".ssh/config",
+    ".aws/credentials",
+    "config/runtime.ts",
+    "C:/workspace/src/chat/history.ts",
+    "package.json",
+  ])("blocks self-repair outside approved source roots or in sensitive locations: %s", (targetPath) => {
+    expect(() => requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+      targetPath,
+    })).toThrow(/outside the self-repair file policy/);
+  });
+
   it("can only revoke its active grant", () => {
     requireSelfRepairAuthorization({
       sessionId: "session-1",
