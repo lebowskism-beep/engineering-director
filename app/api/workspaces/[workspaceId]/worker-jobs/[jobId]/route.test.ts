@@ -35,7 +35,7 @@ const workspaceId = "22000000-0000-4000-8000-000000000002";
 const jobId = "66000000-0000-4000-8000-000000000006";
 
 function request(method: "GET" | "DELETE" = "DELETE", origin = "https://apprentice.example") {
-  return new Request(`${origin}/api/workspaces/${workspaceId}/worker-jobs/${jobId}`, {
+  return new Request(`https://apprentice.example/api/workspaces/${workspaceId}/worker-jobs/${jobId}`, {
     method,
     headers: { origin, "x-engineering-director-tenant": membership.tenantId },
   });
