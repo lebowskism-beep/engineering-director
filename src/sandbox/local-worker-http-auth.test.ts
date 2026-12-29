@@ -83,7 +83,7 @@ describe("signed local worker HTTP authentication", () => {
 
   it("verifies the signature before consuming a nonce in the paired owner's tenant scope", async () => {
     const worker = await authenticateSignedLocalWorkerRequest(signedRequest(), body, now);
-    expect(worker).toEqual({ workerId, tenantId, workspaceId, pairedBySubject });
+    expect(worker).toEqual({ workerId, tenantId, workspaceId, pairedBySubject, status: "active" });
     expect(mocks.findLocalWorkerForAuthentication).toHaveBeenCalledOnce();
     expect(mocks.withDatabaseTransactionContext).toHaveBeenCalledWith(
       { kind: "tenant", userSubject: pairedBySubject, tenantId, workspaceId },
@@ -107,7 +107,7 @@ describe("signed local worker HTTP authentication", () => {
       workerId, tenantId, workspaceId, pairedBySubject, publicKeyPem, status: "paused",
     });
     await expect(authenticateSignedLocalWorkerRequest(signedRequest(), body, now))
-      .resolves.toMatchObject({ workerId, tenantId, workspaceId });
+      .resolves.toMatchObject({ workerId, tenantId, workspaceId, status: "paused" });
     expect(mocks.consumeLocalWorkerRequestNonce).toHaveBeenCalledOnce();
   });
 
