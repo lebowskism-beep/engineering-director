@@ -84,10 +84,16 @@ CREATE POLICY ed_runtime_local_workers_read ON app.local_workers
   USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 CREATE POLICY ed_runtime_local_workers_insert ON app.local_workers
   FOR INSERT TO ed_runtime
-  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(paired_by_subject)
+  );
 CREATE POLICY ed_runtime_local_workers_update ON app.local_workers
   FOR UPDATE TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id))
+  USING (
+    status <> 'revoked'
+    AND app_private.context_allows_workspace(tenant_id, workspace_id)
+  )
   WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
 
 ALTER TABLE app.local_worker_request_nonces OWNER TO ed_table_owner;
@@ -95,21 +101,15 @@ ALTER TABLE app.local_worker_request_nonces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.local_worker_request_nonces FORCE ROW LEVEL SECURITY;
 CREATE POLICY ed_table_owner_all ON app.local_worker_request_nonces
   FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
-CREATE POLICY ed_runtime_local_worker_nonces_read ON app.local_worker_request_nonces
-  FOR SELECT TO ed_runtime
-  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 CREATE POLICY ed_runtime_local_worker_nonces_insert ON app.local_worker_request_nonces
   FOR INSERT TO ed_runtime
   WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
-CREATE POLICY ed_runtime_local_worker_nonces_delete ON app.local_worker_request_nonces
-  FOR DELETE TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
 
 REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM PUBLIC;
 REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime;
 GRANT SELECT, INSERT ON app.local_workers TO ed_runtime;
 GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime;
-GRANT SELECT, INSERT, DELETE ON app.local_worker_request_nonces TO ed_runtime;
+GRANT INSERT ON app.local_worker_request_nonces TO ed_runtime;
 
 CREATE POLICY ed_function_owner_local_workers_read ON app.local_workers
   FOR SELECT TO ed_function_owner USING (true);
