@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
 import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
@@ -1038,10 +1038,10 @@ function AgentConversation({
     }
   }
 
-  async function startNewSession() {
+  const startNewSession = useCallback(async () => {
     await agent.newSession();
     window.localStorage.removeItem(storageKey);
-  }
+  }, [agent, storageKey]);
 
   useEffect(() => {
     const handleNewSession = () => {
@@ -1049,7 +1049,7 @@ function AgentConversation({
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
     return () => window.removeEventListener("apprentice:new-session", handleNewSession);
-  }, [busy]);
+  }, [busy, startNewSession]);
 
   return (
     <section className="chat-panel" id="chat">
