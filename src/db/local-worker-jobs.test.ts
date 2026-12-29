@@ -568,7 +568,7 @@ describe("local worker job enqueue", () => {
     expect(queued.jobId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(query).toHaveBeenCalledTimes(7);
     expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
-    expect(query.mock.calls[1]?.[0]).toContain("snapshot.status = 'committed'");
+    expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE OF snapshot, workspace");
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
     expect(query.mock.calls[3]?.[0]).toContain("granted_by_subject = $10");
     expect(query.mock.calls[3]?.[1]?.[9]).toBe(actorSubject);
