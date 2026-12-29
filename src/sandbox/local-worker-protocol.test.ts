@@ -19,7 +19,7 @@ const job = {
   snapshotSha256: "c".repeat(64),
   snapshotBytes: 125_000,
   snapshotFiles: 42,
-  fencingToken: 9,
+  fencingToken: "9",
   issuedAt: 1_800_000_000_000,
   leaseExpiresAt: 1_800_000_120_000,
   heartbeatIntervalMs: 15_000,
