@@ -2,6 +2,8 @@ import { authenticateNeonUser } from "../../../../../../src/auth/neon-managed-au
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../src/db/workspace-transaction";
 import type { DatabaseTransactionClient } from "../../../../../../src/db/transaction";
 import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
+import { createDurableOrchestrationStore } from "../../../../../../src/orchestration/durable-orchestration-store.js";
+import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../src/security/read-bounded-request-text.js";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const MAX_RESPONSE_BYTES = 100_000;
@@ -152,5 +154,62 @@ export async function GET(
       return privateJson({ error: error.message, code: error.code }, { status });
     }
     return privateJson({ error: "Project-run details could not be loaded." }, { status: 503 });
+  }
+}
+
+
+/** Explicit user cancellation of a durable project run. */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string; orchestrationId: string }> },
+): Promise<Response> {
+  if (!sameOriginOrNativeBearer(request)) return privateJson({ error: "This request was not accepted." }, { status: 403 });
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return privateJson({ error: "A JSON cancellation action is required." }, { status: 415 });
+  }
+  let identity: Awaited<ReturnType<typeof authenticateNeonUser>>;
+  try { identity = await authenticateNeonUser(request); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const status = message.includes("invalid or expired") ? 401 : 503;
+    return privateJson({ error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." }, { status });
+  }
+  if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
+  const { workspaceId, orchestrationId } = await context.params;
+  if (!validUuid(workspaceId) || !validUuid(orchestrationId)) {
+    return privateJson({ error: "Valid workspace and orchestration identifiers are required." }, { status: 400 });
+  }
+  let body: unknown;
+  try { body = JSON.parse(await readBoundedRequestText(request, 1_024)); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLargeError) return privateJson({ error: "The cancellation request is too large." }, { status: 413 });
+    return privateJson({ error: "The cancellation request is invalid." }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 1 ||
+      (body as { action?: unknown }).action !== "cancel") {
+    return privateJson({ error: "The only supported project-run action is cancel." }, { status: 400 });
+  }
+  try {
+    const tenantId = request.headers.get(TENANT_HEADER) ?? "";
+    const store = createDurableOrchestrationStore((work) =>
+      withAuthenticatedWorkspaceTransaction(
+        { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER), workspaceId },
+        (client) => work(client),
+      ),
+    );
+    const result = await store.cancelProjectRun({ orchestrationId, tenantId, workspaceId, userSubject: identity.userSubject });
+    if (result.kind === "not-found") return privateJson({ error: "The active workspace or project run was not found." }, { status: 404 });
+    if (result.kind === "already-terminal") return privateJson({ error: "The project run is already terminal.", status: result.status }, { status: 409 });
+    return privateJson({ status: "cancelled", cancelledTaskCount: result.cancelledTaskCount });
+  } catch (error) {
+    if (error instanceof WorkspaceAccessError) return privateJson({ error: "The active workspace or project run was not found." }, { status: 404 });
+    if (error instanceof TenantSelectionError) {
+      const status = error.code === "tenant_selection_required" ? 409 : error.code === "invalid_tenant" ? 400 : 403;
+      return privateJson({ error: error.message, code: error.code }, { status });
+    }
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("Viewer membership cannot modify")) return privateJson({ error: "Viewer membership cannot cancel project runs." }, { status: 403 });
+    if (message.includes("active workspace membership")) return privateJson({ error: "The active workspace or project run was not found." }, { status: 404 });
+    return privateJson({ error: "The project run could not be cancelled." }, { status: 503 });
   }
 }

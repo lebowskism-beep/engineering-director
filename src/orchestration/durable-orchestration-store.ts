@@ -97,6 +97,18 @@ export interface GetProjectRunInput {
   userSubject: string;
 }
 
+export interface CancelProjectRunInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+}
+
+export type CancelProjectRunResult =
+  | { kind: "cancelled"; cancelledTaskCount: number }
+  | { kind: "already-terminal"; status: string }
+  | { kind: "not-found" };
+
 export interface ListProjectRunsInput {
   tenantId: string;
   workspaceId: string;
@@ -148,6 +160,7 @@ export interface DurableOrchestrationStore {
   create(input: CreateOrchestrationInput): Promise<CreateOrchestrationResult>;
   getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
   listProjectRuns(input: ListProjectRunsInput): Promise<ProjectRunSummary[]>;
+  cancelProjectRun(input: CancelProjectRunInput): Promise<CancelProjectRunResult>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -342,6 +355,67 @@ export function createDurableOrchestrationStore(
   withTransaction: OrchestrationTransactionRunner,
 ): DurableOrchestrationStore {
   return {
+    async cancelProjectRun(input): Promise<CancelProjectRunResult> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) {
+        throw new Error("Orchestration ID must be a UUID.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const selected = await client.query(
+          `SELECT status
+           FROM app.agent_orchestrations
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const current = selected.rows[0] as { status?: unknown } | undefined;
+        if (!current || typeof current.status !== "string") return { kind: "not-found" };
+        if (!["queued", "running", "waiting_for_approval"].includes(current.status)) {
+          return { kind: "already-terminal", status: current.status };
+        }
+
+        const cancelled = await client.query(
+          `UPDATE app.agent_tasks
+           SET status = 'cancelled',
+               error_code = 'cancelled_by_user',
+               lease_owner = NULL,
+               lease_token = NULL,
+               lease_expires_at = NULL,
+               completed_at = now(),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND status IN ('queued', 'ready', 'running', 'waiting-for-approval')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const updated = await client.query(
+          `UPDATE app.agent_orchestrations
+           SET status = 'cancelled',
+               completed_at = COALESCE(completed_at, now()),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND id = $3::uuid
+             AND status IN ('queued', 'running', 'waiting_for_approval')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        if (updated.rowCount !== 1) {
+          const latest = await client.query(
+            `SELECT status FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
+            [input.tenantId, input.workspaceId, input.orchestrationId],
+          );
+          const latestStatus = (latest.rows[0] as { status?: unknown } | undefined)?.status;
+          return typeof latestStatus === "string"
+            ? { kind: "already-terminal", status: latestStatus }
+            : { kind: "not-found" };
+        }
+        return { kind: "cancelled", cancelledTaskCount: cancelled.rowCount ?? 0 };
+      });
+    },
+
     async listProjectRuns(input): Promise<ProjectRunSummary[]> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20) {

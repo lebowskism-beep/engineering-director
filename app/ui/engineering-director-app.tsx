@@ -852,6 +852,54 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
   );
 }
 
+function ProjectRunControls({ tenantId, workspaceId, orchestrationId, projectName, status }: {
+  tenantId: string;
+  workspaceId: string;
+  orchestrationId: string;
+  projectName: string;
+  status: WorkspaceOrchestration["status"];
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  if (!["queued", "ready", "running", "waiting_for_approval"].includes(status)) return null;
+
+  async function cancel() {
+    if (pending || !window.confirm(
+      `Cancel "${projectName}"? Pending tasks will be cancelled and active worker leases revoked. Completed task records will remain.`,
+    )) return;
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest<{ status: string; cancelledTaskCount: number }>(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "cancel" }),
+        },
+        tenantId,
+      );
+      setMessage(`Cancelled. ${result.cancelledTaskCount} active task(s) stopped.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The project run could not be cancelled.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="project-run-controls">
+      <button className="quiet-button" type="button" disabled={pending} onClick={() => void cancel()}>
+        {pending ? "Cancelling…" : "Cancel project"}
+      </button>
+      {message && <p className="activity-event-meta" role="status">{message}</p>}
+      {error && <p className="orchestration-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
   const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -940,6 +988,15 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
               )}
               {orchestration.projectName && (
                 <ProjectRunDetails tenantId={tenantId} workspaceId={workspaceId} orchestrationId={orchestration.id} />
+              )}
+              {orchestration.projectName && (
+                <ProjectRunControls
+                  tenantId={tenantId}
+                  workspaceId={workspaceId}
+                  orchestrationId={orchestration.id}
+                  projectName={orchestration.projectName}
+                  status={orchestration.status}
+                />
               )}
               <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
             </article>

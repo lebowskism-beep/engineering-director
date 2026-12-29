@@ -52,6 +52,55 @@ function access(role = "member") {
 }
 
 describe("durable orchestration store", () => {
+  it("cancels all nonterminal tasks, clears worker leases, and records activity through task triggers", async () => {
+    const harness = createHarness([
+      access("member"),
+      { rows: [{ status: "running" }], rowCount: 1 },
+      { rowCount: 3 },
+      { rowCount: 1 },
+    ]);
+    await expect(harness.store.cancelProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toEqual({ kind: "cancelled", cancelledTaskCount: 3 });
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('queued', 'ready', 'running', 'waiting-for-approval')");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at = now()");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("status = 'cancelled'");
+    expect(harness.query.mock.calls[3]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
+  });
+
+  it("returns not found for a missing run and does not update tasks", async () => {
+    const harness = createHarness([access("member"), { rows: [], rowCount: 0 }]);
+    await expect(harness.store.cancelProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toEqual({ kind: "not-found" });
+    expect(harness.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not alter a terminal run", async () => {
+    const harness = createHarness([
+      access("member"),
+      { rows: [{ status: "succeeded" }], rowCount: 1 },
+    ]);
+    await expect(harness.store.cancelProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toEqual({ kind: "already-terminal", status: "succeeded" });
+    expect(harness.query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects viewer cancellation and malformed IDs before changing data", async () => {
+    const viewer = createHarness([access("viewer")]);
+    await expect(viewer.store.cancelProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("Viewer membership cannot modify");
+    const malformed = createHarness([]);
+    await expect(malformed.store.cancelProjectRun({
+      orchestrationId: "bad", tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("Orchestration ID must be a UUID");
+    expect(malformed.query).not.toHaveBeenCalled();
+  });
+
   it("lists bounded project summaries for an active viewer within the authenticated workspace", async () => {
     const summary = {
       id: orchestrationId, tenantId, workspaceId,

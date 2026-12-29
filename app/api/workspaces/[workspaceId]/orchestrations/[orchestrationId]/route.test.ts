@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
     constructor(code: string, message: string) { super(message); this.code = code; }
   },
   query: vi.fn(),
+  createDurableOrchestrationStore: vi.fn(),
+  cancelProjectRun: vi.fn(),
 }));
 
 vi.mock("../../../../../../src/auth/neon-managed-auth", () => ({ authenticateNeonUser: mocks.authenticateNeonUser }));
@@ -17,8 +19,9 @@ vi.mock("../../../../../../src/db/workspace-transaction", () => ({
   WorkspaceAccessError: mocks.WorkspaceAccessError,
 }));
 vi.mock("../../../../../../src/web/tenant-context", () => ({ TenantSelectionError: mocks.TenantSelectionError }));
+vi.mock("../../../../../../src/orchestration/durable-orchestration-store.js", () => ({ createDurableOrchestrationStore: mocks.createDurableOrchestrationStore }));
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
@@ -101,5 +104,52 @@ describe("GET durable project run", () => {
 
     mocks.query.mockResolvedValueOnce({ rows: [{ ...projectRun, maxConcurrency: 99 }], rowCount: 1 });
     expect((await GET(makeRequest(), context)).status).toBe(503);
+  });
+});
+
+describe("POST durable project-run cancellation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.cancelProjectRun.mockResolvedValue({ kind: "cancelled", cancelledTaskCount: 2 });
+    mocks.createDurableOrchestrationStore.mockImplementation((runner: unknown) => ({ cancelProjectRun: mocks.cancelProjectRun, runner }));
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "member", status: "active" }),
+    );
+  });
+  function cancelRequest(body: unknown = { action: "cancel" }, headers: Record<string, string> = {}) {
+    return new Request(`${origin}/api/workspaces/${workspaceId}/orchestrations/${orchestrationId}`, {
+      method: "POST",
+      headers: { authorization: "Bearer native-token", "x-engineering-director-tenant": tenantId, "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  }
+  it("cancels the exact authenticated workspace run", async () => {
+    const response = await POST(cancelRequest(), context);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ status: "cancelled", cancelledTaskCount: 2 });
+    expect(mocks.cancelProjectRun).toHaveBeenCalledWith({ orchestrationId, tenantId, workspaceId, userSubject });
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({ userSubject, tenantId, workspaceId }, expect.any(Function));
+  });
+  it("rejects missing auth, cross-origin requests, and non-JSON bodies", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    expect((await POST(cancelRequest(), context)).status).toBe(401);
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    expect((await POST(cancelRequest({}, { authorization: "", origin: "https://attacker.example" }), context)).status).toBe(403);
+    expect((await POST(cancelRequest({}, { "content-type": "text/plain" }), context)).status).toBe(415);
+    expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
+  });
+  it("rejects unsupported actions and malformed identifiers", async () => {
+    expect((await POST(cancelRequest({ action: "pause" }), context)).status).toBe(400);
+    expect((await POST(cancelRequest(), { params: Promise.resolve({ workspaceId, orchestrationId: "bad" }) })).status).toBe(400);
+    expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
+  });
+  it("maps missing, terminal, and viewer-denied runs", async () => {
+    mocks.cancelProjectRun.mockResolvedValueOnce({ kind: "not-found" });
+    expect((await POST(cancelRequest(), context)).status).toBe(404);
+    mocks.cancelProjectRun.mockResolvedValueOnce({ kind: "already-terminal", status: "succeeded" });
+    expect((await POST(cancelRequest(), context)).status).toBe(409);
+    mocks.cancelProjectRun.mockRejectedValueOnce(new Error("Viewer membership cannot modify orchestration."));
+    expect((await POST(cancelRequest(), context)).status).toBe(403);
   });
 });
