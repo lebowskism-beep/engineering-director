@@ -108,12 +108,12 @@ BEGIN
 
   INSERT INTO app.local_worker_jobs (
     id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
-    execution_grant_id, capability, task_digest, workspace_revision,
+    execution_grant_id, execution_grant_actor_subject, capability, task_digest, workspace_revision,
     snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
   ) VALUES (
     '66000000-0000-4000-8000-000000000007', tenant_id, workspace_id,
     orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
-    grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+    grant_id, actor, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
   );
 
   BEGIN
@@ -150,7 +150,7 @@ BEGIN
     ) VALUES (
       '66000000-0000-4000-8000-000000000009', tenant_id, workspace_id,
       orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
-      '81000000-0000-4000-8000-000000000003', 'node_builtin_tests',
+      '81000000-0000-4000-8000-000000000003', actor, 'node_builtin_tests',
       repeat('b', 64), 0, repeat('4', 64), 128, 1, 60000
     );
     RAISE EXCEPTION 'grant authorized a different snapshot digest';
@@ -178,10 +178,17 @@ BEGIN
     ) VALUES (
       '66000000-0000-4000-8000-00000000000a', tenant_id, workspace_id,
       orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
-      '81000000-0000-4000-8000-000000000004', 'node_builtin_tests',
+      '81000000-0000-4000-8000-000000000004', actor, 'node_builtin_tests',
       repeat('c', 64), 0, repeat('2', 64), 128, 1, 60000
     );
     RAISE EXCEPTION 'grant authorized a stale workspace snapshot';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE app.local_worker_jobs SET execution_grant_actor_subject = 'other@example.test'
+    WHERE id = '66000000-0000-4000-8000-000000000007';
+    RAISE EXCEPTION 'worker job execution grant actor mutation unexpectedly succeeded';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
