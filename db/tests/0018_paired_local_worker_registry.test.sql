@@ -111,6 +111,46 @@ BEGIN
   END IF;
 END;
 $assert_nonce_single_use$;
+DO $assert_worker_constraints$
+DECLARE rejected boolean;
+BEGIN
+  rejected := false;
+  BEGIN
+    INSERT INTO app.local_workers (
+      id, tenant_id, workspace_id, paired_by_subject, label, key_id, public_key_pem
+    ) VALUES (
+      '33000000-0000-4000-8000-000000000004',
+      '11000000-0000-4000-8000-000000000001',
+      '22000000-0000-4000-8000-000000000002',
+      'worker-registry-test-user', 'Bad key', 'bad-key', 'not-a-public-key'
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'malformed worker public-key envelope was accepted';
+  END IF;
+
+  rejected := false;
+  BEGIN
+    INSERT INTO app.local_workers (
+      id, tenant_id, workspace_id, paired_by_subject, label, key_id, public_key_pem, capabilities
+    ) VALUES (
+      '33000000-0000-4000-8000-000000000005',
+      '11000000-0000-4000-8000-000000000001',
+      '22000000-0000-4000-8000-000000000002',
+      'worker-registry-test-user', 'Bad capability', 'bad-capability-key',
+      '-----BEGIN PUBLIC KEY-----' || repeat('A', 100) || '-----END PUBLIC KEY-----',
+      ARRAY['arbitrary_shell']::text[]
+    );
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'unsupported worker capability was accepted';
+  END IF;
+END;
+$assert_worker_constraints$;
 RESET ROLE;
 
 -- The runtime can retrieve the public key for an exact worker/key pair through
@@ -135,7 +175,7 @@ END;
 $assert_worker_lookup$;
 RESET ROLE;
 
--- Invalid capabilities and malformed key metadata must be rejected by the DB,
+-- Invalid capabilities and malformed public-key envelopes must be rejected by the DB,
 -- even if an application route accidentally omits a validation step.
 DO $assert_worker_constraints$
 BEGIN
