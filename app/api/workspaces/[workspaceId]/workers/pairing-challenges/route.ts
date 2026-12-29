@@ -1,9 +1,9 @@
 import { createPublicKey, randomBytes, randomUUID } from "node:crypto";
-import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth";
-import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../../src/security/read-bounded-request-text.js";
-import { withAuthenticatedTenantTransaction } from "../../../../../../../src/db/tenant-transaction";
-import { setDatabaseTransactionIdentityContext } from "../../../../../../../src/db/transaction";
-import { TenantSelectionError } from "../../../../../../../src/web/tenant-context";
+import { authenticateNeonUser } from "../../../../../../src/auth/neon-managed-auth";
+import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../src/security/read-bounded-request-text.js";
+import { withAuthenticatedTenantTransaction } from "../../../../../../src/db/tenant-transaction";
+import { setDatabaseTransactionIdentityContext } from "../../../../../../src/db/transaction";
+import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -12,7 +12,7 @@ function reply(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 function sameOrigin(request: Request): boolean {
-  if (/^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
@@ -35,7 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ worksp
   catch (error) { return reply({ error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." }, error instanceof RequestBodyTooLargeError ? 413 : 400); }
   if (typeof body !== "object" || body === null || Array.isArray(body)) return reply({ error: "Pairing details are required." }, 400);
   const input = body as Record<string, unknown>;
-  if (typeof input.label !== "string" || input.label.trim() !== input.label || input.label.length < 1 || input.label.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(input.label) || typeof input.publicKeyPem !== "string" || input.publicKeyPem.length < 100 || input.publicKeyPem.length > 512) {
+  if (typeof input.label !== "string" || input.label.trim() !== input.label || input.label.length < 1 || input.label.length > 80 || /[\u0000-\u001f\u007f]/.test(input.label) || typeof input.publicKeyPem !== "string" || input.publicKeyPem.length < 100 || input.publicKeyPem.length > 512) {
     return reply({ error: "A valid worker label and Ed25519 public key are required." }, 400);
   }
   let publicKeyPem: string;
