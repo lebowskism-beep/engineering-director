@@ -13,6 +13,7 @@ vi.mock("eve/context", () => ({
 
 import {
   bindCreatedWorkspaceBuildGrant,
+  completeBuildAuthorization,
   requireBuildAuthorization,
 } from "./workspace-authorization.js";
 
@@ -77,6 +78,21 @@ describe("Eve workspace build authorization boundary", () => {
   it("denies continuation when the workspace changes", () => {
     authorize("Build me a website");
     expect(() => authorize("Keep going", actorId, "workspace:workspace-2", ["Build me a website", "Keep going"])).toThrow(/explicit build request/);
+  });
+
+
+  it("revokes the active build grant after verified completion", () => {
+    authorize("Build me a website");
+    const result = completeBuildAuthorization();
+    expect(result).toMatchObject({ status: "revoked" });
+    expect(state.value).toBeNull();
+    expect(() => authorize("Keep going", actorId, workspace, ["Build me a website", "Keep going"]))
+      .toThrow(/explicit build request/);
+  });
+
+  it("safely reports completion when no build grant exists", () => {
+    expect(completeBuildAuthorization()).toEqual({ status: "no_active_build" });
+    expect(state.value).toBeNull();
   });
 
   it("rebinds a repository creation grant only for the matching actor", () => {
