@@ -519,7 +519,9 @@ export function createDurableOrchestrationStore(
           const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown; status?: unknown } | undefined;
           if (typeof row?.id === "string") {
             if (row.requestFingerprint !== requestFingerprint) {
-              throw new Error("This project-run idempotency key was already used for a different plan.");
+              throw new Error(row.requestFingerprint == null
+                ? "This request key belongs to a legacy project run without a fingerprint; safe replay cannot be verified."
+                : "This project-run idempotency key was already used for a different plan.");
             }
             if (typeof row.status !== "string") {
               throw new Error("Existing project-run status is invalid.");
@@ -592,7 +594,9 @@ export function createDurableOrchestrationStore(
             throw new Error("Idempotency conflict could not be resolved to an existing project run.");
           }
           if (row.requestFingerprint !== requestFingerprint) {
-            throw new Error("This project-run idempotency key was already used for a different plan.");
+            throw new Error(row.requestFingerprint == null
+                ? "This request key belongs to a legacy project run without a fingerprint; safe replay cannot be verified."
+                : "This project-run idempotency key was already used for a different plan.");
           }
           if (typeof row.status !== "string") {
             throw new Error("Existing project-run status is invalid.");
