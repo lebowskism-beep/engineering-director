@@ -1,0 +1,217 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, relative, resolve, sep } from "node:path";
+import { performance } from "node:perf_hooks";
+import {
+  decodeWorkspaceSnapshotArchive,
+  type DecodedWorkspaceSnapshot,
+} from "./workspace-snapshot-archive.js";
+
+export const LOCAL_WORKER_NODE_TEST_IMAGE =
+  "node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5";
+export const LOCAL_WORKER_NODE_TEST_RUNTIME_ID =
+  "oci:sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5";
+const MAX_RUNTIME_MS = 60_000;
+const MAX_OUTPUT_BYTES = 16_000;
+const MAX_SNAPSHOT_BYTES = 20_000_000;
+
+export interface LocalWorkerOciTestResult {
+  status: "passed" | "failed" | "blocked" | "cancelled";
+  exitCode: number | null;
+  durationMs: number;
+  runtimeId: string;
+  stdout: string;
+  stderr: string;
+}
+
+export interface LocalWorkerOciRunnerInput {
+  archive: Buffer;
+  expectedArchiveSha256: string;
+  expectedManifestSha256: string;
+  expectedRepository: string;
+  signal?: AbortSignal;
+}
+
+export interface LocalWorkerOciRunnerDependencies {
+  spawnImplementation?: typeof spawn;
+  platform?: NodeJS.Platform;
+  temporaryDirectory?: string;
+}
+
+function createBlocked(message: string, startedAt: number): LocalWorkerOciTestResult {
+  return {
+    status: "blocked",
+    exitCode: null,
+    durationMs: Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt))),
+    runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID,
+    stdout: "",
+    stderr: message.slice(0, MAX_OUTPUT_BYTES),
+  };
+}
+
+function snapshotPath(root: string, filePath: string): string {
+  const target = resolve(root, filePath);
+  const rel = relative(root, target);
+  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || resolve(root, rel) !== target) {
+    throw new Error("Snapshot path escapes its isolated workspace.");
+  }
+  return target;
+}
+
+async function stageSnapshot(root: string, decoded: DecodedWorkspaceSnapshot): Promise<void> {
+  for (const file of decoded.files) {
+    const target = snapshotPath(root, file.path);
+    await mkdir(dirname(target), { recursive: true, mode: 0o555 });
+    await writeFile(target, file.content, { encoding: "utf8", flag: "wx", mode: 0o444 });
+  }
+}
+
+export function buildLocalWorkerOciArguments(snapshotDirectory: string): string[] {
+  return [
+    "run",
+    "--rm",
+    "--pull=never",
+    "--network=none",
+    "--read-only",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges:true",
+    "--pids-limit=64",
+    "--memory=512m",
+    "--cpus=1",
+    "--user=1000:1000",
+    "--tmpfs",
+    "/tmp:rw,noexec,nosuid,nodev,size=16m",
+    "--mount",
+    `type=bind,src=${snapshotDirectory},dst=/workspace,readonly`,
+    "--workdir",
+    "/workspace",
+    "--entrypoint=node",
+    LOCAL_WORKER_NODE_TEST_IMAGE,
+    "--test",
+  ];
+}
+
+/**
+ * Executes only Node's built-in test runner inside a locally installed,
+ * digest-pinned OCI image. It never pulls an image, opens network access,
+ * mounts host credentials, or accepts command/environment overrides.
+ */
+export async function runLocalWorkerNodeTests(
+  input: LocalWorkerOciRunnerInput,
+  dependencies: LocalWorkerOciRunnerDependencies = {},
+): Promise<LocalWorkerOciTestResult> {
+  const startedAt = performance.now();
+  if (input.signal?.aborted) return createBlocked("Worker job was cancelled before execution.", startedAt);
+  if (input.archive.byteLength < 1 || input.archive.byteLength > MAX_SNAPSHOT_BYTES) {
+    return createBlocked("Workspace snapshot is outside the permitted size limit.", startedAt);
+  }
+  if ((dependencies.platform ?? process.platform) !== "linux") {
+    return createBlocked("The isolated OCI worker currently requires Linux or a Linux-based WSL2 runtime.", startedAt);
+  }
+
+  let decoded: DecodedWorkspaceSnapshot;
+  try {
+    decoded = decodeWorkspaceSnapshotArchive({
+      body: input.archive,
+      expectedArchiveSha256: input.expectedArchiveSha256,
+      expectedManifestSha256: input.expectedManifestSha256,
+      expectedRepository: input.expectedRepository,
+    });
+  } catch {
+    return createBlocked("Workspace snapshot integrity verification failed.", startedAt);
+  }
+
+  const root = await mkdtemp(resolve(dependencies.temporaryDirectory ?? tmpdir(), "apprentice-worker-"));
+  const snapshotDirectory = resolve(root, "snapshot");
+  const dockerConfigDirectory = resolve(root, "docker-config");
+  let child: ChildProcessWithoutNullStreams | null = null;
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+  let cancelled = false;
+  let timedOut = false;
+  let outputExceeded = false;
+  let stdoutBytes = 0;
+  let stderrBytes = 0;
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+
+  try {
+    await mkdir(snapshotDirectory, { recursive: true, mode: 0o700 });
+    await mkdir(dockerConfigDirectory, { recursive: true, mode: 0o700 });
+    await stageSnapshot(snapshotDirectory, decoded);
+    if (input.signal?.aborted) {
+      return createBlocked("Worker job was cancelled before container start.", startedAt);
+    }
+
+    const spawnImplementation = dependencies.spawnImplementation ?? spawn;
+    const env = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      DOCKER_HOST: "unix:///var/run/docker.sock",
+      DOCKER_CONFIG: dockerConfigDirectory,
+    };
+    child = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory), {
+      shell: false,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env,
+    }) as ChildProcessWithoutNullStreams;
+
+    const stop = (reason: "cancelled" | "timeout" | "output") => {
+      if (reason === "cancelled") cancelled = true;
+      if (reason === "timeout") timedOut = true;
+      if (reason === "output") outputExceeded = true;
+      child?.kill("SIGKILL");
+    };
+
+    const onAbort = () => stop("cancelled");
+    input.signal?.addEventListener("abort", onAbort, { once: true });
+    timeout = setTimeout(() => stop("timeout"), MAX_RUNTIME_MS);
+
+    child.stdout.on("data", (chunk: Buffer | string) => {
+      const bytes = Buffer.from(chunk);
+      stdoutBytes += bytes.byteLength;
+      if (stdoutBytes + stderrBytes > MAX_OUTPUT_BYTES) {
+        stop("output");
+        return;
+      }
+      stdout.push(bytes);
+    });
+    child.stderr.on("data", (chunk: Buffer | string) => {
+      const bytes = Buffer.from(chunk);
+      stderrBytes += bytes.byteLength;
+      if (stdoutBytes + stderrBytes > MAX_OUTPUT_BYTES) {
+        stop("output");
+        return;
+      }
+      stderr.push(bytes);
+    });
+
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, reject) => {
+      child?.once("error", reject);
+      child?.once("close", (code, signal) => resolveExit({ code, signal }));
+    });
+    input.signal?.removeEventListener("abort", onAbort);
+    const durationMs = Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt)));
+    const out = Buffer.concat(stdout).toString("utf8");
+    const err = Buffer.concat(stderr).toString("utf8");
+
+    if (cancelled) return { status: "cancelled", exitCode: null, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: err };
+    if (timedOut) return { status: "failed", exitCode: 124, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: "Worker test execution exceeded its 60-second limit." };
+    if (outputExceeded) return { status: "blocked", exitCode: null, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: "Worker output exceeded the 16 KB combined limit." };
+    if (exit.code === 0) return { status: "passed", exitCode: 0, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: err };
+    if (exit.code === null) return { status: "blocked", exitCode: null, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: "The local OCI runtime did not complete normally." };
+    return { status: "failed", exitCode: Math.max(1, Math.min(255, exit.code)), durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: err };
+  } catch (error) {
+    const message = error instanceof Error && error.message.includes("ENOENT")
+      ? "The local Docker CLI or daemon is unavailable. No host-process fallback was attempted."
+      : "The isolated local worker runtime could not be started.";
+    return createBlocked(message, startedAt);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+    try {
+      await rm(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 });
+    } catch {
+      // The caller receives no success claim if the workspace cleanup fails.
+    }
+  }
+}
