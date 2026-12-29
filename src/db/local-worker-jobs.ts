@@ -181,3 +181,135 @@ export async function claimLocalWorkerJob(
     },
   };
 }
+
+
+export type RenewLocalWorkerJobLeaseResult =
+  | { kind: "renewed"; leaseExpiresAt: number }
+  | { kind: "runtime-limit"; leaseExpiresAt: number }
+  | { kind: "stale" };
+
+/**
+ * Extends only the exact live job/attempt/fencing tuple. The new expiry is
+ * capped at the immutable lease-start plus max_runtime_ms boundary.
+ */
+export async function renewLocalWorkerJobLease(
+  client: DatabaseTransactionClient,
+  input: {
+    workerId: string;
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    attemptId: string;
+    fencingToken: number;
+  },
+): Promise<RenewLocalWorkerJobLeaseResult> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    !UUID_PATTERN.test(input.attemptId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !Number.isSafeInteger(input.fencingToken) ||
+    input.fencingToken < 1
+  ) {
+    throw new Error("Worker lease renewal identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
+  if (
+    worker?.status !== "active" ||
+    worker.workspaceStatus !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) {
+    return { kind: "stale" };
+  }
+
+  const selected = await client.query(
+    `SELECT
+       floor(extract(epoch FROM job.lease_expires_at) * 1000)::bigint AS "currentLeaseExpiresAt",
+       floor(extract(epoch FROM LEAST(
+         now() + interval '15 seconds',
+         job.lease_started_at + (job.max_runtime_ms * interval '1 millisecond')
+       )) * 1000)::bigint AS "nextLeaseExpiresAt"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.id = $3::uuid
+       AND job.status = 'leased'
+       AND job.lease_worker_id = $4::uuid
+       AND job.fencing_token = $5::bigint
+       AND job.lease_expires_at > now()
+       AND attempt.id = $6::uuid
+       AND attempt.worker_id = $4::uuid
+       AND attempt.fencing_token = $5::bigint
+       AND attempt.status = 'leased'
+       AND attempt.lease_expires_at = job.lease_expires_at
+     FOR UPDATE OF job, attempt`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
+  );
+  const lease = selected.rows[0] as { currentLeaseExpiresAt?: unknown; nextLeaseExpiresAt?: unknown } | undefined;
+  if (!lease) return { kind: "stale" };
+
+  const currentExpiry = Number(lease.currentLeaseExpiresAt);
+  const nextExpiry = Number(lease.nextLeaseExpiresAt);
+  if (
+    !Number.isSafeInteger(currentExpiry) || currentExpiry <= 0 ||
+    !Number.isSafeInteger(nextExpiry) || nextExpiry <= 0
+  ) {
+    throw new Error("Worker lease renewal returned invalid timestamps.");
+  }
+  if (nextExpiry <= currentExpiry) {
+    return { kind: "runtime-limit", leaseExpiresAt: currentExpiry };
+  }
+
+  const updatedJob = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET lease_expires_at = to_timestamp($7::numeric / 1000)
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $4::uuid
+       AND fencing_token = $5::bigint
+       AND lease_expires_at > now()
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+  );
+  if (updatedJob.rowCount !== 1) return { kind: "stale" };
+
+  const updatedAttempt = await client.query(
+    `UPDATE app.local_worker_job_attempts
+     SET lease_expires_at = to_timestamp($7::numeric / 1000)
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND worker_id = $4::uuid
+       AND fencing_token = $5::bigint
+       AND id = $6::uuid
+       AND status = 'leased'
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+  );
+  if (updatedAttempt.rowCount !== 1) {
+    throw new Error("The matching worker attempt lease could not be renewed.");
+  }
+
+  return { kind: "renewed", leaseExpiresAt: nextExpiry };
+}
