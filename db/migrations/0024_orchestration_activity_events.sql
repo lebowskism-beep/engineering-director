@@ -2,8 +2,8 @@ BEGIN;
 
 -- The post-0014 migration identity is deliberately not a member of the app
 -- schema's CREATE ACL. Create the table as its non-login owner instead.
-GRANT CREATE ON SCHEMA app TO ed_table_owner;
 SET ROLE ed_table_owner;
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
 
 CREATE TABLE app.agent_orchestration_activity_events (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
