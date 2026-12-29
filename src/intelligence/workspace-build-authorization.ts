@@ -25,7 +25,7 @@ const BUILD_ACTIONS: readonly AutonomyAction[] = [
 
 const GRANT_TTL_MS = 2 * 60 * 60 * 1_000;
 
-const BUILD_CANCELLATION = /\b(?:just kidding|kidding|not really|scratch that|never mind|just curious|only curious|do not actually|don't actually|not yet)\b/i;
+const BUILD_CANCELLATION = /\b(?:just kidding|kidding|not really|scratch that|never mind|just curious|only curious|do not actually|don't actually|not yet|not now|don't (?:do it|start|build|create)|do not (?:do it|start|build|create)|hold off|wait for now)\b/i;
 
 const CONTINUATION_DIRECTIVE =
   /^(?:continue|keep going|go on|proceed|continue building|keep building|finish it|complete it|do the next step|resume building)[.!?\s]*$/i;
@@ -54,7 +54,7 @@ function resolveContextualBuildDeliverable(
   message: string,
   userMessageHistory: readonly string[],
 ): boolean {
-  if (!/^(?:let(?:'|’)s|let us)\s+(?:build|create|make|develop|implement)\s+(?:this|that|it)[.!?\s]*$/i.test(message.trim())) {
+  if (!/^(?:(?:(?:please|kindly)\s+)?(?:build|create|make|develop|implement)\s+(?:this|that|it)|(?:(?:can|could|would|will)\s+you\s+(?:(?:please|kindly)\s+)?(?:build|create|make|develop|implement)\s+(?:this|that|it))|(?:(?:let(?:'|’)s|let us|i want you to|i need you to|i(?:'|’)d like you to|i would like you to)\s+(?:build|create|make|develop|implement)\s+(?:this|that|it)))[.!?\s]*$/i.test(message.trim())) {
     return false;
   }
   const previousUserTurn = userMessageHistory.at(-2)?.trim() ?? "";
