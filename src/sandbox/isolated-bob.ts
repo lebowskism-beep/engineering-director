@@ -262,6 +262,17 @@ export async function runBobSpecInIsolatedSandbox(
     if (chmod.exitCode !== 0) {
       throw new Error("The isolated sandbox could not prepare the verified Bob binary.");
     }
+    const version = await sandbox.runCommand({
+      cmd: "/vercel/sandbox/bob",
+      args: ["--version"],
+      cwd: "/vercel/sandbox",
+      timeoutMs: 5_000,
+      signal,
+    });
+    const versionText = bounded(await version.stdout(), 1024).trim();
+    if (version.exitCode !== 0 || !versionText.includes(BOB_VERSION)) {
+      throw new Error("The isolated Bob binary version did not match the pinned release.");
+    }
     const result = await sandbox.runCommand({
       cmd: "/vercel/sandbox/bob",
       args: ["spec", ...topicArgs],
