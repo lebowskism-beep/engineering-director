@@ -8,14 +8,15 @@ import {
 export type LocalWorkerJobExecution =
   | { kind: "idle" }
   | { kind: "accepted"; resultId: string }
-  | { kind: "lease-lost" };
+  | { kind: "lease-lost" }
+  | { kind: "stopped" };
 
 export interface LocalWorkerDaemonOptions {
   client: LocalWorkerHttpClient;
   signal: AbortSignal;
   pollIntervalMs?: number;
   onEvent?: (event: {
-    type: "heartbeat" | "idle" | "claimed" | "result" | "lease_lost";
+    type: "heartbeat" | "idle" | "claimed" | "result" | "lease_lost" | "stopped";
     jobId?: string;
     resultId?: string;
   }) => void;
@@ -66,10 +67,18 @@ export async function executeClaimedLocalWorkerJob(
   dependencies: {
     execute?: typeof runLocalWorkerNodeTests;
     renewEveryMs?: number;
+    signal?: AbortSignal;
   } = {},
 ): Promise<LocalWorkerJobExecution> {
   const controller = new AbortController();
   let leaseLost = false;
+  let stopped = false;
+  const onExternalAbort = () => {
+    stopped = true;
+    controller.abort();
+  };
+  if (dependencies.signal?.aborted) onExternalAbort();
+  else dependencies.signal?.addEventListener("abort", onExternalAbort, { once: true });
   let renewalInFlight: Promise<void> | null = null;
   const renew = async () => {
     if (leaseLost || controller.signal.aborted) return;
@@ -90,6 +99,7 @@ export async function executeClaimedLocalWorkerJob(
   let result: LocalWorkerOciTestResult;
   try {
     const snapshot = await client.downloadSnapshot(job, controller.signal);
+    if (stopped) return { kind: "stopped" };
     if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
     result = await (dependencies.execute ?? runLocalWorkerNodeTests)({
       archive: snapshot.archive,
@@ -111,8 +121,10 @@ export async function executeClaimedLocalWorkerJob(
   } finally {
     clearInterval(timer);
     if (renewalInFlight) await renewalInFlight;
+    dependencies.signal?.removeEventListener("abort", onExternalAbort);
   }
 
+  if (stopped) return { kind: "stopped" };
   if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
   const resultId = await client.submitResult(makeResult(job, result!));
   return { kind: "accepted", resultId };
@@ -140,11 +152,14 @@ export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): P
     options.onEvent?.({ type: "claimed", jobId: job.jobId });
     const outcome = await executeClaimedLocalWorkerJob(options.client, job, {
       execute: options.execute,
+      signal: options.signal,
     });
     if (outcome.kind === "accepted") {
       options.onEvent?.({ type: "result", jobId: job.jobId, resultId: outcome.resultId });
     } else if (outcome.kind === "lease-lost") {
       options.onEvent?.({ type: "lease_lost", jobId: job.jobId });
+    } else if (outcome.kind === "stopped") {
+      options.onEvent?.({ type: "stopped", jobId: job.jobId });
     }
   }
 }
