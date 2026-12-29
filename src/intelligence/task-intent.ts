@@ -1,8 +1,9 @@
 /**
- * Deterministic first-pass intent routing for user requests.
+ * Conservative first-pass intent routing for user requests.
  *
- * This is a safety rail and routing hint, not a substitute for model
- * interpretation. The model must reconcile it with conversation context.
+ * Build authorization is intentionally narrow: mentioning a build verb or
+ * artifact is never sufficient. Only an explicit directive/request is routed
+ * to build. The model must still reconcile this hint with conversation context.
  */
 export type TaskMode = "conversation" | "answer" | "research" | "build" | "action";
 export type DeliverableKind =
@@ -21,24 +22,33 @@ export interface TaskIntent {
   reason: string;
 }
 
-const QUESTION_FIRST = /^(?:how|what|why|when|where|who|which|should|could|would|can|is|are|do|does|did)\b/i;
-const EXPLANATION_CUES = /\b(?:how do i|how would i|how can i|explain|teach me|what would it take|should i|is it possible to)\b/i;
+const QUESTION_OR_EXPLORATION = /^(?:how|what|why|when|where|who|which|should|is|are|do|does|did)\b|\b(?:how do i|how would i|how can i|what if|what would it take|should i|is it possible to|i have an idea|i was thinking|imagine if)\b/i;
 const BUILD_VERB = /\b(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
 const WEBSITE = /\b(?:website|web site|web page|landing page|site)\b/i;
 const WEB_APP = /\b(?:web app|web application|browser app|saas)\b/i;
 const MOBILE_APP = /\b(?:mobile app|android app|ios app|iphone app|ipad app|phone app)\b/i;
 const SOFTWARE = /\b(?:software|desktop app|desktop application|program|application|app)\b/i;
 const LIBRARY = /\b(?:library|sdk|package|module|api)\b/i;
-const ACTION = /\b(?:send|book|schedule|deploy|publish|delete|update|configure|run|execute|install|research|investigate|compare|find)\b/i;
+
+const EXPLICIT_BUILD_DIRECTIVE =
+  /^(?:(?:please|kindly)\s+)?(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
+const EXPLICIT_BUILD_POLITE_REQUEST =
+  /^(?:(?:please|kindly)\s+)?(?:can|could|would|will)\s+you\s+(?:(?:please|kindly)\s+)?(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
+const EXPLICIT_BUILD_COMMITMENT =
+  /^(?:let(?:'|’)s|i want you to|i need you to)\s+(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
 
 export function classifyTaskIntent(message: string): TaskIntent {
   const text = message.trim();
-  if (!text) {
-    return { mode: "conversation", deliverable: null, confidence: "high", explicitBuildRequest: false, reason: "empty_message" };
-  }
+  const conversation = (reason: string): TaskIntent => ({
+    mode: "conversation",
+    deliverable: null,
+    confidence: "high",
+    explicitBuildRequest: false,
+    reason,
+  });
 
-  const asksForExplanation = QUESTION_FIRST.test(text) || EXPLANATION_CUES.test(text);
-  const hasBuildVerb = BUILD_VERB.test(text);
+  if (!text) return conversation("empty_message");
+
   const deliverable: DeliverableKind | null =
     MOBILE_APP.test(text) ? "mobile_app" :
     WEB_APP.test(text) ? "web_application" :
@@ -46,53 +56,42 @@ export function classifyTaskIntent(message: string): TaskIntent {
     LIBRARY.test(text) ? "library" :
     SOFTWARE.test(text) ? "software" : null;
 
-  // Questions about how to build are requests for explanation, not authorization
-  // to create an artifact. Explicit imperatives remain build requests.
-  const imperativeBuild = hasBuildVerb && !asksForExplanation &&
-    /\b(?:build|create|make|develop|implement|write|code|generate|produce)\b/i.test(text);
-  if (imperativeBuild && deliverable) {
+  // Do not interpret a hypothetical, explanation, or ordinary mention as consent.
+  const explicitBuild =
+    EXPLICIT_BUILD_DIRECTIVE.test(text) ||
+    EXPLICIT_BUILD_POLITE_REQUEST.test(text) ||
+    EXPLICIT_BUILD_COMMITMENT.test(text);
+
+  if (explicitBuild) {
     return {
       mode: "build",
-      deliverable,
+      deliverable: deliverable ?? "unknown",
       confidence: "high",
       explicitBuildRequest: true,
-      reason: "explicit_build_verb_and_deliverable",
+      reason: "explicit_build_directive",
     };
   }
 
-  if (asksForExplanation) {
+  if (QUESTION_OR_EXPLORATION.test(text)) {
     return {
       mode: "answer",
       deliverable: null,
       confidence: "high",
       explicitBuildRequest: false,
-      reason: "question_or_explanation_request",
+      reason: "question_or_exploration_without_build_authorization",
     };
   }
 
   if (/\b(?:research|investigate|look into|find out|analyze|compare)\b/i.test(text)) {
-    return { mode: "research", deliverable: null, confidence: "high", explicitBuildRequest: false, reason: "research_request" };
-  }
-
-  if (ACTION.test(text)) {
-    return { mode: "action", deliverable: null, confidence: "medium", explicitBuildRequest: false, reason: "action_verb_detected" };
-  }
-
-  if (hasBuildVerb) {
     return {
-      mode: "build",
-      deliverable: "unknown",
-      confidence: "medium",
-      explicitBuildRequest: true,
-      reason: "build_request_without_recognized_artifact",
+      mode: "research",
+      deliverable: null,
+      confidence: "high",
+      explicitBuildRequest: false,
+      reason: "research_request",
     };
   }
 
-  return {
-    mode: "conversation",
-    deliverable: null,
-    confidence: "medium",
-    explicitBuildRequest: false,
-    reason: "no_explicit_action_or_build_request",
-  };
+  // No build is inferred from a bare verb, artifact mention, or vague enthusiasm.
+  return conversation("no_explicit_build_or_action_authorization");
 }
