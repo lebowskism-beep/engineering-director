@@ -38,6 +38,7 @@ describe("persistProjectPlanAsOrchestration", () => {
     const input = create.mock.calls[0]?.[0];
     if (!input) throw new Error("The durable store was not called with an orchestration input.");
     expect(input).toMatchObject({
+      projectRun: { idempotencyKey: "request-brief-001" },
       tenantId: "11111111-1111-4111-8111-111111111111",
       workspaceId: "22222222-2222-4222-8222-222222222222",
       userSubject: "verified-user",
@@ -52,6 +53,29 @@ describe("persistProjectPlanAsOrchestration", () => {
       status: "queued",
       executionStarted: false,
       replayed: false,
+    });
+  });
+
+  it("returns the original orchestration ID when a reviewed plan request is replayed", async () => {
+    const originalId = "99999999-9999-4999-8999-999999999999";
+    const store = {
+      create: vi.fn(async (_input: CreateOrchestrationInput) => originalId),
+    } as unknown as Pick<DurableOrchestrationStore, "create">;
+    const result = await persistProjectPlanAsOrchestration({
+      plan,
+      tenantId: "11111111-1111-4111-8111-111111111111",
+      workspaceId: "22222222-2222-4222-8222-222222222222",
+      userSubject: "verified-user",
+      planVersion: "plan-v1",
+      maxConcurrency: 3,
+      modelPolicy: policy,
+      projectRunIdempotencyKey: "request-brief-001",
+      store,
+    });
+    expect(result).toMatchObject({
+      orchestrationId: originalId,
+      replayed: true,
+      executionStarted: false,
     });
   });
 
