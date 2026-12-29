@@ -234,11 +234,15 @@ describe("runBobModelInIsolatedSandbox", () => {
     const binary = Buffer.from("verified Bob test binary");
     const digest = createHash("sha256").update(binary).digest("hex");
     const sandbox = sandboxFixture();
-    vi.mocked(sandbox.runCommand).mockImplementation(async () => ({
-      exitCode: 1,
-      stdout: async () => "",
-      stderr: async () => "syntax error",
-    }));
+    let commandIndex = 0;
+    vi.mocked(sandbox.runCommand).mockImplementation(async () => {
+      const index = commandIndex++;
+      return {
+        exitCode: index < 2 ? 0 : 1,
+        stdout: async () => index === 1 ? "bob 1.3.3\\n" : "",
+        stderr: async () => index === 2 ? "syntax error" : "",
+      };
+    });
     await expect(runBobModelInIsolatedSandbox(
       { script },
       {
