@@ -115,6 +115,7 @@ export async function executeClaimedLocalWorkerJob(
       signal: controller.signal,
     });
   } catch {
+    if (stopped) return { kind: "stopped" };
     if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
     result = {
       status: "blocked",
@@ -147,25 +148,30 @@ export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): P
   }
   const wait = options.wait ?? waitFor;
   while (!options.signal.aborted) {
-    await options.client.heartbeat(options.signal);
-    options.onEvent?.({ type: "heartbeat" });
-    const job = await options.client.claim(options.signal);
-    if (!job) {
-      options.onEvent?.({ type: "idle" });
-      await wait(pollIntervalMs, options.signal);
-      continue;
-    }
-    options.onEvent?.({ type: "claimed", jobId: job.jobId });
-    const outcome = await executeClaimedLocalWorkerJob(options.client, job, {
-      execute: options.execute,
-      signal: options.signal,
-    });
-    if (outcome.kind === "accepted") {
-      options.onEvent?.({ type: "result", jobId: job.jobId, resultId: outcome.resultId });
-    } else if (outcome.kind === "lease-lost") {
-      options.onEvent?.({ type: "lease_lost", jobId: job.jobId });
-    } else if (outcome.kind === "stopped") {
-      options.onEvent?.({ type: "stopped", jobId: job.jobId });
+    try {
+      await options.client.heartbeat(options.signal);
+      options.onEvent?.({ type: "heartbeat" });
+      const job = await options.client.claim(options.signal);
+      if (!job) {
+        options.onEvent?.({ type: "idle" });
+        await wait(pollIntervalMs, options.signal);
+        continue;
+      }
+      options.onEvent?.({ type: "claimed", jobId: job.jobId });
+      const outcome = await executeClaimedLocalWorkerJob(options.client, job, {
+        execute: options.execute,
+        signal: options.signal,
+      });
+      if (outcome.kind === "accepted") {
+        options.onEvent?.({ type: "result", jobId: job.jobId, resultId: outcome.resultId });
+      } else if (outcome.kind === "lease-lost") {
+        options.onEvent?.({ type: "lease_lost", jobId: job.jobId });
+      } else if (outcome.kind === "stopped") {
+        options.onEvent?.({ type: "stopped", jobId: job.jobId });
+      }
+    } catch (error) {
+      if (options.signal.aborted) break;
+      throw error;
     }
   }
 }
