@@ -70,6 +70,7 @@ export async function GET(
         const rows = await client.query(
           `SELECT
              orchestration.id::text AS id,
+             orchestration.project_name AS "projectName",
              orchestration.status,
              orchestration.created_at::text AS "createdAt",
              orchestration.started_at::text AS "startedAt",
@@ -182,6 +183,7 @@ export async function GET(
       });
       return {
         id: row.id,
+        projectName: typeof row.projectName === "string" ? row.projectName : null,
         status: row.status === "running"
           ? row.runningTaskCount > 0 ? "running" : row.readyTaskCount > 0 ? "ready" : "queued"
           : row.status,
