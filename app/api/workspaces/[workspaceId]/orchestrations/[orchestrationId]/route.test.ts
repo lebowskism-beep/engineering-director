@@ -45,6 +45,7 @@ const projectRun = {
   requestKey: "brief-request-001", sourceRevision: "abc123",
   planVersion: "plan-v1", status: "running", maxConcurrency: 3,
   taskCounts: { queued: 2, running: 1, succeeded: 4 },
+  activityEvents: [{"id":"d4000000-0000-4000-8000-000000000004","eventType":"orchestration.status_changed","actorKind":"system","fromStatus":"queued","toStatus":"running","summary":"Project run started","occurredAt":"2026-12-29T10:01:00.000Z"}],
   createdAt: "2026-12-29T10:00:00.000Z", updatedAt: "2026-12-29T10:05:00.000Z",
   startedAt: "2026-12-29T10:01:00.000Z", completedAt: null,
 };
@@ -53,7 +54,7 @@ describe("GET durable project run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.query.mockResolvedValue({ rows: [projectRun], rowCount: 1 });
+    mocks.query.mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 }).mockResolvedValueOnce({ rows: [{"id":"d4000000-0000-4000-8000-000000000004","eventType":"orchestration.status_changed","actorKind":"system","fromStatus":"queued","toStatus":"running","summary":"Project run started","occurredAt":"2026-12-29T10:01:00.000Z"}], rowCount: 1 });
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
       work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
     );
@@ -72,6 +73,15 @@ describe("GET durable project run", () => {
     expect(mocks.query.mock.calls[0][0]).toContain("orchestration.id = $3::uuid");
     expect(mocks.query.mock.calls[0][0]).toContain("project_name IS NOT NULL");
     expect(mocks.query.mock.calls[0][1]).toEqual([tenantId, workspaceId, orchestrationId]);
+    expect(mocks.query.mock.calls[1][0]).toContain("FROM app.agent_orchestration_activity_events");
+    expect(mocks.query.mock.calls[1][0]).toContain("LIMIT 50");
+    expect(mocks.query.mock.calls[1][1]).toEqual([tenantId, workspaceId, orchestrationId]);
+  });
+
+  it("rejects malformed run-level activity records", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ id: "bad", eventType: "orchestration.created", actorKind: "worker", fromStatus: null, toStatus: "queued", summary: "Created", occurredAt: "not-a-date" }], rowCount: 1 });
+    expect((await GET(makeRequest(), context)).status).toBe(503);
   });
 
   it("returns not found for an orchestration that is not a durable project run", async () => {

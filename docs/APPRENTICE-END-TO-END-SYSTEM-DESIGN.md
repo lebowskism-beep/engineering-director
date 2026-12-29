@@ -262,7 +262,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Artifact-related workspace snapshot and build tools.
 
 ### Material gaps to close
-- The first durable project-run slice persists the brief, immutable plan snapshot, acceptance criteria, request key, and source revision with the task graph. An authenticated project-run read API, Control Center details panel, read-only chat retrieval tool, and explicit cancellation path are implemented. Cancellation revokes active task leases and task-status triggers append task activity. Durable run-level event records, approvals, pause/resume commands, artifact references, and final acceptance records remain incomplete.
+- The first durable project-run slice persists the brief, immutable plan snapshot, acceptance criteria, request key, and source revision with the task graph. An authenticated project-run read API, Control Center details panel, read-only chat retrieval tool, and explicit cancellation path are implemented. Cancellation revokes active task leases and task-status triggers append task activity. Run-level lifecycle events now have an append-only database ledger and authenticated project-detail read path. Approvals, pause/resume commands, artifact references, trusted actor attribution, and final acceptance records remain incomplete.
 - A coherent chatbot-to-orchestrator command path and project-aware context across devices.
 - Lane registry, typed lane protocol, router, per-lane budgets, and failure/retry policy.
 - Nova Chat adapter, durable turn persistence/cancellation, and a working, explicitly configured transport.\n- Nova Coding task/result bridge and a working, explicitly configured transport.
@@ -303,7 +303,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Reuse the existing append-only task activity ledger and bounded activity API for task-level progress evidence.
 
 **Remaining work:** implement run-level lifecycle events, approvals, pause/resume/cancel controls, artifact linkage, and final acceptance records.
-- Persist project runs, plan versions, task/lane assignments, events, approvals, artifact references, and acceptance results.
+- Extend the run-level event ledger with approvals, task/lane assignments, artifact references, and final acceptance results.
 - Connect chat actions to the orchestrator through authorized server commands.
 - Implement pause/resume/cancel and reconnect-safe event streaming.
 

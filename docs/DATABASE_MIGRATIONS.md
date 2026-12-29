@@ -79,3 +79,8 @@ The initial migration does not itself provide:
 - backup verification, migration rollback, or live Neon integration tests.
 
 Do not enable customer traffic, concurrent workspace writes, or project execution based only on the presence of these tables.
+
+
+## Durable orchestration lifecycle history
+
+Migration `0024_orchestration_activity_events.sql` adds an append-only, tenant/workspace-scoped lifecycle ledger for orchestration creation and status transitions. A narrowly privileged trigger function writes events; authenticated runtime sessions can read only within their workspace and cannot mutate the ledger. Actor attribution intentionally remains `system` until trusted actor identity is propagated through every orchestration mutation path. CI applies and tests this migration on disposable PostgreSQL. This does not authorize or imply a live Preview or Production migration.

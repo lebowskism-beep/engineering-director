@@ -116,6 +116,24 @@ export async function GET(
         }
         taskCounts[status] = count as number;
       }
+      const activityResult = await client.query(
+        `SELECT event.id::text AS id,event.event_type AS "eventType",event.actor_kind AS "actorKind",
+          event.from_status AS "fromStatus",event.to_status AS "toStatus",event.summary,event.occurred_at::text AS "occurredAt"
+         FROM app.agent_orchestration_activity_events AS event
+         WHERE event.tenant_id=$1::uuid AND event.workspace_id=$2::uuid AND event.orchestration_id=$3::uuid
+         ORDER BY event.occurred_at DESC,event.id DESC LIMIT 50`,
+        [access.tenantId,workspaceId,orchestrationId],
+      );
+      if(activityResult.rows.length>50) throw new Error("Project-run activity exceeded its bounded result size.");
+      const activityEvents=activityResult.rows.map((event)=>{
+        const item=event as Record<string,unknown>;
+        if(typeof item.id!=="string" || !["orchestration.created","orchestration.status_changed"].includes(String(item.eventType))
+          || item.actorKind!=="system" || typeof item.toStatus!=="string" || typeof item.summary!=="string"
+          || item.summary.length<1 || item.summary.length>240 || typeof item.occurredAt!=="string"
+          || (item.fromStatus!==null && typeof item.fromStatus!=="string")) throw new Error("Project-run activity returned an invalid event.");
+        return {id:item.id,eventType:item.eventType,actorKind:item.actorKind,
+          fromStatus:typeof item.fromStatus==="string"?item.fromStatus:null,toStatus:item.toStatus,summary:item.summary,occurredAt:item.occurredAt};
+      });
       return {
         id: row.id,
         tenantId: access.tenantId,
@@ -135,6 +153,7 @@ export async function GET(
         updatedAt: row.updatedAt,
         startedAt: typeof row.startedAt === "string" ? row.startedAt : null,
         completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+        activityEvents,
       };
     });
 

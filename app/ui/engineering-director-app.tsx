@@ -586,6 +586,7 @@ type DurableProjectRun = {
   updatedAt: string;
   startedAt: string | null;
   completedAt: string | null;
+  activityEvents: Array<{ id: string; eventType: "orchestration.created" | "orchestration.status_changed"; actorKind: "system"; fromStatus: string | null; toStatus: string; summary: string; occurredAt: string }>;
 };
 
 type WorkspaceActivityEvent = {
@@ -836,6 +837,14 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
                 Plan {projectRun.planVersion} · concurrency {projectRun.maxConcurrency}
                 {projectRun.sourceRevision ? ` · source ${projectRun.sourceRevision.slice(0, 12)}` : ""}
               </p>
+              <h5>Project lifecycle</h5>
+              {projectRun.activityEvents.length === 0 ? <p>No lifecycle events have been recorded.</p> : (
+                <ol className="project-run-events">
+                  {projectRun.activityEvents.map((event) => (
+                    <li key={event.id}><span>{event.summary}</span><time dateTime={event.occurredAt}>{activityTime(event.occurredAt)}</time></li>
+                  ))}
+                </ol>
+              )}
               <h5>Acceptance criteria</h5>
               <ul>
                 {projectRun.acceptanceCriteria.map((criterion, index) => (
