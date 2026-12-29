@@ -242,6 +242,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Autonomy authorization ADR and initial task/self-repair grants.
 - Model catalog with free-quota disclosure and spend-policy primitives.
 - Paired local worker registry, pairing, signed APIs, queue, execution grants, snapshot transfer, daemon, and OCI runner source.
+- Initial bounded Nova assignment/result schemas with task, tenant/workspace, base-snapshot, free-only billing, patch digest, and explicit path-scope validation. This is a protocol contract only; no transport, task dispatch, patch application, or end-to-end Nova execution is yet wired.
 - Artifact-related workspace snapshot and build tools.
 
 ### Material gaps to close
