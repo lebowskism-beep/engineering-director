@@ -421,7 +421,6 @@ function WorkspaceDashboard({ email }: { email: string }) {
         </a>
         <button className="sidebar-new-chat" type="button" disabled={!workspaceId} onClick={() => {
           window.dispatchEvent(new Event("apprentice:new-session"));
-          window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(), 0);
         }}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat
         </button>
@@ -896,6 +895,7 @@ function AgentConversation({
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
+  const [focusComposerAfterNewSession, setFocusComposerAfterNewSession] = useState(false);
   const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
   const [visionPending, setVisionPending] = useState(false);
   const chatHistoryRef = useRef<HTMLDivElement | null>(null);
@@ -1039,13 +1039,32 @@ function AgentConversation({
   }
 
   const startNewSession = useCallback(async () => {
-    await agent.newSession();
-    window.localStorage.removeItem(storageKey);
+    try {
+      await agent.newSession();
+      window.localStorage.removeItem(storageKey);
+      setDraft("");
+      setScreenshots([]);
+      setSendError("");
+    } catch {
+      setSendError("A new conversation could not be started.");
+    } finally {
+      setFocusComposerAfterNewSession(true);
+    }
   }, [agent, storageKey]);
+
+  useEffect(() => {
+    if (!focusComposerAfterNewSession) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+      setFocusComposerAfterNewSession(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusComposerAfterNewSession, agent.session]);
 
   useEffect(() => {
     const handleNewSession = () => {
       if (!busy) void startNewSession();
+      else setFocusComposerAfterNewSession(true);
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
     return () => window.removeEventListener("apprentice:new-session", handleNewSession);
