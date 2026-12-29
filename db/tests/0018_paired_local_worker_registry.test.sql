@@ -2,6 +2,10 @@
 -- Runs against the disposable PostgreSQL database after migration 0018.
 BEGIN;
 
+-- This disposable proof temporarily assumes the real runtime login role.
+-- ROLLBACK below removes the test-only membership.
+GRANT ed_runtime_login TO CURRENT_USER;
+
 DO $assert_registry_rls$
 BEGIN
   IF NOT EXISTS (
