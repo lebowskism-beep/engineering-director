@@ -34,6 +34,7 @@ Not yet implemented:
 - automatic publication after the independent Academy reviewer passes;
 - resolving the designated model from the curriculum/module registry;
 - a durable model-targeted publication store and publisher/revocation service;
+- loading publications through the authenticated Eve request context, using the exact `ctx.model.id` selected for that call;
 - injecting the resulting context into the actual model invocation through a dynamic system instruction;
 - publication revocation/deletion propagation and audit events.
 
