@@ -1,0 +1,150 @@
+import type { LocalWorkerJob, LocalWorkerResult } from "./local-worker-protocol.js";
+import { LocalWorkerHttpClient } from "./local-worker-client.js";
+import {
+  runLocalWorkerNodeTests,
+  type LocalWorkerOciTestResult,
+} from "./local-worker-oci-runner.js";
+
+export type LocalWorkerJobExecution =
+  | { kind: "idle" }
+  | { kind: "accepted"; resultId: string }
+  | { kind: "lease-lost" };
+
+export interface LocalWorkerDaemonOptions {
+  client: LocalWorkerHttpClient;
+  signal: AbortSignal;
+  pollIntervalMs?: number;
+  onEvent?: (event: {
+    type: "heartbeat" | "idle" | "claimed" | "result" | "lease_lost";
+    jobId?: string;
+    resultId?: string;
+  }) => void;
+  execute?: typeof runLocalWorkerNodeTests;
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+}
+
+function waitFor(milliseconds: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolveWait) => {
+    const timer = setTimeout(finish, milliseconds);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolveWait();
+    }
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+function makeResult(job: LocalWorkerJob, result: LocalWorkerOciTestResult): LocalWorkerResult {
+  return {
+    protocolVersion: 1,
+    jobId: job.jobId,
+    attemptId: job.attemptId,
+    workerId: job.workerId,
+    fencingToken: job.fencingToken,
+    capability: job.capability,
+    status: result.status,
+    exitCode: result.exitCode,
+    snapshotSha256: job.snapshotSha256,
+    durationMs: Math.min(job.maxRuntimeMs, Math.max(0, Math.floor(result.durationMs))),
+    runtimeId: result.runtimeId,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    artifacts: [],
+  };
+}
+
+/**
+ * Executes one server-authorized job. Lease renewal starts before snapshot
+ * transfer and continues through execution. Losing the lease aborts local
+ * work and prevents submission of stale evidence.
+ */
+export async function executeClaimedLocalWorkerJob(
+  client: LocalWorkerHttpClient,
+  job: LocalWorkerJob,
+  dependencies: {
+    execute?: typeof runLocalWorkerNodeTests;
+    renewEveryMs?: number;
+  } = {},
+): Promise<LocalWorkerJobExecution> {
+  const controller = new AbortController();
+  let leaseLost = false;
+  let renewalInFlight: Promise<void> | null = null;
+  const renew = async () => {
+    if (leaseLost || controller.signal.aborted) return;
+    renewalInFlight = client.renewLease(job, controller.signal).then((state) => {
+      if (!state.renewed) {
+        leaseLost = true;
+        controller.abort();
+      }
+    }).catch(() => {
+      leaseLost = true;
+      controller.abort();
+    }).finally(() => {
+      renewalInFlight = null;
+    });
+    await renewalInFlight;
+  };
+  const timer = setInterval(() => { void renew(); }, dependencies.renewEveryMs ?? job.heartbeatIntervalMs);
+  let result: LocalWorkerOciTestResult;
+  try {
+    const snapshot = await client.downloadSnapshot(job, controller.signal);
+    if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
+    result = await (dependencies.execute ?? runLocalWorkerNodeTests)({
+      archive: snapshot.archive,
+      expectedArchiveSha256: job.snapshotSha256,
+      expectedManifestSha256: snapshot.manifestSha256,
+      expectedRepository: snapshot.repository,
+      signal: controller.signal,
+    });
+  } catch {
+    if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
+    result = {
+      status: "blocked",
+      exitCode: null,
+      durationMs: 0,
+      runtimeId: "apprentice-worker:snapshot-transfer",
+      stdout: "",
+      stderr: "The committed snapshot could not be safely transferred or verified.",
+    };
+  } finally {
+    clearInterval(timer);
+    if (renewalInFlight) await renewalInFlight;
+  }
+
+  if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
+  const resultId = await client.submitResult(makeResult(job, result!));
+  return { kind: "accepted", resultId };
+}
+
+/**
+ * Runs only when explicitly invoked by the local operator. It never starts
+ * itself on boot, creates jobs, or widens the paired worker capability.
+ */
+export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): Promise<void> {
+  const pollIntervalMs = options.pollIntervalMs ?? 5_000;
+  if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 1_000 || pollIntervalMs > 30_000) {
+    throw new Error("Local worker poll interval is outside the supported range.");
+  }
+  const wait = options.wait ?? waitFor;
+  while (!options.signal.aborted) {
+    await options.client.heartbeat(options.signal);
+    options.onEvent?.({ type: "heartbeat" });
+    const job = await options.client.claim(options.signal);
+    if (!job) {
+      options.onEvent?.({ type: "idle" });
+      await wait(pollIntervalMs, options.signal);
+      continue;
+    }
+    options.onEvent?.({ type: "claimed", jobId: job.jobId });
+    const outcome = await executeClaimedLocalWorkerJob(options.client, job, {
+      execute: options.execute,
+    });
+    if (outcome.kind === "accepted") {
+      options.onEvent?.({ type: "result", jobId: job.jobId, resultId: outcome.resultId });
+    } else if (outcome.kind === "lease-lost") {
+      options.onEvent?.({ type: "lease_lost", jobId: job.jobId });
+    }
+  }
+}
