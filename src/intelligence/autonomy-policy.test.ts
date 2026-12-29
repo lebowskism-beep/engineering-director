@@ -59,6 +59,20 @@ describe("autonomy authorization policy", () => {
     }, deploymentGrant)).toEqual({ allowed: true, basis: "separate_approval" });
   });
 
+
+  it.each(["publish_branch", "create_pull_request", "install_dependencies"] as const)(
+    "requires separate verified approval for %s even when a task grant includes it", (action) => {
+      const actionGrant = { ...grant, actions: [action] as const };
+      expect(evaluateAutonomyAuthorization({
+        action, resourceScope: "workspace-abc", taskId: "task-website-17", now: 1_000,
+      }, actionGrant)).toEqual({ allowed: false, reason: "separate_approval_required" });
+      expect(evaluateAutonomyAuthorization({
+        action, resourceScope: "workspace-abc", taskId: "task-website-17",
+        now: 1_000, separateApprovalVerified: true,
+      }, actionGrant)).toEqual({ allowed: true, basis: "separate_approval" });
+    },
+  );
+
   it("keeps spending, credentials, merges, and deletion independently gated", () => {
     for (const action of ["spend_money", "change_credentials", "merge_pull_request", "delete_data", "persist_project_plan"] as const) {
       expect(evaluateAutonomyAuthorization({
