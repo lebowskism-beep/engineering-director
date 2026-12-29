@@ -292,7 +292,7 @@ describe("local worker job result submission", () => {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toEqual({ kind: "accepted", resultId: "88000000-0000-4000-8000-000000000008" });
     expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[1]?.[0]).toContain("result.result_sha256");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.result_sha256");
   });
 
   it("fails the transaction if a terminal job update cannot follow the recorded attempt", async () => {
