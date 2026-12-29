@@ -4,9 +4,34 @@ BEGIN;
 
 -- The runtime may transition a proposed insight's review fields only. Claim,
 -- evidence, snapshot identity, and author provenance remain immutable.
-REVOKE UPDATE ON app.knowledge_insights FROM ed_runtime;
+REVOKE UPDATE, DELETE ON app.knowledge_snapshots FROM ed_runtime;
+REVOKE UPDATE, DELETE ON app.knowledge_insights FROM ed_runtime;
 GRANT UPDATE (validation, validator_subject, validated_at)
   ON app.knowledge_insights TO ed_runtime;
+
+-- Runtime-created insights must begin as proposals authored by the signed caller.
+CREATE POLICY ed_runtime_knowledge_insight_proposal_boundary
+  ON app.knowledge_insights
+  AS RESTRICTIVE
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(author_subject)
+    AND validation = 'proposed'
+    AND validator_subject IS NULL
+    AND validated_at IS NULL
+  );
+
+-- Snapshot manifests are immutable source evidence. Runtime may create and read
+-- them, but cannot rewrite provenance after insights have been derived.
+CREATE POLICY ed_runtime_knowledge_snapshot_insert_boundary
+  ON app.knowledge_snapshots
+  AS RESTRICTIVE
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(created_by_subject)
+  );
 
 -- A restrictive policy is ANDed with the existing workspace policy. Only a
 -- proposed row can be changed, and promotion must name the signed caller as
@@ -67,8 +92,11 @@ CREATE POLICY ed_runtime_knowledge_insight_review_boundary
 
 DO $assert_knowledge_insight_review_boundary$
 BEGIN
-  IF has_table_privilege('ed_runtime', 'app.knowledge_insights', 'UPDATE') THEN
-    RAISE EXCEPTION 'Runtime must not retain table-wide insight UPDATE permission';
+  IF has_table_privilege('ed_runtime', 'app.knowledge_insights', 'UPDATE')
+     OR has_table_privilege('ed_runtime', 'app.knowledge_insights', 'DELETE')
+     OR has_table_privilege('ed_runtime', 'app.knowledge_snapshots', 'UPDATE')
+     OR has_table_privilege('ed_runtime', 'app.knowledge_snapshots', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime must not rewrite or delete Academy insights or source snapshots';
   END IF;
   IF has_column_privilege('ed_runtime', 'app.knowledge_insights', 'claim', 'UPDATE')
      OR has_column_privilege('ed_runtime', 'app.knowledge_insights', 'evidence', 'UPDATE')
