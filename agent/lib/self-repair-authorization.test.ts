@@ -61,6 +61,20 @@ describe("trusted self-repair authorization", () => {
     })).toThrow(/concrete current user report/);
   });
 
+  it("does not refresh an expired grant for the same reported defect", () => {
+    const input = {
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files" as const,
+    };
+    const grant = requireSelfRepairAuthorization(input);
+    state.value = { ...grant, expiresAt: 0 };
+    expect(() => requireSelfRepairAuthorization(input)).toThrow(/expired/);
+    expect(state.value).toMatchObject({ expiresAt: 0 });
+  });
+
   it("can only revoke its active grant", () => {
     requireSelfRepairAuthorization({
       sessionId: "session-1",
