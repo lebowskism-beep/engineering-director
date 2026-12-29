@@ -1,6 +1,6 @@
 # ADR-0012: Distilled conversational memory and contextual recall
 
-- Status: Proposed architecture; implementation not yet complete
+- Status: Partially implemented; durable capture and workspace recall foundations exist, full distillation/lifecycle integration remains incomplete
 - Date: 2026-12-29
 - Scope: Apprentice conversational memory across user inputs, model contributions, and verified work outcomes
 
@@ -216,12 +216,15 @@ Use tenant/workspace/user composite foreign keys, signed transaction context, fo
 
 ## Current implementation status
 
-Existing building blocks:
+Implemented on the current Apprentice branch:
 - workspace-scoped append-only project memory and retrieval;
-- deterministic lexical ranking;
-- automatic workspace-memory dynamic instruction;
-- recent-user-message extraction for short follow-ups;
-- knowledge snapshots, insight validation, and model-context assembly.
+- deterministic lexical ranking and bounded automatic workspace-memory context;
+- recent-user-message extraction, active-topic reconstruction, and deterministic linguistic cue scaffolding;
+- deterministic provenance policy for proposed conversational memory candidates, including explicit-user authorship, model-claim separation, hypothesis handling, independent-evidence requirements, and credential/sensitivity rejection;
+- an approval-gated `remember_workspace_memory` Eve tool that writes concise user-approved items to the existing authenticated workspace memory store, with source provenance derived from the verified Eve session and stable tool-call ID;
+- agent instructions describing when and how to use deliberate memory capture.
+
+The approval-gated capture tool is not an automatic distiller. It does not capture every message, index full transcripts, persist arbitrary model claims, or support cross-workspace personal memory. The candidate policy is currently a pure validation boundary and is not yet wired to an asynchronous extraction worker.
 
 Still missing:
 - source-linked memory across both speaker roles;
