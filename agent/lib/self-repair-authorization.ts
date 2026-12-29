@@ -105,7 +105,7 @@ export function requireSelfRepairAuthorization(input: {
       existing.targetPath !== input.targetPath
     )
   ) {
-    throw new Error("The reported-defect repair grant is bound to a different actor, session, or workspace.");
+    throw new Error("The reported-defect repair grant is bound to a different actor, session, workspace, or file.");
   }
   if (
     result.allowed &&
