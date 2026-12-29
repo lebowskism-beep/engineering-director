@@ -50,14 +50,15 @@ export async function POST(
   }
   if (
     typeof body !== "object" || body === null || Array.isArray(body) ||
-    Object.keys(body).some((key) => key !== "taskId" && key !== "snapshotId")
+    Object.keys(body).some((key) => key !== "taskId" && key !== "snapshotId" && key !== "executionGrantId")
   ) {
-    return reply({ error: "Only a task ID and committed snapshot ID are accepted." }, 400);
+    return reply({ error: "Only a task ID, committed snapshot ID, and execution grant ID are accepted." }, 400);
   }
   const input = body as Record<string, unknown>;
   if (typeof input.taskId !== "string" || !UUID.test(input.taskId) ||
-      typeof input.snapshotId !== "string" || !UUID.test(input.snapshotId)) {
-    return reply({ error: "Valid task and snapshot identifiers are required." }, 400);
+      typeof input.snapshotId !== "string" || !UUID.test(input.snapshotId) ||
+      typeof input.executionGrantId !== "string" || !UUID.test(input.executionGrantId)) {
+    return reply({ error: "Valid task, snapshot, and execution grant identifiers are required." }, 400);
   }
 
   try {
@@ -76,6 +77,7 @@ export async function POST(
           workspaceId,
           taskId: input.taskId as string,
           snapshotId: input.snapshotId as string,
+          executionGrantId: input.executionGrantId as string,
           actorSubject: identity.userSubject,
         });
       },
@@ -87,7 +89,7 @@ export async function POST(
       return reply({ error: error.message, code: error.code }, error.code === "tenant_selection_required" ? 409 : 403);
     }
     const message = error instanceof Error ? error.message : "";
-    if (message.includes("unavailable or not runnable") || message.includes("exact committed snapshot")) {
+    if (message.includes("unavailable or not runnable") || message.includes("exact committed snapshot") || message.includes("task-specific execution grant") || message.includes("execution grant was already consumed")) {
       return reply({ error: "The task or snapshot is no longer eligible for execution." }, 409);
     }
     return reply({ error: "The local worker job could not be queued." }, 503);
