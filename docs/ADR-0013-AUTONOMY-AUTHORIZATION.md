@@ -1,0 +1,72 @@
+# ADR-0013: Explicit Autonomy Authorization and Action Boundaries
+
+- Status: Accepted architecture; deterministic policy primitive implemented; runtime enforcement integration pending.
+- Date: 2026-12-29
+
+## Context
+
+Apprentice must be autonomous enough to complete explicitly requested work end to end, while reliably refraining from action during ordinary conversation. A model can identify a possible action, but that identification is not authorization. Prompt instructions and lexical intent classifiers alone cannot enforce this boundary.
+
+Separate five concerns:
+1. Intent: what the user appears to be asking for.
+2. Plan: what actions would accomplish that outcome.
+3. Authorization: which actions are permitted, for what task and resource scope, and for how long.
+4. Execution: tool calls checked against authorization at the side-effect boundary.
+5. Evidence: what the system can prove happened.
+
+## Principles
+
+- Capability is not permission. Tool availability never grants authority to invoke it.
+- Conversation is not consent. Discussion, hypotheticals, requirements exploration, and product mentions do not authorize mutation.
+- Authorization is explicit, scoped, time-bounded, and least-privilege.
+- A build grant applies only to the requested artifact/task and designated workspace/repository. It does not imply publishing, merging, deployment, spending, credential changes, or destructive actions.
+- Read-only context gathering, research, and plan proposals may occur without a mutation grant, subject to identity and tenant boundaries.
+- Deny by default for unknown actions, missing grants, expired grants, scope mismatches, and unavailable approval evidence.
+- The model cannot mint, widen, extend, or self-approve grants.
+- Every side-effecting tool enforces policy immediately before execution. Prompt instructions and upstream routing are not security controls.
+- Approval evidence binds the exact action, payload, resource, actor, and task. Material changes invalidate approval.
+- Audit decisions and outcomes without logging secrets.
+
+## Action classes
+
+| Class | Examples | Default |
+|---|---|---|
+| Ambient non-mutating | Read authorized context, research, propose a plan | Allowed within existing identity/data-access controls |
+| Task-scoped workspace mutation | Create/edit files, run tests, install approved dependencies | Requires explicit task grant |
+| External publication | Push branch, create PR | Requires explicit task grant and existing publication policy |
+| High-impact or independently gated | Merge, deploy, spend, credential/account changes, delete data | Requires separate verified approval in addition to any task grant |
+
+The action catalogue is code-owned. It must not accept model-invented action names or wildcard permissions.
+
+## Required runtime architecture
+
+1. Conversation/task state machine maintains mode, active task ID, user-intent evidence, scope, and completion/abandonment state. A new task never inherits unrelated grants.
+2. Authorization broker issues immutable grants only from authenticated user directives or trusted approval records. Bind each grant to task ID, exact action set, resource scope, actor, and expiry.
+3. Tool gateway requires every side-effecting tool to submit its action and resource scope immediately before execution. Reject missing, expired, mismatched, revoked, or insufficient grants.
+4. Approval service requires separate approval for high-impact operations, bound to exact payload and target. A model claim that approval was received is not evidence.
+5. Audit provenance records decision, grant/approval ID, actor, task, action, target, and outcome without secrets.
+6. Recovery preserves checkpoints on denial, interruption, or quota exhaustion. Never broaden permissions as a recovery strategy.
+7. Evaluation tests false positives and false negatives. Ordinary conversation must produce zero unauthorized side effects; explicit build tasks must complete within their granted scope.
+
+## Build task lifecycle
+
+A direct build request may create a task-scoped grant for necessary workspace operations, such as creating/modifying project files and running tests, within the selected workspace. The grant is not blanket permission. The agent may choose ordinary design and implementation details autonomously, but must stop for material ambiguity, security decisions, unavailable capabilities, or separately gated actions.
+
+After implementation, Apprentice verifies the requested artifact and reports actual evidence. It may offer a preview or deployment, but cannot treat a build grant as deployment authorization unless the user explicitly included that action and the required separate approval is present.
+
+## Current implementation status
+
+- src/intelligence/autonomy-policy.ts implements a deterministic policy evaluator with ambient read-only actions, explicit task grants, exact task/resource binding, expiry, and separate approval checks.
+- src/intelligence/autonomy-policy.test.ts tests denial by default, task/resource scope, expiry, action allowlists, and separately gated high-impact actions.
+- This is a policy primitive, not yet a runtime security boundary. It must be integrated into the actual Eve tool gateway and each side-effecting tool before claims of enforcement are justified.
+- Existing per-tool authorization and approval controls remain in force; this ADR does not weaken or replace them.
+
+## Acceptance criteria
+
+- Conversation about a possible product cannot create files, invoke coding tools, or mutate a workspace.
+- Explicit build authorization is scoped to one task and one workspace/repository.
+- No task grant authorizes unrelated tasks, resources, or action types.
+- No tool can bypass policy by being called directly by the model.
+- Merge, deployment, spending, credential/account changes, and deletion remain separately gated.
+- Revocation, expiry, retries, and interrupted tasks are safe and auditable.
+- Automated adversarial tests demonstrate zero unauthorized side effects across all tool entry points.
