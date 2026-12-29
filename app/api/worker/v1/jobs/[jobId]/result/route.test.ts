@@ -8,17 +8,17 @@ const mocks = vi.hoisted(() => ({
   safeParse: vi.fn(),
 }));
 
-vi.mock("../../../../../../src/sandbox/local-worker-http-auth.js", () => ({
+vi.mock("../../../../../../../src/sandbox/local-worker-http-auth.js", () => ({
   authenticateSignedLocalWorkerRequest: mocks.authenticateSignedLocalWorkerRequest,
   WorkerRequestRejectedError: mocks.WorkerRequestRejectedError,
 }));
-vi.mock("../../../../../../src/db/transaction.js", () => ({
+vi.mock("../../../../../../../src/db/transaction.js", () => ({
   withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
-vi.mock("../../../../../../src/db/local-worker-jobs.js", () => ({
+vi.mock("../../../../../../../src/db/local-worker-jobs.js", () => ({
   submitLocalWorkerJobResult: mocks.submitLocalWorkerJobResult,
 }));
-vi.mock("../../../../../../src/sandbox/local-worker-protocol.js", () => ({
+vi.mock("../../../../../../../src/sandbox/local-worker-protocol.js", () => ({
   LocalWorkerResultSchema: { safeParse: mocks.safeParse },
 }));
 
