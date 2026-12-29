@@ -160,3 +160,91 @@ describe("local worker job lease renewal", () => {
       .rejects.toThrow("matching worker attempt lease could not be renewed");
   });
 });
+
+
+describe("local worker job result submission", () => {
+  const workerResult = {
+    protocolVersion: 1 as const,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    workerId,
+    fencingToken: "9007199254740993",
+    capability: "node_builtin_tests" as const,
+    status: "passed" as const,
+    exitCode: 0,
+    snapshotSha256: "c".repeat(64),
+    durationMs: 1500,
+    runtimeId: "oci:sha256:runtime",
+    stdout: "tests passed",
+    stderr: "",
+    artifacts: [],
+  };
+
+  it("records immutable result evidence before completing the attempt and job", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toMatchObject({ kind: "accepted" });
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(query.mock.calls[1]?.[1]?.[4]).toBe("9007199254740993");
+    expect(query.mock.calls[2]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("9007199254740993");
+    expect(query.mock.calls[3]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[4]?.[0]).not.toContain("lease_started_at = NULL");
+  });
+
+  it("allows an already leased attempt to report while its worker is paused", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toMatchObject({ kind: "accepted" });
+  });
+
+  it("rejects a revoked worker before looking up the lease", async () => {
+    const { client, query } = clientWith([{
+      rows: [{ status: "revoked", workspaceStatus: "active" }],
+      rowCount: 1,
+    }]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a stale fencing token or mismatched snapshot", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails the transaction if a terminal job update cannot follow the recorded attempt", async () => {
+    const { client } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).rejects.toThrow("matching worker job could not be completed");
+  });
+});
