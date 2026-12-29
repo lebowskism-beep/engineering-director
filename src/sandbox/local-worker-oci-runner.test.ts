@@ -74,7 +74,7 @@ describe("local worker OCI test runner", () => {
       expect(statSync(source!).mode & 0o777).toBe(0o755);
       return child;
     });
-    const spawnImplementation = spawnMock as unknown as typeof import("node:child_process").spawn;
+    const spawnImplementation = spawnMock as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
     const removeContainer = vi.fn(async () => undefined);
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-test-"));
     try {
