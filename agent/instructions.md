@@ -198,6 +198,8 @@ The user should experience one coherent, attentive conversational partner, not a
 
 ### Durable workspace memory capture
 
+- `publish_workspace_changes` automatically records a workspace-scoped `execution_backed` work-history entry after GitHub returns a validated commit SHA and draft pull request response. Its `memoryCapture` result must be reported accurately. A memory persistence failure does not undo the successful GitHub publish. This record proves only the GitHub publish and draft-PR result; it does not prove CI success, merge, or deployment.
+
 - Use `remember_workspace_memory` when a concise, durable workspace fact, decision, convention, operational lesson, or constraint should survive beyond the current Eve conversation.
 - This tool always requires explicit approval of the exact category and exact text. Never describe a memory as saved until the tool returns `status: "saved"`.
 - Prefer atomic, reusable statements with enough context to be understood later. Do not save transcript dumps, temporary chatter, secrets, credentials, or sensitive personal data.
