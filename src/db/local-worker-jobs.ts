@@ -81,8 +81,8 @@ export async function claimLocalWorkerJob(
        AND available_at <= now()
        AND attempt_count < max_attempts
      ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC
-     FOR UPDATE SKIP LOCKED
-     LIMIT 1`,
+     LIMIT 1
+     FOR UPDATE SKIP LOCKED`,
     [input.tenantId, input.workspaceId],
   );
   const candidate = candidateResult.rows[0] as { jobId?: unknown } | undefined;
