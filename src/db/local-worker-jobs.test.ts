@@ -301,3 +301,53 @@ describe("leased worker snapshot access", () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+
+describe("local worker snapshot transfer authorization", () => {
+  const identity = {
+    workerId,
+    tenantId,
+    workspaceId,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+  };
+
+  it("grants only the exact snapshot bound to the live attempt", async () => {
+    const { client, query } = clientWith([{
+      rows: [{
+        snapshotId: "aa000000-0000-4000-8000-00000000000a",
+        snapshotSha256: "c".repeat(64),
+        snapshotBytes: 128,
+        snapshotFiles: 2,
+      }],
+      rowCount: 1,
+    }]);
+    const { getLocalWorkerJobSnapshotGrant } = await import("./local-worker-jobs.js");
+    await expect(getLocalWorkerJobSnapshotGrant(client, identity)).resolves.toEqual({
+      kind: "authorized",
+      snapshotId: "aa000000-0000-4000-8000-00000000000a",
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: 128,
+      snapshotFiles: 2,
+    });
+    expect(query).toHaveBeenCalledOnce();
+    expect(query.mock.calls[0]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
+    expect(query.mock.calls[0]?.[0]).toContain("job.lease_expires_at > now()");
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF worker, workspace, job, attempt");
+  });
+
+  it("rejects stale attempts without disclosing a snapshot ID", async () => {
+    const { client } = clientWith([{ rows: [], rowCount: 0 }]);
+    const { getLocalWorkerJobSnapshotGrant } = await import("./local-worker-jobs.js");
+    await expect(getLocalWorkerJobSnapshotGrant(client, identity)).resolves.toEqual({ kind: "stale" });
+  });
+
+  it("rejects malformed transfer identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    const { getLocalWorkerJobSnapshotGrant } = await import("./local-worker-jobs.js");
+    await expect(getLocalWorkerJobSnapshotGrant(client, { ...identity, fencingToken: "0" }))
+      .rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
