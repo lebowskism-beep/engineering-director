@@ -36,6 +36,77 @@ BEGIN
 END;
 $assert_registry_rls$;
 
+-- Seed one paired worker under the non-login table owner and prove that
+-- nonce and request identifiers are each single-use within that worker.
+SET ROLE ed_table_owner;
+INSERT INTO app.tenants (id, name)
+VALUES ('11000000-0000-4000-8000-000000000001', 'Worker registry test');
+INSERT INTO app.tenant_memberships (tenant_id, user_subject, role, status)
+VALUES ('11000000-0000-4000-8000-000000000001', 'worker-registry-test-user', 'owner', 'active');
+INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
+VALUES (
+  '22000000-0000-4000-8000-000000000002',
+  '11000000-0000-4000-8000-000000000001',
+  'worker-registry-test-user',
+  'https://github.com/example/worker-registry-test'
+);
+INSERT INTO app.local_workers (
+  id, tenant_id, workspace_id, paired_by_subject, label, key_id, public_key_pem
+) VALUES (
+  '33000000-0000-4000-8000-000000000003',
+  '11000000-0000-4000-8000-000000000001',
+  '22000000-0000-4000-8000-000000000002',
+  'worker-registry-test-user',
+  'CI worker',
+  'ci-worker-key',
+  '-----BEGIN PUBLIC KEY-----' || repeat('A', 100) || '-----END PUBLIC KEY-----'
+);
+INSERT INTO app.local_worker_request_nonces (
+  tenant_id, workspace_id, worker_id, nonce, request_id, expires_at
+) VALUES (
+  '11000000-0000-4000-8000-000000000001',
+  '22000000-0000-4000-8000-000000000002',
+  '33000000-0000-4000-8000-000000000003',
+  'A123456789012345678901',
+  '44000000-0000-4000-8000-000000000004',
+  now() + interval '3 minutes'
+);
+DO $assert_nonce_single_use$
+DECLARE inserted_rows integer;
+BEGIN
+  INSERT INTO app.local_worker_request_nonces (
+    tenant_id, workspace_id, worker_id, nonce, request_id, expires_at
+  ) VALUES (
+    '11000000-0000-4000-8000-000000000001',
+    '22000000-0000-4000-8000-000000000002',
+    '33000000-0000-4000-8000-000000000003',
+    'A123456789012345678901',
+    '55000000-0000-4000-8000-000000000005',
+    now() + interval '3 minutes'
+  ) ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS inserted_rows = ROW_COUNT;
+  IF inserted_rows <> 0 THEN
+    RAISE EXCEPTION 'a consumed worker nonce was accepted twice';
+  END IF;
+
+  INSERT INTO app.local_worker_request_nonces (
+    tenant_id, workspace_id, worker_id, nonce, request_id, expires_at
+  ) VALUES (
+    '11000000-0000-4000-8000-000000000001',
+    '22000000-0000-4000-8000-000000000002',
+    '33000000-0000-4000-8000-000000000003',
+    'B123456789012345678901',
+    '44000000-0000-4000-8000-000000000004',
+    now() + interval '3 minutes'
+  ) ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS inserted_rows = ROW_COUNT;
+  IF inserted_rows <> 0 THEN
+    RAISE EXCEPTION 'a consumed worker request identifier was accepted twice';
+  END IF;
+END;
+$assert_nonce_single_use$;
+RESET ROLE;
+
 -- Invalid capabilities and malformed key metadata must be rejected by the DB,
 -- even if an application route accidentally omits a validation step.
 DO $assert_worker_constraints$
