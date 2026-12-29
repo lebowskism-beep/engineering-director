@@ -191,7 +191,7 @@ export async function runLocalWorkerNodeTests(
     }
 
     const spawnImplementation = dependencies.spawnImplementation ?? spawn;
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       NODE_ENV: "production",
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       DOCKER_HOST: "unix:///var/run/docker.sock",
