@@ -48,10 +48,12 @@ BEGIN
   );
 
   INSERT INTO app.local_worker_execution_grants (
-    id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+    id, tenant_id, workspace_id, orchestration_id, task_id,
+    snapshot_id, snapshot_sha256, workspace_revision, capability,
     task_digest, granted_by_subject, expires_at
   ) VALUES (
-    grant_id, tenant_id, workspace_id, orchestration_id, task_id, 'node_builtin_tests',
+    grant_id, tenant_id, workspace_id, orchestration_id, task_id,
+    'aa000000-0000-4000-8000-00000000000a', repeat('2', 64), 0, 'node_builtin_tests',
     digest, actor, now() + interval '10 minutes'
   );
 
@@ -75,6 +77,13 @@ BEGIN
     UPDATE app.local_worker_execution_grants SET task_digest = repeat('b', 64)
     WHERE id = grant_id;
     RAISE EXCEPTION 'execution grant provenance mutation unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE app.local_worker_execution_grants SET snapshot_sha256 = repeat('4', 64)
+    WHERE id = grant_id;
+    RAISE EXCEPTION 'execution grant snapshot mutation unexpectedly succeeded';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
