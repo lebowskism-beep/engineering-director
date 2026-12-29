@@ -64,7 +64,7 @@ describe("paired local worker HTTP client", () => {
   });
 
   it("signs a claim with the exact transmitted body and route", async () => {
-    let keys: ReturnType<typeof generateKeyPairSync>;
+    const keys = generateKeyPairSync("ed25519");
     const fetchImplementation = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const signed = signedRequest(input, init);
       expect(verifyWorkerRequest(signed, { publicKey: keys.publicKey, now: signed.timestamp })).toBe(true);
@@ -72,9 +72,13 @@ describe("paired local worker HTTP client", () => {
       expect(signed.body.toString("utf8")).toBe("{}");
       return Response.json({ job });
     }) as typeof fetch;
-    const setupResult = setup(fetchImplementation);
-    keys = setupResult.keys;
-    await expect(setupResult.client.claim()).resolves.toMatchObject({ jobId, attemptId, capability: "node_builtin_tests" });
+    const client = new LocalWorkerHttpClient({
+      baseUrl: "https://apprentice.example",
+      identity: { workerId, keyId: "worker-key-1", privateKey: keys.privateKey },
+      fetchImplementation,
+      now: () => 1_800_000_000_000,
+    });
+    await expect(client.claim()).resolves.toMatchObject({ jobId, attemptId, capability: "node_builtin_tests" });
   });
 
   it("verifies snapshot bytes and digest before returning them", async () => {
@@ -84,7 +88,9 @@ describe("paired local worker HTTP client", () => {
       headers: {
         "Content-Type": "application/gzip",
         "Content-Length": String(archive.byteLength),
-        "X-Apprentice-Snapshot-SHA256": snapshotSha256,
+        "X-Apprentice-Snapshot-SHA256": digest,
+        "X-Apprentice-Snapshot-Id": job.snapshotId,
+        "X-Apprentice-Snapshot-Revision": String(job.workspaceRevision),
       },
     })) as typeof fetch;
     const { client } = setup(fetchImplementation);
