@@ -126,7 +126,7 @@ export async function grantLocalWorkerTaskExecution(
   );
   const insertedGrant = inserted.rows[0] as { grantId?: unknown; expiresAt?: unknown } | undefined;
   const expiresAt = Number(insertedGrant?.expiresAt);
-  if (inserted.rowCount !== 1 || insertedGrant?.grantId !== grantId || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+  if (inserted.rowCount !== 1 || insertedGrant?.grantId !== grantId || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) {
     throw new Error("The task execution grant could not be durably recorded.");
   }
   await client.query(
