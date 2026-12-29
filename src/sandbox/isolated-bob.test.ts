@@ -14,6 +14,7 @@ function glbFixture(): Buffer {
     asset: { version: "2.0" },
     meshes: [{ primitives: [] }],
     nodes: [{ mesh: 0 }],
+    buffers: [{ byteLength: 4 }],
     scenes: [{ nodes: [0] }],
     scene: 0,
   }));
