@@ -21,6 +21,7 @@ describe("local worker job claim", () => {
   it("locks the active worker, claims one queued job with SKIP LOCKED and records a fenced attempt", async () => {
     const { client, query } = clientWith([
       { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
       { rows: [{ jobId }], rowCount: 1 },
       {
         rows: [{
@@ -56,12 +57,14 @@ describe("local worker job claim", () => {
         maxRuntimeMs: 60_000,
       },
     });
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(5);
     expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE");
-    expect(query.mock.calls[1]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
-    expect(query.mock.calls[2]?.[0]).toContain("fencing_token = fencing_token + 1");
-    expect(query.mock.calls[2]?.[0]).toContain("lease_expires_at = now()");
-    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_job_attempts");
+    expect(query.mock.calls[1]?.[0]).toContain("SELECT");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.status = 'leased'");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(query.mock.calls[3]?.[0]).toContain("fencing_token = fencing_token + 1");
+    expect(query.mock.calls[3]?.[0]).toContain("lease_expires_at = now()");
+    expect(query.mock.calls[4]?.[0]).toContain("INSERT INTO app.local_worker_job_attempts");
   });
 
   it("does not claim work for a paused, revoked or incapable worker", async () => {
@@ -78,10 +81,11 @@ describe("local worker job claim", () => {
     const { client, query } = clientWith([
       { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
       { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
     ]);
     await expect(claimLocalWorkerJob(client, { workerId, tenantId, workspaceId }))
       .resolves.toEqual({ kind: "no-job" });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("rejects malformed worker scope before database access", async () => {
