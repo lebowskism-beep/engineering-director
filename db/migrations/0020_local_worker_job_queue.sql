@@ -31,7 +31,7 @@ CREATE TABLE app.local_worker_jobs (
   priority integer NOT NULL DEFAULT 0 CHECK (priority BETWEEN -100 AND 100),
   attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
   max_attempts integer NOT NULL DEFAULT 2 CHECK (max_attempts BETWEEN 1 AND 10),
-  max_runtime_ms integer NOT NULL CHECK (max_runtime_ms BETWEEN 1000 AND 60000),
+  max_runtime_ms integer NOT NULL CHECK (max_runtime_ms BETWEEN 5000 AND 60000),
   fencing_token bigint NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
   lease_worker_id uuid,
   lease_started_at timestamptz,
