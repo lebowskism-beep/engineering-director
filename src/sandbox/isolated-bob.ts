@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ExecutionProvider, ExecutionSandbox, ExecutionSandboxOptions } from "./execution-provider.js";
+import type { ExecutionSandbox, ExecutionSandboxOptions } from "./execution-provider.js";
 
 export const BOB_VERSION = "1.3.3";
 export const BOB_SOURCE_COMMIT = "7534cf796d80b7f8e25a39d527825c07d521bb35";
@@ -56,12 +56,6 @@ export interface BobModelReport {
     height: number;
   };
   script: string;
-}
-
-export interface BobCommandResult {
-  exitCode: number;
-  stdout(): Promise<string>;
-  stderr(): Promise<string>;
 }
 
 export interface BobSandbox extends Pick<
