@@ -52,6 +52,70 @@ function access(role = "member") {
 }
 
 describe("durable orchestration store", () => {
+  it("lists bounded project summaries for an active viewer within the authenticated workspace", async () => {
+    const summary = {
+      id: orchestrationId, tenantId, workspaceId,
+      projectName: "Dashboard", objective: "Deliver the control center",
+      status: "running", taskCounts: { queued: 2, running: 1 },
+      createdAt: "2026-12-29T10:00:00.000Z",
+      updatedAt: "2026-12-29T10:05:00.000Z",
+      startedAt: "2026-12-29T10:01:00.000Z", completedAt: null,
+    };
+    const harness = createHarness([access("viewer"), { rows: [summary], rowCount: 1 }]);
+    await expect(harness.store.listProjectRuns({
+      tenantId, workspaceId, userSubject, limit: 10,
+    })).resolves.toEqual([{
+      id: orchestrationId, projectName: "Dashboard",
+      objective: "Deliver the control center", status: "running",
+      taskCounts: { queued: 2, running: 1 },
+      createdAt: summary.createdAt, updatedAt: summary.updatedAt,
+      startedAt: summary.startedAt, completedAt: null,
+    }]);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("project_name IS NOT NULL");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("ORDER BY orchestration.updated_at DESC");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("LIMIT $3");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR SHARE OF orchestration");
+    expect(harness.query.mock.calls[1]?.[1]).toEqual([tenantId, workspaceId, 10]);
+  });
+
+  it("returns an empty project list and rejects inactive memberships", async () => {
+    const empty = createHarness([access("viewer"), { rows: [], rowCount: 0 }]);
+    await expect(empty.store.listProjectRuns({
+      tenantId, workspaceId, userSubject, limit: 5,
+    })).resolves.toEqual([]);
+    const denied = createHarness([{ rows: [], rowCount: 0 }]);
+    await expect(denied.store.listProjectRuns({
+      tenantId, workspaceId, userSubject, limit: 5,
+    })).rejects.toThrow("active workspace membership");
+    expect(denied.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects invalid project-list limits before database access", async () => {
+    for (const limit of [0, 21, 1.5, Number.NaN]) {
+      const harness = createHarness([]);
+      await expect(harness.store.listProjectRuns({
+        tenantId, workspaceId, userSubject, limit,
+      })).rejects.toThrow("limit must be an integer between 1 and 20");
+      expect(harness.query).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects cross-workspace or malformed rows returned by the project list query", async () => {
+    const harness = createHarness([
+      access("viewer"),
+      { rows: [{
+        id: orchestrationId, tenantId,
+        workspaceId: "90000000-0000-4000-8000-000000000009",
+        projectName: "Out of scope", objective: "No", status: "running",
+        taskCounts: {}, createdAt: "2026-12-29T10:00:00.000Z",
+        updatedAt: "2026-12-29T10:00:00.000Z",
+      }] },
+    ]);
+    await expect(harness.store.listProjectRuns({
+      tenantId, workspaceId, userSubject, limit: 10,
+    })).rejects.toThrow("invalid durable record");
+  });
+
   it("retrieves a project run and task counts for an active viewer without granting write access", async () => {
     const record = {
       id: orchestrationId, tenantId, workspaceId,

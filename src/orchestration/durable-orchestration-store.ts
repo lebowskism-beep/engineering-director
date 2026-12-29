@@ -97,6 +97,25 @@ export interface GetProjectRunInput {
   userSubject: string;
 }
 
+export interface ListProjectRunsInput {
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  limit: number;
+}
+
+export interface ProjectRunSummary {
+  id: string;
+  projectName: string;
+  objective: string;
+  status: string;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
 export interface ProjectRunRecord {
   id: string;
   tenantId: string;
@@ -128,6 +147,7 @@ export interface DurableOrchestrationStore {
   /** Creates a run or returns the existing run for an identical idempotency key and payload. */
   create(input: CreateOrchestrationInput): Promise<CreateOrchestrationResult>;
   getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
+  listProjectRuns(input: ListProjectRunsInput): Promise<ProjectRunSummary[]>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -322,6 +342,88 @@ export function createDurableOrchestrationStore(
   withTransaction: OrchestrationTransactionRunner,
 ): DurableOrchestrationStore {
   return {
+    async listProjectRuns(input): Promise<ProjectRunSummary[]> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20) {
+        throw new Error("Project-run list limit must be an integer between 1 and 20.");
+      }
+      return withTransaction(async (client) => {
+        const access = await findWorkspaceAccess(
+          client, input.tenantId, input.workspaceId, input.userSubject,
+        );
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required to read project runs.");
+        }
+        const result = await client.query(
+          `SELECT
+             orchestration.id::text AS id,
+             orchestration.tenant_id::text AS "tenantId",
+             orchestration.workspace_id::text AS "workspaceId",
+             orchestration.project_name AS "projectName",
+             orchestration.objective,
+             orchestration.status,
+             orchestration.created_at::text AS "createdAt",
+             orchestration.updated_at::text AS "updatedAt",
+             orchestration.started_at::text AS "startedAt",
+             orchestration.completed_at::text AS "completedAt",
+             COALESCE((
+               SELECT jsonb_object_agg(counts.status, counts.total)
+               FROM (
+                 SELECT task.status, count(*)::integer AS total
+                 FROM app.agent_tasks AS task
+                 WHERE task.tenant_id = orchestration.tenant_id
+                   AND task.workspace_id = orchestration.workspace_id
+                   AND task.orchestration_id = orchestration.id
+                 GROUP BY task.status
+               ) AS counts
+             ), '{}'::jsonb) AS "taskCounts"
+           FROM app.agent_orchestrations AS orchestration
+           WHERE orchestration.tenant_id = $1::uuid
+             AND orchestration.workspace_id = $2::uuid
+             AND orchestration.project_name IS NOT NULL
+           ORDER BY orchestration.updated_at DESC, orchestration.id ASC
+           LIMIT $3
+           FOR SHARE OF orchestration`,
+          [input.tenantId, input.workspaceId, input.limit],
+        );
+        return result.rows.map((value) => {
+          const row = value as Record<string, unknown>;
+          if (
+            typeof row.id !== "string" || !isValidTenantId(row.id) ||
+            row.tenantId !== input.tenantId ||
+            row.workspaceId !== input.workspaceId ||
+            typeof row.projectName !== "string" ||
+            typeof row.objective !== "string" ||
+            typeof row.status !== "string" ||
+            typeof row.createdAt !== "string" ||
+            typeof row.updatedAt !== "string" ||
+            !row.taskCounts || typeof row.taskCounts !== "object" ||
+            Array.isArray(row.taskCounts)
+          ) {
+            throw new Error("Project-run listing returned an invalid durable record.");
+          }
+          const taskCounts: Record<string, number> = {};
+          for (const [status, count] of Object.entries(row.taskCounts as Record<string, unknown>)) {
+            if (!Number.isInteger(count) || (count as number) < 0) {
+              throw new Error("Project-run task counts are invalid.");
+            }
+            taskCounts[status] = count as number;
+          }
+          return {
+            id: row.id,
+            projectName: row.projectName,
+            objective: row.objective,
+            status: row.status,
+            taskCounts,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            startedAt: typeof row.startedAt === "string" ? row.startedAt : null,
+            completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+          };
+        });
+      });
+    },
+
     async getProjectRun(input): Promise<ProjectRunRecord | null> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.orchestrationId)) {
