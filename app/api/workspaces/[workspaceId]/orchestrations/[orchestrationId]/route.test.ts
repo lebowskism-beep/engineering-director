@@ -54,13 +54,15 @@ describe("GET durable project run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.query.mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 }).mockResolvedValueOnce({ rows: [{"id":"d4000000-0000-4000-8000-000000000004","eventType":"orchestration.status_changed","actorKind":"system","fromStatus":"queued","toStatus":"running","summary":"Project run started","occurredAt":"2026-12-29T10:01:00.000Z"}], rowCount: 1 });
+    mocks.query.mockReset();
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
       work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
     );
   });
 
   it("returns the persisted brief, plan, acceptance criteria and live task counts to a viewer", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{"id":"d4000000-0000-4000-8000-000000000004","eventType":"orchestration.status_changed","actorKind":"system","fromStatus":"queued","toStatus":"running","summary":"Project run started","occurredAt":"2026-12-29T10:01:00.000Z"}], rowCount: 1 });
     const response = await GET(makeRequest(), context);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");

@@ -129,7 +129,7 @@ export async function GET(
         const item=event as Record<string,unknown>;
         if(typeof item.id!=="string" || !["orchestration.created","orchestration.status_changed"].includes(String(item.eventType))
           || item.actorKind!=="system" || typeof item.toStatus!=="string" || typeof item.summary!=="string"
-          || item.summary.length<1 || item.summary.length>240 || typeof item.occurredAt!=="string"
+          || item.summary.length<1 || item.summary.length>240 || typeof item.occurredAt!=="string" || !Number.isFinite(Date.parse(item.occurredAt))
           || (item.fromStatus!==null && typeof item.fromStatus!=="string")) throw new Error("Project-run activity returned an invalid event.");
         return {id:item.id,eventType:item.eventType,actorKind:item.actorKind,
           fromStatus:typeof item.fromStatus==="string"?item.fromStatus:null,toStatus:item.toStatus,summary:item.summary,occurredAt:item.occurredAt};
