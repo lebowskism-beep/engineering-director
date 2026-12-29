@@ -55,7 +55,7 @@ function isAllowedRepairPath(path: string): boolean {
   // Block conventional secret-bearing filenames even when placed inside an
   // otherwise approved source directory. Keep this basename-specific so
   // ordinary references such as secret.test.ts remain editable.
-  if (/^(?:credentials?|secrets?|private[-_.]?key|service[-_.]?account)(?:\\.[^.]+)*$/.test(base)) {
+  if (/^(?:credentials?|secrets?|private[-_.]?key|service[-_.]?account)(?:\.[^.]+)*$/.test(base)) {
     return false;
   }
   if (
