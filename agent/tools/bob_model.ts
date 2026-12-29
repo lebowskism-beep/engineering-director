@@ -6,7 +6,7 @@ import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
 
 export default defineTool({
-  description: "Create a procedural 3D model with Bob, validate its mesh diagnostics, render a preview, and return the editable Bob script plus GLB and PNG artifacts. Use for 3D objects, product models, props, architecture, game assets, and printable geometry. Bob scripts run in a fresh one-vCPU, 2-GB Firecracker microVM with network denied, no credentials, a 100-KB script limit, and a 120-second session cap. This tool uses only the connected Vercel Hobby team's included sandbox allowance; if the free quota is exhausted, Vercel pauses creation rather than charging overage. Print-ready requests should set requireWatertight=true. This is procedural modeling, not freeform sculpting.",
+  description: "Create a procedural 3D model with Bob, validate its mesh diagnostics, render a preview, and return the editable Bob script plus GLB and PNG artifacts. This capability is currently disabled because its implementation uses hosted Vercel sandbox execution, which is prohibited by Apprentice's zero-spend policy. It must be migrated to the paired local-worker runtime before use. Print-ready requests should set requireWatertight=true. This is procedural modeling, not freeform sculpting.",
   inputSchema: z.object({
     repository: z.string().min(1).max(300),
     script: z.string().min(1).max(100_000),
