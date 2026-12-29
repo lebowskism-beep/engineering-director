@@ -324,6 +324,6 @@ describe("paired local worker registry migration contract", () => {
   it("records the additive migration transactionally", () => {
     expect(pairedLocalWorkerRegistryMigration).toContain("VALUES ('0018_paired_local_worker_registry')");
     expect(pairedLocalWorkerRegistryMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
-    expect(pairedLocalWorkerRegistryMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+    expect(pairedLocalWorkerRegistryMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 });
