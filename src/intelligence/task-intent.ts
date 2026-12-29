@@ -35,7 +35,11 @@ const EXPLICIT_BUILD_DIRECTIVE =
 const EXPLICIT_BUILD_POLITE_REQUEST =
   /^(?:(?:please|kindly)\s+)?(?:can|could|would|will)\s+you\s+(?:(?:please|kindly)\s+)?(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
 const EXPLICIT_BUILD_COMMITMENT =
-  /^(?:let(?:'|’)s|i want you to|i need you to)\s+(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
+  /^(?:let(?:'|’)s|i want you to|i need you to|i(?:'|’)d like you to|i would like you to)\s+(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
+const EXPLICIT_BUILD_GO_AHEAD =
+  /^(?:please\s+)?go ahead and\s+(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
+const EXPLICIT_BUILD_TRANSFORMATION =
+  /^(?:let(?:'|’)s|let us)\s+(?:turn|transform|convert)\s+(?:this|that|it|the idea|that idea|this idea)\s+into\s+(?:a|an)\b/i;
 
 export function classifyTaskIntent(message: string): TaskIntent {
   const text = message.trim();
@@ -60,7 +64,9 @@ export function classifyTaskIntent(message: string): TaskIntent {
   const explicitBuild =
     EXPLICIT_BUILD_DIRECTIVE.test(text) ||
     EXPLICIT_BUILD_POLITE_REQUEST.test(text) ||
-    EXPLICIT_BUILD_COMMITMENT.test(text);
+    EXPLICIT_BUILD_COMMITMENT.test(text) ||
+    EXPLICIT_BUILD_GO_AHEAD.test(text) ||
+    EXPLICIT_BUILD_TRANSFORMATION.test(text);
 
   if (explicitBuild) {
     return {
