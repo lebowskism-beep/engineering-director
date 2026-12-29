@@ -50,6 +50,9 @@ CREATE TABLE app.model_knowledge_publication_revocations (
 CREATE INDEX model_knowledge_publication_revocations_lookup_idx
   ON app.model_knowledge_publication_revocations (tenant_id, workspace_id, publication_id);
 
+RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
+
 ALTER TABLE app.model_knowledge_publications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.model_knowledge_publications FORCE ROW LEVEL SECURITY;
 CREATE POLICY ed_table_owner_all ON app.model_knowledge_publications
@@ -108,9 +111,6 @@ REVOKE ALL ON app.model_knowledge_publication_revocations FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publications TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publication_revocations TO ed_runtime;
-
-RESET ROLE;
-REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
 
 DO $assert_model_knowledge_publication_boundary$
 BEGIN
