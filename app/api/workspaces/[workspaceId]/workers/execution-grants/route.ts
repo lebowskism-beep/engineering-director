@@ -11,7 +11,7 @@ function reply(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 function sameOriginOrNativeBearer(request: Request): boolean {
-  if (/^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
