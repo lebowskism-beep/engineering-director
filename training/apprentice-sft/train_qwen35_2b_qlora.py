@@ -83,7 +83,7 @@ def main() -> int:
         raise SystemExit("Need at least 2 training examples and 1 validation example.")
 
     import torch
-    from transformers import AutoProcessor, AutoModelForMultimodalLM, BitsAndBytesConfig, Trainer, TrainingArguments
+    from transformers import AutoProcessor, Qwen3_5ForConditionalGeneration, BitsAndBytesConfig, Trainer, TrainingArguments
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 
     if not torch.cuda.is_available():
@@ -106,7 +106,7 @@ def main() -> int:
         bnb_4bit_use_double_quant=True,
         bnb_4bit_compute_dtype=torch.bfloat16,
     )
-    model = AutoModelForMultimodalLM.from_pretrained(
+    model = Qwen3_5ForConditionalGeneration.from_pretrained(
         MODEL_ID,
         revision=MODEL_REVISION,
         quantization_config=quantization,
