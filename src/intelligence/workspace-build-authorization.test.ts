@@ -163,6 +163,19 @@ describe("workspace build authorization", () => {
     expect(result.grant?.requestSummary).toBe("Build a mobile app");
   });
 
+
+  it("assigns a new task identity when the same request is made in a later user turn", () => {
+    const first = resolve("Build me a website", {
+      userMessageHistory: ["Build me a website"],
+    });
+    const second = resolve("Build me a website", {
+      userMessageHistory: ["Build me a website", "The first site is complete", "Build me a website"],
+    });
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(true);
+    expect(second.grant?.taskId).not.toBe(first.grant?.taskId);
+  });
+
   it("does not authorize actions outside the build grant", () => {
     const result = resolve("Build me a website", { action: "publish_branch" });
     expect(result.allowed).toBe(false);
