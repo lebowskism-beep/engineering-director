@@ -4,14 +4,17 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from train_qwen35_2b_qlora import load_rows
+from train_qwen35_2b_qlora import assistant_training_template, load_rows
 
 
 class AssistantMaskTests(unittest.TestCase):
+    TEMPLATE = '{%- elif message.role == "assistant" %}assistant output{%- elif message.role == "tool" %}tool output'
+
     class Tokenizer:
         def __init__(self, ids, masks):
             self.ids = ids
             self.masks = masks
+            self.chat_template = AssistantMaskTests.TEMPLATE
 
         def apply_chat_template(self, messages, **kwargs):
             self.kwargs = kwargs
@@ -28,13 +31,25 @@ class AssistantMaskTests(unittest.TestCase):
                 '{"role":"assistant","content":"answer"}]}\n',
                 encoding="utf-8",
             )
-            return load_rows(path, tokenizer, max_length)
+            template = assistant_training_template(tokenizer.chat_template)
+            return load_rows(path, tokenizer, max_length, template)
+
+    def test_template_marks_only_assistant_branch(self):
+        patched = assistant_training_template(self.TEMPLATE)
+        self.assertEqual(patched.count("{% generation %}"), 1)
+        self.assertEqual(patched.count("{% endgeneration %}"), 1)
+        self.assertLess(patched.index("{% generation %}"), patched.index("{% endgeneration %}"))
+
+    def test_rejects_unrecognized_template(self):
+        with self.assertRaisesRegex(ValueError, "Unexpected Qwen3.5"):
+            assistant_training_template("unrecognized template")
 
     def test_masks_user_tokens_and_keeps_assistant_tokens(self):
         tokenizer = self.Tokenizer([10, 11, 12, 13], [0, 0, 1, 1])
         row = self.load(tokenizer)[0]
         self.assertEqual(row["labels"], [-100, -100, 12, 13])
         self.assertTrue(tokenizer.kwargs["return_assistant_tokens_mask"])
+        self.assertIn("{% generation %}", tokenizer.kwargs["chat_template"])
 
     def test_rejects_missing_assistant_mask(self):
         tokenizer = self.Tokenizer([10, 11], None)
