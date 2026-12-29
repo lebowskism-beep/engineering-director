@@ -29,6 +29,8 @@ The worker is an execution provider, not an authorization authority. Apprentice 
 
 The initial protocol supports one capability only: `node_builtin_tests`.
 
+The protocol is intentionally extensible only through reviewed, typed capabilities. Daedala is a planned local-worker specialist capability for procedural 3D and physics simulation; it must not be implemented as arbitrary MCP pass-through or a generic shell. Its separate security, trust, runtime and acceptance requirements are recorded in `docs/DAEDALA-INTEGRATION.md`. Until the local worker and isolation runner are complete, Daedala is a product commitment and architecture decision, not an available Apprentice tool.
+
 A job contains:
 - Protocol version and unique job/attempt IDs.
 - Tenant, workspace, and authorized task identifiers.
