@@ -2,7 +2,7 @@
 
 **Status:** Target architecture; existing foundations and unimplemented integration work are distinguished below.  
 **Date:** 2026-12-29  
-**Scope:** A single product that combines a premier conversational agent, autonomous project production, Nova coding collaboration, a cross-device control center, and verified artifact delivery.
+**Scope:** A single-owner personal engineering and creation system that combines a premier conversational agent, autonomous project production, Nova collaboration, a cross-device control center, and verified artifact delivery. Multi-tenant organization, membership, billing, and auction machinery are legacy scaffolding to remove after dependency mapping, not product requirements.
 
 ## 1. Product outcome
 
@@ -29,6 +29,10 @@ A project is not complete because an agent says it is complete. It is complete o
 8. **No secret exposure:** credentials remain in approved secret stores or local worker key stores and are never copied into prompts, task packets, logs, or artifacts.
 9. **No unauthorized publication:** no production deployment, production migration, merge to main, external spend, or credential/account mutation without its own explicit approval.
 10. **Least privilege at the side-effect boundary:** prompts and lane routing are not authorization controls. The execution service validates task grants immediately before each mutation.
+
+
+
+**Single-owner scope note:** the existing repository still contains tenant/workspace/RLS compatibility machinery. The target is not a public multi-tenant SaaS product. The cleanup sequence is tracked in `docs/PERSONAL-OPTIMIZATION-INVENTORY.md`; removal requires a dependency map, owner-scoped isolation proof, and Preview-only migration/rollback evidence. Preserve approvals, owner authentication, checkpoints, provenance, quota accounting, and safe execution throughout.
 
 ## 3. Logical architecture
 
@@ -64,7 +68,7 @@ flowchart TB
 
 ### 3.1 Control plane
 
-The control plane owns identity, tenant/workspace scope, project records, briefs, plan versions, task dependencies, lane assignments, checkpoints, approvals, worker registry, events, artifacts, and audit history. It is the durable source of truth.
+The control plane owns one authenticated owner identity and one personal workspace, plus project records, briefs, plan versions, task dependencies, lane assignments, checkpoints, approvals, worker registry, events, artifacts, and audit history. It is the durable source of truth. Existing tenant/workspace IDs may remain as transitional compatibility keys until every database, RLS, storage, API, and worker dependency is mapped and migrated safely. They must not become a user-facing organization or multi-member product.
 
 Models and workers are replaceable compute. They do not own authorization, project state, or the only copy of conversation memory.
 
@@ -122,7 +126,7 @@ A specialist lane is not automatically trusted. Every lane receives only the con
 
 Nova Chat is distinct from Nova Coding. The built-in chatbot owns the user experience, durable transcript, conversation identity, project memory, and tool authorization. Nova Chat supplies conversational inference through an explicit provider adapter; it does not own or replace Apprentice's persistent state.
 
-Each chat-turn assignment binds conversation, turn, optional project/workspace, tenant, correlation and idempotency IDs; the exact user message; bounded typed context references; privacy classification; explicit secret and cross-project exclusions; context and response limits; transport mode; free-only billing; and expiry.
+Each chat-turn assignment binds conversation, turn, optional project/workspace, owner identity, correlation and idempotency IDs; the exact user message; bounded typed context references; privacy classification; explicit secret and cross-project exclusions; context and response limits; transport mode; free-only billing; and expiry.
 
 A result binds to the exact conversation and turn, records provider/model/transport provenance, references only context supplied in the assignment, and distinguishes completed, blocked, failed, and awaiting-input outcomes. Provider-reported output is not proof that a user saw it or that an external action occurred.
 
@@ -133,7 +137,7 @@ The schema is only a protocol boundary. It does not implement a live ChatGPT tra
 ### 4.3 Nova Coding Lane contract
 
 A Nova assignment is a versioned envelope containing:
-- Task, project, tenant, workspace, and authorized repository identity.
+- Task, project, owner, personal workspace, and authorized repository identity.
 - Exact base commit or immutable workspace snapshot digest.
 - Relevant files and bounded context references.
 - Desired behavior, acceptance criteria, constraints, and non-goals.
@@ -234,8 +238,8 @@ No task may be marked delivered while a required gate is missing. A user may exp
 
 ## 8. Security, permissions, and spend enforcement
 
-- Authenticate every device and bind operations to tenant, workspace, project, actor, and task.
-- Enforce authorization in API routes, data access, queue claims, artifact access, and execution adapters.
+- Authenticate every device and bind operations to the single owner, personal workspace, project, actor, and task.
+- Enforce owner authorization in API routes, data access, queue claims, artifact access, and execution adapters. Do not remove database isolation or RLS until an owner-scoped replacement has been proved.
 - Grants are short-lived, scoped to exact actions and resources, revocable, and auditable.
 - High-impact actions require separate approval bound to the exact payload and target.
 - Worker keys remain local; pairing is proof-of-possession; worker identity never grants workspace membership or approval authority.
@@ -258,7 +262,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Artifact-related workspace snapshot and build tools.
 
 ### Material gaps to close
-- The first durable project-run slice now persists the brief, immutable plan snapshot, acceptance criteria, request key, and source revision with the task graph. An authenticated project-run read API, Control Center details panel, and read-only chat retrieval tool are implemented. The aggregate still lacks durable approvals, explicit run-level lifecycle commands, artifact references, and final acceptance records.
+- The first durable project-run slice persists the brief, immutable plan snapshot, acceptance criteria, request key, and source revision with the task graph. An authenticated project-run read API, Control Center details panel, read-only chat retrieval tool, and explicit cancellation path are implemented. Cancellation revokes active task leases and task-status triggers append task activity. Durable run-level event records, approvals, pause/resume commands, artifact references, and final acceptance records remain incomplete.
 - A coherent chatbot-to-orchestrator command path and project-aware context across devices.
 - Lane registry, typed lane protocol, router, per-lane budgets, and failure/retry policy.
 - Nova Chat adapter, durable turn persistence/cancellation, and a working, explicitly configured transport.\n- Nova Coding task/result bridge and a working, explicitly configured transport.
@@ -270,18 +274,25 @@ No task may be marked delivered while a required gate is missing. A user may exp
 
 ## 10. Delivery sequence
 
-### Stage 0: Stabilize the existing branch
-- Fix the known TypeScript syntax regression in the worker enqueue test.
-- Obtain fresh CI and E2E evidence for the exact new head.
-- Preserve the draft PR; no merge, production deployment, or production migration.
+### Stage 0: Stabilize the existing branch and finish the $0 provider foundation
+- Fix regressions and obtain fresh CI and E2E evidence for the exact new head.
+- Complete the Groq-first provider/quota phase and verify real provider calls only after owner-managed free-tier credentials and quota are configured.
+- Suspend OpenRouter Nemotron; do not treat OpenRouter as an active route or fallback.
+- Preserve the draft PR; no merge, production deployment, production migration, or paid inference.
 
-### Stage 1: Establish the product contract
+### Stage 1: Simplify for the single-owner product
+- Remove paid model billing/entitlement scaffolding and the unused auction/agent-market system after dependency proof.
+- Keep only the minimal direct-delegation specialists: Architect and QA Reviewer.
+- Map every tenant/RLS, storage, API, job, and worker dependency before converting the database and application to one owner and one personal workspace. No blind table drops and no weakening of database isolation.
+- Remove organization/member/role UI and dead providers/routes/configuration only after replacements and exact-head acceptance exist.
+
+### Stage 2: Establish the product contract
 - Add versioned project-run and artifact domain contracts.
 - Map current project plan, orchestration, workspace, chat, and worker records to those contracts.
 - Define state transitions, event schema, lane protocol, Nova envelope, and acceptance manifest.
 - Add contract tests and threat-model review before expanding execution capability.
 
-### Stage 2: Build the integrated control plane
+### Stage 3: Build the integrated control plane
 
 **Implemented foundation (not yet complete):**
 - Persist project-run identity, brief, immutable plan snapshot, acceptance criteria, request key, source revision, and canonical SHA-256 request fingerprint atomically with the task graph.
@@ -296,23 +307,23 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Connect chat actions to the orchestrator through authorized server commands.
 - Implement pause/resume/cancel and reconnect-safe event streaming.
 
-### Stage 3: Implement lanes and Nova handoff
+### Stage 4: Implement lanes and Nova handoff
 - Add typed lane registry/router and deterministic policy selection.
 - Add the Nova Chat adapter and interactive conversational handoff with durable turn continuity, bounded context, provenance, and cancellation.\n- Add Nova Coding interactive handoff and MCP tools with bounded read/write scope.
 - Add direct Nova provider transport only if a verified $0 route exists.
 - Validate all returned patches before application and re-run tests independently.
 
-### Stage 4: Artifact production and quality gate
+### Stage 5: Artifact production and quality gate
 - Implement immutable artifact storage and provenance.
 - Add website, desktop, mobile, design, and media-specific validation manifests.
 - Add previews and safe one-click local delivery.
 
-### Stage 5: Mobile/desktop control center
+### Stage 6: Mobile/desktop control center
 - Complete responsive project, activity, worker, approval, artifact, and security surfaces.
 - Add PWA installation, push/in-app notifications where available, and stale/offline states.
 - Verify the same workflows at phone and desktop viewports.
 
-### Stage 6: End-to-end acceptance
+### Stage 7: End-to-end acceptance
 Run a real user brief through the entire system:
 1. Start on a phone and refine the brief with the chatbot.
 2. Approve a versioned specification and project plan.
