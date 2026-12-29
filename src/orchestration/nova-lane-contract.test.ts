@@ -30,6 +30,7 @@ function assignment(overrides: Partial<NovaLaneAssignment> = {}): NovaLaneAssign
     acceptanceCriteria: ["The regression test passes."],
     constraints: ["Do not change database migrations."],
     contextFiles: [{ path: "src/scheduler.ts", sha256: "c".repeat(64) }],
+    allowedPaths: ["src"],
     excludedPaths: ["db/migrations"],
     maxPatchFiles: 8,
     maxPatchBytes: 100_000,
@@ -119,8 +120,12 @@ describe("Nova lane contract", () => {
     }))).toThrow(/byte limit/);
   });
 
-  it("rejects modifications to excluded paths", () => {
-    const a = assignment({ excludedPaths: ["src/scheduler.ts"] });
-    expect(() => validateNovaLaneResult(a, result(a))).toThrow(/excluded/);
+  it("rejects modifications outside allowed roots and below excluded roots", () => {
+    const outside = assignment({ allowedPaths: ["agent"] });
+    expect(() => validateNovaLaneResult(outside, result(outside))).toThrow(/outside the assignment's allowed roots/);
+    const excluded = assignment({ allowedPaths: ["."], excludedPaths: ["src/private"] });
+    expect(() => validateNovaLaneResult(excluded, result(excluded, {
+      patches: [{ ...result(excluded).patches[0], path: "src/private/credentials.ts" }],
+    }))).toThrow(/excluded/);
   });
 });
