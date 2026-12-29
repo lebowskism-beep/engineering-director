@@ -20,10 +20,10 @@ const sessionId = "session-1";
 const actorId = "tenant-1:user-1";
 const workspace = "workspace:workspace-1";
 
-function authorize(message: string, actor = actorId, scope = workspace) {
+function authorize(message: string, actor = actorId, scope = workspace, history: string[] = [message]) {
   requireBuildAuthorization(
     sessionId,
-    [{ role: "user", content: message }],
+    history.map((content) => ({ role: "user", content })),
     actor,
     scope,
     "modify_workspace_files",
@@ -66,17 +66,17 @@ describe("Eve workspace build authorization boundary", () => {
 
   it("allows a narrow continuation for the same actor and workspace", () => {
     authorize("Build me a website");
-    expect(() => authorize("Keep going")).not.toThrow();
+    expect(() => authorize("Keep going", actorId, workspace, ["Build me a website", "Keep going"])).not.toThrow();
   });
 
   it("denies continuation when the authenticated actor changes", () => {
     authorize("Build me a website");
-    expect(() => authorize("Keep going", "tenant-1:user-2")).toThrow(/explicit build request/);
+    expect(() => authorize("Keep going", "tenant-1:user-2", workspace, ["Build me a website", "Keep going"])).toThrow(/explicit build request/);
   });
 
   it("denies continuation when the workspace changes", () => {
     authorize("Build me a website");
-    expect(() => authorize("Keep going", actorId, "workspace:workspace-2")).toThrow(/explicit build request/);
+    expect(() => authorize("Keep going", actorId, "workspace:workspace-2", ["Build me a website", "Keep going"])).toThrow(/explicit build request/);
   });
 
   it("rebinds a repository creation grant only for the matching actor", () => {
