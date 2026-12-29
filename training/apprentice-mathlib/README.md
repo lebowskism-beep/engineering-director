@@ -17,6 +17,8 @@ This directory contains the operator workflow and a reproducible Lean grading ha
 - scripts/grade.py: compiles student source and an instructor-controlled contract.
 - assessments/contract-template.lean: exact-type assessment template.
 - assessments/README.md: assessment design guidance.
+- ASSESSMENT-BOUNDARY.md: limitations of blind grading and required access controls.
+- LEARNING-LEDGER.md: evidence-based progress record.
 
 ## Meaning of a pass
 
