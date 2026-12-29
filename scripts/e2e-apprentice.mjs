@@ -150,6 +150,10 @@ try {
 
   await check("sidebar new chat focuses the composer", async () => {
     await desktop.getByRole("button", { name: /New chat/ }).click();
+    await desktop.waitForFunction(() => {
+      const composer = document.querySelector(".composer textarea");
+      return composer instanceof HTMLTextAreaElement && document.activeElement === composer;
+    }, null, { timeout: 3_000 });
     const focused = await desktop.locator(".composer textarea").evaluate((element) => element === document.activeElement);
     assert.equal(focused, true);
   });
