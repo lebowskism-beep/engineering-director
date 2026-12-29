@@ -52,7 +52,7 @@ SQL
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
-        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" ]] && continue
+        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" ]] && continue
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     '
@@ -81,6 +81,12 @@ apply_boundary_and_rls_proof() {
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0017_knowledge_insight_review_boundary.test.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/migrations/0018_paired_local_worker_registry.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/tests/0018_paired_local_worker_registry.test.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
