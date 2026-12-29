@@ -10,6 +10,8 @@ export interface SelfRepairGrant {
   actions: readonly SelfRepairAction[];
   expiresAt: number;
   reportSummary: string;
+  /** Exact single workspace path authorized for this repair task. */
+  targetPath?: string;
 }
 
 export interface SelfRepairAuthorizationResult {
