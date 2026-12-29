@@ -74,7 +74,6 @@ export async function executeClaimedLocalWorkerJob(
   const controller = new AbortController();
   let leaseLost = false;
   let stopped = false;
-  let resultSubmissionStarted = false;
   let renewalStopped = false;
   const onExternalAbort = () => {
     stopped = true;
@@ -88,13 +87,22 @@ export async function executeClaimedLocalWorkerJob(
     if (leaseLost || renewalStopped || controller.signal.aborted || renewalInFlight) return;
     renewalInFlight = client.renewLease(job, controller.signal).then((state) => {
       if (!state.renewed) {
-        leaseLost = true;
-        if (!submittingResult) controller.abort();
+        if (submittingResult) {
+          // A terminal job can make renewal report stale after a committed
+          // result whose acknowledgement was lost. Stop renewing but permit
+          // the exact idempotent result replay to recover its original ID.
+          renewalStopped = true;
+        } else {
+          leaseLost = true;
+          controller.abort();
+        }
       }
     }).catch(() => {
-      if (!controller.signal.aborted) {
+      if (submittingResult) {
+        renewalStopped = true;
+      } else if (!controller.signal.aborted) {
         leaseLost = true;
-        if (!submittingResult) controller.abort();
+        controller.abort();
       }
     }).finally(() => {
       renewalInFlight = null;
@@ -130,6 +138,7 @@ export async function executeClaimedLocalWorkerJob(
     // Transport/API failures are not evidence that the job itself is blocked.
     // Let the daemon's retry policy handle transient failures; fail closed on
     // non-retryable HTTP errors instead of recording a false terminal result.
+    if (error instanceof LocalWorkerHttpError && error.status === 409) return { kind: "lease-lost" };
     if (error instanceof LocalWorkerHttpError || error instanceof TypeError) throw error;
     result = {
       status: "blocked",
