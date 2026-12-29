@@ -43,7 +43,7 @@ python training/apprentice-sft/train_qwen35_2b_qlora.py \
   --max-steps 100
 ~~~
 
-The first run downloads the model checkpoint from Hugging Face. The script does not upload anything. Output is a local PEFT adapter and a training report. Full chat-sequence causal loss is used in this initial version; user and assistant tokens both contribute to loss. The held-out test split is not used by the trainer.
+The first run downloads the model checkpoint from Hugging Face. The script does not upload anything. Output is a local PEFT adapter and a training report. Only assistant tokens selected by the chat template's assistant mask contribute to causal loss. The trainer fails closed if the template does not return assistant masks, and rejects overlength examples rather than silently truncating them. The held-out test split is not used by the trainer.
 
 ## Promotion is deliberately separate
 
