@@ -27,7 +27,7 @@ vi.mock("../../../../../../src/web/tenant-context", () => ({
   TenantSelectionError: mocks.TenantSelectionError,
 }));
 
-import { DELETE } from "./route";
+import { DELETE, GET } from "./route";
 
 const identity = { userSubject: "workspace-owner" };
 const membership = { tenantId: "11000000-0000-4000-8000-000000000001", role: "owner" };
@@ -40,6 +40,41 @@ function request(origin = "https://apprentice.example") {
     headers: { origin, "x-engineering-director-tenant": membership.tenantId },
   });
 }
+
+describe("workspace worker job status endpoint", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue(identity);
+    mocks.withAuthenticatedTenantTransaction.mockImplementation(async (_scope, work) =>
+      work({ query: vi.fn().mockResolvedValue({ rows: [{
+        jobId, status: "passed", capability: "node_builtin_tests",
+        attemptCount: 1, maxAttempts: 2, resultStatus: "passed", exitCode: 0,
+      }], rowCount: 1 }), release: vi.fn() }, membership));
+  });
+
+  it("returns bounded job and result metadata to an owner", async () => {
+    const response = await GET(request(), { params: Promise.resolve({ workspaceId, jobId }) });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      job: expect.objectContaining({
+        jobId, status: "passed", capability: "node_builtin_tests",
+        attemptCount: 1, resultStatus: "passed", exitCode: 0,
+      }),
+    });
+  });
+
+  it("rejects non-owner members and missing jobs", async () => {
+    mocks.withAuthenticatedTenantTransaction.mockImplementationOnce(async (_scope, work) =>
+      work({ query: vi.fn(), release: vi.fn() }, { ...membership, role: "member" }));
+    const forbidden = await GET(request(), { params: Promise.resolve({ workspaceId, jobId }) });
+    expect(forbidden.status).toBe(403);
+
+    mocks.withAuthenticatedTenantTransaction.mockImplementationOnce(async (_scope, work) =>
+      work({ query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }), release: vi.fn() }, membership));
+    const missing = await GET(request(), { params: Promise.resolve({ workspaceId, jobId }) });
+    expect(missing.status).toBe(404);
+  });
+});
 
 describe("workspace worker job cancellation endpoint", () => {
   beforeEach(() => {
