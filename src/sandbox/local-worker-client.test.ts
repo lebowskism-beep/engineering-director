@@ -106,6 +106,12 @@ describe("paired local worker HTTP client", () => {
     await expect(client.claim()).resolves.toMatchObject({ jobId, attemptId, capability: "node_builtin_tests" });
   });
 
+  it("rejects a claimed job bound to a different worker", async () => {
+    const fetchImplementation = vi.fn(async () => Response.json({ job: { ...job, workerId: "e5c63e70-8f31-4d84-b8c1-0f61c0a2b0c7" } })) as typeof fetch;
+    const { client } = setup(fetchImplementation);
+    await expect(client.claim()).rejects.toThrow(/different paired worker identity/);
+  });
+
   it("verifies snapshot bytes and digest before returning them", async () => {
     const archive = Buffer.from("hello");
     const fetchImplementation = vi.fn(async () => new Response(archive, {
