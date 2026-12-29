@@ -136,7 +136,7 @@ describe("runBobModelInIsolatedSandbox", () => {
       topic: "gear thread",
       output: expect.any(String),
     });
-    expect(sandbox.runCommand).toHaveBeenCalledTimes(2);
+    expect(sandbox.runCommand).toHaveBeenCalledTimes(3);
     expect(sandbox.runCommand).toHaveBeenLastCalledWith(expect.objectContaining({
       cmd: "/vercel/sandbox/bob",
       args: ["spec", "gear", "thread"],
