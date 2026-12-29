@@ -1,6 +1,6 @@
 # ADR-0011: Verified knowledge publication into model context
 
-- Status: Persistent publication/revocation, exact-model retrieval, and request-time dynamic instruction integration implemented; independent-reviewer event hookup and live end-to-end runtime proof pending
+- Status: Persistent publication/revocation, exact-model retrieval, and request-time dynamic instruction integration implemented and CI-verified; independent-reviewer workflow hookup and live request-level delivery proof pending
 - Date: 2026-12-29
 
 ## Context
@@ -30,7 +30,7 @@ Implemented:
 - Additive schema migration `db/migrations/0016_model_knowledge_publications.sql` with append-only publication and revocation records, forced RLS, and exact workspace authorization.
 - `src/intelligence/model-knowledge-publication-store.ts` with workspace-authorized publish, revoke, and active-publication retrieval operations.
 - `agent/instructions/model-knowledge.ts` loads active publications for the exact `ctx.model.id` selected for each inference call. It does not memoize results, so a committed revocation is checked on the next call.
-- CI now applies migration 0016 and runs `db/tests/0016_model_knowledge_publications.test.sql`.
+- CI now applies migration 0016 and runs `db/tests/0016_model_knowledge_publications.test.sql`. The latest PR-head CI run passed migration verification, typecheck, unit tests, Eve/Nitro and Next.js builds, portable container build, self-hosted runtime smoke, durable Postgres workflow evaluation, and process-restart recovery. Desktop/mobile UI E2E also passed on the same PR head.
 
 Not yet implemented:
 - automatic invocation of the publisher immediately after the independent Academy reviewer validates an insight; the store operations exist, but no reviewer workflow is currently connected to them;
@@ -38,7 +38,7 @@ Not yet implemented:
 - live hosted-runtime verification proving the dynamic instruction is present in an actual model request and that a subsequent revocation removes it from the next request;
 - a durable publication audit event stream beyond the append-only publication and revocation rows.
 
-Do not report successful live delivery until CI has passed with migration 0016 and a hosted-runtime integration test has observed the exact selected model receiving the context, then observed revocation preventing delivery on the next call. The implementation is wired into Eve's dynamic instruction path, but live inference delivery remains unverified.
+Do not report successful live delivery until CI has passed with migration 0016 and a hosted-runtime integration test has observed the exact selected model receiving the context, then observed revocation preventing delivery on the next call. The implementation is wired into Eve's dynamic instruction path and passed the full CI/build/unit-test suite, but live inference delivery remains unverified.
 
 ## Security and isolation
 
