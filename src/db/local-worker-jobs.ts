@@ -21,7 +21,7 @@ export interface ClaimedLocalWorkerJob {
   snapshotSha256: string;
   snapshotBytes: number;
   snapshotFiles: number;
-  fencingToken: number;
+  fencingToken: string;
   issuedAt: number;
   leaseExpiresAt: number;
   heartbeatIntervalMs: number;
@@ -115,7 +115,7 @@ export async function claimLocalWorkerJob(
        snapshot_sha256 AS "snapshotSha256",
        snapshot_bytes AS "snapshotBytes",
        snapshot_files AS "snapshotFiles",
-       fencing_token AS "fencingToken",
+       fencing_token::text AS "fencingToken",
        floor(extract(epoch FROM lease_started_at) * 1000)::bigint AS "issuedAt",
        floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "leaseExpiresAt",
        max_runtime_ms AS "maxRuntimeMs"`,
@@ -174,7 +174,7 @@ export async function claimLocalWorkerJob(
       snapshotSha256: string(leased.snapshotSha256, "snapshotSha256"),
       snapshotBytes: number(leased.snapshotBytes, "snapshotBytes"),
       snapshotFiles: number(leased.snapshotFiles, "snapshotFiles"),
-      fencingToken: number(leased.fencingToken, "fencingToken"),
+      fencingToken: string(leased.fencingToken, "fencingToken"),
       issuedAt: number(leased.issuedAt, "issuedAt"),
       leaseExpiresAt: number(leased.leaseExpiresAt, "leaseExpiresAt"),
       heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
@@ -201,7 +201,7 @@ export async function renewLocalWorkerJobLease(
     workspaceId: string;
     jobId: string;
     attemptId: string;
-    fencingToken: number;
+    fencingToken: string;
   },
 ): Promise<RenewLocalWorkerJobLeaseResult> {
   if (
@@ -210,8 +210,7 @@ export async function renewLocalWorkerJobLease(
     !UUID_PATTERN.test(input.attemptId) ||
     !isValidTenantId(input.tenantId) ||
     !isValidTenantId(input.workspaceId) ||
-    !Number.isSafeInteger(input.fencingToken) ||
-    input.fencingToken < 1
+    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
   ) {
     throw new Error("Worker lease renewal identity is invalid.");
   }
@@ -389,7 +388,7 @@ export async function submitLocalWorkerJobResult(
        AND attempt.status = 'leased'
        AND attempt.lease_expires_at = job.lease_expires_at
      FOR UPDATE OF job, attempt`,
-    [input.tenantId, input.workspaceId, result.jobId, input.workerId, Number(result.fencingToken), result.attemptId],
+    [input.tenantId, input.workspaceId, result.jobId, input.workerId, result.fencingToken, result.attemptId],
   );
   const lease = leaseResult.rows[0] as {
     capability?: unknown;
@@ -455,7 +454,6 @@ export async function submitLocalWorkerJobResult(
     `UPDATE app.local_worker_jobs
      SET status = $7,
          lease_worker_id = NULL,
-         lease_started_at = NULL,
          lease_expires_at = NULL,
          completed_at = $8::timestamptz,
          error_code = CASE WHEN $7 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
