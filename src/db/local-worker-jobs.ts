@@ -573,3 +573,165 @@ export async function getLeasedLocalWorkerSnapshot(
   return { snapshotId: row.snapshotId, snapshotSha256: row.snapshotSha256, snapshotBytes, snapshotFiles };
 }
 
+
+
+export interface RecoverExpiredLocalWorkerJobsResult {
+  recovered: number;
+  requeued: number;
+  exhausted: number;
+}
+
+/**
+ * Reconciles expired leases in bounded batches. The old attempt is made
+ * terminal before the job is requeued, satisfying the database state machine.
+ * Jobs at their retry ceiling are cancelled with an explicit exhaustion code
+ * rather than left permanently queued and unclaimable.
+ */
+export async function recoverExpiredLocalWorkerJobs(
+  client: DatabaseTransactionClient,
+  input: { tenantId: string; workspaceId: string; limit?: number },
+): Promise<RecoverExpiredLocalWorkerJobsResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    (input.limit !== undefined &&
+      (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 100))
+  ) {
+    throw new Error("Worker lease recovery scope or batch limit is invalid.");
+  }
+  const limit = input.limit ?? 25;
+  const candidates = await client.query(
+    `SELECT
+       job.id::text AS "jobId",
+       job.lease_worker_id::text AS "workerId",
+       job.fencing_token::text AS "fencingToken",
+       job.attempt_count AS "attemptCount",
+       job.max_attempts AS "maxAttempts",
+       attempt.id::text AS "attemptId",
+       worker.paired_by_subject AS "actorSubject"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+      AND attempt.worker_id = job.lease_worker_id
+      AND attempt.fencing_token = job.fencing_token
+      AND attempt.status = 'leased'
+      AND attempt.lease_expires_at = job.lease_expires_at
+     INNER JOIN app.local_workers AS worker
+       ON worker.tenant_id = job.tenant_id
+      AND worker.workspace_id = job.workspace_id
+      AND worker.id = job.lease_worker_id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.status = 'leased'
+       AND job.lease_expires_at <= now()
+     ORDER BY job.lease_expires_at ASC, job.id ASC
+     LIMIT $3
+     FOR UPDATE OF job, attempt SKIP LOCKED`,
+    [input.tenantId, input.workspaceId, limit],
+  );
+
+  let requeued = 0;
+  let exhausted = 0;
+  for (const raw of candidates.rows as Array<Record<string, unknown>>) {
+    const jobId = raw.jobId;
+    const workerId = raw.workerId;
+    const attemptId = raw.attemptId;
+    const actorSubject = raw.actorSubject;
+    const fencingToken = raw.fencingToken;
+    const attemptCount = Number(raw.attemptCount);
+    const maxAttempts = Number(raw.maxAttempts);
+    if (
+      typeof jobId !== "string" || !UUID_PATTERN.test(jobId) ||
+      typeof workerId !== "string" || !UUID_PATTERN.test(workerId) ||
+      typeof attemptId !== "string" || !UUID_PATTERN.test(attemptId) ||
+      typeof actorSubject !== "string" || actorSubject.length < 1 ||
+      typeof fencingToken !== "string" || !/^[1-9][0-9]{0,18}$/.test(fencingToken) ||
+      !Number.isSafeInteger(attemptCount) || attemptCount < 1 ||
+      !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || attemptCount > maxAttempts
+    ) {
+      throw new Error("Expired worker lease metadata is invalid.");
+    }
+
+    const attemptsExhausted = attemptCount >= maxAttempts;
+    const nextAttemptStatus = attemptsExhausted ? "cancelled" : "expired";
+    const nextJobStatus = attemptsExhausted ? "cancelled" : "queued";
+    const attemptUpdate = await client.query(
+      `UPDATE app.local_worker_job_attempts
+       SET status = $7, completed_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND job_id = $3::uuid
+         AND id = $4::uuid
+         AND worker_id = $5::uuid
+         AND fencing_token = $6::bigint
+         AND status = 'leased'
+       RETURNING id`,
+      [input.tenantId, input.workspaceId, jobId, attemptId, workerId, fencingToken, nextAttemptStatus],
+    );
+    if (attemptUpdate.rowCount !== 1) {
+      throw new Error("The expired worker attempt could not be finalized.");
+    }
+
+    const jobUpdate = await client.query(
+      `UPDATE app.local_worker_jobs
+       SET status = $7,
+           lease_worker_id = NULL,
+           lease_expires_at = NULL,
+           completed_at = CASE WHEN $7 = 'cancelled' THEN now() ELSE NULL END,
+           error_code = $8
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND id = $3::uuid
+         AND status = 'leased'
+         AND lease_worker_id = $4::uuid
+         AND fencing_token = $5::bigint
+         AND lease_expires_at <= now()
+         AND EXISTS (
+           SELECT 1 FROM app.local_worker_job_attempts attempt
+           WHERE attempt.tenant_id = $1::uuid
+             AND attempt.workspace_id = $2::uuid
+             AND attempt.job_id = $3::uuid
+             AND attempt.id = $6::uuid
+             AND attempt.status = $9
+         )
+       RETURNING id`,
+      [
+        input.tenantId, input.workspaceId, jobId, workerId, fencingToken, attemptId,
+        nextJobStatus,
+        attemptsExhausted ? "worker_attempts_exhausted" : "worker_lease_expired",
+        nextAttemptStatus,
+      ],
+    );
+    if (jobUpdate.rowCount !== 1) {
+      throw new Error("The expired worker job could not be reconciled.");
+    }
+
+    await client.query(
+      `INSERT INTO app.audit_events (
+         tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+       ) VALUES (
+         $1::uuid, $2, $3::uuid, 'worker.job_lease_expired',
+         $4::jsonb, now()
+       )`,
+      [
+        input.tenantId,
+        actorSubject,
+        input.workspaceId,
+        JSON.stringify({
+          jobId,
+          attemptId,
+          previousFencingToken: fencingToken,
+          nextStatus: nextJobStatus,
+          attemptsExhausted,
+        }),
+      ],
+    );
+
+    if (attemptsExhausted) exhausted += 1;
+    else requeued += 1;
+  }
+
+  return { recovered: requeued + exhausted, requeued, exhausted };
+}
