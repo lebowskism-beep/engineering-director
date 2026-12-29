@@ -134,15 +134,17 @@ describe("local worker OCI test runner", () => {
     const snapshot = archive();
     const child = fakeChild({ stdout: "x".repeat(16_001) });
     const spawnImplementation = vi.fn(() => child) as unknown as typeof import("node:child_process").spawn;
+    const removeContainer = vi.fn(async () => undefined);
     const result = await runLocalWorkerNodeTests({
       archive: snapshot.body,
       expectedArchiveSha256: snapshot.archiveSha256,
       expectedManifestSha256: snapshot.manifestSha256,
       expectedRepository: "owner/repository",
-    }, { platform: "linux", spawnImplementation });
+    }, { platform: "linux", spawnImplementation, removeContainer });
     expect(result.status).toBe("blocked");
     expect(result.stderr).toContain("16 KB");
     expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(removeContainer).toHaveBeenCalledOnce();
   });
 
   it("reports a failed test process without treating it as a passing result", async () => {
