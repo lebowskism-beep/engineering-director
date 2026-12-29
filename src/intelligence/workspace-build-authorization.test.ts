@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  resolveWorkspaceBuildAuthorization,
+  type WorkspaceBuildGrant,
+} from "./workspace-build-authorization.js";
+
+const existingGrant: WorkspaceBuildGrant = {
+  taskId: "existing-task",
+  actions: ["create_workspace_files", "modify_workspace_files"],
+  resourceScope: "workspace:workspace-1",
+  expiresAt: 20_000,
+  requestSummary: "Build a website for my project",
+};
+
+function resolve(message: string, overrides: Partial<Parameters<typeof resolveWorkspaceBuildAuthorization>[0]> = {}) {
+  return resolveWorkspaceBuildAuthorization({
+    message,
+    sessionId: "session-1",
+    resourceScope: "workspace:workspace-1",
+    action: "modify_workspace_files",
+    now: 10_000,
+    ...overrides,
+  });
+}
+
+describe("workspace build authorization", () => {
+  it.each([
+    "I have an idea for a website",
+    "What if we made an app?",
+    "How would I build this?",
+    "Let's talk about building a website",
+    "That would make a useful program",
+    "Can we discuss the software architecture?",
+  ])("does not authorize workspace mutation from conversation: %s", (message) => {
+    expect(resolve(message).allowed).toBe(false);
+    expect(resolve(message).grant).toBeNull();
+  });
+
+  it.each([
+    "Build me a website",
+    "Create the mobile app",
+    "Can you write this software?",
+    "Let's build this",
+  ])("authorizes the scoped workspace for an explicit build request: %s", (message) => {
+    const result = resolve(message);
+    expect(result.allowed).toBe(true);
+    expect(result.grant).toMatchObject({
+      resourceScope: "workspace:workspace-1",
+      actions: ["create_workspace_files", "modify_workspace_files"],
+      expiresAt: 10_000 + 24 * 60 * 60 * 1_000,
+    });
+  });
+
+  it("allows a narrow continuation only while the matching task grant remains active", () => {
+    expect(resolve("Keep going", { existingGrant }).allowed).toBe(true);
+    expect(resolve("Continue building", { existingGrant }).allowed).toBe(true);
+    expect(resolve("Keep going").allowed).toBe(false);
+  });
+
+  it("does not reuse a grant for another workspace", () => {
+    const result = resolve("Keep going", {
+      existingGrant: { ...existingGrant, resourceScope: "workspace:other" },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.grant).toBeNull();
+  });
+
+  it("does not reuse an expired grant", () => {
+    const result = resolve("Keep going", {
+      existingGrant: { ...existingGrant, expiresAt: 10_000 },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.grant).toBeNull();
+  });
+
+  it("creates a new task identity for a new explicit build request", () => {
+    const result = resolve("Build a mobile app");
+    expect(result.allowed).toBe(true);
+    expect(result.grant?.taskId).not.toBe(existingGrant.taskId);
+    expect(result.grant?.requestSummary).toBe("Build a mobile app");
+  });
+
+  it("does not authorize actions outside the build grant", () => {
+    const result = resolve("Build me a website", { action: "publish_branch" });
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toBe("no_authorization");
+  });
+});
