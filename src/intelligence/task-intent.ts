@@ -77,7 +77,7 @@ export function classifyTaskIntent(message: string): TaskIntent {
     };
   }
 
-  if (/\\b(?:i have an idea|i was thinking|imagine if)\\b/i.test(text)) {
+  if (/\b(?:i have an idea|i was thinking|imagine if)\b/i.test(text)) {
     return conversation("exploratory_idea_without_build_authorization");
   }
 
