@@ -417,7 +417,7 @@ export async function submitLocalWorkerJobResult(
      RETURNING id::text AS "resultId"`,
     [
       resultId, input.tenantId, input.workspaceId, result.jobId, result.attemptId,
-      input.workerId, Number(result.fencingToken), result.capability, result.status,
+      input.workerId, result.fencingToken, result.capability, result.status,
       result.exitCode, result.snapshotSha256, result.durationMs, result.runtimeId,
       result.stdout, result.stderr, JSON.stringify(result.artifacts),
     ],
@@ -442,7 +442,7 @@ export async function submitLocalWorkerJobResult(
      RETURNING id`,
     [
       input.tenantId, input.workspaceId, result.jobId, result.attemptId,
-      input.workerId, Number(result.fencingToken), result.status,
+      input.workerId, result.fencingToken, result.status,
       completedAt, resultSha256,
     ],
   );
@@ -474,7 +474,7 @@ export async function submitLocalWorkerJobResult(
      RETURNING id`,
     [
       input.tenantId, input.workspaceId, result.jobId, input.workerId,
-      Number(result.fencingToken), result.attemptId, result.status, completedAt,
+      result.fencingToken, result.attemptId, result.status, completedAt,
     ],
   );
   if (jobUpdate.rowCount !== 1) {
