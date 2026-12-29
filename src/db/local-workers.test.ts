@@ -79,7 +79,9 @@ describe("paired local worker registry access", () => {
     }, now)).resolves.toBe(true);
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0]?.[0]).toContain("ON CONFLICT DO NOTHING");
+    expect(query.mock.calls[0]?.[0]).toContain("worker.status IN");
     expect(query.mock.calls[1]?.[0]).toContain("SET last_seen_at = now()");
+    expect(query.mock.calls[1]?.[0]).toContain("status IN");
   });
 
   it("rejects a replay without updating the worker heartbeat", async () => {
