@@ -65,6 +65,29 @@ describe("local worker daemon", () => {
   });
 
 
+
+  it("retries a transient result acknowledgement while keeping the lease active", async () => {
+    const submitResult = vi.fn()
+      .mockRejectedValueOnce(new LocalWorkerHttpError(503, "acknowledgement unavailable"))
+      .mockResolvedValue("88000000-0000-4000-8000-000000000008");
+    const renewLease = vi.fn(async () => ({ renewed: true, runtimeLimitReached: false, leaseExpiresAt: Date.now() + 10_000 }));
+    const client = fakeClient({ submitResult, renewLease });
+    const outcome = await executeClaimedLocalWorkerJob(client, job, {
+      renewEveryMs: 1_000,
+      execute: async () => ({
+        status: "passed",
+        exitCode: 0,
+        durationMs: 20,
+        runtimeId: "test-runtime",
+        stdout: "passed",
+        stderr: "",
+      }),
+    });
+    expect(outcome).toEqual({ kind: "accepted", resultId: "88000000-0000-4000-8000-000000000008" });
+    expect(submitResult).toHaveBeenCalledTimes(2);
+    expect(renewLease).toHaveBeenCalled();
+  });
+
   it("does not record a blocked result for a transient snapshot API failure", async () => {
     const client = fakeClient({
       downloadSnapshot: vi.fn(async () => { throw new LocalWorkerHttpError(503, "temporarily unavailable"); }),
