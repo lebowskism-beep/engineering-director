@@ -109,7 +109,7 @@ async function removeLocalWorkerContainer(containerName: string, dockerConfigDir
       windowsHide: true,
       stdio: ["ignore", "ignore", "pipe"] as const,
       env: {
-        NODE_ENV: "production",
+        NODE_ENV: "production" as const,
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         DOCKER_HOST: "unix:///var/run/docker.sock",
         DOCKER_CONFIG: dockerConfigDirectory,
