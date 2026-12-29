@@ -62,7 +62,7 @@ function snapshotPath(root: string, filePath: string): string {
 async function stageSnapshot(root: string, decoded: DecodedWorkspaceSnapshot): Promise<void> {
   for (const file of decoded.files) {
     const target = snapshotPath(root, file.path);
-    await mkdir(dirname(target), { recursive: true, mode: 0o555 });
+    await mkdir(dirname(target), { recursive: true, mode: 0o755 });
     await writeFile(target, file.content, { encoding: "utf8", flag: "wx", mode: 0o444 });
   }
 }
