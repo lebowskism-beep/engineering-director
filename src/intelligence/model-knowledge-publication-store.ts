@@ -3,6 +3,13 @@ import { isValidTenantId } from "../db/tenant-memberships.js";
 import { findWorkspaceAccess } from "../db/workspaces.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
 import type { VerifiedModelKnowledgePublication } from "./model-knowledge-context.js";
+import {
+  canPromoteInsight,
+  validateInsightAgainstSnapshot,
+  type EvidenceReference,
+  type SnapshotManifest,
+  type SynthesizedInsight,
+} from "./recursive-learning.js";
 
 export type ModelKnowledgePublicationTransactionRunner = <T>(
   work: (client: DatabaseTransactionClient) => Promise<T>,
@@ -24,6 +31,21 @@ export interface PublishModelKnowledgeInput {
   modelId: string;
 }
 
+export interface ReviewAndPublishModelKnowledgeInput {
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  insightId: string;
+  modelId: string;
+}
+
+export interface PublishedModelKnowledgeResult {
+  publicationId: string;
+  insightId: string;
+  modelId: string;
+  verifiedAt: string;
+}
+
 export interface RevokeModelKnowledgeInput {
   tenantId: string;
   workspaceId: string;
@@ -35,6 +57,7 @@ export interface RevokeModelKnowledgeInput {
 export interface ModelKnowledgePublicationStore {
   retrieveActive(input: RetrieveModelKnowledgeInput): Promise<VerifiedModelKnowledgePublication[]>;
   publish(input: PublishModelKnowledgeInput): Promise<string>;
+  reviewAndPublish(input: ReviewAndPublishModelKnowledgeInput): Promise<PublishedModelKnowledgeResult>;
   revoke(input: RevokeModelKnowledgeInput): Promise<string>;
 }
 
@@ -97,6 +120,64 @@ function parseEvidence(value: unknown): VerifiedModelKnowledgePublication["evide
       observedAt: typeof record.observedAt === "string" ? record.observedAt : "",
     } as VerifiedModelKnowledgePublication["evidence"][number];
   });
+}
+
+interface ReviewableInsightRow {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  snapshotId: string;
+  claim: string;
+  evidence: unknown;
+  confidence: number | string;
+  validation: string;
+  authorId: string;
+  priorInsightIds: unknown;
+  snapshotManifest: unknown;
+}
+
+const EVIDENCE_KINDS = new Set([
+  "explicit_user", "source_backed", "execution_backed", "test_backed", "external", "inferred",
+]);
+
+function parseJsonValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+function parseReviewEvidence(value: unknown): EvidenceReference[] | null {
+  const parsed = parseJsonValue(value);
+  if (!Array.isArray(parsed)) return null;
+  const evidence: EvidenceReference[] = [];
+  for (const item of parsed) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) return null;
+    const record = item as Record<string, unknown>;
+    if (
+      typeof record.kind !== "string" || !EVIDENCE_KINDS.has(record.kind) ||
+      typeof record.sourceId !== "string" || !record.sourceId.trim() ||
+      typeof record.observedAt !== "string" || !Number.isFinite(Date.parse(record.observedAt)) ||
+      (record.sourceRevision !== undefined && typeof record.sourceRevision !== "string")
+    ) return null;
+    evidence.push({
+      kind: record.kind as EvidenceReference["kind"],
+      sourceId: record.sourceId,
+      ...(typeof record.sourceRevision === "string" ? { sourceRevision: record.sourceRevision } : {}),
+      observedAt: record.observedAt,
+    });
+  }
+  return evidence;
+}
+
+function parsePriorInsightIds(value: unknown): string[] | null {
+  const parsed = parseJsonValue(value);
+  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string" && item.trim())) return null;
+  return parsed;
+}
+
+function parseSnapshotManifest(value: unknown): SnapshotManifest | null {
+  const parsed = parseJsonValue(value);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  return parsed as SnapshotManifest;
 }
 
 function mapPublication(row: PublicationRow): VerifiedModelKnowledgePublication {
@@ -172,6 +253,129 @@ export function createModelKnowledgePublicationStore(
           throw new Error("Academy publication already exists but is revoked or unavailable; it cannot be reactivated.");
         }
         return (existing.rows[0] as { id: string }).id;
+      });
+    },
+
+    async reviewAndPublish(input): Promise<PublishedModelKnowledgeResult> {
+      validateInput({
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        userSubject: input.userSubject,
+        modelId: input.modelId,
+      });
+      if (!isValidTenantId(input.insightId)) {
+        throw new Error("Academy review requires a valid insight ID.");
+      }
+      return withTransaction(async (client) => {
+        const access = await findWorkspaceAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required to review Academy knowledge.");
+        }
+        if (access.role === "viewer") {
+          throw new Error("Viewer membership cannot review or publish Academy knowledge.");
+        }
+
+        const selected = await client.query(
+          `SELECT
+             insight.id,
+             insight.tenant_id AS "tenantId",
+             insight.workspace_id AS "workspaceId",
+             insight.snapshot_id AS "snapshotId",
+             insight.claim,
+             insight.evidence,
+             insight.confidence,
+             insight.validation,
+             insight.author_subject AS "authorId",
+             insight.prior_insight_ids AS "priorInsightIds",
+             snapshot.manifest AS "snapshotManifest"
+           FROM app.knowledge_insights AS insight
+           JOIN app.knowledge_snapshots AS snapshot
+             ON snapshot.tenant_id = insight.tenant_id
+            AND snapshot.workspace_id = insight.workspace_id
+            AND snapshot.id = insight.snapshot_id
+           WHERE insight.tenant_id = $1::uuid
+             AND insight.workspace_id = $2::uuid
+             AND insight.id = $3::uuid
+           FOR UPDATE OF insight`,
+          [input.tenantId, input.workspaceId, input.insightId],
+        );
+        if (selected.rowCount !== 1) {
+          throw new Error("The Academy insight was not found in the authorized workspace.");
+        }
+        const row = selected.rows[0] as ReviewableInsightRow;
+        if (row.validation !== "proposed") {
+          throw new Error("Only a proposed Academy insight can enter independent review.");
+        }
+        if (row.authorId === input.userSubject) {
+          throw new Error("Academy insights require a reviewer different from the original author.");
+        }
+
+        const evidence = parseReviewEvidence(row.evidence);
+        const priorInsightIds = parsePriorInsightIds(row.priorInsightIds);
+        const snapshot = parseSnapshotManifest(row.snapshotManifest);
+        if (!evidence || !priorInsightIds || !snapshot) {
+          throw new Error("The Academy insight evidence or source snapshot is malformed.");
+        }
+        const verifiedAt = new Date().toISOString();
+        const candidate: SynthesizedInsight = {
+          id: row.id,
+          tenantId: row.tenantId,
+          projectId: row.workspaceId,
+          inputSnapshotId: row.snapshotId,
+          claim: row.claim,
+          evidence,
+          confidence: Number(row.confidence),
+          validation: "validated",
+          authorId: row.authorId,
+          validatorId: input.userSubject,
+          priorInsightIds,
+        };
+        const snapshotErrors = validateInsightAgainstSnapshot(candidate, snapshot);
+        const evidenceAfterSnapshot = evidence.some((item) =>
+          Date.parse(item.observedAt) > Date.parse(snapshot.createdAt)
+        );
+        if (
+          !canPromoteInsight(candidate) ||
+          snapshotErrors.length > 0 ||
+          evidenceAfterSnapshot ||
+          evidence.some((item) => Date.parse(item.observedAt) > Date.parse(verifiedAt))
+        ) {
+          throw new Error("The Academy insight failed independent evidence and provenance validation.");
+        }
+
+        const updated = await client.query(
+          `UPDATE app.knowledge_insights
+           SET validation = 'validated',
+               validator_subject = $4,
+               validated_at = $5::timestamptz
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND id = $3::uuid
+             AND validation = 'proposed'
+             AND author_subject <> $4
+           RETURNING id`,
+          [input.tenantId, input.workspaceId, input.insightId, input.userSubject, verifiedAt],
+        );
+        if (updated.rowCount !== 1) {
+          throw new Error("The Academy insight changed during independent review; retry against the current record.");
+        }
+
+        const inserted = await client.query(
+          `INSERT INTO app.model_knowledge_publications (
+             id, tenant_id, workspace_id, insight_id, target_model_id, published_by_subject
+           ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6)
+           RETURNING id`,
+          [randomUUID(), input.tenantId, input.workspaceId, input.insightId, input.modelId, input.userSubject],
+        );
+        if (inserted.rowCount !== 1) {
+          throw new Error("The validated Academy insight could not be published to its designated model.");
+        }
+        return {
+          publicationId: (inserted.rows[0] as { id: string }).id,
+          insightId: input.insightId,
+          modelId: input.modelId,
+          verifiedAt,
+        };
       });
     },
 
