@@ -1,5 +1,5 @@
 import type { LocalWorkerJob, LocalWorkerResult } from "./local-worker-protocol.js";
-import { LocalWorkerHttpClient } from "./local-worker-client.js";
+import { LocalWorkerHttpClient, LocalWorkerHttpError } from "./local-worker-client.js";
 import {
   runLocalWorkerNodeTests,
   type LocalWorkerOciTestResult,
@@ -16,7 +16,8 @@ export interface LocalWorkerDaemonOptions {
   signal: AbortSignal;
   pollIntervalMs?: number;
   onEvent?: (event: {
-    type: "heartbeat" | "idle" | "claimed" | "result" | "lease_lost" | "stopped";
+    type: "heartbeat" | "idle" | "claimed" | "result" | "lease_lost" | "stopped" | "retrying";
+    retryInMs?: number;
     jobId?: string;
     resultId?: string;
   }) => void;
@@ -137,18 +138,26 @@ export async function executeClaimedLocalWorkerJob(
  * Runs only when explicitly invoked by the local operator. It never starts
  * itself on boot, creates jobs, or widens the paired worker capability.
  */
+function isRetryableWorkerTransportError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (!(error instanceof LocalWorkerHttpError)) return false;
+  return [408, 425, 429, 500, 502, 503, 504].includes(error.status);
+}
+
 export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): Promise<void> {
   const pollIntervalMs = options.pollIntervalMs ?? 5_000;
   if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 1_000 || pollIntervalMs > 30_000) {
     throw new Error("Local worker poll interval is outside the supported range.");
   }
   const wait = options.wait ?? waitFor;
+  let consecutiveTransportFailures = 0;
   while (!options.signal.aborted) {
     try {
       await options.client.heartbeat(options.signal);
       options.onEvent?.({ type: "heartbeat" });
       const job = await options.client.claim(options.signal);
       if (!job) {
+        consecutiveTransportFailures = 0;
         options.onEvent?.({ type: "idle" });
         await wait(pollIntervalMs, options.signal);
         continue;
@@ -165,9 +174,14 @@ export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): P
       } else if (outcome.kind === "stopped") {
         options.onEvent?.({ type: "stopped", jobId: job.jobId });
       }
+      consecutiveTransportFailures = 0;
     } catch (error) {
       if (options.signal.aborted) break;
-      throw error;
+      if (!isRetryableWorkerTransportError(error)) throw error;
+      consecutiveTransportFailures += 1;
+      const retryInMs = Math.min(1_000 * (2 ** Math.min(consecutiveTransportFailures - 1, 5)), 30_000);
+      options.onEvent?.({ type: "retrying", retryInMs });
+      await wait(retryInMs, options.signal);
     }
   }
 }
