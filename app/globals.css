@@ -176,6 +176,12 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .activity-toggle { align-items: center; background: transparent; border: 0; color: #617363; display: flex; font-size: 11px; justify-content: space-between; padding: 5px 0; width: 100%; }
 .activity-toggle-meta { color: #94a094; font-size: 10px; }
 .activity-panel { padding-top: 8px; }
+.project-run-details { color: #536358; font-size: 11px; line-height: 1.6; }
+.project-run-details h4 { color: #304336; font-size: 13px; margin: 4px 0; }
+.project-run-details h5 { color: #647665; font-size: 10px; letter-spacing: .06em; margin: 12px 0 5px; text-transform: uppercase; }
+.project-run-details p { margin: 5px 0; }
+.project-run-details ul { display: grid; gap: 4px; margin: 5px 0; padding-left: 18px; }
+.project-run-plan { background: #f6f8f4; border: 1px solid #e8eee5; border-radius: 8px; color: #59675c; font: 10px/1.55 var(--mono); max-height: 260px; overflow: auto; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .activity-empty { font-size: 11px; }
 .activity-list { display: grid; gap: 12px; list-style: none; margin: 10px 0; padding: 0; }
 .activity-event { display: grid; gap: 10px; grid-template-columns: 8px minmax(0, 1fr); }
