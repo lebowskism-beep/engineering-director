@@ -98,6 +98,26 @@ export async function POST(
       return privateJson({ error: "The committed snapshot does not match the leased job." }, 409);
     }
 
+    // Storage reads can outlive the short worker lease. Revalidate the exact
+    // attempt after retrieval so an expired/reassigned lease cannot receive
+    // bytes merely because it was valid when the transfer began.
+    const stillLeased = await withDatabaseTransactionContext(
+      {
+        kind: "tenant",
+        userSubject: worker.pairedBySubject,
+        tenantId: worker.tenantId,
+        workspaceId: worker.workspaceId,
+      },
+      (client) => getLeasedLocalWorkerSnapshot(client, identity),
+    );
+    if (
+      !stillLeased ||
+      stillLeased.snapshotId !== snapshotRef.snapshotId ||
+      stillLeased.snapshotSha256 !== snapshotRef.snapshotSha256
+    ) {
+      return privateJson({ error: "The worker lease expired during snapshot retrieval." }, 409);
+    }
+
     return new Response(new Uint8Array(loaded.archive), {
       status: 200,
       headers: {
