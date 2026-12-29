@@ -1,0 +1,27 @@
+name: Apprentice SFT dataset checks
+
+on:
+  pull_request:
+    paths:
+      - "training/apprentice-sft/**"
+  push:
+    branches:
+      - "feat/apprentice-verified-sft-pipeline"
+    paths:
+      - "training/apprentice-sft/**"
+
+permissions:
+  contents: read
+
+jobs:
+  dataset-builder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile
+        run: python -m py_compile training/apprentice-sft/build_sft_dataset.py
+      - name: Unit tests
+        run: python -m unittest discover -s training/apprentice-sft/tests -v
