@@ -33,7 +33,7 @@ describe("local worker job claim", () => {
           snapshotSha256: "c".repeat(64),
           snapshotBytes: 128,
           snapshotFiles: 2,
-          fencingToken: 9,
+          fencingToken: "9",
           issuedAt: 1_800_000_000_000,
           leaseExpiresAt: 1_800_000_015_000,
           maxRuntimeMs: 60_000,
@@ -50,7 +50,7 @@ describe("local worker job claim", () => {
         jobId, workerId, tenantId, workspaceId,
         taskDigest: "a".repeat(64),
         snapshotId: "aa000000-0000-4000-8000-00000000000a",
-        fencingToken: 9,
+        fencingToken: "9",
         heartbeatIntervalMs: 5_000,
         maxRuntimeMs: 60_000,
       },
@@ -99,7 +99,7 @@ describe("local worker job lease renewal", () => {
     workspaceId,
     jobId,
     attemptId: "77000000-0000-4000-8000-000000000007",
-    fencingToken: 9,
+    fencingToken: "9",
   };
 
   it("renews the matching active job and attempt under one fencing token", async () => {
