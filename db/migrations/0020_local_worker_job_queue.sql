@@ -368,6 +368,42 @@ DECLARE
   job_runtime_ms integer;
   job_lease_started_at timestamptz;
 BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.job_id IS DISTINCT FROM OLD.job_id
+       OR NEW.worker_id IS DISTINCT FROM OLD.worker_id
+       OR NEW.attempt_number IS DISTINCT FROM OLD.attempt_number
+       OR NEW.fencing_token IS DISTINCT FROM OLD.fencing_token
+       OR NEW.leased_at IS DISTINCT FROM OLD.leased_at THEN
+      RAISE EXCEPTION 'worker attempt identity and fencing provenance are immutable'
+        USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status = 'leased' AND NEW.status = 'leased' THEN
+      IF NEW.lease_expires_at <= OLD.lease_expires_at
+         OR NEW.completed_at IS NOT NULL
+         OR NEW.result_sha256 IS NOT NULL THEN
+        RAISE EXCEPTION 'worker attempt renewal must extend only its active lease'
+          USING ERRCODE = '23514';
+      END IF;
+    ELSIF OLD.status = 'leased' AND NEW.status IN ('passed', 'failed', 'blocked', 'cancelled', 'expired') THEN
+      IF NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
+         OR NEW.completed_at IS NULL
+         OR (NEW.status IN ('passed', 'failed', 'blocked') AND NEW.result_sha256 IS NULL) THEN
+        RAISE EXCEPTION 'worker attempt completion metadata is invalid'
+          USING ERRCODE = '23514';
+      END IF;
+    ELSIF OLD.status IS DISTINCT FROM NEW.status THEN
+      RAISE EXCEPTION 'worker attempt state transition is not permitted'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.status <> 'leased'
+     OR NEW.completed_at IS NOT NULL
+     OR NEW.result_sha256 IS NOT NULL THEN
+    RAISE EXCEPTION 'new worker attempts must begin in the leased state'
+      USING ERRCODE = '23514';
+  END IF;
+
   SELECT job.max_runtime_ms, job.lease_started_at
     INTO job_runtime_ms, job_lease_started_at
   FROM app.local_worker_jobs AS job
