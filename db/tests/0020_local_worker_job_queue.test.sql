@@ -28,7 +28,8 @@ BEGIN
     RAISE EXCEPTION 'worker queue privileges exceed the intended runtime boundary';
   END IF;
 
-  IF has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'snapshot_sha256', 'UPDATE')
+  IF has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'snapshot_id', 'UPDATE')
+     OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'snapshot_sha256', 'UPDATE')
      OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'capability', 'UPDATE')
      OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'task_id', 'UPDATE') THEN
     RAISE EXCEPTION 'runtime can mutate immutable worker job provenance';
