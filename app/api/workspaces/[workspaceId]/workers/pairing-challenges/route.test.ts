@@ -37,7 +37,9 @@ describe("local worker pairing challenge issuance", () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "owner-subject" });
     mocks.query.mockImplementation(async (sql: string) => sql.includes("SELECT id FROM app.workspaces")
       ? { rows: [{ id: workspaceId }], rowCount: 1 }
-      : { rows: [], rowCount: 1 });
+      : sql.includes("SELECT count(*)::integer AS \"pendingCount\"")
+        ? { rows: [{ pendingCount: 0 }], rowCount: 1 }
+        : { rows: [], rowCount: 1 });
     mocks.withAuthenticatedTenantTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, membership: unknown) => Promise<unknown>) =>
       work({ query: mocks.query }, mocks.membership));
   });
