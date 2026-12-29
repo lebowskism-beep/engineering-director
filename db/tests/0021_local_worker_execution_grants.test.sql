@@ -117,6 +117,75 @@ BEGIN
   );
 
   BEGIN
+    INSERT INTO app.local_worker_jobs (
+      id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+      execution_grant_id, capability, task_digest, workspace_revision,
+      snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
+    ) VALUES (
+      '66000000-0000-4000-8000-000000000008', tenant_id, workspace_id,
+      orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+      grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+    );
+    RAISE EXCEPTION 'one execution grant authorized multiple worker jobs';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  INSERT INTO app.local_worker_execution_grants (
+    id, tenant_id, workspace_id, orchestration_id, task_id,
+    snapshot_id, snapshot_sha256, workspace_revision, capability,
+    task_digest, granted_by_subject, expires_at
+  ) VALUES (
+    '81000000-0000-4000-8000-000000000003', tenant_id, workspace_id,
+    orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+    repeat('2', 64), 0, 'node_builtin_tests', repeat('b', 64), actor,
+    now() + interval '10 minutes'
+  );
+  UPDATE app.local_worker_execution_grants SET consumed_at = now()
+  WHERE id = '81000000-0000-4000-8000-000000000003';
+  BEGIN
+    INSERT INTO app.local_worker_jobs (
+      id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+      execution_grant_id, capability, task_digest, workspace_revision,
+      snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
+    ) VALUES (
+      '66000000-0000-4000-8000-000000000009', tenant_id, workspace_id,
+      orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+      '81000000-0000-4000-8000-000000000003', 'node_builtin_tests',
+      repeat('b', 64), 0, repeat('4', 64), 128, 1, 60000
+    );
+    RAISE EXCEPTION 'grant authorized a different snapshot digest';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  INSERT INTO app.local_worker_execution_grants (
+    id, tenant_id, workspace_id, orchestration_id, task_id,
+    snapshot_id, snapshot_sha256, workspace_revision, capability,
+    task_digest, granted_by_subject, expires_at
+  ) VALUES (
+    '81000000-0000-4000-8000-000000000004', tenant_id, workspace_id,
+    orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+    repeat('2', 64), 0, 'node_builtin_tests', repeat('c', 64), actor,
+    now() + interval '10 minutes'
+  );
+  UPDATE app.local_worker_execution_grants SET consumed_at = now()
+  WHERE id = '81000000-0000-4000-8000-000000000004';
+  UPDATE app.workspaces SET revision = 1 WHERE id = workspace_id;
+  BEGIN
+    INSERT INTO app.local_worker_jobs (
+      id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+      execution_grant_id, capability, task_digest, workspace_revision,
+      snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
+    ) VALUES (
+      '66000000-0000-4000-8000-00000000000a', tenant_id, workspace_id,
+      orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+      '81000000-0000-4000-8000-000000000004', 'node_builtin_tests',
+      repeat('c', 64), 0, repeat('2', 64), 128, 1, 60000
+    );
+    RAISE EXCEPTION 'grant authorized a stale workspace snapshot';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
     UPDATE app.local_worker_jobs SET execution_grant_id = NULL
     WHERE id = '66000000-0000-4000-8000-000000000007';
     RAISE EXCEPTION 'worker job execution grant mutation unexpectedly succeeded';
