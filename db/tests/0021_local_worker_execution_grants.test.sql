@@ -65,6 +65,20 @@ BEGIN
     RAISE EXCEPTION 'execution grant RLS must be enabled and forced';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policy policy
+    INNER JOIN pg_class relation ON relation.oid = policy.polrelid
+    INNER JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'app'
+      AND relation.relname = 'local_worker_jobs'
+      AND policy.polname = 'ed_runtime_local_worker_jobs_insert'
+      AND pg_get_expr(policy.polwithcheck, policy.polrelid) LIKE '%context_allows_subject%'
+      AND pg_get_expr(policy.polwithcheck, policy.polrelid) LIKE '%execution_grant_id%'
+  ) THEN
+    RAISE EXCEPTION 'worker job insert policy must bind the authenticated approving actor and execution grant';
+  END IF;
+
   IF has_table_privilege('ed_runtime', 'app.local_worker_execution_grants', 'DELETE')
      OR has_table_privilege('ed_runtime', 'app.local_worker_execution_grants', 'TRUNCATE')
      OR NOT has_column_privilege('ed_runtime', 'app.local_worker_execution_grants', 'consumed_at', 'UPDATE')
