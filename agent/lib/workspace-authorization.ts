@@ -26,13 +26,13 @@ function textFromContent(value: unknown): string {
 }
 
 /** Extract only the latest user-authored message from the model input. */
-function latestUserMessage(messages: readonly unknown[]): string {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (!isRecord(message) || message.role !== "user") continue;
-    return textFromContent(message.content).trim();
-  }
-  return "";
+function userMessageHistory(messages: readonly unknown[]): string[] {
+  return messages
+    .filter((message): message is Record<string, unknown> =>
+      isRecord(message) && message.role === "user"
+    )
+    .map((message) => textFromContent(message.content).trim())
+    .filter(Boolean);
 }
 
 /**
@@ -48,7 +48,8 @@ export function requireBuildAuthorization(
 ): void {
   const scope = resourceScope;
   const result = resolveWorkspaceBuildAuthorization({
-    message: latestUserMessage(messages),
+    message: userMessageHistory(messages).at(-1) ?? "",
+    userMessageHistory: userMessageHistory(messages),
     sessionId,
     actorId,
     resourceScope: scope,
@@ -56,15 +57,14 @@ export function requireBuildAuthorization(
     existingGrant: activeBuildGrant.get(),
   });
 
-  if (result.grant) {
-    activeBuildGrant.update(() => result.grant);
-  }
   if (!result.allowed) {
+    activeBuildGrant.update(() => null);
     throw new Error(
       "Workspace file changes require an explicit build request in the current conversation. " +
       "Discussing an idea, asking how something works, or mentioning software does not authorize file changes.",
     );
   }
+  if (result.grant) activeBuildGrant.update(() => result.grant);
 }
 
 
