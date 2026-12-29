@@ -44,6 +44,7 @@ export function requireBuildAuthorization(
     session: { id: string };
     messages: readonly unknown[];
   },
+  actorId: string,
   resourceScope: string,
   action: AutonomyAction,
 ): void {
@@ -51,6 +52,7 @@ export function requireBuildAuthorization(
   const result = resolveWorkspaceBuildAuthorization({
     message: latestUserMessage(ctx.messages),
     sessionId: ctx.session.id,
+    actorId,
     resourceScope: scope,
     action,
     existingGrant: activeBuildGrant.get(),
@@ -72,9 +74,10 @@ export function requireBuildAuthorization(
 export function bindCreatedWorkspaceBuildGrant(
   repository: string,
   workspaceId: string,
+  actorId: string,
 ): void {
   const grant = activeBuildGrant.get();
-  if (!grant || grant.resourceScope !== `repository:${repository}` || grant.expiresAt <= Date.now()) return;
+  if (!grant || grant.actorId !== actorId || grant.resourceScope !== `repository:${repository}` || grant.expiresAt <= Date.now()) return;
   activeBuildGrant.update(() => ({
     ...grant,
     resourceScope: `workspace:${workspaceId}`,
