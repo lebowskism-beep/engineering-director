@@ -16,88 +16,80 @@ import {
   requireBuildAuthorization,
 } from "./workspace-authorization.js";
 
-const baseContext = {
-  session: { id: "session-1" },
-  messages: [{ role: "user", content: "Build me a website" }],
-};
+const sessionId = "session-1";
+const actorId = "tenant-1:user-1";
+const workspace = "workspace:workspace-1";
+
+function authorize(message: string, actor = actorId, scope = workspace) {
+  requireBuildAuthorization(
+    sessionId,
+    [{ role: "user", content: message }],
+    actor,
+    scope,
+    "modify_workspace_files",
+  );
+}
 
 describe("Eve workspace build authorization boundary", () => {
   beforeEach(() => {
     state.value = null;
   });
 
-  it("denies file mutation when the current user message is ordinary conversation", () => {
-    expect(() => requireBuildAuthorization({
-      ...baseContext,
-      messages: [{ role: "user", content: "I have an idea for a website" }],
-    }, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files"))
-      .toThrow(/explicit build request/);
+  it("denies workspace writes for ordinary conversation", () => {
+    expect(() => authorize("I have an idea for a website")).toThrow(/explicit build request/);
     expect(state.value).toBeNull();
   });
 
-  it("does not reuse an old build request when the latest user turn is conversational", () => {
-    expect(() => requireBuildAuthorization({
-      ...baseContext,
-      messages: [
+  it("does not reuse an old build request after a conversational user turn", () => {
+    authorize("Build me a website");
+    expect(() => requireBuildAuthorization(
+      sessionId,
+      [
         { role: "user", content: "Build me a website" },
         { role: "assistant", content: "I will build it." },
         { role: "user", content: "What do you think about the design?" },
       ],
-    }, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files"))
-      .toThrow(/explicit build request/);
-    expect(state.value).toBeNull();
+      actorId,
+      workspace,
+      "modify_workspace_files",
+    )).toThrow(/explicit build request/);
   });
 
-  it("accepts an explicit build request and stores the grant in session state", () => {
-    expect(() => requireBuildAuthorization(
-      baseContext,
-      "tenant-1:user-1",
-      "workspace:workspace-1",
-      "modify_workspace_files",
-    )).not.toThrow();
+  it("accepts an explicit build request and stores an actor- and workspace-scoped grant", () => {
+    authorize("Build me a website");
     expect(state.value).toMatchObject({
-      actorId: "tenant-1:user-1",
-      resourceScope: "workspace:workspace-1",
+      actorId,
+      resourceScope: workspace,
       actions: ["create_workspace_files", "modify_workspace_files"],
     });
   });
 
   it("allows a narrow continuation for the same actor and workspace", () => {
-    requireBuildAuthorization(baseContext, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files");
-    expect(() => requireBuildAuthorization({
-      ...baseContext,
-      messages: [{ role: "user", content: "Keep going" }],
-    }, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files")).not.toThrow();
+    authorize("Build me a website");
+    expect(() => authorize("Keep going")).not.toThrow();
   });
 
   it("denies continuation when the authenticated actor changes", () => {
-    requireBuildAuthorization(baseContext, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files");
-    expect(() => requireBuildAuthorization({
-      ...baseContext,
-      messages: [{ role: "user", content: "Keep going" }],
-    }, "tenant-1:user-2", "workspace:workspace-1", "modify_workspace_files"))
-      .toThrow(/explicit build request/);
+    authorize("Build me a website");
+    expect(() => authorize("Keep going", "tenant-1:user-2")).toThrow(/explicit build request/);
   });
 
   it("denies continuation when the workspace changes", () => {
-    requireBuildAuthorization(baseContext, "tenant-1:user-1", "workspace:workspace-1", "modify_workspace_files");
-    expect(() => requireBuildAuthorization({
-      ...baseContext,
-      messages: [{ role: "user", content: "Keep going" }],
-    }, "tenant-1:user-1", "workspace:workspace-2", "modify_workspace_files"))
-      .toThrow(/explicit build request/);
+    authorize("Build me a website");
+    expect(() => authorize("Keep going", actorId, "workspace:workspace-2")).toThrow(/explicit build request/);
   });
 
   it("rebinds a repository creation grant only for the matching actor", () => {
     requireBuildAuthorization(
-      { ...baseContext, messages: [{ role: "user", content: "Create a workspace" }] },
-      "tenant-1:user-1",
+      sessionId,
+      [{ role: "user", content: "Create a workspace" }],
+      actorId,
       "repository:owner/repo",
       "create_workspace_files",
     );
     bindCreatedWorkspaceBuildGrant("owner/repo", "workspace-1", "tenant-1:user-2");
     expect(state.value).toMatchObject({ resourceScope: "repository:owner/repo" });
-    bindCreatedWorkspaceBuildGrant("owner/repo", "workspace-1", "tenant-1:user-1");
+    bindCreatedWorkspaceBuildGrant("owner/repo", "workspace-1", actorId);
     expect(state.value).toMatchObject({ resourceScope: "workspace:workspace-1" });
   });
 });
