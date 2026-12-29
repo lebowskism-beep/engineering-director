@@ -21,8 +21,8 @@ export interface PersistedProjectPlan {
   requestKey: string;
   taskCount: number;
   phaseCount: number;
-  status: "queued";
-  executionStarted: false;
+  status: string;
+  executionStarted: boolean;
   replayed: boolean;
 }
 
@@ -44,15 +44,15 @@ export async function persistProjectPlanAsOrchestration(
     ...(input.idFactory ? { idFactory: input.idFactory } : {}),
   });
 
-  const persistedOrchestrationId = await input.store.create(orchestration);
+  const persisted = await input.store.create(orchestration);
 
   return {
-    orchestrationId: persistedOrchestrationId,
+    orchestrationId: persisted.orchestrationId,
     requestKey: input.projectRunIdempotencyKey,
-    replayed: persistedOrchestrationId !== orchestration.id,
+    replayed: !persisted.created,
     taskCount: orchestration.tasks.length,
     phaseCount: input.plan.phases.length,
-    status: "queued",
-    executionStarted: false,
+    status: persisted.status,
+    executionStarted: persisted.status !== "queued" && persisted.status !== "waiting_for_approval",
   };
 }
