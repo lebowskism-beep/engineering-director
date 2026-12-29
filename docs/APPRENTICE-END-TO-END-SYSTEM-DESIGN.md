@@ -42,7 +42,7 @@ flowchart TB
   PLAN --> QUEUE[Durable Task Graph and Queue]
   QUEUE --> ROUTER[Policy-Aware Lane Router]
   ROUTER --> APP[Apprentice Engineering Lane]
-  ROUTER --> NOVA[Nova Coding Lane]
+  ROUTER --> NOVACHAT[Nova Chat Lane]\n  ROUTER --> NOVA[Nova Coding Lane]
   ROUTER --> SPEC[Specialist Lanes]
   ROUTER --> LOCAL[Paired Local Worker]
   APP --> PATCH[Workspace Changes and Snapshots]
@@ -111,14 +111,26 @@ A lane is a typed worker adapter with declared capabilities, data policy, cost p
 | Lane | Primary responsibility | Initial policy |
 |---|---|---|
 | Apprentice engineering | Repository inspection, implementation, integration, task orchestration | Task-scoped workspace grants |
-| Nova coding | Advanced implementation, debugging, architecture, patch review | Explicit Nova handoff contract; no assumed API entitlement |
+| Nova chat | Built-in chatbot reasoning, research, planning, and project-aware conversation | Separate conversation-turn contract; explicit transport and free-only billing |\n| Nova coding | Advanced implementation, debugging, architecture, patch review | Explicit Nova handoff contract; no assumed API entitlement |
 | Test and verification | Unit, integration, E2E, security and artifact checks | Isolated execution only |
 | Design and asset specialists | UI, graphics, 3D, audio/video and asset production | Typed asset scopes and review |
 | Paired local worker | No-cost execution on a user-controlled machine | Paired identity, fixed capabilities, isolated runtime |
 
 A specialist lane is not automatically trusted. Every lane receives only the context and capabilities needed for its task.
 
-### 4.2 Nova task contract
+### 4.2 Nova Chat Lane contract
+
+Nova Chat is distinct from Nova Coding. The built-in chatbot owns the user experience, durable transcript, conversation identity, project memory, and tool authorization. Nova Chat supplies conversational inference through an explicit provider adapter; it does not own or replace Apprentice's persistent state.
+
+Each chat-turn assignment binds conversation, turn, optional project/workspace, tenant, correlation and idempotency IDs; the exact user message; bounded typed context references; privacy classification; explicit secret and cross-project exclusions; context and response limits; transport mode; free-only billing; and expiry.
+
+A result binds to the exact conversation and turn, records provider/model/transport provenance, references only context supplied in the assignment, and distinguishes completed, blocked, failed, and awaiting-input outcomes. Provider-reported output is not proof that a user saw it or that an external action occurred.
+
+Cancellation is a durable control-plane event keyed by conversation and turn ID. The orchestrator must persist cancellation, stop dispatch where possible, discard late results after cancellation, and expose state across devices. Idempotency prevents reconnects or retries from duplicating a turn. Transcript order follows durable turn sequence, not provider completion order.
+
+The schema is only a protocol boundary. It does not implement a live ChatGPT transport, tool execution, durable transcript integration, or cross-device continuity.
+
+### 4.3 Nova Coding Lane contract
 
 A Nova assignment is a versioned envelope containing:
 - Task, project, tenant, workspace, and authorized repository identity.
@@ -139,7 +151,7 @@ A Nova result contains:
 
 Apprentice validates the envelope, checks paths and patch scope, applies changes only inside the authorized workspace, then runs its own tests. Nova's self-reported test result is advisory until Apprentice or an independent verifier reproduces it.
 
-### 4.3 Honest ChatGPT/Nova connectivity
+### 4.4 Honest ChatGPT/Nova connectivity
 
 A ChatGPT subscription does not grant Apprentice a callable ChatGPT API endpoint. This design must not pretend that the current ChatGPT conversation can be invoked as a background service.
 
@@ -150,7 +162,7 @@ Therefore the Nova lane has two explicit transport modes:
 
 The adapter interface should be provider-neutral so a valid future transport can be added without changing task orchestration. Until a transport is configured and tested, the lane reports `unavailable` or `awaiting_handoff`; it must not fabricate a response or silently substitute another model.
 
-### 4.4 MCP bridge directionality
+### 4.5 MCP bridge directionality
 
 An Apprentice MCP server can expose narrowly scoped tools for an external Nova session to retrieve an assigned task, read authorized context, submit a patch, and request review. That enables Nova to work against Apprentice through a connected ChatGPT session.
 
@@ -242,14 +254,14 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Autonomy authorization ADR and initial task/self-repair grants.
 - Model catalog with free-quota disclosure and spend-policy primitives.
 - Paired local worker registry, pairing, signed APIs, queue, execution grants, snapshot transfer, daemon, and OCI runner source.
-- Initial bounded Nova assignment/result schemas with task, tenant/workspace, base-snapshot, free-only billing, patch digest, and explicit path-scope validation. This is a protocol contract only; no transport, task dispatch, patch application, or end-to-end Nova execution is yet wired.
+- Initial bounded Nova Coding assignment/result schemas with task, tenant/workspace, base-snapshot, free-only billing, patch digest, and explicit path-scope validation; plus a separate Nova Chat assignment/result schema with conversation/turn identity, bounded context, response limits, free-only billing, and provenance checks. Both are protocol contracts only; no live Nova transport, dispatch, transcript integration, or end-to-end execution is yet wired.
 - Artifact-related workspace snapshot and build tools.
 
 ### Material gaps to close
 - A durable first-class project-run aggregate tying brief, plan versions, tasks, approvals, events, artifacts, and final acceptance together.
 - A coherent chatbot-to-orchestrator command path and project-aware context across devices.
 - Lane registry, typed lane protocol, router, per-lane budgets, and failure/retry policy.
-- Nova task/result bridge and a working, explicitly configured transport.
+- Nova Chat adapter, durable turn persistence/cancellation, and a working, explicitly configured transport.\n- Nova Coding task/result bridge and a working, explicitly configured transport.
 - Complete local worker pairing CLI, host/runtime verification, and queue-to-result E2E on a real user-controlled machine.
 - Durable artifact registry, preview service, packaging pipeline, and type-specific acceptance tests.
 - Mobile-first project/worker/approval/artifact control surfaces and PWA installation/offline behavior.
@@ -276,7 +288,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 
 ### Stage 3: Implement lanes and Nova handoff
 - Add typed lane registry/router and deterministic policy selection.
-- Add interactive Nova handoff and MCP tools with bounded read/write scope.
+- Add the Nova Chat adapter and interactive conversational handoff with durable turn continuity, bounded context, provenance, and cancellation.\n- Add Nova Coding interactive handoff and MCP tools with bounded read/write scope.
 - Add direct Nova provider transport only if a verified $0 route exists.
 - Validate all returned patches before application and re-run tests independently.
 
