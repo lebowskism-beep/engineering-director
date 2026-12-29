@@ -204,6 +204,47 @@ describe("durable orchestration store", () => {
     expect(replay.query.mock.calls[1]?.[0]).toContain("FOR SHARE");
   });
 
+  it("resolves a concurrent unique-key insert collision to the committed project run", async () => {
+    const projectRun = {
+      projectName: "Dashboard",
+      objective: "Deliver the control center",
+      brief: { projectName: "Dashboard" },
+      planSnapshot: { phases: [{ name: "Build" }] },
+      acceptanceCriteria: ["Works"],
+      idempotencyKey: "stable-request-key",
+    };
+    const fingerprintHarness = createHarness([
+      access(),
+      { rowCount: 0 },
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await fingerprintHarness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1", projectRun,
+      tasks: [task("40000000-0000-4000-8000-000000000004", { idempotencyKey: "task-0" })],
+    });
+    const fingerprint = fingerprintHarness.query.mock.calls[2]?.[1]?.[13];
+
+    const concurrentId = "70000000-0000-4000-8000-000000000007";
+    const concurrent = createHarness([
+      access(),
+      { rowCount: 0 },
+      { rowCount: 0 },
+      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint, status: "running" }], rowCount: 1 },
+    ]);
+    await expect(concurrent.store.create({
+      id: concurrentId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1", projectRun,
+      tasks: [task("80000000-0000-4000-8000-000000000008", {
+        orchestrationId: concurrentId,
+        idempotencyKey: "task-0",
+      })],
+    })).resolves.toEqual({ orchestrationId, created: false, status: "running" });
+    expect(concurrent.query).toHaveBeenCalledTimes(4);
+    expect(concurrent.query.mock.calls[3]?.[0]).toContain("request_fingerprint");
+  });
+
   it("rejects reuse of a request key for a different project plan", async () => {
     const projectRun = {
       projectName: "Dashboard",
