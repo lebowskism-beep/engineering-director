@@ -3,6 +3,7 @@
 BEGIN;
 
 SET ROLE ed_table_owner;
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
 
 CREATE TABLE app.model_knowledge_publications (
   id uuid PRIMARY KEY,
@@ -106,6 +107,7 @@ GRANT USAGE ON SCHEMA app TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publications TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publication_revocations TO ed_runtime;
 
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
 RESET ROLE;
 
 DO $assert_model_knowledge_publication_boundary$
