@@ -62,6 +62,7 @@ describe("local worker job claim", () => {
     expect(query.mock.calls[1]?.[0]).toContain("SELECT");
     expect(query.mock.calls[1]?.[0]).toContain("attempt.status = 'leased'");
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(query.mock.calls[2]?.[0]).toContain("execution_grant_id IS NOT NULL");
     expect(query.mock.calls[3]?.[0]).toContain("fencing_token = fencing_token + 1");
     expect(query.mock.calls[3]?.[0]).toContain("lease_expires_at = now()");
     expect(query.mock.calls[4]?.[0]).toContain("INSERT INTO app.local_worker_job_attempts");
