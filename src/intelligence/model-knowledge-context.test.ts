@@ -44,7 +44,7 @@ describe("verified model knowledge context", () => {
 
   it("rejects unverified, self-validated, weak, inferred, and future evidence", () => {
     const result = assembleVerifiedModelKnowledgeContext([
-      { ...base, id: "proposed", validation: "proposed" as "validated" },
+      { ...base, id: "proposed", validation: "proposed" } as unknown as VerifiedModelKnowledgePublication,
       { ...base, id: "self-validated", validatorId: base.authorId },
       { ...base, id: "low-confidence", confidence: 0.79 },
       { ...base, id: "future-evidence", evidence: [{
@@ -53,7 +53,7 @@ describe("verified model knowledge context", () => {
       }] },
       { ...base, id: "inferred", evidence: [{
         ...base.evidence[0]!,
-        kind: "inferred" as "test_backed",
+        kind: "inferred" as VerifiedModelKnowledgePublication["evidence"][number]["kind"],
       }] },
     ], {
       tenantId: "tenant-a",
