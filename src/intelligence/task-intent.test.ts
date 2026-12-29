@@ -39,6 +39,29 @@ describe("conservative task intent routing", () => {
     });
   });
 
+
+  it.each([
+    "Write me an email to the landlord.",
+    "Create a plan for next week.",
+    "Build this.",
+    "Can you build it?",
+    "Let's turn this into a better process.",
+  ])("does not authorize a software build without a named software deliverable: %s", (message) => {
+    expect(classifyTaskIntent(message)).toMatchObject({
+      mode: "conversation",
+      deliverable: null,
+      explicitBuildRequest: false,
+    });
+  });
+
+  it("recognizes a direct request for an app even when phrased as make", () => {
+    expect(classifyTaskIntent("Please make me an app for tracking garden growth.")).toMatchObject({
+      mode: "build",
+      deliverable: "software",
+      explicitBuildRequest: true,
+    });
+  });
+
   it("does not promote a bare build verb without a directive", () => {
     expect(classifyTaskIntent("Maybe we should build this later.")).toMatchObject({
       mode: "conversation", explicitBuildRequest: false,
