@@ -114,6 +114,7 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .section-title h2 { color: #314436; font-size: 17px; font-weight: 640; letter-spacing: -.025em; margin: 0; }
 .empty-state { align-items: center; display: flex; flex-direction: column; margin: 45px auto 24px; max-width: 370px; text-align: center; }
 .empty-icon, .repo-icon { align-items: center; background: #eef3eb; border: 1px solid #dfe8da; border-radius: 12px; color: #6f896f; display: inline-flex; font-size: 17px; height: 42px; justify-content: center; width: 42px; }
+.empty-icon svg, .repo-icon svg { fill: none; height: 19px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; width: 19px; }
 .empty-state h3 { color: #34483a; font-size: 17px; font-weight: 630; letter-spacing: -.03em; margin: 17px 0 5px; }
 .empty-state p { font-size: 12px; margin: 0 0 19px; }
 .workspace-items { display: grid; gap: 8px; margin-top: 20px; }
