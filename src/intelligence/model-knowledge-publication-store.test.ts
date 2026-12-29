@@ -86,4 +86,66 @@ describe("model knowledge publication store", () => {
       .rejects.toThrow("active workspace membership");
     expect(query).toHaveBeenCalledTimes(1);
   });
+
+  it("publishes only through an active non-viewer workspace membership", async () => {
+    const publicationId = "40000000-0000-4000-8000-000000000004";
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ workspaceId, status: "active", role: "member" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ id: publicationId }], rowCount: 1 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    await expect(store.publish({
+      tenantId, workspaceId, userSubject,
+      insightId: "50000000-0000-4000-8000-000000000005",
+      modelId,
+    })).resolves.toBe(publicationId);
+    expect(query.mock.calls[1]?.[0]).toContain("INSERT INTO app.model_knowledge_publications");
+    expect(query.mock.calls[1]?.[0]).toContain("ON CONFLICT");
+  });
+
+  it("records revocation as a separate append-only event", async () => {
+    const revocationId = "60000000-0000-4000-8000-000000000006";
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ workspaceId, status: "active", role: "owner" }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ id: revocationId }], rowCount: 1 });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    await expect(store.revoke({
+      tenantId, workspaceId, userSubject,
+      publicationId: "30000000-0000-4000-8000-000000000003",
+      reason: "The supporting evidence was superseded.",
+    })).resolves.toBe(revocationId);
+    expect(query.mock.calls[1]?.[0]).toContain("INSERT INTO app.model_knowledge_publication_revocations");
+    expect(query.mock.calls[1]?.[0]).toContain("ON CONFLICT");
+  });
+
+  it("does not allow viewers to publish or revoke Academy knowledge", async () => {
+    const query = vi.fn(async () => ({
+      rows: [{ workspaceId, status: "active", role: "viewer" }],
+      rowCount: 1,
+    }));
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    await expect(store.publish({
+      tenantId, workspaceId, userSubject,
+      insightId: "50000000-0000-4000-8000-000000000005",
+      modelId,
+    })).rejects.toThrow("Viewer membership");
+    await expect(store.revoke({
+      tenantId, workspaceId, userSubject,
+      publicationId: "30000000-0000-4000-8000-000000000003",
+      reason: "Remove outdated evidence.",
+    })).rejects.toThrow("Viewer membership");
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
 });
