@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cancelLocalWorkerJob, claimLocalWorkerJob, getLeasedLocalWorkerSnapshot, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, claimLocalWorkerJob, enqueueLocalWorkerJob, getLeasedLocalWorkerSnapshot, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const workerId = "33000000-0000-4000-8000-000000000003";
@@ -501,3 +501,91 @@ describe("workspace worker job cancellation", () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe("local worker job enqueue", () => {
+  const taskId = "55000000-0000-4000-8000-000000000005";
+  const snapshotId = "aa000000-0000-4000-8000-00000000000a";
+  const actorSubject = "owner@example.test";
+  const input = { tenantId, workspaceId, taskId, snapshotId, actorSubject };
+
+  function enqueueResponses(existingRows: unknown[] = []) {
+    return [
+      { rows: [{
+        taskId,
+        orchestrationId: "44000000-0000-4000-8000-000000000004",
+        status: "ready",
+        objective: "Run the bounded Node.js test suite.",
+        acceptanceCriteria: ["All tests pass."],
+        idempotencyKey: "task-test-run-1",
+      }], rowCount: 1 },
+      { rows: [{
+        snapshotId,
+        status: "committed",
+        workspaceRevision: "12",
+        repositoryCommit: "b".repeat(40),
+        snapshotSha256: "c".repeat(64),
+        snapshotBytes: "128",
+        snapshotFiles: 2,
+        currentWorkspaceRevision: "12",
+      }], rowCount: 1 },
+      { rows: existingRows, rowCount: existingRows.length },
+    ];
+  }
+
+  it("queues a task only against the exact committed current workspace snapshot", async () => {
+    const { client, query } = clientWith([
+      ...enqueueResponses(),
+      { rows: [{ jobId: "66000000-0000-4000-8000-000000000006", status: "queued" }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
+      kind: "queued",
+      jobId: "66000000-0000-4000-8000-000000000006",
+      status: "queued",
+    });
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
+    expect(query.mock.calls[1]?.[0]).toContain("snapshot.status = 'committed'");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
+    expect(query.mock.calls[3]?.[1]?.[6]).toMatch(/^[0-9a-f]{64}$/);
+    expect(query.mock.calls[4]?.[0]).toContain("'worker.job_queued'");
+  });
+
+  it("returns the existing task/snapshot job without creating duplicates", async () => {
+    const existingJobId = "66000000-0000-4000-8000-000000000006";
+    const { client, query } = clientWith(enqueueResponses([{ jobId: existingJobId, status: "leased" }]));
+    await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
+      kind: "existing",
+      jobId: existingJobId,
+      status: "leased",
+    });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects a stale snapshot before attempting to queue work", async () => {
+    const responses = enqueueResponses();
+    responses[1] = { rows: [{
+      snapshotId,
+      status: "committed",
+      workspaceRevision: "11",
+      repositoryCommit: "b".repeat(40),
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: "128",
+      snapshotFiles: 2,
+      currentWorkspaceRevision: "12",
+    }], rowCount: 1 };
+    const { client, query } = clientWith(responses);
+    await expect(enqueueLocalWorkerJob(client, input))
+      .rejects.toThrow(/exact committed snapshot/);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed task identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(enqueueLocalWorkerJob(client, { ...input, taskId: "invalid" }))
+      .rejects.toThrow(/enqueue identity/);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
