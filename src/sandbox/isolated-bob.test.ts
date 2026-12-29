@@ -19,13 +19,17 @@ function glbFixture(): Buffer {
   }));
   const padding = (4 - (json.length % 4)) % 4;
   const padded = Buffer.concat([json, Buffer.alloc(padding, 0x20)]);
+  const binary = Buffer.from([0, 0, 0, 0]);
+  const binaryHeader = Buffer.alloc(8);
+  binaryHeader.writeUInt32LE(binary.length, 0);
+  binaryHeader.writeUInt32LE(0x004e4942, 4);
   const header = Buffer.alloc(20);
   header.write("glTF", 0, "ascii");
   header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(20 + padded.length, 8);
+  header.writeUInt32LE(20 + padded.length + binaryHeader.length + binary.length, 8);
   header.writeUInt32LE(padded.length, 12);
   header.writeUInt32LE(0x4e4f534a, 16);
-  return Buffer.concat([header, padded]);
+  return Buffer.concat([header, padded, binaryHeader, binary]);
 }
 
 function pngFixture(): Buffer {
@@ -213,6 +217,24 @@ describe("runBobModelInIsolatedSandbox", () => {
         expectedBinarySha256: digest,
       },
     )).rejects.toThrow("not a GLB");
+    expect(sandbox.delete).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a GLB with an invalid binary geometry chunk", async () => {
+    const binary = Buffer.from("verified Bob test binary");
+    const digest = createHash("sha256").update(binary).digest("hex");
+    const invalidGlb = glbFixture();
+    const binaryOffset = 20 + invalidGlb.readUInt32LE(12);
+    invalidGlb.writeUInt32LE(0, binaryOffset + 4);
+    const sandbox = sandboxFixture({ glb: invalidGlb });
+    await expect(runBobModelInIsolatedSandbox(
+      { script },
+      {
+        createSandbox: async () => sandbox,
+        fetch: async () => new Response(binary, { status: 200 }),
+        expectedBinarySha256: digest,
+      },
+    )).rejects.toThrow("binary geometry chunk is invalid");
     expect(sandbox.delete).toHaveBeenCalledOnce();
   });
 
