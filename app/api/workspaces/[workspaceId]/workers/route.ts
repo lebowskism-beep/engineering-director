@@ -19,7 +19,7 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
 
 function sameOriginOrNativeBearer(request: Request): boolean {
   const authorization = request.headers.get("authorization")?.trim() ?? "";
-  if (/^Bearer\\s+[^\\s]+$/i.test(authorization)) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
@@ -134,7 +134,7 @@ export async function POST(
     input.label.trim() !== input.label ||
     input.label.length < 1 ||
     input.label.length > WORKER_LABEL_MAX ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.label) ||
+    /[\u0000-\u001f\u007f]/.test(input.label) ||
     typeof input.publicKeyPem !== "string" ||
     input.publicKeyPem.length < 100 ||
     input.publicKeyPem.length > 512
