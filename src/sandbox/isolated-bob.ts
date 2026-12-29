@@ -261,7 +261,7 @@ export async function runBobSpecInIsolatedSandbox(
     persistent: false,
     networkPolicy: "deny-all",
     timeout: BOB_SANDBOX_TIMEOUT_MS,
-    resources: { vcpus: 1, memory: 2_048 },
+    resources: { vcpus: 1 },
     signal,
   });
   let primaryError: unknown;
@@ -337,7 +337,7 @@ export async function runBobModelInIsolatedSandbox(
     persistent: false,
     networkPolicy: "deny-all",
     timeout: BOB_SANDBOX_TIMEOUT_MS,
-    resources: { vcpus: 1, memory: 2_048 },
+    resources: { vcpus: 1 },
     signal,
   });
 
