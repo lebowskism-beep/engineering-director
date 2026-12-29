@@ -33,8 +33,64 @@ CREATE TABLE app.local_worker_execution_grants (
   CHECK (expires_at > created_at AND expires_at <= created_at + interval '1 hour'),
   CHECK (consumed_at IS NULL OR consumed_at >= created_at),
   CHECK (revoked_at IS NULL OR revoked_at >= created_at),
-  CHECK (NOT (consumed_at IS NOT NULL AND revoked_at IS NOT NULL))
+  CHECK (NOT (consumed_at IS NOT NULL AND revoked_at IS NOT NULL)),
+  UNIQUE (tenant_id, workspace_id, id)
 );
+
+ALTER TABLE app.local_worker_jobs
+  ADD COLUMN execution_grant_id uuid;
+ALTER TABLE app.local_worker_jobs
+  ADD CONSTRAINT local_worker_jobs_execution_grant_fk
+  FOREIGN KEY (tenant_id, workspace_id, execution_grant_id)
+  REFERENCES app.local_worker_execution_grants (tenant_id, workspace_id, id) ON DELETE RESTRICT;
+CREATE INDEX local_worker_jobs_execution_grant_idx
+  ON app.local_worker_jobs (tenant_id, workspace_id, execution_grant_id)
+  WHERE execution_grant_id IS NOT NULL;
+
+-- Every newly inserted job must reference a consumed, unrevoked grant bound
+-- to this exact task digest, workspace and capability.
+CREATE OR REPLACE FUNCTION app.enforce_local_worker_job_execution_grant()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $function$
+DECLARE
+  grant_valid boolean;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.execution_grant_id IS DISTINCT FROM OLD.execution_grant_id THEN
+      RAISE EXCEPTION 'worker job execution grant is immutable'
+        USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM app.local_worker_execution_grants grant_row
+    WHERE grant_row.tenant_id = NEW.tenant_id
+      AND grant_row.workspace_id = NEW.workspace_id
+      AND grant_row.id = NEW.execution_grant_id
+      AND grant_row.orchestration_id = NEW.orchestration_id
+      AND grant_row.task_id = NEW.task_id
+      AND grant_row.capability = NEW.capability
+      AND grant_row.task_digest = NEW.task_digest
+      AND grant_row.consumed_at IS NOT NULL
+      AND grant_row.revoked_at IS NULL
+      AND grant_row.expires_at > grant_row.consumed_at
+  ) INTO grant_valid;
+
+  IF NOT COALESCE(grant_valid, false) THEN
+    RAISE EXCEPTION 'worker job requires a consumed task-bound execution grant'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION app.enforce_local_worker_job_execution_grant() FROM PUBLIC;
+CREATE TRIGGER local_worker_jobs_require_execution_grant
+BEFORE INSERT OR UPDATE OF execution_grant_id ON app.local_worker_jobs
+FOR EACH ROW EXECUTE FUNCTION app.enforce_local_worker_job_execution_grant();
 
 CREATE INDEX local_worker_execution_grants_lookup_idx
   ON app.local_worker_execution_grants
@@ -48,10 +104,7 @@ CREATE POLICY ed_table_owner_all ON app.local_worker_execution_grants
   FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
 CREATE POLICY ed_runtime_execution_grants_read ON app.local_worker_execution_grants
   FOR SELECT TO ed_runtime
-  USING (
-    app_private.context_allows_workspace(tenant_id, workspace_id)
-    AND app_private.context_allows_subject(granted_by_subject)
-  );
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 CREATE POLICY ed_runtime_execution_grants_insert ON app.local_worker_execution_grants
   FOR INSERT TO ed_runtime
   WITH CHECK (
