@@ -29,7 +29,7 @@ function validResponses() {
       snapshotSha256: "a".repeat(64), snapshotBytes: "128",
       snapshotFiles: 2, currentWorkspaceRevision: "12",
     }], rowCount: 1 },
-    { rows: [{ grantId: "60000000-0000-4000-8000-000000000006" }], rowCount: 1 },
+    { rows: [{ grantId: "60000000-0000-4000-8000-000000000006", expiresAt: 1_900_000_000_000 }], rowCount: 1 },
     { rows: [], rowCount: 1 },
   ];
 }
