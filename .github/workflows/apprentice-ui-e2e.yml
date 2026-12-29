@@ -38,7 +38,7 @@ jobs:
       - name: Install locked application dependencies
         run: pnpm install --frozen-lockfile
       - name: Install isolated browser test runtime
-        run: npm install --prefix "$RUNNER_TEMP/apprentice-e2e" playwright && ln -s "$RUNNER_TEMP/apprentice-e2e/node_modules/playwright" node_modules/playwright
+        run: 'npm install --prefix "$RUNNER_TEMP/apprentice-e2e" playwright && ln -s "$RUNNER_TEMP/apprentice-e2e/node_modules/playwright" node_modules/playwright'
       - name: Install Chromium and system dependencies
         run: "$RUNNER_TEMP/apprentice-e2e/node_modules/.bin/playwright" install --with-deps chromium
       - name: Build Eve runtime
