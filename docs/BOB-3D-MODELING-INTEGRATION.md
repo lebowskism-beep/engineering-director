@@ -55,7 +55,7 @@ An initial executable integration is now implemented in this branch:
 - No Vercel sandbox, including a free-tier or included-quota sandbox, may be used under the current policy.
 - No production environment variable, production deployment, database migration, paid provider, or model-provider setting is changed.
 
-**Verification status:** the pinned Bob 1.3.3 binary has been run manually in an isolated deny-network Vercel microVM. A three-part lamp produced three watertight solids, a 26,564-byte GLB with three meshes and five nodes, and a 30,848-byte 400x300 PNG preview; both artifacts passed independent structural checks. The runner has unit tests for checksum verification, isolation settings, output validation, print-readiness gating, limits, and cleanup. A live invocation of the new Eve tool through the deployed Apprentice Preview is still required before calling the application integration end-to-end complete.
+**Verification status:** the pinned Bob 1.3.3 binary has been run manually in an isolated deny-network Vercel microVM. A three-part lamp produced three watertight solids, a 26,564-byte GLB with three meshes and five nodes, and a 30,848-byte 400x300 PNG preview; both artifacts passed independent structural checks. The runner has unit tests for checksum verification, isolation settings, output validation, print-readiness gating, limits, and cleanup. A live invocation must be performed through the paired local-worker runtime after that runtime is implemented and verified. Do not use a hosted Vercel sandbox for this check.
 
 ## Acceptance criteria
 
