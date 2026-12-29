@@ -19,6 +19,16 @@ describe("universal subject taxonomy", () => {
     expect(UNIVERSAL_SUBJECT_TAXONOMY_VERSION).toMatch(/^\d{4}\.\d+$/);
   });
 
+  it("includes discipline-level nodes with cross-domain parent relationships", () => {
+    const computerScience = getSubjectNode("computer-science");
+    const economics = getSubjectNode("economics");
+    const psychology = getSubjectNode("psychology");
+    expect(computerScience?.parentIds).toContain("engineering");
+    expect(computerScience?.parentIds).toContain("formal-sciences");
+    expect(economics?.parentIds).toContain("finance");
+    expect(psychology?.parentIds).toContain("health-medicine");
+  });
+
   it("routes interdisciplinary queries to multiple relevant domains", () => {
     const result = classifySubjects(
       "Use statistics and computer science to analyze climate change and environmental policy."
