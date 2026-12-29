@@ -92,7 +92,8 @@ export default defineTool({
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
-  async execute({ repository, commitSha, planId }, ctx) {
+  async execute({
+    assertMeteredExecutionAllowed("Vercel Sandbox npm dependency acquisition"); repository, commitSha, planId }, ctx) {
     if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
       throw new Error("npm dependency acquisition requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
