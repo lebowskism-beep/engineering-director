@@ -55,7 +55,7 @@ vi.mock("../../src/db/workspaces.js", () => ({
   getWorkspaceDatabaseRevisionState: mock.getWorkspaceDatabaseRevisionState,
 }));
 vi.mock("../../src/db/operations.js", () => ({
-  claimOperation: vi.fn(),
+  claimOperation: mock.claimOperation,
   completeOperation: vi.fn(),
   renewOperationLease: vi.fn(),
 }));
@@ -79,6 +79,7 @@ describe("workspace snapshot coordination", () => {
     mock.requireWorkspaceCaller.mockReturnValue(mock.caller);
     mock.buildGrantState.value = null;
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
+    mock.claimOperation.mockResolvedValue({ status: "claimed", operationId: "operation-self-repair", fencingToken: "fence-self-repair" });
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
@@ -113,6 +114,30 @@ describe("workspace snapshot coordination", () => {
     )).rejects.toThrow("explicit build request");
     expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
     expect(mock.buildGrantState.value).toBeNull();
+  });
+
+  it("allows a concrete current user defect report to claim a bounded workspace repair write", async () => {
+    const operation = await beginWorkspaceOperation(
+      {
+        session: { id: "eve-session-abc" },
+        callId: "call-reported-defect-repair",
+        messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      } as never,
+      "write_workspace_file",
+      { path: "src/chat/history.ts", content: "repair" },
+    );
+
+    expect(operation).toMatchObject({ status: "claimed", operationId: "operation-self-repair" });
+    expect(mock.withAuthenticatedWorkspaceTransaction).toHaveBeenCalled();
+    expect(mock.claimOperation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      tenantId: mock.tenantId, workspaceId: mock.workspaceId, userSubject: mock.userSubject,
+      kind: "write_workspace_file",
+    }));
+    expect(mock.buildGrantState.value).toMatchObject({
+      actorId: mock.tenantId + ":" + mock.userSubject,
+      resourceScope: "workspace:" + mock.workspaceId,
+      actions: ["modify_workspace_files", "run_tests"],
+    });
   });
 
   it("fails closed when workspace write context has no user conversation history", async () => {
