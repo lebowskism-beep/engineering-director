@@ -286,7 +286,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 **Implemented foundation (not yet complete):**
 - Persist project-run identity, brief, immutable plan snapshot, acceptance criteria, request key, and optional source revision atomically with the task graph.
 - Retrieve a project run through tenant/workspace-authorized server APIs and expose the saved brief/plan in the Control Center.
-- Provide the built-in agent a read-only `get_durable_project_run` tool. It derives tenant, workspace, and user identity exclusively from the authenticated session and cannot mutate run state.
+- Provide the built-in agent a read-only `get_durable_project_run` tool. It derives tenant, workspace, and user identity exclusively from the authenticated session, cannot mutate run state, and refuses to return project-confidential data unless the configured model route is local.
 - Reuse the existing append-only task activity ledger and bounded activity API for task-level progress evidence.
 
 **Remaining work:** implement durable request replay semantics (the unique request-key index currently prevents duplicate inserts but does not return the existing run), run-level lifecycle events, approvals, pause/resume/cancel controls, artifact linkage, and final acceptance records.
