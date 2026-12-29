@@ -289,4 +289,6 @@ The deterministic policy primitive is not proof of runtime enforcement until it 
 - `stage_repository_file` and `write_workspace_file` require an explicit actor-, task-, and workspace-scoped grant at the shared `beginWorkspaceOperation` boundary.
 - These grants are held in Eve per-session state and derived from the latest user-authored message in the tool context. Model-supplied tool arguments cannot create or widen them.
 - The current continuation rule accepts only narrow directives such as "continue", "keep going", or "finish it" while the matching grant remains unexpired.
+- `create_durable_project_plan` requires separate human approval before persisting its reviewed task graph. Checkpoint, restore, publish, and memory-save tools retain their existing exact-action approval gates.
+- Metered OpenCode/Qwen, Sprites command, Vercel test, npm acquisition, and npm installation paths are hard-disabled by `src/security/spend-policy.ts`. Never bypass the $0 budget with an alternate provider.
 - This is only the first enforcement slice. Do not assume other mutation tools are covered. Preserve their existing approvals and add equivalent checks at every remaining side-effect boundary before claiming system-wide autonomy enforcement.
