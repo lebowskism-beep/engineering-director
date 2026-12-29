@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
@@ -54,10 +54,12 @@ export default defineTool({
   },
   async execute(input, ctx) {
     const caller = requireWorkspaceCaller(ctx);
-    const toolContext = ctx as typeof ctx & { callId: string };
-    if (!toolContext.callId || !ctx.session.id) {
-      throw new Error("A stable Eve session and tool-call identifier are required for memory provenance.");
+    if (!ctx.session.id) {
+      throw new Error("A stable Eve session identifier is required for memory provenance.");
     }
+    const approvalFingerprint = createHash("sha256")
+      .update(JSON.stringify({ category: input.category, content: input.content, sourceRevision: input.sourceRevision ?? null }))
+      .digest("hex");
     const record: ProjectMemoryRecord = {
       id: randomUUID(),
       tenantId: caller.tenantId,
@@ -65,7 +67,7 @@ export default defineTool({
       kind: input.category,
       content: input.content,
       evidenceKind: input.category === "hypothesis" ? "inferred" : "explicit_user",
-      sourceId: `eve-session:${ctx.session.id}:call:${toolContext.callId}`,
+      sourceId: `eve-session:${ctx.session.id}:approved-memory:${approvalFingerprint}`,
       ...(input.sourceRevision ? { sourceRevision: input.sourceRevision } : {}),
       observedAt: new Date().toISOString(),
       sensitivity: "project_confidential",
