@@ -77,6 +77,8 @@ BEGIN
  RETURN NEW;
 END $f$;
 REVOKE ALL ON FUNCTION app.record_agent_orchestration_activity() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.reject_agent_orchestration_activity_mutation() TO ed_table_owner;
+GRANT EXECUTE ON FUNCTION app.record_agent_orchestration_activity() TO ed_table_owner;
 
 RESET ROLE;
 SET ROLE ed_table_owner;
