@@ -10,6 +10,7 @@ END;
 $preconditions$;
 
 GRANT CREATE ON SCHEMA app TO ed_table_owner;
+GRANT USAGE ON SCHEMA app_private TO ed_table_owner;
 SET ROLE ed_table_owner;
 
 CREATE TABLE app.local_worker_jobs (
@@ -344,6 +345,7 @@ GRANT UPDATE (status, lease_expires_at, completed_at, result_sha256)
 GRANT SELECT, INSERT ON app.local_worker_job_results TO ed_runtime;
 
 REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
+REVOKE USAGE ON SCHEMA app_private FROM ed_table_owner;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0020_local_worker_job_queue')
