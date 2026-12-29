@@ -12,6 +12,7 @@ END;
 $preconditions$;
 
 GRANT CREATE ON SCHEMA app TO ed_table_owner;
+GRANT USAGE ON SCHEMA app_private TO ed_table_owner;
 SET ROLE ed_table_owner;
 
 CREATE TABLE app.local_workers (
