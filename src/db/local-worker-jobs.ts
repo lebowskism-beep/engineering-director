@@ -1119,6 +1119,7 @@ export async function enqueueLocalWorkerJob(
       input.workspaceId,
       JSON.stringify({
         jobId,
+        executionGrantId: input.executionGrantId,
         orchestrationId: task.orchestrationId,
         taskId: input.taskId,
         snapshotId: input.snapshotId,
