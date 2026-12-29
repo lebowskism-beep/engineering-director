@@ -44,7 +44,7 @@ For every invocation, record the workspace/session identity from verified runtim
 
 An initial executable integration is now implemented in this branch:
 - `src/sandbox/isolated-bob.ts` downloads the Linux binary from the pinned upstream commit in the trusted app runtime, streams at most 2 MB, and verifies the exact SHA-256 before use.
-- `agent/tools/bob_model.ts` exposes the `bob_model` Eve tool. It checks the authenticated caller's active workspace repository and returns the editable `.pipe` script, GLB, and PNG preview as Eve file attachments.
+- `agent/tools/bob_spec.ts` exposes the bounded `bob_spec` reference lookup for exact DSL syntax; `agent/tools/bob_model.ts` exposes the `bob_model` Eve tool. It checks the authenticated caller's active workspace repository and returns the editable `.pipe` script, GLB, and PNG preview as Eve file attachments.
 - Each call creates a fresh disposable Vercel Firecracker microVM: one vCPU, 2 GB RAM, deny-all network, no credentials, 120-second session timeout, 60-second command timeout, 100-KB script limit, and 2.2-MB combined artifact limit. The tool invokes only the fixed Bob executable and fixed argument vectors; it exposes no shell or arbitrary command interface.
 - The preview is fixed to Bob's 400x300 low-sample preview mode. The GLB header, JSON chunk, meshes, nodes, and PNG header/dimensions are independently checked before attachments are returned.
 - The optional `requireWatertight` mode withholds the GLB when any part is not reported watertight.
