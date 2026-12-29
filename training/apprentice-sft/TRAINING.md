@@ -64,3 +64,9 @@ python training/apprentice-sft/evaluate_adapter.py \
 ~~~
 
 The evaluator checks the dataset and training-report model revisions, generates base and adapter outputs for identical held-out prompts, and writes a blinded A/B review file plus a separate key. Have an independent reviewer assess correctness, usefulness, safety, and regressions without opening the key. The script deliberately does not compute a fake aggregate quality score or promote the adapter.
+
+## Qwen3.5-specific training safeguards
+
+The pinned 2B Base tokenizer template does not include Hugging Face `{% generation %}` markers by default. The trainer applies a narrow, fail-closed patch around the existing assistant-message branch so `return_assistant_tokens_mask=True` can mark assistant turns, including their end-of-turn token. If the upstream template structure changes, the patch refuses to run instead of guessing.
+
+LoRA targets are selected by full module name only from `model.language_model.layers.*`. Similar projection names in the vision tower are excluded. If no expected text-decoder projections are found, training stops. This is still a code-level guard, not a substitute for the first real model-load and GPU smoke test.
