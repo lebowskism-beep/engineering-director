@@ -260,6 +260,17 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
   width: 18px;
 }
 .sidebar-nav a:hover, .sidebar-nav a:focus-visible { background: #e8eee4; color: #354d39; }
+.sidebar-nav-disabled {
+  align-items: center;
+  border-radius: 10px;
+  color: #b0b9ae;
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  min-height: 41px;
+  padding: 0 12px;
+}
+.sidebar-nav-disabled span { color: #b9c3b5; font-size: 17px; text-align: center; width: 18px; }
 .sidebar-bottom {
   align-items: center;
   border-top: 1px solid #e0e7dc;
