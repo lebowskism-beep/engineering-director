@@ -1061,8 +1061,9 @@ export async function enqueueLocalWorkerJob(
        AND expires_at > now()
        AND consumed_at IS NULL
        AND revoked_at IS NULL
+       AND granted_by_subject = $7
      FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, taskDigest],
+    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, taskDigest, input.actorSubject],
   );
   if (grantResult.rowCount !== 1) {
     throw new Error("A current, unused task-specific execution grant is required.");
