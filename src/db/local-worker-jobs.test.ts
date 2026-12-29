@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimLocalWorkerJob } from "./local-worker-jobs.js";
+import { claimLocalWorkerJob, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const workerId = "33000000-0000-4000-8000-000000000003";
