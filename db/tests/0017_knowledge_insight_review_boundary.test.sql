@@ -236,13 +236,16 @@ BEGIN
     NULL;
   END;
 
+  DECLARE
+    affected_rows integer;
   BEGIN
     UPDATE app.knowledge_insights
     SET validation = 'proposed'
     WHERE id = 'd4000000-0000-4000-8000-000000000004';
-    RAISE EXCEPTION 'A validated Academy insight could be reopened';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
+    GET DIAGNOSTICS affected_rows = ROW_COUNT;
+    IF affected_rows <> 0 THEN
+      RAISE EXCEPTION 'A validated Academy insight could be reopened';
+    END IF;
   END;
 
   BEGIN
