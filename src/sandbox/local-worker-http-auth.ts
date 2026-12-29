@@ -13,7 +13,13 @@ import {
   withDatabaseTransactionContext,
 } from "../db/transaction.js";
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;\nconst NONCE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;\nconst SHA256_PATTERN = /^[0-9a-f]{64}$/;\nconst SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;\n\nconst HEADER = {
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const NONCE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
+
+const HEADER = {
   workerId: "x-apprentice-worker-id",
   keyId: "x-apprentice-worker-key-id",
   requestId: "x-apprentice-worker-request-id",
@@ -23,7 +29,14 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
   signature: "x-apprentice-worker-signature",
 } as const;
 
-export class WorkerRequestRejectedError extends Error {\n  constructor() {\n    super("Worker request was not accepted.");\n    this.name = "WorkerRequestRejectedError";\n  }\n}\n\nexport interface AuthenticatedLocalWorker {
+export class WorkerRequestRejectedError extends Error {
+  constructor() {
+    super("Worker request was not accepted.");
+    this.name = "WorkerRequestRejectedError";
+  }
+}
+
+export interface AuthenticatedLocalWorker {
   workerId: string;
   tenantId: string;
   workspaceId: string;
@@ -53,7 +66,7 @@ export async function authenticateSignedLocalWorkerRequest(
     !UUID_PATTERN.test(values.workerId) ||
     !KEY_ID_PATTERN.test(values.keyId) ||
     !UUID_PATTERN.test(values.requestId) ||
-    !/^\\d{10,16}$/.test(timestampText) ||
+    !/^\d{10,16}$/.test(timestampText) ||
     !NONCE_PATTERN.test(values.nonce) ||
     !SHA256_PATTERN.test(values.bodySha256) ||
     !SIGNATURE_PATTERN.test(values.signature)
