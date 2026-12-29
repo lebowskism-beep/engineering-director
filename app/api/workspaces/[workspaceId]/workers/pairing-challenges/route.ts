@@ -35,7 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ worksp
   catch (error) { return reply({ error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." }, error instanceof RequestBodyTooLargeError ? 413 : 400); }
   if (typeof body !== "object" || body === null || Array.isArray(body)) return reply({ error: "Pairing details are required." }, 400);
   const input = body as Record<string, unknown>;
-  if (typeof input.label !== "string" || input.label.trim() !== input.label || input.label.length < 1 || input.label.length > 80 || /[\u0000-\u001f\u007f]/.test(input.label) || typeof input.publicKeyPem !== "string" || input.publicKeyPem.length < 100 || input.publicKeyPem.length > 512) {
+  if (Object.keys(input).length !== 2 || typeof input.label !== "string" || input.label.trim() !== input.label || input.label.length < 1 || input.label.length > 80 || /[\u0000-\u001f\u007f]/.test(input.label) || typeof input.publicKeyPem !== "string" || input.publicKeyPem.length < 100 || input.publicKeyPem.length > 512) {
     return reply({ error: "A valid worker label and Ed25519 public key are required." }, 400);
   }
   let publicKeyPem: string;
@@ -55,8 +55,18 @@ export async function POST(request: Request, context: { params: Promise<{ worksp
       async (client, membership) => {
         if (membership.role !== "owner" && membership.role !== "admin") return { kind: "forbidden" as const };
         await setDatabaseTransactionIdentityContext(client, { kind: "tenant", userSubject: identity.userSubject, tenantId: membership.tenantId, workspaceId });
-        const workspace = await client.query("SELECT id FROM app.workspaces WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'", [membership.tenantId, workspaceId]);
+        const workspace = await client.query("SELECT id FROM app.workspaces WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active' FOR UPDATE", [membership.tenantId, workspaceId]);
         if (workspace.rowCount !== 1) return { kind: "not-found" as const };
+        const pending = await client.query(
+          `SELECT count(*)::integer AS "pendingCount"
+           FROM app.local_worker_pairing_challenges
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND actor_subject = $3 AND consumed_at IS NULL AND expires_at > now()`,
+          [membership.tenantId, workspaceId, identity.userSubject],
+        );
+        const pendingCount = Number((pending.rows[0] as { pendingCount?: unknown } | undefined)?.pendingCount);
+        if (!Number.isSafeInteger(pendingCount) || pendingCount < 0) throw new Error("Pairing challenge count is invalid.");
+        if (pendingCount >= 5) return { kind: "rate-limited" as const };
         await client.query(
           `INSERT INTO app.local_worker_pairing_challenges (
              id, tenant_id, workspace_id, actor_subject, label, key_id, public_key_pem, challenge, expires_at
@@ -74,6 +84,7 @@ export async function POST(request: Request, context: { params: Promise<{ worksp
     );
     if (result.kind === "forbidden") return reply({ error: "Only workspace owners and admins can pair workers." }, 403);
     if (result.kind === "not-found") return reply({ error: "Active workspace not found." }, 404);
+    if (result.kind === "rate-limited") return reply({ error: "Too many unexpired pairing challenges exist for this workspace. Complete or let one expire before requesting another." }, 429);
     return reply({ challenge: { challengeId, tenantId: result.tenantId, workspaceId, actorSubject: identity.userSubject, keyId, challenge, expiresAt } }, 201);
   } catch (error) {
     if (error instanceof TenantSelectionError) return reply({ error: error.message, code: error.code }, error.code === "tenant_selection_required" ? 409 : 403);
