@@ -27,8 +27,8 @@ def assistant_training_template(template: str) -> str:
     tool_branch = '{%- elif message.role == "tool" %}'
     if template.count(assistant_branch) != 1 or template.count(tool_branch) != 1:
         raise ValueError("Unexpected Qwen3.5 chat template; refusing an unverified training-template patch.")
-    patched = template.replace(assistant_branch, assistant_branch + "\\n{% generation %}", 1)
-    patched = patched.replace(tool_branch, "{% endgeneration %}\\n" + tool_branch, 1)
+    patched = template.replace(assistant_branch, assistant_branch + "\n{% generation %}", 1)
+    patched = patched.replace(tool_branch, "{% endgeneration %}\n" + tool_branch, 1)
     if patched.count("{% generation %}") != 1 or patched.count("{% endgeneration %}") != 1:
         raise ValueError("Failed to install exactly one assistant generation span.")
     return patched
