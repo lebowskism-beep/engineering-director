@@ -40,18 +40,16 @@ function latestUserMessage(messages: readonly unknown[]): string {
  * is held in Eve's per-session state, never supplied by model tool arguments.
  */
 export function requireBuildAuthorization(
-  ctx: {
-    session: { id: string };
-    messages: readonly unknown[];
-  },
+  sessionId: string,
+  messages: readonly unknown[],
   actorId: string,
   resourceScope: string,
   action: AutonomyAction,
 ): void {
   const scope = resourceScope;
   const result = resolveWorkspaceBuildAuthorization({
-    message: latestUserMessage(ctx.messages),
-    sessionId: ctx.session.id,
+    message: latestUserMessage(messages),
+    sessionId,
     actorId,
     resourceScope: scope,
     action,
