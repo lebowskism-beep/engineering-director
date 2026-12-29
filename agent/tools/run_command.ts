@@ -10,6 +10,7 @@ import {
 import type { SpritesExecProcess } from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { SPRITES_WORKSPACE_ROOT } from "../providers/sprites-sandbox.js";
 import { environment } from "../sandbox.js";
+import { requireBuildAuthorization } from "../lib/workspace-authorization.js";
 
 const inputSchema = z.object({
   command: z.string().min(1).max(32 * 1024),
@@ -124,6 +125,7 @@ export default defineTool({
   async execute(input, ctx) {
     assertMeteredExecutionAllowed("Sprites command execution");
     const caller = requireWorkspaceCaller(ctx);
+    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
     // Revalidate membership and workspace access in the same signed transaction
     // immediately before provider access. The caller identity comes only from
     // Eve's verified workspace context, never from tool input.
