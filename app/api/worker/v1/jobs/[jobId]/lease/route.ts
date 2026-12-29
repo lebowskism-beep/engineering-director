@@ -51,9 +51,8 @@ export async function POST(
     Object.keys(body).sort().join(",") !== "attemptId,fencingToken" ||
     typeof (body as Record<string, unknown>).attemptId !== "string" ||
     !UUID_PATTERN.test((body as Record<string, unknown>).attemptId as string) ||
-    typeof (body as Record<string, unknown>).fencingToken !== "number" ||
-    !Number.isSafeInteger((body as Record<string, unknown>).fencingToken) ||
-    ((body as Record<string, unknown>).fencingToken as number) < 1
+    typeof (body as Record<string, unknown>).fencingToken !== "string" ||
+    !/^[1-9][0-9]{0,18}$/.test((body as Record<string, unknown>).fencingToken as string)
   ) {
     return privateJson({ error: "The lease renewal payload is invalid." }, { status: 400 });
   }
@@ -73,7 +72,7 @@ export async function POST(
         workspaceId: worker.workspaceId,
         jobId,
         attemptId: (body as { attemptId: string }).attemptId,
-        fencingToken: (body as { fencingToken: number }).fencingToken,
+        fencingToken: (body as { fencingToken: string }).fencingToken,
       }),
     );
 
