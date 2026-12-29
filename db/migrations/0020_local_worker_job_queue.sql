@@ -343,6 +343,22 @@ BEGIN
 
   IF TG_OP = 'UPDATE'
      AND NEW.status IN ('passed', 'failed', 'blocked')
+     AND OLD.status = 'leased'
+     AND NOT EXISTS (
+       SELECT 1 FROM app.local_worker_job_attempts AS attempt
+       WHERE attempt.tenant_id = NEW.tenant_id
+         AND attempt.workspace_id = NEW.workspace_id
+         AND attempt.job_id = NEW.id
+         AND attempt.worker_id = OLD.lease_worker_id
+         AND attempt.fencing_token = OLD.fencing_token
+         AND attempt.status = NEW.status
+     ) THEN
+    RAISE EXCEPTION 'terminal worker job state requires its matching completed attempt'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND NEW.status IN ('passed', 'failed', 'blocked')
      AND OLD.status IS DISTINCT FROM NEW.status
      AND NOT EXISTS (
        SELECT 1 FROM app.local_worker_job_results AS result
