@@ -1,6 +1,6 @@
-# Engineering Director
+# Apprentice
 
-An autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
+A modern AI workspace and autonomous agent for thinking, building, and getting real work done, with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
 
 ## Current status
 
