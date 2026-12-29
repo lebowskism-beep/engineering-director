@@ -1,0 +1,7 @@
+# Install inside Linux/WSL2 with a CUDA-enabled PyTorch build compatible with the local NVIDIA driver.
+# These are minimums, not a lockfile. Record resolved versions in the experiment report.
+torch>=2.6
+transformers>=5.0
+accelerate>=1.4
+peft>=0.14
+bitsandbytes>=0.45
