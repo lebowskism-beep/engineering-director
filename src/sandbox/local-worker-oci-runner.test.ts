@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -62,7 +63,14 @@ describe("local worker OCI test runner", () => {
   it("verifies and stages an immutable snapshot, then invokes only the fixed test runner", async () => {
     const snapshot = archive();
     const child = fakeChild({ stdout: "tests passed" });
-    const spawnImplementation = vi.fn(() => child) as unknown as typeof import("node:child_process").spawn;
+    const spawnImplementation = vi.fn((_command, args) => {
+      const mountIndex = args.indexOf("--mount");
+      const mount = args[mountIndex + 1];
+      const source = mount?.match(/(?:^|,)src=([^,]+)/)?.[1];
+      expect(source).toBeDefined();
+      expect(statSync(source!).mode & 0o777).toBe(0o755);
+      return child;
+    }) as unknown as typeof import("node:child_process").spawn;
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-test-"));
     try {
       const result = await runLocalWorkerNodeTests({
