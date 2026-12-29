@@ -103,6 +103,8 @@ try {
   await installAuthAndAppMocks(desktop, true);
   await desktop.goto(baseURL, { waitUntil: "networkidle" });
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
+  await desktop.locator(".workspace-item").first().click();
+  await desktop.locator("#chat").waitFor({ state: "visible" });
 
   await check("desktop product identity and navigation", async () => {
     assert.equal(await desktop.title(), "Apprentice | Your AI workspace");
@@ -143,6 +145,8 @@ try {
   await installAuthAndAppMocks(mobile, true);
   await mobile.goto(baseURL, { waitUntil: "networkidle" });
   await mobile.locator(".app-sidebar").waitFor({ state: "visible" });
+  await mobile.locator(".workspace-item").first().click();
+  await mobile.locator("#chat").waitFor({ state: "visible" });
 
   await check("mobile navigation and chat remain usable", async () => {
     await mobile.getByRole("link", { name: /Projects/ }).waitFor({ state: "visible" });
