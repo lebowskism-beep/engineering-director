@@ -206,8 +206,8 @@ export default defineTool({
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
-  async execute({
-    assertMeteredExecutionAllowed("Vercel Sandbox npm dependency installation"); repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision }, ctx) {
+  async execute({repository, commitSha, planId, bundleId, workspaceRevision, workspaceDatabaseRevision }, ctx) {
+    assertMeteredExecutionAllowed("Vercel Sandbox npm dependency installation");
     if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
       throw new Error("Dependency-enabled isolated execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }
