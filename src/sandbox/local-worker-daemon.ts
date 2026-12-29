@@ -81,17 +81,18 @@ export async function executeClaimedLocalWorkerJob(
   if (dependencies.signal?.aborted) onExternalAbort();
   else dependencies.signal?.addEventListener("abort", onExternalAbort, { once: true });
   let renewalInFlight: Promise<void> | null = null;
+  let submittingResult = false;
   const renew = async () => {
     if (leaseLost || controller.signal.aborted || renewalInFlight) return;
     renewalInFlight = client.renewLease(job, controller.signal).then((state) => {
       if (!state.renewed) {
         leaseLost = true;
-        controller.abort();
+        if (!submittingResult) controller.abort();
       }
     }).catch(() => {
       if (!controller.signal.aborted) {
         leaseLost = true;
-        controller.abort();
+        if (!submittingResult) controller.abort();
       }
     }).finally(() => {
       renewalInFlight = null;
@@ -115,6 +116,7 @@ export async function executeClaimedLocalWorkerJob(
     // Keep lease renewal active until the server acknowledges the result.
     // An acknowledgement may be lost after commit; the server accepts only
     // an exact digest-matching replay and returns the original result ID.
+    submittingResult = true;
     acceptedResultId = await submitWorkerResultWithRetry(
       client,
       makeResult(job, result),
@@ -142,8 +144,12 @@ export async function executeClaimedLocalWorkerJob(
   }
 
   if (stopped) return { kind: "stopped" };
+  // A renewal can race with a result transaction that already committed but
+  // whose HTTP acknowledgement was lost. An idempotent result replay is
+  // stronger evidence than the now-terminal lease state.
+  if (acceptedResultId) return { kind: "accepted", resultId: acceptedResultId };
   if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
-  if (!acceptedResultId) throw new Error("Worker result was not acknowledged.");
+  throw new Error("Worker result was not acknowledged.");
   return { kind: "accepted", resultId: acceptedResultId };
 }
 
