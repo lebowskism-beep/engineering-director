@@ -67,7 +67,7 @@ export function classifyTaskIntent(message: string): TaskIntent {
     EXPLICIT_BUILD_GO_AHEAD.test(text) ||
     EXPLICIT_BUILD_TRANSFORMATION.test(text);
 
-  if (explicitBuild) {
+  if (explicitBuild && deliverable !== null) {
     return {
       mode: "build",
       deliverable: deliverable ?? "unknown",
