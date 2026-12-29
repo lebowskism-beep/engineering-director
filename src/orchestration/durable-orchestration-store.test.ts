@@ -79,6 +79,50 @@ describe("durable orchestration store", () => {
     expect(harness.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
   });
 
+  it("persists the brief, plan snapshot, acceptance criteria, and request key atomically with the task graph", async () => {
+    const projectRun = {
+      projectName: "Dashboard",
+      objective: "Deliver the control center",
+      brief: { projectName: "Dashboard", objective: "Deliver the control center", repository: "acme/dashboard" },
+      planSnapshot: { version: "v1", phases: [{ name: "Build", tasks: ["Implement"], acceptanceCriteria: ["Works"] }] },
+      acceptanceCriteria: ["Works", "No production deployment"],
+      idempotencyKey: "brief-submit-001",
+      sourceRevision: "abc123",
+    };
+    const harness = createHarness([access(), { rowCount: 1 }, { rowCount: 1 }]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1",
+      projectRun,
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).resolves.toBeUndefined();
+    const insert = harness.query.mock.calls[1];
+    expect(insert?.[0]).toContain("project_brief");
+    expect(insert?.[0]).toContain("plan_snapshot");
+    expect(insert?.[0]).toContain("acceptance_criteria");
+    expect(insert?.[1]?.slice(6)).toEqual([
+      projectRun.projectName, projectRun.objective,
+      JSON.stringify(projectRun.brief), JSON.stringify(projectRun.planSnapshot),
+      JSON.stringify(projectRun.acceptanceCriteria), projectRun.idempotencyKey,
+      projectRun.sourceRevision,
+    ]);
+  });
+
+  it("rejects oversized project-run metadata before database access", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1",
+      projectRun: {
+        projectName: "Dashboard", objective: "Deliver",
+        brief: { payload: "x".repeat(33_000) }, planSnapshot: { phases: [] },
+        acceptanceCriteria: ["Works"], idempotencyKey: "request-1",
+      },
+      tasks: [task("40000000-0000-4000-8000-000000000004")],
+    })).rejects.toThrow("Project-run metadata is invalid");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
   it("checks workspace stability and repository identity in the same create transaction", async () => {
     const repository = "acme/dashboard";
     const harness = createHarness([
