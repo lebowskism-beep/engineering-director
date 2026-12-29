@@ -182,7 +182,7 @@ export function createModelKnowledgePublicationStore(
       }
       if (
         typeof input.userSubject !== "string" || input.userSubject.length < 1 ||
-        input.userSubject.length > 255 || /[\\u0000-\\u001f\\u007f]/.test(input.userSubject)
+        input.userSubject.length > 255 || /[\u0000-\u001f\u007f]/.test(input.userSubject)
       ) throw new Error("Academy revocation requires an authenticated user subject.");
       if (typeof input.reason !== "string" || input.reason.trim().length < 1 || input.reason.length > 1_000) {
         throw new Error("Academy revocation requires a reason between 1 and 1,000 characters.");
