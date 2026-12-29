@@ -64,6 +64,7 @@ function sandboxFixture(options?: {
           stderr: async () => "",
         },
         { exitCode: 0, stdout: async () => "wrote preview.png", stderr: async () => "" },
+        { exitCode: 0, stdout: async () => `${glb.byteLength}\\n${png.byteLength}\\n`, stderr: async () => "" },
       ];
       return outputs[index] ?? outputs[3];
     }),
@@ -103,7 +104,7 @@ describe("runBobModelInIsolatedSandbox", () => {
       { path: "bob", content: binary },
       { path: "model.pipe", content: Buffer.from(script, "utf8") },
     ]);
-    expect(sandbox.runCommand).toHaveBeenCalledTimes(4);
+    expect(sandbox.runCommand).toHaveBeenCalledTimes(5);
     expect(report).toMatchObject({
       status: "built",
       bobVersion: "1.3.3",
