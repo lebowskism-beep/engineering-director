@@ -67,6 +67,44 @@ describe("local worker job claim", () => {
     expect(query.mock.calls[4]?.[0]).toContain("INSERT INTO app.local_worker_job_attempts");
   });
 
+  it("fits the initial lease and heartbeat inside a short total-runtime ceiling", async () => {
+    const issuedAt = 1_800_000_000_000;
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ jobId }], rowCount: 1 },
+      {
+        rows: [{
+          jobId, tenantId, workspaceId,
+          taskDigest: "a".repeat(64),
+          snapshotId: "aa000000-0000-4000-8000-00000000000a",
+          workspaceRevision: 7,
+          repositoryCommit: null,
+          capability: "node_builtin_tests",
+          snapshotSha256: "c".repeat(64),
+          snapshotBytes: 128,
+          snapshotFiles: 2,
+          fencingToken: "10",
+          issuedAt,
+          leaseExpiresAt: issuedAt + 5_000,
+          maxRuntimeMs: 5_000,
+        }],
+        rowCount: 1,
+      },
+      { rows: [{ attemptId: "77000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+    ]);
+    const result = await claimLocalWorkerJob(client, { workerId, tenantId, workspaceId });
+    expect(result).toMatchObject({
+      kind: "claimed",
+      job: {
+        heartbeatIntervalMs: 1_666,
+        maxRuntimeMs: 5_000,
+        leaseExpiresAt: issuedAt + 5_000,
+      },
+    });
+    expect(query.mock.calls[3]?.[0]).toContain("LEAST($5::integer, max_runtime_ms)");
+  });
+
   it("does not claim work for a paused, revoked or incapable worker", async () => {
     const { client, query } = clientWith([{
       rows: [{ status: "paused", capabilities: ["node_builtin_tests"] }],
