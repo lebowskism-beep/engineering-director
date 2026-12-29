@@ -15,14 +15,17 @@ class AssistantMaskTests(unittest.TestCase):
 
         def apply_chat_template(self, messages, **kwargs):
             self.kwargs = kwargs
-            return {"input_ids": self.ids, "assistant_masks": self.masks}
+            result = {"input_ids": self.ids}
+            if self.masks is not None:
+                result["assistant_masks"] = self.masks
+            return result
 
     def load(self, tokenizer, max_length=16):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rows.jsonl"
             path.write_text(
                 '{"messages":[{"role":"user","content":"question"},'
-                '{"role":"assistant","content":"answer"}]}\\n',
+                '{"role":"assistant","content":"answer"}]}\n',
                 encoding="utf-8",
             )
             return load_rows(path, tokenizer, max_length)
