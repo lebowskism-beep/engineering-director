@@ -436,7 +436,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
         </nav>
         <div className="sidebar-bottom">
           <span className="sidebar-status-dot" aria-hidden="true" />
-          <span>Private workspace</span>
+          <span>Connected workspace</span>
         </div>
       </aside>
       <div className="app-main">
