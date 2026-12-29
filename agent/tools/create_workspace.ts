@@ -16,7 +16,7 @@ export default defineTool({
   async execute(input, ctx) {
     const caller = requireTenantCaller(ctx);
     const target = parseRepositoryTarget(input.repository);
-    requireBuildAuthorization(ctx, `${caller.tenantId}:${caller.userSubject}`, `repository:${target.canonical}`, "create_workspace_files");
+    requireBuildAuthorization(ctx.session.id, await ctx.messages(), `${caller.tenantId}:${caller.userSubject}`, `repository:${target.canonical}`, "create_workspace_files");
     const requestKey = `session-workspace-${createHash("sha256")
       .update(`${ctx.session.id}\0${target.canonical}`, "utf8")
       .digest("hex")}`;
