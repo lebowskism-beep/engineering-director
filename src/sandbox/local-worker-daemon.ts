@@ -74,6 +74,8 @@ export async function executeClaimedLocalWorkerJob(
   const controller = new AbortController();
   let leaseLost = false;
   let stopped = false;
+  let resultSubmissionStarted = false;
+  let renewalStopped = false;
   const onExternalAbort = () => {
     stopped = true;
     controller.abort();
@@ -83,7 +85,7 @@ export async function executeClaimedLocalWorkerJob(
   let renewalInFlight: Promise<void> | null = null;
   let submittingResult = false;
   const renew = async () => {
-    if (leaseLost || controller.signal.aborted || renewalInFlight) return;
+    if (leaseLost || renewalStopped || controller.signal.aborted || renewalInFlight) return;
     renewalInFlight = client.renewLease(job, controller.signal).then((state) => {
       if (!state.renewed) {
         leaseLost = true;
