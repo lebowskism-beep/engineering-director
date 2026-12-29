@@ -136,7 +136,12 @@ CREATE POLICY ed_runtime_local_worker_jobs_read ON app.local_worker_jobs
 CREATE POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs
   FOR INSERT TO ed_runtime
   WITH CHECK (
-    app_private.context_allows_workspace(tenant_id, workspace_id)
+    status = 'queued'
+    AND lease_worker_id IS NULL
+    AND lease_expires_at IS NULL
+    AND attempt_count = 0
+    AND fencing_token = 0
+    AND app_private.context_allows_workspace(tenant_id, workspace_id)
     AND EXISTS (
       SELECT 1 FROM app.agent_tasks task
       WHERE task.tenant_id = local_worker_jobs.tenant_id
@@ -213,6 +218,101 @@ CREATE POLICY ed_runtime_local_worker_results_insert ON app.local_worker_job_res
         AND attempt.lease_expires_at > now()
     )
   );
+
+-- Enforce the lease and terminal-result state machine in PostgreSQL too.
+CREATE OR REPLACE FUNCTION app.enforce_local_worker_job_state()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $function$
+DECLARE
+  worker_active boolean;
+BEGIN
+  IF NEW.status = 'leased' THEN
+    SELECT worker.status = 'active' AND NEW.capability = ANY(worker.capabilities)
+      INTO worker_active
+    FROM app.local_workers AS worker
+    WHERE worker.tenant_id = NEW.tenant_id
+      AND worker.workspace_id = NEW.workspace_id
+      AND worker.id = NEW.lease_worker_id;
+    IF COALESCE(worker_active, false) IS NOT TRUE
+       OR NEW.lease_expires_at <= now()
+       OR NEW.lease_expires_at > now() + (NEW.max_runtime_ms * interval '1 millisecond') THEN
+      RAISE EXCEPTION 'worker job lease does not match an active capable worker or runtime bound'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND NEW.status IN ('passed', 'failed', 'blocked')
+     AND OLD.status IS DISTINCT FROM NEW.status
+     AND NOT EXISTS (
+       SELECT 1 FROM app.local_worker_job_results AS result
+       WHERE result.tenant_id = NEW.tenant_id
+         AND result.workspace_id = NEW.workspace_id
+         AND result.job_id = NEW.id
+         AND result.fencing_token = NEW.fencing_token
+         AND result.status = NEW.status
+     ) THEN
+    RAISE EXCEPTION 'terminal worker job state requires a matching immutable result'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION app.enforce_local_worker_attempt_state()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $function$
+DECLARE
+  job_runtime_ms integer;
+BEGIN
+  SELECT job.max_runtime_ms INTO job_runtime_ms
+  FROM app.local_worker_jobs AS job
+  WHERE job.tenant_id = NEW.tenant_id
+    AND job.workspace_id = NEW.workspace_id
+    AND job.id = NEW.job_id
+    AND job.status = 'leased'
+    AND job.lease_worker_id = NEW.worker_id
+    AND job.fencing_token = NEW.fencing_token
+    AND job.lease_expires_at = NEW.lease_expires_at;
+  IF job_runtime_ms IS NULL
+     OR NEW.lease_expires_at <= NEW.leased_at
+     OR NEW.lease_expires_at > NEW.leased_at + (job_runtime_ms * interval '1 millisecond') THEN
+    RAISE EXCEPTION 'worker attempt does not match the active fenced job lease'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF TG_OP = 'UPDATE'
+     AND NEW.status IN ('passed', 'failed', 'blocked')
+     AND OLD.status IS DISTINCT FROM NEW.status
+     AND NOT EXISTS (
+       SELECT 1 FROM app.local_worker_job_results AS result
+       WHERE result.tenant_id = NEW.tenant_id
+         AND result.workspace_id = NEW.workspace_id
+         AND result.job_id = NEW.job_id
+         AND result.attempt_id = NEW.id
+         AND result.worker_id = NEW.worker_id
+         AND result.fencing_token = NEW.fencing_token
+         AND result.status = NEW.status
+     ) THEN
+    RAISE EXCEPTION 'terminal worker attempt requires its matching immutable result'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION app.enforce_local_worker_job_state() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.enforce_local_worker_attempt_state() FROM PUBLIC;
+CREATE TRIGGER local_worker_jobs_enforce_state
+BEFORE INSERT OR UPDATE ON app.local_worker_jobs
+FOR EACH ROW EXECUTE FUNCTION app.enforce_local_worker_job_state();
+CREATE TRIGGER local_worker_attempts_enforce_state
+BEFORE INSERT OR UPDATE ON app.local_worker_job_attempts
+FOR EACH ROW EXECUTE FUNCTION app.enforce_local_worker_attempt_state();
 
 REVOKE ALL ON app.local_worker_jobs, app.local_worker_job_attempts, app.local_worker_job_results FROM PUBLIC;
 REVOKE ALL ON app.local_worker_jobs, app.local_worker_job_attempts, app.local_worker_job_results FROM ed_runtime;
