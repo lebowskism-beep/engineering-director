@@ -20,6 +20,7 @@ export function resolveWorkspaceMemoryCaller(value: unknown): WorkspaceMemoryCal
     typeof workspaceId !== "string" || !isValidTenantId(workspaceId) ||
     typeof userSubject !== "string" || userSubject.length < 1 || userSubject.length > 255 ||
     /[\u0000-\u001f\u007f]/.test(userSubject) ||
+    typeof value.principalId !== "string" ||
     value.principalId !== `${tenantId}:${userSubject}`
   ) return null;
   return { tenantId, workspaceId, userSubject, principalId: value.principalId };
