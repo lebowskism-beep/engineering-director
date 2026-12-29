@@ -102,7 +102,7 @@ export function buildLocalWorkerOciArguments(snapshotDirectory: string, containe
  * mounts host credentials, or accepts command/environment overrides.
  */
 
-async function removeLocalWorkerContainer(containerName: string): Promise<void> {
+async function removeLocalWorkerContainer(containerName: string, dockerConfigDirectory: string): Promise<void> {
   await new Promise<void>((resolveCleanup, rejectCleanup) => {
     const child = spawn("docker", ["rm", "--force", containerName], {
       shell: false,
@@ -111,7 +111,7 @@ async function removeLocalWorkerContainer(containerName: string): Promise<void> 
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         DOCKER_HOST: "unix:///var/run/docker.sock",
-        DOCKER_CONFIG: process.env.DOCKER_CONFIG ?? resolve(tmpdir(), "apprentice-docker-config"),
+        DOCKER_CONFIG: dockerConfigDirectory,
       },
     });
     let stderr = "";
@@ -167,6 +167,7 @@ export async function runLocalWorkerNodeTests(
   const snapshotDirectory = resolve(root, "snapshot");
   const dockerConfigDirectory = resolve(root, "docker-config");
   let child: ChildProcessWithoutNullStreams | null = null;
+  let containerMayExist = false;
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let cancelled = false;
   let timedOut = false;
@@ -200,6 +201,7 @@ export async function runLocalWorkerNodeTests(
       stdio: ["ignore", "pipe", "pipe"],
       env,
     }) as ChildProcessWithoutNullStreams;
+    containerMayExist = true;
 
     const stop = (reason: "cancelled" | "timeout" | "output") => {
       if (reason === "cancelled") cancelled = true;
@@ -233,7 +235,10 @@ export async function runLocalWorkerNodeTests(
 
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, reject) => {
       child?.once("error", reject);
-      child?.once("close", (code, signal) => resolveExit({ code, signal }));
+      child?.once("close", (code, signal) => {
+        containerMayExist = false;
+        resolveExit({ code, signal });
+      });
     });
     const durationMs = Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt)));
     const out = Buffer.concat(stdout).toString("utf8");
@@ -254,17 +259,25 @@ export async function runLocalWorkerNodeTests(
   } finally {
     if (timeout) clearTimeout(timeout);
     if (onAbort) input.signal?.removeEventListener("abort", onAbort);
-    if (child && (cancelled || timedOut || outputExceeded)) {
-      if (dependencies.removeContainer) {
-        await dependencies.removeContainer(containerName);
-      } else {
-        await removeLocalWorkerContainer(containerName);
+    let cleanupFailed = false;
+    if (child && containerMayExist) {
+      try {
+        if (dependencies.removeContainer) {
+          await dependencies.removeContainer(containerName);
+        } else {
+          await removeLocalWorkerContainer(containerName, dockerConfigDirectory);
+        }
+      } catch {
+        cleanupFailed = true;
       }
     }
     try {
       await rm(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 });
     } catch {
-      throw new Error("The isolated worker workspace could not be cleaned up; no result may be accepted.");
+      cleanupFailed = true;
+    }
+    if (cleanupFailed) {
+      throw new Error("The isolated worker container or workspace could not be cleaned up; no result may be accepted.");
     }
   }
 }
