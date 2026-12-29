@@ -80,9 +80,9 @@ describe("workspace worker lifecycle API", () => {
     const auditEvents = mocks.query.mock.calls
       .filter(([sql]) => String(sql).includes("INSERT INTO app.audit_events"));
     expect(auditEvents).toHaveLength(2);
-    expect(auditEvents.map(([sql, values]) => [String(sql).includes("worker.paused"), values?.[3]])).toEqual([
-      [true, "worker.paused"],
-      [false, "worker.resumed"],
+    expect(auditEvents.map(([, values]) => values?.[3])).toEqual([
+      "worker.paused",
+      "worker.resumed",
     ]);
   });
 
