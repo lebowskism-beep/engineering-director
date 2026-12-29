@@ -117,7 +117,7 @@ describe("durable orchestration store", () => {
         "50000000-0000-4000-8000-000000000005",
         { dependencies: ["40000000-0000-4000-8000-000000000004"] },
       )],
-    })).resolves.toBe(orchestrationId);
+    })).resolves.toEqual({ orchestrationId, created: true, status: "queued" });
     expect(harness.query).toHaveBeenCalledTimes(5);
     expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
     expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
@@ -140,7 +140,7 @@ describe("durable orchestration store", () => {
       maxConcurrency: 1, planVersion: "v1",
       projectRun,
       tasks: [task("40000000-0000-4000-8000-000000000004")],
-    })).resolves.toBe(orchestrationId);
+    })).resolves.toEqual({ orchestrationId, created: true, status: "queued" });
     const insert = harness.query.mock.calls[2];
     expect(insert?.[0]).toContain("project_brief");
     expect(insert?.[0]).toContain("plan_snapshot");
@@ -179,14 +179,14 @@ describe("durable orchestration store", () => {
     await expect(first.store.create({
       id: orchestrationId, tenantId, workspaceId, userSubject,
       maxConcurrency: 1, planVersion: "v1", projectRun, tasks: [firstTask],
-    })).resolves.toBe(orchestrationId);
+    })).resolves.toEqual({ orchestrationId, created: true, status: "queued" });
     const fingerprint = first.query.mock.calls[2]?.[1]?.[13];
     expect(fingerprint).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
 
     const replayId = "70000000-0000-4000-8000-000000000007";
     const replay = createHarness([
       access(),
-      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint }], rowCount: 1 },
+      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint, status: "running" }], rowCount: 1 },
     ]);
     const replayTask = task("80000000-0000-4000-8000-000000000008", {
       orchestrationId: replayId,
@@ -198,7 +198,7 @@ describe("durable orchestration store", () => {
       maxConcurrency: 1, planVersion: "v1", projectRun,
       expectedRepository: "acme/dashboard", requireStableWorkspace: true,
       tasks: [replayTask],
-    })).resolves.toBe(orchestrationId);
+    })).resolves.toEqual({ orchestrationId, created: false, status: "running" });
     expect(replay.query).toHaveBeenCalledTimes(2);
     expect(replay.query.mock.calls[1]?.[0]).toContain("request_fingerprint");
     expect(replay.query.mock.calls[1]?.[0]).toContain("FOR SHARE");
@@ -227,7 +227,7 @@ describe("durable orchestration store", () => {
     const fingerprint = first.query.mock.calls[2]?.[1]?.[13];
     const replay = createHarness([
       access(),
-      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint }], rowCount: 1 },
+      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint, status: "running" }], rowCount: 1 },
     ]);
     await expect(replay.store.create({
       id: "70000000-0000-4000-8000-000000000007", tenantId, workspaceId, userSubject,
@@ -276,7 +276,7 @@ describe("durable orchestration store", () => {
       expectedRepository: repository,
       requireStableWorkspace: true,
       tasks: [task("40000000-0000-4000-8000-000000000004")],
-    })).resolves.toBe(orchestrationId);
+    })).resolves.toEqual({ orchestrationId, created: true, status: "queued" });
     expect(harness.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
     expect(harness.query.mock.calls[3]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
   });
