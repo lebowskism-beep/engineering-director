@@ -134,6 +134,7 @@ interface ReviewableInsightRow {
   authorId: string;
   priorInsightIds: unknown;
   snapshotManifest: unknown;
+  snapshotChecksum: string;
 }
 
 const EVIDENCE_KINDS = new Set([
@@ -287,7 +288,8 @@ export function createModelKnowledgePublicationStore(
              insight.validation,
              insight.author_subject AS "authorId",
              insight.prior_insight_ids AS "priorInsightIds",
-             snapshot.manifest AS "snapshotManifest"
+             snapshot.manifest AS "snapshotManifest",
+             snapshot.checksum_sha256 AS "snapshotChecksum"
            FROM app.knowledge_insights AS insight
            JOIN app.knowledge_snapshots AS snapshot
              ON snapshot.tenant_id = insight.tenant_id
@@ -315,6 +317,14 @@ export function createModelKnowledgePublicationStore(
         const snapshot = parseSnapshotManifest(row.snapshotManifest);
         if (!evidence || !priorInsightIds || !snapshot) {
           throw new Error("The Academy insight evidence or source snapshot is malformed.");
+        }
+        if (
+          snapshot.snapshotId !== row.snapshotId ||
+          snapshot.tenantId !== input.tenantId ||
+          snapshot.projectId !== input.workspaceId ||
+          snapshot.checksumSha256 !== row.snapshotChecksum
+        ) {
+          throw new Error("The Academy source snapshot identity or checksum does not match its durable record.");
         }
         const verifiedAt = new Date().toISOString();
         const candidate: SynthesizedInsight = {
