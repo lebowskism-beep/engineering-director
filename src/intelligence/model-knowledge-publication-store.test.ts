@@ -212,6 +212,45 @@ describe("model knowledge publication store", () => {
     expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.model_knowledge_publications");
   });
 
+  it("rejects a stale reviewer approval when the persisted claim has changed", async () => {
+    const insightId = "70000000-0000-4000-8000-000000000007";
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM app.workspaces")) {
+        return { rows: [{ workspaceId, status: "active", role: "member" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.knowledge_insights AS insight")) {
+        return {
+          rows: [{
+            id: insightId,
+            tenantId,
+            workspaceId,
+            snapshotId: "80000000-0000-4000-8000-000000000008",
+            claim: "The persisted claim has changed.",
+            evidence: [],
+            confidence: "0.950",
+            validation: "proposed",
+            authorId: "academy-author",
+            priorInsightIds: [],
+            snapshotManifest: {},
+            snapshotChecksum: "c".repeat(64),
+          }],
+          rowCount: 1,
+        };
+      }
+      throw new Error("The stale claim must be rejected before mutation.");
+    });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    await expect(store.reviewAndPublish({
+      tenantId, workspaceId, userSubject, insightId, modelId,
+      expectedClaim: "The claim the reviewer actually approved.",
+    })).rejects.toThrow("claim changed after reviewer approval");
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses self-review before updating or publishing an insight", async () => {
     const insightId = "70000000-0000-4000-8000-000000000007";
     const query = vi.fn(async (sql: string) => {
