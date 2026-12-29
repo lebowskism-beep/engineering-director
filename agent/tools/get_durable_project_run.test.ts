@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   createDurableOrchestrationStore: vi.fn(),
   getProjectRun: vi.fn(),
+  resolveAgentModelRoutingMode: vi.fn(),
 }));
 
 vi.mock("eve/tools", () => ({ defineTool: (definition: unknown) => definition }));
@@ -14,6 +15,9 @@ vi.mock("../../src/db/workspace-transaction.js", () => ({
 }));
 vi.mock("../../src/orchestration/durable-orchestration-store.js", () => ({
   createDurableOrchestrationStore: mocks.createDurableOrchestrationStore,
+}));
+vi.mock("../lib/direct-models.js", () => ({
+  resolveAgentModelRoutingMode: mocks.resolveAgentModelRoutingMode,
 }));
 
 import getDurableProjectRunTool from "./get_durable_project_run.js";
@@ -51,6 +55,7 @@ const definition = getDurableProjectRunTool as unknown as {
 describe("get_durable_project_run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.resolveAgentModelRoutingMode.mockReturnValue("local");
     mocks.requireWorkspaceCaller.mockReturnValue(caller);
     mocks.getProjectRun.mockResolvedValue(record);
     mocks.createDurableOrchestrationStore.mockReturnValue({ getProjectRun: mocks.getProjectRun });
@@ -86,6 +91,20 @@ describe("get_durable_project_run", () => {
         taskCounts: record.taskCounts,
       },
     });
+  });
+
+
+  it("does not disclose project-confidential records through a hosted or unknown model route", async () => {
+    mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
+    const result = await definition.execute({ orchestrationId }, { session: { id: "eve-session-123" } });
+    expect(result).toMatchObject({
+      found: false,
+      available: false,
+      reason: "project_confidential_requires_local_route",
+    });
+    expect(mocks.requireWorkspaceCaller).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(mocks.getProjectRun).not.toHaveBeenCalled();
   });
 
   it("does not reveal a project run that is absent from the current workspace", async () => {
