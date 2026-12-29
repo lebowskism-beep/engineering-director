@@ -5,6 +5,7 @@ import {
   BOB_SANDBOX_TIMEOUT_MS,
   MAX_BOB_ARTIFACT_BYTES,
   runBobModelInIsolatedSandbox,
+  runBobSpecInIsolatedSandbox,
   type BobSandbox,
 } from "./isolated-bob.js";
 
@@ -116,6 +117,43 @@ describe("runBobModelInIsolatedSandbox", () => {
     expect(report.glb?.sha256).toBe(createHash("sha256").update(glbFixture()).digest("hex"));
     expect(report.preview?.sha256).toBe(createHash("sha256").update(pngFixture()).digest("hex"));
     expect(sandbox.delete).toHaveBeenCalledOnce();
+  });
+
+  it("retrieves a bounded Bob language reference using fixed CLI arguments", async () => {
+    const binary = Buffer.from("verified Bob test binary");
+    const digest = createHash("sha256").update(binary).digest("hex");
+    const sandbox = sandboxFixture();
+    const report = await runBobSpecInIsolatedSandbox(
+      { topic: "gear thread" },
+      {
+        createSandbox: async () => sandbox,
+        fetch: async () => new Response(binary, { status: 200 }),
+        expectedBinarySha256: digest,
+      },
+    );
+    expect(report).toMatchObject({
+      bobVersion: "1.3.3",
+      topic: "gear thread",
+      output: expect.any(String),
+    });
+    expect(sandbox.runCommand).toHaveBeenCalledTimes(2);
+    expect(sandbox.runCommand).toHaveBeenLastCalledWith(expect.objectContaining({
+      cmd: "/vercel/sandbox/bob",
+      args: ["spec", "gear", "thread"],
+      cwd: "/vercel/sandbox",
+    }));
+    expect(sandbox.delete).toHaveBeenCalledOnce();
+  });
+
+  it("rejects unsafe Bob spec topics before downloading or creating compute", async () => {
+    const fetch = vi.fn();
+    const createSandbox = vi.fn();
+    await expect(runBobSpecInIsolatedSandbox(
+      { topic: "gear; cat /etc/passwd" },
+      { createSandbox, fetch },
+    )).rejects.toThrow("only letters, numbers");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(createSandbox).not.toHaveBeenCalled();
   });
 
   it("fails closed on a binary checksum mismatch before creating the sandbox", async () => {
