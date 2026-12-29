@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { LocalWorkerResult } from "../sandbox/local-worker-protocol.js";
+import { LocalWorkerJobSchema, type LocalWorkerResult } from "../sandbox/local-worker-protocol.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 import { isValidTenantId } from "./tenant-memberships.js";
 
@@ -107,7 +107,7 @@ export async function claimLocalWorkerJob(
          attempt_count = attempt_count + 1,
          fencing_token = fencing_token + 1,
          lease_worker_id = $4::uuid,
-         lease_expires_at = now() + ($5::integer * interval '1 millisecond')
+         lease_expires_at = now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond')
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND id = $3::uuid
@@ -167,8 +167,8 @@ export async function claimLocalWorkerJob(
   const nullableString = (value: unknown): string | null =>
     value === null || value === undefined ? null : string(value, "repositoryCommit");
 
-  return {
-    kind: "claimed",
+  const response = {
+    kind: "claimed" as const,
     job: {
       protocolVersion: 1,
       jobId: string(leased.jobId, "jobId"),
@@ -187,10 +187,12 @@ export async function claimLocalWorkerJob(
       fencingToken: string(leased.fencingToken, "fencingToken"),
       issuedAt: number(leased.issuedAt, "issuedAt"),
       leaseExpiresAt: number(leased.leaseExpiresAt, "leaseExpiresAt"),
-      heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+      heartbeatIntervalMs: Math.max(1_000, Math.min(HEARTBEAT_INTERVAL_MS, Math.floor((number(leased.leaseExpiresAt, "leaseExpiresAt") - number(leased.issuedAt, "issuedAt")) / 3))),
       maxRuntimeMs: number(leased.maxRuntimeMs, "maxRuntimeMs"),
     },
   };
+  const validatedJob = LocalWorkerJobSchema.parse(response.job);
+  return { kind: "claimed", job: validatedJob };
 }
 
 
