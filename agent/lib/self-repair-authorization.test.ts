@@ -78,6 +78,24 @@ describe("trusted self-repair authorization", () => {
     expect(state.value).toMatchObject({ expiresAt: 0 });
   });
 
+  it.each([
+    ["actorId", "tenant-2:user-2"],
+    ["sessionId", "session-2"],
+    ["resourceScope", "workspace:workspace-2"],
+  ] as const)("rejects rebinding an existing repair report to another %s", (field, value) => {
+    const input = {
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files" as const,
+      targetPath: "src/chat/history.ts",
+    };
+    requireSelfRepairAuthorization(input);
+    expect(() => requireSelfRepairAuthorization({ ...input, [field]: value }))
+      .toThrow(/bound to a different actor, session, or workspace/);
+  });
+
   it.each(["package.json", "pnpm-lock.yaml", ".github/workflows/ci.yml", "migrations/001.sql", ".env.local"])(
     "blocks self-repair writes to protected path %s",
     (targetPath) => {
