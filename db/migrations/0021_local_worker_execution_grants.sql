@@ -154,6 +154,46 @@ CREATE TRIGGER local_worker_jobs_require_execution_grant
 BEFORE INSERT OR UPDATE OF execution_grant_id, execution_grant_actor_subject ON app.local_worker_jobs
 FOR EACH ROW EXECUTE FUNCTION app.enforce_local_worker_job_execution_grant();
 
+DROP POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs;
+CREATE POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs
+  FOR INSERT TO ed_runtime
+  WITH CHECK (
+    status = 'queued'
+    AND execution_grant_id IS NOT NULL
+    AND execution_grant_actor_subject IS NOT NULL
+    AND lease_worker_id IS NULL
+    AND lease_started_at IS NULL
+    AND lease_expires_at IS NULL
+    AND attempt_count = 0
+    AND fencing_token = 0
+    AND app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(execution_grant_actor_subject)
+    AND EXISTS (
+      SELECT 1 FROM app.workspace_snapshots AS snapshot
+      INNER JOIN app.workspaces AS workspace
+        ON workspace.tenant_id = snapshot.tenant_id
+       AND workspace.id = snapshot.workspace_id
+      WHERE snapshot.tenant_id = local_worker_jobs.tenant_id
+        AND snapshot.workspace_id = local_worker_jobs.workspace_id
+        AND snapshot.id = local_worker_jobs.snapshot_id
+        AND snapshot.status = 'committed'
+        AND snapshot.workspace_revision = local_worker_jobs.workspace_revision
+        AND snapshot.archive_sha256 = local_worker_jobs.snapshot_sha256
+        AND snapshot.byte_count = local_worker_jobs.snapshot_bytes
+        AND snapshot.file_count = local_worker_jobs.snapshot_files
+        AND snapshot.source_commit IS NOT DISTINCT FROM local_worker_jobs.repository_commit
+        AND workspace.revision = local_worker_jobs.workspace_revision
+    )
+    AND EXISTS (
+      SELECT 1 FROM app.agent_tasks AS task
+      WHERE task.tenant_id = local_worker_jobs.tenant_id
+        AND task.workspace_id = local_worker_jobs.workspace_id
+        AND task.orchestration_id = local_worker_jobs.orchestration_id
+        AND task.id = local_worker_jobs.task_id
+        AND task.status IN ('queued', 'ready')
+    )
+  );
+
 CREATE INDEX local_worker_execution_grants_lookup_idx
   ON app.local_worker_execution_grants
     (tenant_id, workspace_id, task_id, capability, task_digest, expires_at)
