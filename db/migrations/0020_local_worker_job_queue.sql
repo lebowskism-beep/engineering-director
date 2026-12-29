@@ -290,8 +290,7 @@ BEGIN
     AND job.status = 'leased'
     AND job.lease_worker_id = NEW.worker_id
     AND job.fencing_token = NEW.fencing_token
-    AND job.lease_expires_at = NEW.lease_expires_at
-    AND job.lease_started_at = NEW.leased_at;
+    AND job.lease_expires_at = NEW.lease_expires_at;
   IF TG_OP = 'INSERT' THEN
     NEW.leased_at := job_lease_started_at;
   ELSE
