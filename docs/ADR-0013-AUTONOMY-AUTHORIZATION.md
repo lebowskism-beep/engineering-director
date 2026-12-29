@@ -1,6 +1,6 @@
 # ADR-0013: Explicit Autonomy Authorization and Action Boundaries
 
-- Status: Accepted architecture; deterministic policy primitive implemented; runtime enforcement integration pending.
+- Status: Accepted architecture; deterministic policy primitive and initial Eve runtime enforcement implemented for workspace provisioning, repository staging, and workspace file writes; full tool coverage and end-to-end bypass verification pending.
 - Date: 2026-12-29
 
 ## Context
@@ -58,8 +58,11 @@ After implementation, Apprentice verifies the requested artifact and reports act
 
 - src/intelligence/autonomy-policy.ts implements a deterministic policy evaluator with ambient read-only actions, explicit task grants, exact task/resource binding, expiry, and separate approval checks.
 - src/intelligence/autonomy-policy.test.ts tests denial by default, task/resource scope, expiry, action allowlists, and separately gated high-impact actions.
-- This is a policy primitive, not yet a runtime security boundary. It must be integrated into the actual Eve tool gateway and each side-effecting tool before claims of enforcement are justified.
-- Existing per-tool authorization and approval controls remain in force; this ADR does not weaken or replace them.
+- `src/intelligence/workspace-build-authorization.ts` creates actor-, task-, and resource-scoped build grants only from an explicit current build request. It rejects exploratory/cancelled phrasing and permits only narrow continuation directives against an unexpired matching grant.
+- `agent/lib/workspace-authorization.ts` stores the grant in Eve per-session state and reads the latest user-authored message from the tool context; model tool arguments cannot supply or widen the grant.
+- `create_workspace` requires a repository-scoped grant. `stage_repository_file` and `write_workspace_file` enforce a workspace-scoped grant through the shared `beginWorkspaceOperation` boundary. The grant is rebound from repository scope to the created workspace after successful provisioning.
+- This is initial enforcement, not a complete tool gateway. Other side-effecting tools and any direct write paths still require inventory and guards. Unit tests cover the pure grant resolver; actual Eve tool-call denial and bypass tests remain pending.
+- Existing per-tool approval controls remain in force; this ADR does not weaken or replace them.
 
 ## Acceptance criteria
 
