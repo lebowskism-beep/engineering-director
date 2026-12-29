@@ -47,6 +47,7 @@ describe("local worker job claim", () => {
     expect(result).toMatchObject({
       kind: "claimed",
       job: {
+        protocolVersion: 1,
         jobId, workerId, tenantId, workspaceId,
         taskDigest: "a".repeat(64),
         snapshotId: "aa000000-0000-4000-8000-00000000000a",
