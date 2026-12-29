@@ -37,16 +37,25 @@ function textFromContent(content: unknown): string {
     .join("\n");
 }
 
-/** Extract only the newest user-authored text, never tool output or assistant text. */
-export function extractLatestUserText(messages: readonly unknown[], maxCharacters = 1_000): string {
-  if (!Number.isInteger(maxCharacters) || maxCharacters < 1) return "";
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
+/** Combine a small recent window of user-authored text so short follow-ups retain their topic. */
+export function extractRecentUserText(
+  messages: readonly unknown[],
+  maxCharacters = 1_000,
+  maxMessages = 4,
+): string {
+  if (!Number.isInteger(maxCharacters) || maxCharacters < 1 || !Number.isInteger(maxMessages) || maxMessages < 1) return "";
+  const recent: string[] = [];
+  let remaining = maxCharacters;
+  for (let index = messages.length - 1; index >= 0 && recent.length < maxMessages && remaining > 0; index -= 1) {
     const message = messages[index];
     if (!isRecord(message) || message.role !== "user") continue;
     const text = textFromContent(message.content).trim();
-    if (text) return text.slice(0, maxCharacters);
+    if (!text) continue;
+    const bounded = text.slice(0, remaining);
+    recent.push(bounded);
+    remaining -= bounded.length;
   }
-  return "";
+  return recent.reverse().join("\\n").slice(-maxCharacters);
 }
 
 export interface WorkspaceMemoryContextRecord {
