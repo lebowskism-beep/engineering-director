@@ -146,7 +146,49 @@ export function createProjectMemoryStore(
           ],
         );
         if (inserted.rowCount !== 1) {
-          throw new Error("Project memory record ID already exists; append is immutable.");
+          const existing = await client.query(
+            `SELECT
+               id,
+               tenant_id AS "tenantId",
+               workspace_id AS "workspaceId",
+               memory_kind AS "memoryKind",
+               content,
+               evidence_kind AS "evidenceKind",
+               source_ref AS "sourceRef",
+               source_revision AS "sourceRevision",
+               sensitivity,
+               status,
+               token_estimate AS "tokenEstimate",
+               supersedes_record_id AS "supersedesRecordId",
+               observed_at AS "observedAt",
+               created_by_subject AS "createdBySubject"
+             FROM app.project_memory_records
+             WHERE tenant_id = $1::uuid
+               AND workspace_id = $2::uuid
+               AND id = $3::uuid
+               AND created_by_subject = $4
+             LIMIT 1`,
+            [input.tenantId, input.workspaceId, record.id, input.userSubject],
+          );
+          if (existing.rowCount !== 1) {
+            throw new Error("Project memory record ID already exists; append is immutable.");
+          }
+          const persisted = mapMemoryRow(existing.rows[0] as MemoryRow);
+          const identical =
+            persisted.kind === record.kind &&
+            persisted.content === record.content &&
+            persisted.evidenceKind === record.evidenceKind &&
+            persisted.sourceId === record.sourceId &&
+            persisted.sourceRevision === record.sourceRevision &&
+            persisted.observedAt === new Date(record.observedAt).toISOString() &&
+            persisted.sensitivity === record.sensitivity &&
+            persisted.status === record.status &&
+            persisted.tokenEstimate === record.tokenEstimate &&
+            persisted.supersedesRecordId === record.supersedesRecordId;
+          if (!identical) {
+            throw new Error("Project memory record ID conflicts with different immutable content.");
+          }
+          return persisted;
         }
         return record;
       });
