@@ -205,6 +205,54 @@ SELECT
 FROM app.local_worker_jobs
 WHERE id = '66000000-0000-4000-8000-000000000006';
 
+-- Renewal may extend the lease, but ownership and fencing identity cannot move.
+UPDATE app.local_worker_jobs
+SET lease_expires_at = lease_expires_at + interval '10 seconds'
+WHERE id = '66000000-0000-4000-8000-000000000006';
+UPDATE app.local_worker_job_attempts
+SET lease_expires_at = (
+  SELECT lease_expires_at FROM app.local_worker_jobs
+  WHERE id = '66000000-0000-4000-8000-000000000006'
+)
+WHERE id = '77000000-0000-4000-8000-000000000007';
+
+DO $assert_fenced_state_is_monotonic$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    UPDATE app.local_worker_jobs SET fencing_token = 0
+    WHERE id = '66000000-0000-4000-8000-000000000006';
+  EXCEPTION WHEN check_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'worker job fencing token could be rewound';
+  END IF;
+
+  rejected := false;
+  BEGIN
+    UPDATE app.local_worker_jobs
+    SET status = 'queued', lease_worker_id = NULL,
+        lease_expires_at = NULL, completed_at = NULL
+    WHERE id = '66000000-0000-4000-8000-000000000006';
+  EXCEPTION WHEN check_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'an active worker lease could be requeued';
+  END IF;
+
+  rejected := false;
+  BEGIN
+    UPDATE app.local_worker_job_attempts
+    SET worker_id = '33000000-0000-4000-8000-000000000006'
+    WHERE id = '77000000-0000-4000-8000-000000000007';
+  EXCEPTION WHEN check_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'worker attempt ownership could be changed';
+  END IF;
+END;
+$assert_fenced_state_is_monotonic$;
+
 DO $assert_completion_requires_result$
 DECLARE rejected boolean := false;
 BEGIN
