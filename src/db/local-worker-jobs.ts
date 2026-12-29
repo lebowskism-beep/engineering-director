@@ -770,7 +770,7 @@ export async function cancelLocalWorkerJob(
     typeof input.actorSubject !== "string" ||
     input.actorSubject.length < 1 ||
     input.actorSubject.length > 255 ||
-    /[\\u0000-\\u001f\\u007f]/.test(input.actorSubject)
+    /[\u0000-\u001f\u007f]/.test(input.actorSubject)
   ) {
     throw new Error("Worker job cancellation identity is invalid.");
   }
