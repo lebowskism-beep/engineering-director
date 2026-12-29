@@ -20,7 +20,7 @@ function clientWith(responses: Array<{ rows?: unknown[]; rowCount?: number | nul
 describe("local worker job claim", () => {
   it("locks the active worker, claims one queued job with SKIP LOCKED and records a fenced attempt", async () => {
     const { client, query } = clientWith([
-      { rows: [{ status: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
       { rows: [{ jobId }], rowCount: 1 },
       {
         rows: [{
@@ -75,7 +75,7 @@ describe("local worker job claim", () => {
 
   it("returns no-job without touching queue state when no job is available", async () => {
     const { client, query } = clientWith([
-      { rows: [{ status: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
       { rows: [], rowCount: 0 },
     ]);
     await expect(claimLocalWorkerJob(client, { workerId, tenantId, workspaceId }))
