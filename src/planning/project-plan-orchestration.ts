@@ -133,6 +133,12 @@ export function createProjectPlanOrchestrationInput(
     throw new Error("Project plan exceeds the durable orchestration limit of 200 tasks.");
   }
 
+  const projectAcceptanceCriteria = [...new Set(plan.phases.flatMap((phase) => phase.acceptanceCriteria))];
+  if (projectAcceptanceCriteria.length < 1 || projectAcceptanceCriteria.length > 200 ||
+      new TextEncoder().encode(JSON.stringify(projectAcceptanceCriteria)).byteLength > 16_384) {
+    throw new Error("Project-run acceptance criteria exceed durable storage bounds.");
+  }
+
   return {
     id: orchestrationId,
     tenantId: options.tenantId,
@@ -154,7 +160,7 @@ export function createProjectPlanOrchestrationInput(
         assumptions: plan.assumptions,
         safetyGates: plan.safetyGates,
       },
-      acceptanceCriteria: plan.phases.flatMap((phase) => phase.acceptanceCriteria),
+      acceptanceCriteria: projectAcceptanceCriteria,
       idempotencyKey: options.projectRunIdempotencyKey ?? orchestrationId,
       sourceRevision: options.sourceRevision ?? null,
     },
