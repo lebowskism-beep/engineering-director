@@ -44,6 +44,29 @@ CREATE TABLE app.local_worker_execution_grants (
 
 ALTER TABLE app.local_worker_jobs
   ADD COLUMN execution_grant_id uuid;
+
+-- Jobs created before explicit grants existed must never remain claimable.
+-- Expire their live attempts first, then cancel queued/leased jobs atomically.
+UPDATE app.local_worker_job_attempts AS attempt
+SET status = 'expired',
+    completed_at = now()
+FROM app.local_worker_jobs AS job
+WHERE attempt.tenant_id = job.tenant_id
+  AND attempt.workspace_id = job.workspace_id
+  AND attempt.job_id = job.id
+  AND job.execution_grant_id IS NULL
+  AND job.status = 'leased'
+  AND attempt.status = 'leased';
+
+UPDATE app.local_worker_jobs
+SET status = 'cancelled',
+    completed_at = now(),
+    error_code = 'execution_grant_required',
+    lease_worker_id = NULL,
+    lease_started_at = NULL,
+    lease_expires_at = NULL
+WHERE execution_grant_id IS NULL
+  AND status IN ('queued', 'leased');
 ALTER TABLE app.local_worker_jobs
   ADD CONSTRAINT local_worker_jobs_execution_grant_fk
   FOREIGN KEY (tenant_id, workspace_id, execution_grant_id)
