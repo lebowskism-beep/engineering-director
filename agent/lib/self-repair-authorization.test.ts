@@ -77,7 +77,7 @@ describe("trusted self-repair authorization", () => {
     expect(() => requireSelfRepairAuthorization({
       ...input,
       targetPath: "src/chat/sidebar.ts",
-    })).toThrow(/bound to a different actor, session, or workspace/);
+    })).toThrow(/bound to a different actor, session, workspace, or file/);
     expect(state.value).toMatchObject({ targetPath: "src/chat/history.ts" });
   });
 
