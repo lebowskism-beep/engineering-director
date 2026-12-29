@@ -180,7 +180,7 @@ export function createProjectMemoryStore(
             persisted.evidenceKind === record.evidenceKind &&
             persisted.sourceId === record.sourceId &&
             persisted.sourceRevision === record.sourceRevision &&
-            persisted.observedAt === new Date(record.observedAt).toISOString() &&
+            // observedAt is first-write metadata; retries may arrive later.
             persisted.sensitivity === record.sensitivity &&
             persisted.status === record.status &&
             persisted.tokenEstimate === record.tokenEstimate &&
