@@ -19,6 +19,7 @@ CREATE TABLE app.local_worker_jobs (
   workspace_id uuid NOT NULL,
   orchestration_id uuid NOT NULL,
   task_id uuid NOT NULL,
+  snapshot_id uuid NOT NULL,
   capability text NOT NULL CHECK (capability IN ('node_builtin_tests')),
   task_digest text NOT NULL CHECK (task_digest ~ '^[0-9a-f]{64}$'),
   workspace_revision bigint NOT NULL CHECK (workspace_revision >= 0),
@@ -43,6 +44,8 @@ CREATE TABLE app.local_worker_jobs (
   UNIQUE (tenant_id, workspace_id, id),
   FOREIGN KEY (tenant_id, workspace_id, orchestration_id, task_id)
     REFERENCES app.agent_tasks (tenant_id, workspace_id, orchestration_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, workspace_id, snapshot_id)
+    REFERENCES app.workspace_snapshots (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, workspace_id, lease_worker_id)
     REFERENCES app.local_workers (tenant_id, workspace_id, id) ON DELETE RESTRICT,
   CHECK (attempt_count <= max_attempts),
@@ -145,6 +148,18 @@ CREATE POLICY ed_runtime_local_worker_jobs_insert ON app.local_worker_jobs
     AND attempt_count = 0
     AND fencing_token = 0
     AND app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND EXISTS (
+      SELECT 1 FROM app.workspace_snapshots snapshot
+      WHERE snapshot.tenant_id = local_worker_jobs.tenant_id
+        AND snapshot.workspace_id = local_worker_jobs.workspace_id
+        AND snapshot.id = local_worker_jobs.snapshot_id
+        AND snapshot.status = 'committed'
+        AND snapshot.workspace_revision = local_worker_jobs.workspace_revision
+        AND snapshot.archive_sha256 = local_worker_jobs.snapshot_sha256
+        AND snapshot.byte_count = local_worker_jobs.snapshot_bytes
+        AND snapshot.file_count = local_worker_jobs.snapshot_files
+        AND snapshot.source_commit IS NOT DISTINCT FROM local_worker_jobs.repository_commit
+    )
     AND EXISTS (
       SELECT 1 FROM app.agent_tasks task
       WHERE task.tenant_id = local_worker_jobs.tenant_id
