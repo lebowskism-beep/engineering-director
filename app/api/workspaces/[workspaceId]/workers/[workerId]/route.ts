@@ -115,6 +115,23 @@ async function updateWorker(
           [membership.tenantId, workspaceId, workerId, nextStatus],
         );
         if (updated.rowCount !== 1) return { kind: "conflict" as const };
+        await client.query(
+          `INSERT INTO app.audit_events (
+             tenant_id, actor_subject, workspace_id, event_type, details
+           ) VALUES (
+             $1::uuid, $2, $3::uuid, $4,
+             jsonb_build_object('workerId', $5::text, 'previousStatus', $6::text, 'status', $7::text)
+           )`,
+          [
+            membership.tenantId,
+            auth.identity.userSubject,
+            workspaceId,
+            action === "revoke" ? "worker.revoked" : action === "pause" ? "worker.paused" : "worker.resumed",
+            workerId,
+            row.status,
+            nextStatus,
+          ],
+        );
         return { kind: "updated" as const, status: nextStatus };
       },
     );
