@@ -566,6 +566,27 @@ type WorkspaceOrchestration = {
   tasksTruncated: boolean;
 };
 
+type DurableProjectRun = {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  projectName: string;
+  objective: string;
+  brief: Record<string, unknown>;
+  planSnapshot: Record<string, unknown>;
+  acceptanceCriteria: string[];
+  requestKey: string;
+  sourceRevision: string | null;
+  planVersion: string;
+  status: string;
+  maxConcurrency: number;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
 type WorkspaceActivityEvent = {
   id: string;
   taskId: string;
@@ -755,6 +776,81 @@ function ActivityTimeline({
   );
 }
 
+function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
+  tenantId: string;
+  workspaceId: string;
+  orchestrationId: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [projectRun, setProjectRun] = useState<DurableProjectRun | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    const controller = new AbortController();
+    setLoading(true);
+    apiRequest<{ projectRun: DurableProjectRun }>(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}`,
+      { signal: controller.signal },
+      tenantId,
+    ).then((result) => {
+      if (!active) return;
+      setProjectRun(result.projectRun);
+      setError("");
+    }).catch((reason) => {
+      if (active && !controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : "Project brief is unavailable.");
+      }
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [expanded, orchestrationId, tenantId, workspaceId]);
+
+  return (
+    <div className="orchestration-activity">
+      <button
+        className="activity-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span>Project brief and plan</span>
+        <span className="activity-toggle-meta">{expanded ? "Hide" : "View"}</span>
+      </button>
+      {expanded && (
+        <div className="activity-panel">
+          {loading && <p className="muted activity-empty">Loading saved project brief…</p>}
+          {error && <p className="orchestration-error" role="status">{error}</p>}
+          {projectRun && (
+            <div className="project-run-details">
+              <h4>{projectRun.projectName}</h4>
+              <p>{projectRun.objective}</p>
+              <p className="activity-event-meta">
+                Plan {projectRun.planVersion} · concurrency {projectRun.maxConcurrency}
+                {projectRun.sourceRevision ? ` · source ${projectRun.sourceRevision.slice(0, 12)}` : ""}
+              </p>
+              <h5>Acceptance criteria</h5>
+              <ul>
+                {projectRun.acceptanceCriteria.map((criterion, index) => (
+                  <li key={`${index}:${criterion}`}>{criterion}</li>
+                ))}
+              </ul>
+              <h5>Saved execution plan</h5>
+              <pre className="project-run-plan">{JSON.stringify(projectRun.planSnapshot, null, 2)}</pre>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
   const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -841,6 +937,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
                     : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
                 </p>
               )}
+              <ProjectRunDetails tenantId={tenantId} workspaceId={workspaceId} orchestrationId={orchestration.id} />
               <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
             </article>
           ))}
