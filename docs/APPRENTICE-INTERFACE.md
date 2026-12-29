@@ -39,3 +39,7 @@ The E2E harness deliberately stubs auth, project, model-status, and Eve transpor
 
 Install the locked dependencies with `pnpm install --frozen-lockfile`, then install Playwright locally without changing the lockfile using `npm install --no-save --package-lock=false playwright`. Install Chromium with `npx playwright install chromium`. Build and start the app with `pnpm build` and `pnpm start --hostname 127.0.0.1 --port 3000`. In another terminal, run `mkdir -p artifacts && BASE_URL=http://127.0.0.1:3000 node scripts/e2e-apprentice.mjs`.
 
+
+## Release gate
+
+This branch is a draft proposal only. Merge and deployment remain separate, explicit approvals. Visual parity is judged through the included screenshots and responsive browser checks, not by copying another provider's branding or claiming feature parity.
