@@ -54,6 +54,14 @@ A direct build request may create a task-scoped grant for necessary workspace op
 
 After implementation, Apprentice verifies the requested artifact and reports actual evidence. It may offer a preview or deployment, but cannot treat a build grant as deployment authorization unless the user explicitly included that action and the required separate approval is present.
 
+## Autonomous self-repair for reported Apprentice defects
+
+A direct, concrete user report that Apprentice itself is defective is a separate authorization source from an ordinary build request. It authorizes a bounded self-repair task for the reported behavior without requiring routine human approval of each code edit, regression test, or no-cost isolated E2E run. This does not weaken the rule that conversation, ideas, and hypothetical product discussion are not build authorization.
+
+The trusted application layer must derive the repair grant from the authenticated user's current defect report, not from a model-supplied flag or tool argument. Bind it to the actor, session, Apprentice repository/workspace, defect description or stable issue fingerprint, exact permitted actions, and expiry. Permitted actions should cover read/diagnose, modify relevant source/tests, and execute approved no-cost isolated verification including browser E2E. Keep dependency installation, external publication, merge, deployment, spend, credentials, external accounts, destructive data operations, and production database changes outside this grant.
+
+The self-repair lifecycle is reproduce -> diagnose -> patch -> add regression coverage -> run relevant tests/E2E -> repair failures -> rerun -> report evidence. Routine repair and test approval is internal and automatic within this grant. Stop when the repair cannot be safely reproduced, exceeds scope, requires a separately gated action, or hits the established retry/security/data-loss stop conditions. Do not claim self-repair is available until trusted runtime grant issuance and all relevant tool-boundary checks, including isolated E2E execution, are implemented and adversarially tested.
+
 ## Current implementation status
 
 - src/intelligence/autonomy-policy.ts implements a deterministic policy evaluator with ambient read-only actions, explicit task grants, exact task/resource binding, expiry, and separate approval checks.
