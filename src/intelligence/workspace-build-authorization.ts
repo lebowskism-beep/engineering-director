@@ -54,17 +54,17 @@ function resolveContextualBuildDeliverable(
   message: string,
   userMessageHistory: readonly string[],
 ): boolean {
-  if (!/^(?:let(?:'|’)s|let us)\\s+(?:build|create|make|develop|implement)\\s+(?:this|that|it)[.!?\\s]*$/i.test(message.trim())) {
+  if (!/^(?:let(?:'|’)s|let us)\s+(?:build|create|make|develop|implement)\s+(?:this|that|it)[.!?\s]*$/i.test(message.trim())) {
     return false;
   }
   const previousUserTurn = userMessageHistory.at(-2)?.trim() ?? "";
   if (!previousUserTurn) return false;
   const matches = [
-    /\\bwebsite|web site|web page|landing page\\b/i,
-    /\\bweb app|web application|browser app|saas\\b/i,
-    /\\bmobile app|android app|ios app|iphone app|ipad app|phone app\\b/i,
-    /\\bsoftware|desktop app|desktop application|program|application|app\\b/i,
-    /\\blibrary|sdk|package|module|api\\b/i,
+    /\b(?:website|web site|web page|landing page)\b/i,
+    /\b(?:web app|web application|browser app|saas)\b/i,
+    /\b(?:mobile app|android app|ios app|iphone app|ipad app|phone app)\b/i,
+    /\b(?:software|desktop app|desktop application|program|application|app)\b/i,
+    /\b(?:library|sdk|package|module|api)\b/i,
   ].filter((pattern) => pattern.test(previousUserTurn));
   return matches.length === 1;
 }
