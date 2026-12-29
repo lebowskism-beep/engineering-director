@@ -1,11 +1,11 @@
 import {
   authenticateSignedLocalWorkerRequest,
   WorkerRequestRejectedError,
-} from "../../../../src/sandbox/local-worker-http-auth.js";
+} from "../../../../../src/sandbox/local-worker-http-auth.js";
 import {
   readBoundedRequestText,
   RequestBodyTooLargeError,
-} from "../../../../src/security/read-bounded-request-text.js";
+} from "../../../../../src/security/read-bounded-request-text.js";
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
