@@ -43,17 +43,19 @@ export default defineTool({
         : "No preview was generated.",
       "The .pipe source is attached for later revision.",
     ];
-    const parts = [toolOutputPart.text(summary.join("\n"))];
-    parts.push(toolOutputPart.file(
-      Buffer.from(output.script, "utf8").toString("base64"),
-      { mediaType: "text/plain" },
-    ));
-    if (output.glb) {
-      parts.push(toolOutputPart.file(output.glb.base64, { mediaType: output.glb.mediaType }));
-    }
-    if (output.preview) {
-      parts.push(toolOutputPart.file(output.preview.base64, { mediaType: output.preview.mediaType }));
-    }
+    const parts = [
+      toolOutputPart.text(summary.join("\n")),
+      toolOutputPart.file(
+        Buffer.from(output.script, "utf8").toString("base64"),
+        { mediaType: "text/plain" },
+      ),
+      ...(output.glb
+        ? [toolOutputPart.file(output.glb.base64, { mediaType: output.glb.mediaType })]
+        : []),
+      ...(output.preview
+        ? [toolOutputPart.file(output.preview.base64, { mediaType: output.preview.mediaType })]
+        : []),
+    ];
     return toolOutput.content(parts);
   },
 });
