@@ -307,6 +307,8 @@ describe("durable project-run metadata migration contract", () => {
     expect(projectRunMigration).toContain("UNIQUE INDEX agent_orchestrations_project_run_request_key_idx");
     expect(projectRunMigration).toContain("octet_length(project_brief::text) <= 32768");
     expect(projectRunMigration).toContain("octet_length(plan_snapshot::text) <= 65536");
+    expect(projectRunMigration).toContain("project-run brief and plan snapshot are immutable");
+    expect(projectRunMigration).toContain("BEFORE UPDATE OF plan_version, project_name, objective, project_brief");
     expect(projectRunMigration).toContain("VALUES ('0022_durable_project_run_metadata')");
     expect(projectRunMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
