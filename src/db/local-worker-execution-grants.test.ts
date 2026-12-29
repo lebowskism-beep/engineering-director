@@ -32,7 +32,7 @@ function validResponses() {
       snapshotSha256: "a".repeat(64), snapshotBytes: "128",
       snapshotFiles: 2, currentWorkspaceRevision: "12",
     }], rowCount: 1 },
-    { rows: [{ grantId: "60000000-0000-4000-8000-000000000006", expiresAt: 1_900_000_000_000 }], rowCount: 1 },
+    { rows: [{ grantId: "$generated", expiresAt: 1_900_000_000_000 }], rowCount: 1 },
     { rows: [], rowCount: 1 },
   ];
 }
@@ -60,7 +60,7 @@ describe("local worker task execution grants", () => {
       tenantId, workspaceId, taskId, snapshotId, actorSubject,
     });
     expect(result).toMatchObject({
-      grantId: "60000000-0000-4000-8000-000000000006",
+      grantId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       snapshotId,
       snapshotSha256: "a".repeat(64),
       workspaceRevision: 12,
