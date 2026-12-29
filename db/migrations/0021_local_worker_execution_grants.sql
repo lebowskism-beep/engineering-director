@@ -212,10 +212,24 @@ CREATE POLICY ed_runtime_execution_grants_update ON app.local_worker_execution_g
     AND app_private.context_allows_subject(granted_by_subject)
     AND consumed_at IS NULL
     AND revoked_at IS NULL
+    AND EXISTS (
+      SELECT 1 FROM app.tenant_memberships AS membership
+      WHERE membership.tenant_id = local_worker_execution_grants.tenant_id
+        AND membership.user_subject = local_worker_execution_grants.granted_by_subject
+        AND membership.status = 'active'
+        AND membership.role IN ('owner', 'admin')
+    )
   )
   WITH CHECK (
     app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(granted_by_subject)
+    AND EXISTS (
+      SELECT 1 FROM app.tenant_memberships AS membership
+      WHERE membership.tenant_id = local_worker_execution_grants.tenant_id
+        AND membership.user_subject = local_worker_execution_grants.granted_by_subject
+        AND membership.status = 'active'
+        AND membership.role IN ('owner', 'admin')
+    )
   );
 
 CREATE OR REPLACE FUNCTION app.enforce_local_worker_execution_grant_state()
