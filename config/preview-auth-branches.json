@@ -6,5 +6,13 @@
     "authBaseUrl": "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth",
     "jwksUrl": "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json",
     "trustedOrigin": "https://engineering-director-git-feat-preview-tenan-2c9cd3-kung-fu-drew.vercel.app"
+  },
+  "feat/apprentice-chat-overhaul": {
+    "neonProjectId": "still-sun-84911556",
+    "neonBranchId": "br-lucky-hat-bow53zl6",
+    "neonBranchName": "preview/feat/apprentice-chat-overhaul",
+    "authBaseUrl": "https://ep-solitary-sky-boocn7re.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth",
+    "jwksUrl": "https://ep-solitary-sky-boocn7re.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json",
+    "trustedOrigin": "https://engineering-director-git-feat-apprentice-ch-99ab4e-kung-fu-drew.vercel.app"
   }
 }
