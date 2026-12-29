@@ -149,6 +149,7 @@ RESET ROLE;
 SET ROLE ed_table_owner;
 REVOKE CREATE ON SCHEMA app FROM ed_function_owner;
 RESET ROLE;
+REVOKE USAGE ON SCHEMA app_private FROM ed_table_owner;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0018_paired_local_worker_registry')
