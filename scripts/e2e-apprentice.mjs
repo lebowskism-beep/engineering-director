@@ -66,13 +66,22 @@ async function installAuthAndAppMocks(page, signedIn) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ workspaces: [{
-        tenantId: "tenant-e2e",
-        workspaceId: "workspace-e2e",
-        repositoryUrl: "https://github.com/example/apprentice-demo",
-        status: "active",
-        role: "owner",
-      }] }),
+      body: JSON.stringify({ workspaces: [
+        {
+          tenantId: "tenant-e2e",
+          workspaceId: "workspace-e2e",
+          repositoryUrl: "https://github.com/example/apprentice-demo",
+          status: "active",
+          role: "owner",
+        },
+        {
+          tenantId: "tenant-e2e",
+          workspaceId: "workspace-e2e-two",
+          repositoryUrl: "https://github.com/example/apprentice-notes",
+          status: "active",
+          role: "owner",
+        },
+      ] }),
     });
   });
   await page.route("**/api/local-model/status**", route => route.fulfill({
