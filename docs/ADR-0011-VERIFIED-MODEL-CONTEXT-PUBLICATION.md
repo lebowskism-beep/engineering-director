@@ -30,6 +30,7 @@ Implemented:
 - Additive schema migration `db/migrations/0016_model_knowledge_publications.sql` with append-only publication and revocation records, forced RLS, and exact workspace authorization.
 - `src/intelligence/model-knowledge-publication-store.ts` with workspace-authorized publish, revoke, and active-publication retrieval operations.
 - `agent/instructions/model-knowledge.ts` loads active publications for the exact `ctx.model.id` selected for each inference call. It does not memoize results, so a committed revocation is checked on the next call.
+- `agent/instructions/model-knowledge.test.ts` exercises the Eve dynamic instruction resolver: selected-model identity, authenticated tenant/workspace transaction scope, per-request retrieval, revocation reflected on the next request, and fail-closed behavior when identity/model context is missing. This is a mocked runtime-boundary test, not a live hosted model request.
 - CI now applies migration 0016 and runs `db/tests/0016_model_knowledge_publications.test.sql`. The latest PR-head CI run passed migration verification, typecheck, unit tests, Eve/Nitro and Next.js builds, portable container build, self-hosted runtime smoke, durable Postgres workflow evaluation, and process-restart recovery. Desktop/mobile UI E2E also passed on the same PR head.
 
 Not yet implemented:
