@@ -13,7 +13,7 @@ import {
   withDatabaseTransactionContext,
 } from "../db/transaction.js";
 
-const HEADER = {
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;\nconst NONCE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;\nconst SHA256_PATTERN = /^[0-9a-f]{64}$/;\nconst SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;\n\nconst HEADER = {
   workerId: "x-apprentice-worker-id",
   keyId: "x-apprentice-worker-key-id",
   requestId: "x-apprentice-worker-request-id",
@@ -49,7 +49,15 @@ export async function authenticateSignedLocalWorkerRequest(
     Object.entries(HEADER).map(([key, header]) => [key, request.headers.get(header) ?? ""]),
   );
   const timestampText = values.timestamp;
-  if (!/^\\d{10,16}$/.test(timestampText)) {
+  if (
+    !UUID_PATTERN.test(values.workerId) ||
+    !KEY_ID_PATTERN.test(values.keyId) ||
+    !UUID_PATTERN.test(values.requestId) ||
+    !/^\\d{10,16}$/.test(timestampText) ||
+    !NONCE_PATTERN.test(values.nonce) ||
+    !SHA256_PATTERN.test(values.bodySha256) ||
+    !SIGNATURE_PATTERN.test(values.signature)
+  ) {
     throw new WorkerRequestRejectedError();
   }
   const timestamp = Number(timestampText);
