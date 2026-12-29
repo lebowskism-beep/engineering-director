@@ -1,5 +1,5 @@
 -- Paired local worker identities and durable one-time request nonces.
--- This adds registry storage only. No worker endpoint or execution path is enabled.
+-- Worker management and signed heartbeat endpoints are implemented separately.
 BEGIN;
 
 DO $preconditions$
