@@ -64,7 +64,7 @@ function sandboxFixture(options?: {
           stderr: async () => "",
         },
         { exitCode: 0, stdout: async () => "wrote preview.png", stderr: async () => "" },
-        { exitCode: 0, stdout: async () => `${glb.byteLength}\\n${png.byteLength}\\n`, stderr: async () => "" },
+        { exitCode: 0, stdout: async () => `${glb.byteLength}\n${png.byteLength}\n`, stderr: async () => "" },
       ];
       return outputs[index] ?? outputs[3];
     }),
@@ -240,7 +240,7 @@ describe("runBobModelInIsolatedSandbox", () => {
       const index = commandIndex++;
       return {
         exitCode: index < 2 ? 0 : 1,
-        stdout: async () => index === 1 ? "bob 1.3.3\\n" : "",
+        stdout: async () => index === 1 ? "bob 1.3.3\n" : "",
         stderr: async () => index === 2 ? "syntax error" : "",
       };
     });
