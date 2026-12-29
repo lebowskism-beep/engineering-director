@@ -117,6 +117,16 @@ describe("signed local worker HTTP authentication", () => {
       .rejects.toBeInstanceOf(WorkerRequestRejectedError);
   });
 
+  it("rejects malformed identity headers before database access", async () => {
+    const valid = signedRequest();
+    const headers = new Headers(valid.headers);
+    headers.set("x-apprentice-worker-nonce", "short");
+    const malformed = new Request(valid.url, { method: "POST", headers, body });
+    await expect(authenticateSignedLocalWorkerRequest(malformed, body, now))
+      .rejects.toBeInstanceOf(WorkerRequestRejectedError);
+    expect(mocks.findLocalWorkerForAuthentication).not.toHaveBeenCalled();
+  });
+
   it("rejects query strings rather than authenticating an ambiguous route", async () => {
     const request = signedRequest();
     const withQuery = new Request("https://apprentice.example/api/worker/v1/heartbeat?scope=other", { method: "POST", headers: request.headers, body });
