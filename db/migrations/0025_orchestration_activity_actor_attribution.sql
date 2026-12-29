@@ -14,6 +14,7 @@ ALTER TABLE app.agent_orchestration_activity_events
 RESET ROLE;
 
 GRANT USAGE ON SCHEMA app_private TO ed_function_owner;
+GRANT CREATE ON SCHEMA app TO ed_function_owner;
 GRANT EXECUTE ON FUNCTION app_private.verified_context() TO ed_function_owner;
 GRANT EXECUTE ON FUNCTION app_private.context_allows_workspace_read(uuid,uuid) TO ed_function_owner;
 
@@ -40,8 +41,8 @@ BEGIN
   IF claims IS NOT NULL
      AND claims->>'kind'='tenant'
      AND claims->>'sub'=NEW.requested_by_subject
-     AND claims->>'tenant'=NEW.tenant_id::text
-     AND claims->>'workspace'=NEW.workspace_id::text
+     AND (claims->>'tenant')::uuid=NEW.tenant_id
+     AND (claims->>'workspace')::uuid=NEW.workspace_id
      AND app_private.context_allows_workspace_read(NEW.tenant_id,NEW.workspace_id) THEN
    actor_kind_value:='user';
    actor_ref_value:=NEW.requested_by_subject;
@@ -81,6 +82,7 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION app.record_agent_orchestration_activity() FROM PUBLIC;
 RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM ed_function_owner;
 
 INSERT INTO app.schema_migrations(migration_id)
  VALUES('0025_orchestration_activity_actor_attribution') ON CONFLICT(migration_id) DO NOTHING;
