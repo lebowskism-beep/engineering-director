@@ -142,9 +142,11 @@ AS $function$
   LIMIT 1
 $function$;
 
-REVOKE CREATE ON SCHEMA app FROM ed_function_owner;
 REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
+RESET ROLE;
+SET ROLE ed_table_owner;
+REVOKE CREATE ON SCHEMA app FROM ed_function_owner;
 RESET ROLE;
 
 INSERT INTO app.schema_migrations (migration_id)
