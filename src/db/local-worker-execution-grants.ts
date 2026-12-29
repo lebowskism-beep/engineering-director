@@ -109,7 +109,7 @@ export async function grantLocalWorkerTaskExecution(
     workspaceRevision,
   });
   const grantId = randomUUID();
-  const expiresAt = Date.now() + (input.expiresInMs ?? 900_000);
+  const expiresInMs = input.expiresInMs ?? 900_000;
   const inserted = await client.query(
     `INSERT INTO app.local_worker_execution_grants (
        id, tenant_id, workspace_id, orchestration_id, task_id,
@@ -118,12 +118,15 @@ export async function grantLocalWorkerTaskExecution(
      ) VALUES (
        $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
        $6::uuid, $7, $8::bigint, 'node_builtin_tests',
-       $9, $10, to_timestamp($11::double precision / 1000)
+       $9, $10, now() + ($11::integer * interval '1 millisecond')
      )
-     RETURNING id::text AS "grantId"`,
-    [grantId, input.tenantId, input.workspaceId, task.orchestrationId, task.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject, expiresAt],
+     RETURNING id::text AS "grantId",
+               floor(extract(epoch FROM expires_at) * 1000)::bigint AS "expiresAt"`,
+    [grantId, input.tenantId, input.workspaceId, task.orchestrationId, task.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject, expiresInMs],
   );
-  if (inserted.rowCount !== 1 || (inserted.rows[0] as { grantId?: unknown } | undefined)?.grantId !== grantId) {
+  const insertedGrant = inserted.rows[0] as { grantId?: unknown; expiresAt?: unknown } | undefined;
+  const expiresAt = Number(insertedGrant?.expiresAt);
+  if (inserted.rowCount !== 1 || insertedGrant?.grantId !== grantId || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
     throw new Error("The task execution grant could not be durably recorded.");
   }
   await client.query(
