@@ -63,7 +63,7 @@ export async function claimLocalWorkerJob(
      FOR UPDATE OF worker, workspace`,
     [input.tenantId, input.workspaceId, input.workerId],
   );
-  const worker = workerResult.rows[0] as { status?: unknown; capabilities?: unknown } | undefined;
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
   if (
     worker?.status !== "active" ||
     worker.workspaceStatus !== "active" ||
