@@ -258,7 +258,7 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Artifact-related workspace snapshot and build tools.
 
 ### Material gaps to close
-- A durable first-class project-run aggregate tying brief, plan versions, tasks, approvals, events, artifacts, and final acceptance together.
+- The first durable project-run slice now persists the brief, immutable plan snapshot, acceptance criteria, request key, and source revision with the task graph. An authenticated project-run read API, Control Center details panel, and read-only chat retrieval tool are implemented. The aggregate still lacks durable approvals, explicit run-level lifecycle commands, artifact references, and final acceptance records.
 - A coherent chatbot-to-orchestrator command path and project-aware context across devices.
 - Lane registry, typed lane protocol, router, per-lane budgets, and failure/retry policy.
 - Nova Chat adapter, durable turn persistence/cancellation, and a working, explicitly configured transport.\n- Nova Coding task/result bridge and a working, explicitly configured transport.
@@ -282,6 +282,14 @@ No task may be marked delivered while a required gate is missing. A user may exp
 - Add contract tests and threat-model review before expanding execution capability.
 
 ### Stage 2: Build the integrated control plane
+
+**Implemented foundation (not yet complete):**
+- Persist project-run identity, brief, immutable plan snapshot, acceptance criteria, request key, and optional source revision atomically with the task graph.
+- Retrieve a project run through tenant/workspace-authorized server APIs and expose the saved brief/plan in the Control Center.
+- Provide the built-in agent a read-only `get_durable_project_run` tool. It derives tenant, workspace, and user identity exclusively from the authenticated session and cannot mutate run state.
+- Reuse the existing append-only task activity ledger and bounded activity API for task-level progress evidence.
+
+**Remaining work:** implement durable request replay semantics (the unique request-key index currently prevents duplicate inserts but does not return the existing run), run-level lifecycle events, approvals, pause/resume/cancel controls, artifact linkage, and final acceptance records.
 - Persist project runs, plan versions, task/lane assignments, events, approvals, artifact references, and acceptance results.
 - Connect chat actions to the orchestrator through authorized server commands.
 - Implement pause/resume/cancel and reconnect-safe event streaming.
