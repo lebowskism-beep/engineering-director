@@ -1,0 +1,39 @@
+name: Apprentice Academy Validation
+
+on:
+  push:
+    branches:
+      - feat/apprentice-mathlib-training
+    paths:
+      - "training/apprentice-academy/**"
+      - ".github/workflows/apprentice-academy.yml"
+  pull_request:
+    paths:
+      - "training/apprentice-academy/**"
+      - ".github/workflows/apprentice-academy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate curriculum JSON
+        run: python -m json.tool training/apprentice-academy/curriculum.json > /dev/null
+      - name: Compile sequencer
+        run: python -m py_compile training/apprentice-academy/academy.py
+      - name: Run sequencer tests
+        run: python -m unittest discover -s training/apprentice-academy/tests -v
+      - name: Verify task generation
+        run: |
+          python training/apprentice-academy/academy.py --state "$RUNNER_TEMP/academy-progress.json" next --json
+          python training/apprentice-academy/academy.py --state "$RUNNER_TEMP/academy-progress.json" status
