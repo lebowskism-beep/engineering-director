@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { LocalWorkerJobSchema, type LocalWorkerResult } from "../sandbox/local-worker-protocol.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 import { isValidTenantId } from "./tenant-memberships.js";
+import { localWorkerExecutionTaskDigest } from "./local-worker-execution-grants.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INITIAL_LEASE_MS = 15_000;
@@ -902,6 +903,7 @@ export async function enqueueLocalWorkerJob(
     workspaceId: string;
     taskId: string;
     snapshotId: string;
+    executionGrantId: string;
     actorSubject: string;
     maxAttempts?: number;
     maxRuntimeMs?: number;
@@ -913,6 +915,7 @@ export async function enqueueLocalWorkerJob(
     !isValidTenantId(input.workspaceId) ||
     !UUID_PATTERN.test(input.taskId) ||
     !UUID_PATTERN.test(input.snapshotId) ||
+    !UUID_PATTERN.test(input.executionGrantId) ||
     typeof input.actorSubject !== "string" ||
     input.actorSubject.length < 1 ||
     input.actorSubject.length > 255 ||
@@ -1004,15 +1007,13 @@ export async function enqueueLocalWorkerJob(
     throw new Error("The worker job requires an exact committed snapshot of the current workspace revision.");
   }
 
-  const taskDigest = createHash("sha256").update(JSON.stringify({
-    taskId: task.taskId,
-    orchestrationId: task.orchestrationId,
-    objective: task.objective,
+  const taskDigest = localWorkerExecutionTaskDigest({
+    taskId: task.taskId as string,
+    orchestrationId: task.orchestrationId as string,
+    objective: task.objective as string,
     acceptanceCriteria: task.acceptanceCriteria,
-    idempotencyKey: task.idempotencyKey,
-    snapshotId: input.snapshotId,
-    capability: "node_builtin_tests",
-  }), "utf8").digest("hex");
+    idempotencyKey: task.idempotencyKey as string,
+  });
 
   // The task row lock serializes duplicate enqueue requests for this task.
   const existingResult = await client.query(
@@ -1044,20 +1045,52 @@ export async function enqueueLocalWorkerJob(
     };
   }
 
+  const grantResult = await client.query(
+    `SELECT id::text AS "grantId"
+     FROM app.local_worker_execution_grants
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND orchestration_id = $4::uuid
+       AND task_id = $5::uuid
+       AND capability = 'node_builtin_tests'
+       AND task_digest = $6
+       AND expires_at > now()
+       AND consumed_at IS NULL
+       AND revoked_at IS NULL
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, taskDigest],
+  );
+  if (grantResult.rowCount !== 1) {
+    throw new Error("A current, unused task-specific execution grant is required.");
+  }
+
+  const consumedGrant = await client.query(
+    `UPDATE app.local_worker_execution_grants
+     SET consumed_at = now()
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.executionGrantId],
+  );
+  if (consumedGrant.rowCount !== 1) {
+    throw new Error("The task execution grant was already consumed or revoked.");
+  }
+
   const jobId = randomUUID();
   const inserted = await client.query(
     `INSERT INTO app.local_worker_jobs (
-       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id, execution_grant_id,
        capability, task_digest, workspace_revision, repository_commit,
        snapshot_sha256, snapshot_bytes, snapshot_files, priority,
        max_attempts, max_runtime_ms
      ) VALUES (
-       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
-       'node_builtin_tests', $7, $8::bigint, $9, $10, $11, $12, $13, $14, $15
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid,
+       'node_builtin_tests', $8, $9::bigint, $10, $11, $12, $13, $14, $15, $16
      )
      RETURNING id::text AS "jobId", status`,
     [
-      jobId, input.tenantId, input.workspaceId, task.orchestrationId, input.taskId, input.snapshotId,
+      jobId, input.tenantId, input.workspaceId, task.orchestrationId, input.taskId, input.snapshotId, input.executionGrantId,
       taskDigest, workspaceRevision, snapshot.repositoryCommit, snapshot.snapshotSha256,
       snapshotBytes, snapshotFiles, input.priority ?? 0, input.maxAttempts ?? 2, input.maxRuntimeMs ?? 60_000,
     ],
