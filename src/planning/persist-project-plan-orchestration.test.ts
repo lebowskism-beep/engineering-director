@@ -18,7 +18,11 @@ const policy: TaskModelPolicy = {
 
 describe("persistProjectPlanAsOrchestration", () => {
   it("persists a scoped task graph and reports that execution has not started", async () => {
-    const create = vi.fn(async (input: CreateOrchestrationInput) => input.id);
+    const create = vi.fn(async (input: CreateOrchestrationInput) => ({
+      orchestrationId: input.id,
+      created: true,
+      status: "queued",
+    }));
     const store = { create } as unknown as Pick<DurableOrchestrationStore, "create">;
     let sequence = 0;
     const result = await persistProjectPlanAsOrchestration({
@@ -60,7 +64,11 @@ describe("persistProjectPlanAsOrchestration", () => {
   it("returns the original orchestration ID when a reviewed plan request is replayed", async () => {
     const originalId = "99999999-9999-4999-8999-999999999999";
     const store = {
-      create: vi.fn(async (_input: CreateOrchestrationInput) => originalId),
+      create: vi.fn(async (_input: CreateOrchestrationInput) => ({
+        orchestrationId: originalId,
+        created: false,
+        status: "running",
+      })),
     } as unknown as Pick<DurableOrchestrationStore, "create">;
     const result = await persistProjectPlanAsOrchestration({
       plan,
@@ -77,7 +85,8 @@ describe("persistProjectPlanAsOrchestration", () => {
       orchestrationId: originalId,
       requestKey: "request-brief-001",
       replayed: true,
-      executionStarted: false,
+      status: "running",
+      executionStarted: true,
     });
   });
 
