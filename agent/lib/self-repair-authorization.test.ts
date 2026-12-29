@@ -128,6 +128,34 @@ describe("trusted self-repair authorization", () => {
     })).toThrow(/outside the self-repair file policy/);
   });
 
+  it.each([
+    "src/secrets.json",
+    "src/credentials.yaml",
+    "agent/private-key.json",
+    "app/service-account.json",
+  ])("blocks conventional secret-bearing filenames inside approved roots: %s", (targetPath) => {
+    expect(() => requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+      targetPath,
+    })).toThrow(/outside the self-repair file policy/);
+  });
+
+  it("does not block ordinary source files that mention secrets in their names", () => {
+    const grant = requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+      targetPath: "src/secret.test.ts",
+    });
+    expect(grant.actions).toEqual(["modify_workspace_files"]);
+  });
+
   it("can only revoke its active grant", () => {
     requireSelfRepairAuthorization({
       sessionId: "session-1",
