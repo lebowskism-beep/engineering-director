@@ -52,7 +52,10 @@ CREATE POLICY ed_table_owner_all ON app.local_worker_pairing_challenges
   FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
 CREATE POLICY ed_runtime_pairing_challenges_select ON app.local_worker_pairing_challenges
   FOR SELECT TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
+  USING (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(actor_subject)
+  );
 CREATE POLICY ed_runtime_pairing_challenges_insert ON app.local_worker_pairing_challenges
   FOR INSERT TO ed_runtime
   WITH CHECK (
@@ -61,8 +64,14 @@ CREATE POLICY ed_runtime_pairing_challenges_insert ON app.local_worker_pairing_c
   );
 CREATE POLICY ed_runtime_pairing_challenges_update ON app.local_worker_pairing_challenges
   FOR UPDATE TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id))
-  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+  USING (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(actor_subject)
+  )
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(actor_subject)
+  );
 
 REVOKE ALL ON app.local_worker_pairing_challenges FROM PUBLIC;
 REVOKE ALL ON app.local_worker_pairing_challenges FROM ed_runtime;
