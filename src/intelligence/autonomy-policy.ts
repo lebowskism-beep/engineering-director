@@ -32,7 +32,7 @@ export interface AuthorizationContext {
 const AMBIENT_READ_ACTIONS = new Set<AutonomyAction>(["read_context", "research", "propose_plan"]);
 const SEPARATE_APPROVAL_ACTIONS = new Set<AutonomyAction>([
   "merge_pull_request", "deploy_preview", "deploy_production", "spend_money",
-  "change_credentials", "change_external_account", "delete_data,
+  "change_credentials", "change_external_account", "delete_data",
 ]);
 
 export function evaluateAutonomyAuthorization(
