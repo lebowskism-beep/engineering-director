@@ -117,7 +117,7 @@ describe("durable orchestration store", () => {
         "50000000-0000-4000-8000-000000000005",
         { dependencies: ["40000000-0000-4000-8000-000000000004"] },
       )],
-    })).resolves.toBeUndefined();
+    })).resolves.toBe(orchestrationId);
     expect(harness.query).toHaveBeenCalledTimes(5);
     expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
     expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
@@ -140,7 +140,7 @@ describe("durable orchestration store", () => {
       maxConcurrency: 1, planVersion: "v1",
       projectRun,
       tasks: [task("40000000-0000-4000-8000-000000000004")],
-    })).resolves.toBeUndefined();
+    })).resolves.toBe(orchestrationId);
     const insert = harness.query.mock.calls[1];
     expect(insert?.[0]).toContain("project_brief");
     expect(insert?.[0]).toContain("plan_snapshot");
@@ -150,7 +150,92 @@ describe("durable orchestration store", () => {
       JSON.stringify(projectRun.brief), JSON.stringify(projectRun.planSnapshot),
       JSON.stringify(projectRun.acceptanceCriteria), projectRun.idempotencyKey,
       projectRun.sourceRevision,
+      expect.stringMatching(/^[0-9a-f]{64}$/),
     ]);
+    expect(insert?.[0]).toContain("request_fingerprint");
+    expect(insert?.[0]).toContain("ON CONFLICT");
+  });
+
+  it("returns the original run for an identical request replay without duplicating tasks", async () => {
+    const projectRun = {
+      projectName: "Dashboard",
+      objective: "Deliver the control center",
+      brief: { projectName: "Dashboard", repository: "acme/dashboard" },
+      planSnapshot: { phases: [{ name: "Build", tasks: ["Implement"] }] },
+      acceptanceCriteria: ["Works"],
+      idempotencyKey: "stable-request-key",
+      sourceRevision: "abc123",
+    };
+    const first = createHarness([
+      access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    const firstTask = task("40000000-0000-4000-8000-000000000004", {
+      objective: "Implement dashboard",
+      idempotencyKey: "task-0",
+    });
+    await expect(first.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1", projectRun, tasks: [firstTask],
+    })).resolves.toBe(orchestrationId);
+    const fingerprint = first.query.mock.calls[1]?.[1]?.[13];
+    expect(fingerprint).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+
+    const replayId = "70000000-0000-4000-8000-000000000007";
+    const replay = createHarness([
+      access(),
+      { rowCount: 0 },
+      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint }], rowCount: 1 },
+    ]);
+    const replayTask = task("80000000-0000-4000-8000-000000000008", {
+      orchestrationId: replayId,
+      objective: "Implement dashboard",
+      idempotencyKey: "task-0",
+    });
+    await expect(replay.store.create({
+      id: replayId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1", projectRun, tasks: [replayTask],
+    })).resolves.toBe(orchestrationId);
+    expect(replay.query).toHaveBeenCalledTimes(3);
+    expect(replay.query.mock.calls[2]?.[0]).toContain("request_fingerprint");
+    expect(replay.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
+  });
+
+  it("rejects reuse of a request key for a different project plan", async () => {
+    const projectRun = {
+      projectName: "Dashboard",
+      objective: "Deliver the control center",
+      brief: { projectName: "Dashboard" },
+      planSnapshot: { phases: [{ name: "Build" }] },
+      acceptanceCriteria: ["Works"],
+      idempotencyKey: "stable-request-key",
+    };
+    const first = createHarness([
+      access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rowCount: 1 },
+    ]);
+    await first.store.create({
+      id: orchestrationId, tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1", projectRun,
+      tasks: [task("40000000-0000-4000-8000-000000000004", { idempotencyKey: "task-0" })],
+    });
+    const fingerprint = first.query.mock.calls[1]?.[1]?.[13];
+    const replay = createHarness([
+      access(),
+      { rowCount: 0 },
+      { rows: [{ id: orchestrationId, requestFingerprint: fingerprint }], rowCount: 1 },
+    ]);
+    await expect(replay.store.create({
+      id: "70000000-0000-4000-8000-000000000007", tenantId, workspaceId, userSubject,
+      maxConcurrency: 1, planVersion: "v1",
+      projectRun: { ...projectRun, objective: "A different objective" },
+      tasks: [task("80000000-0000-4000-8000-000000000008", {
+        orchestrationId: "70000000-0000-4000-8000-000000000007",
+        idempotencyKey: "task-0",
+      })],
+    })).rejects.toThrow("already used for a different plan");
   });
 
   it("rejects oversized project-run metadata before database access", async () => {
@@ -189,7 +274,7 @@ describe("durable orchestration store", () => {
       expectedRepository: repository,
       requireStableWorkspace: true,
       tasks: [task("40000000-0000-4000-8000-000000000004")],
-    })).resolves.toBeUndefined();
+    })).resolves.toBe(orchestrationId);
     expect(harness.query.mock.calls[2]?.[0]).toContain("FOR SHARE");
     expect(harness.query.mock.calls[3]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
   });
