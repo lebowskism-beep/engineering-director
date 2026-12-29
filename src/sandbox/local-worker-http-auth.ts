@@ -41,6 +41,7 @@ export interface AuthenticatedLocalWorker {
   tenantId: string;
   workspaceId: string;
   pairedBySubject: string;
+  status: "active" | "paused";
 }
 
 /**
@@ -137,5 +138,6 @@ export async function authenticateSignedLocalWorkerRequest(
     tenantId: identity.tenantId,
     workspaceId: identity.workspaceId,
     pairedBySubject: identity.pairedBySubject,
+    status: identity.status as "active" | "paused",
   };
 }
