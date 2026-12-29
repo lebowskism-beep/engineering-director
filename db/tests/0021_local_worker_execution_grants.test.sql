@@ -119,12 +119,12 @@ BEGIN
   BEGIN
     INSERT INTO app.local_worker_jobs (
       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
-      execution_grant_id, capability, task_digest, workspace_revision,
+      execution_grant_id, execution_grant_actor_subject, capability, task_digest, workspace_revision,
       snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
     ) VALUES (
       '66000000-0000-4000-8000-000000000008', tenant_id, workspace_id,
       orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
-      grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+      grant_id, actor, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
     );
     RAISE EXCEPTION 'one execution grant authorized multiple worker jobs';
   EXCEPTION WHEN unique_violation THEN NULL;
@@ -145,7 +145,7 @@ BEGIN
   BEGIN
     INSERT INTO app.local_worker_jobs (
       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
-      execution_grant_id, capability, task_digest, workspace_revision,
+      execution_grant_id, execution_grant_actor_subject, capability, task_digest, workspace_revision,
       snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
     ) VALUES (
       '66000000-0000-4000-8000-000000000009', tenant_id, workspace_id,
@@ -173,7 +173,7 @@ BEGIN
   BEGIN
     INSERT INTO app.local_worker_jobs (
       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
-      execution_grant_id, capability, task_digest, workspace_revision,
+      execution_grant_id, execution_grant_actor_subject, capability, task_digest, workspace_revision,
       snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
     ) VALUES (
       '66000000-0000-4000-8000-00000000000a', tenant_id, workspace_id,
@@ -208,12 +208,12 @@ BEGIN
   BEGIN
     INSERT INTO app.local_worker_jobs (
       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
-      execution_grant_id, capability, task_digest, workspace_revision,
+      execution_grant_id, execution_grant_actor_subject, capability, task_digest, workspace_revision,
       snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
     ) VALUES (
       '66000000-0000-4000-8000-000000000008', tenant_id, workspace_id,
       orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
-      grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+      grant_id, actor, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
     );
     RAISE EXCEPTION 'one execution grant authorized multiple worker jobs';
   EXCEPTION WHEN unique_violation THEN NULL;
