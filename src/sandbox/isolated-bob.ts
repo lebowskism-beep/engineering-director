@@ -8,7 +8,7 @@ export const BOB_BINARY_URL =
   `https://raw.githubusercontent.com/Bndrwe/bob/${BOB_SOURCE_COMMIT}/dist/bob-linux-x86_64`;
 
 export const MAX_BOB_SCRIPT_BYTES = 100_000;
-export const MAX_BOB_ARTIFACT_BYTES = 2_500_000;
+export const MAX_BOB_ARTIFACT_BYTES = 2_200_000;
 export const BOB_SANDBOX_TIMEOUT_MS = 120_000;
 export const BOB_COMMAND_TIMEOUT_MS = 60_000;
 export const BOB_OUTPUT_LIMIT_BYTES = 64_000;
@@ -103,8 +103,28 @@ async function loadBobBinary(
   if (!response.ok) {
     throw new Error(`Pinned Bob binary download failed with HTTP ${response.status}.`);
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > 2_000_000) {
+  if (!response.body) {
+    throw new Error("Pinned Bob binary response did not contain a body.");
+  }
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      totalBytes += item.value.byteLength;
+      if (totalBytes > 2_000_000) {
+        await reader.cancel();
+        throw new Error("Pinned Bob binary exceeds the 2-MB download limit.");
+      }
+      chunks.push(Buffer.from(item.value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, totalBytes);
+  if (bytes.length === 0) {
     throw new Error("Pinned Bob binary has an invalid size.");
   }
   const actual = sha256(bytes);
