@@ -148,4 +148,105 @@ describe("model knowledge publication store", () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
+
+  it("independently validates snapshot provenance and publishes atomically", async () => {
+    const insightId = "70000000-0000-4000-8000-000000000007";
+    const snapshotId = "80000000-0000-4000-8000-000000000008";
+    const publicationId = "90000000-0000-4000-8000-000000000009";
+    const snapshotChecksum = "c".repeat(64);
+    const insightRow = {
+      id: insightId,
+      tenantId,
+      workspaceId,
+      snapshotId,
+      claim: "A verified claim grounded in the source snapshot.",
+      evidence: [{
+        kind: "test_backed",
+        sourceId: "source-1",
+        sourceRevision: "abc123",
+        observedAt: "2026-12-29T07:45:00.000Z",
+      }],
+      confidence: "0.950",
+      validation: "proposed",
+      authorId: "academy-author",
+      priorInsightIds: [],
+      snapshotChecksum,
+      snapshotManifest: {
+        schemaVersion: 1,
+        snapshotId,
+        tenantId,
+        projectId: workspaceId,
+        createdAt: "2026-12-29T07:50:00.000Z",
+        sourceRecordIds: ["source-1"],
+        checksumSha256: snapshotChecksum,
+        parentSnapshotIds: [],
+      },
+    };
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM app.workspaces")) {
+        return { rows: [{ workspaceId, status: "active", role: "member" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.knowledge_insights AS insight")) {
+        return { rows: [insightRow], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE app.knowledge_insights")) {
+        return { rows: [{ id: insightId }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO app.model_knowledge_publications")) {
+        return { rows: [{ id: publicationId }], rowCount: 1 };
+      }
+      throw new Error("Unexpected database query.");
+    });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    const result = await store.reviewAndPublish({
+      tenantId, workspaceId, userSubject, insightId, modelId,
+    });
+    expect(result).toMatchObject({ publicationId, insightId, modelId });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[2]?.[0]).toContain("validator_subject = $4");
+    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.model_knowledge_publications");
+  });
+
+  it("refuses self-review before updating or publishing an insight", async () => {
+    const insightId = "70000000-0000-4000-8000-000000000007";
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM app.workspaces")) {
+        return { rows: [{ workspaceId, status: "active", role: "member" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.knowledge_insights AS insight")) {
+        return {
+          rows: [{
+            id: insightId,
+            tenantId,
+            workspaceId,
+            snapshotId: "80000000-0000-4000-8000-000000000008",
+            claim: "A proposed claim.",
+            evidence: [],
+            confidence: "0.950",
+            validation: "proposed",
+            authorId: userSubject,
+            priorInsightIds: [],
+            snapshotManifest: {},
+            snapshotChecksum: "c".repeat(64),
+          }],
+          rowCount: 1,
+        };
+      }
+      throw new Error("Unexpected database query.");
+    });
+    const client = { query, release: vi.fn() } as unknown as DatabaseTransactionClient;
+    const transaction: ModelKnowledgePublicationTransactionRunner = async <T>(
+      work: (db: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => work(client);
+    const store = createModelKnowledgePublicationStore(transaction);
+    await expect(store.reviewAndPublish({
+      tenantId, workspaceId, userSubject, insightId, modelId,
+    })).rejects.toThrow("reviewer different from the original author");
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
 });
