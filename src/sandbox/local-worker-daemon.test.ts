@@ -81,6 +81,29 @@ describe("local worker daemon", () => {
     expect(client.claim).toHaveBeenCalledOnce();
   });
 
+
+  it("backs off and resumes after a transient network failure", async () => {
+    const heartbeat = vi.fn()
+      .mockRejectedValueOnce(new TypeError("network unavailable"))
+      .mockResolvedValue({ serverTime: Date.now(), recovery: { recovered: 0, requeued: 0, exhausted: 0 } });
+    const client = fakeClient({ heartbeat, claim: vi.fn(async () => null) });
+    const operator = new AbortController();
+    const events: string[] = [];
+    const delays: number[] = [];
+    await runLocalWorkerDaemon({
+      client,
+      signal: operator.signal,
+      wait: async (milliseconds) => {
+        delays.push(milliseconds);
+        if (delays.length === 2) operator.abort();
+      },
+      onEvent: (event) => events.push(event.type),
+    });
+    expect(heartbeat).toHaveBeenCalledTimes(2);
+    expect(delays).toEqual([1_000, 5_000]);
+    expect(events).toEqual(["retrying", "heartbeat", "idle"]);
+  });
+
   it("does not swallow unexpected API failures", async () => {
     const client = fakeClient({ heartbeat: vi.fn(async () => { throw new Error("offline"); }) });
     const operator = new AbortController();
