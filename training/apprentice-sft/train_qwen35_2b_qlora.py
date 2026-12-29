@@ -17,6 +17,17 @@ TARGET_MODULES = [
     "gate_proj", "up_proj", "down_proj",
 ]
 
+def select_language_lora_targets(module_names: list[str]) -> list[str]:
+    """Select exact text-decoder projections, excluding similarly named vision layers."""
+    selected = sorted(
+        name for name in module_names
+        if ".language_model.layers." in name and name.rsplit(".", 1)[-1] in TARGET_MODULES
+    )
+    if not selected:
+        raise ValueError("No expected Qwen3.5 language-model projection modules found; refusing guessed LoRA targets.")
+    return selected
+
+
 def assistant_training_template(template: str) -> str:
     """Mark the complete assistant turn for HF assistant-only loss masking.
 
@@ -134,23 +145,19 @@ def main() -> int:
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
 
-    available_suffixes = {
-        name.rsplit(".", 1)[-1]
-        for name, module in model.named_modules()
-        if name and any(name.endswith("." + suffix) for suffix in TARGET_MODULES)
-    }
-    missing = sorted(set(TARGET_MODULES) - available_suffixes)
-    matched = sorted(set(TARGET_MODULES) & available_suffixes)
-    if not matched:
-        raise SystemExit("No expected Qwen3.5 text projection modules found; refusing guessed LoRA targets.")
-    print(json.dumps({"matched_lora_suffixes": matched, "unmatched_optional_suffixes": missing}))
+    module_names = [name for name, _ in model.named_modules()]
+    try:
+        matched_modules = select_language_lora_targets(module_names)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    print(json.dumps({"matched_language_lora_modules": matched_modules}))
     lora = LoraConfig(
         r=8,
         lora_alpha=16,
         lora_dropout=0.05,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=matched,
+        target_modules=matched_modules,
     )
     model = get_peft_model(model, lora)
     model.print_trainable_parameters()
