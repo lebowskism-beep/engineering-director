@@ -111,9 +111,13 @@ export async function executeClaimedLocalWorkerJob(
       expectedRepository: snapshot.repository,
       signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
     if (stopped) return { kind: "stopped" };
     if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
+    // Transport/API failures are not evidence that the job itself is blocked.
+    // Let the daemon's retry policy handle transient failures; fail closed on
+    // non-retryable HTTP errors instead of recording a false terminal result.
+    if (error instanceof LocalWorkerHttpError || error instanceof TypeError) throw error;
     result = {
       status: "blocked",
       exitCode: null,
