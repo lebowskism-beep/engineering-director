@@ -75,6 +75,7 @@ describe("local worker OCI test runner", () => {
       return child;
     });
     const spawnImplementation = spawnMock as unknown as typeof import("node:child_process").spawn;
+    const removeContainer = vi.fn(async () => undefined);
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-test-"));
     try {
       const result = await runLocalWorkerNodeTests({
@@ -86,7 +87,9 @@ describe("local worker OCI test runner", () => {
         platform: "linux",
         temporaryDirectory,
         spawnImplementation,
+        removeContainer,
       });
+      expect(removeContainer).toHaveBeenCalledOnce();
       expect(result).toMatchObject({
         status: "passed",
         exitCode: 0,
@@ -176,12 +179,14 @@ describe("local worker OCI test runner", () => {
     const snapshot = archive();
     const child = fakeChild({ code: 1, stderr: "test failure" });
     const spawnImplementation = vi.fn(() => child) as unknown as typeof import("node:child_process").spawn;
+    const removeContainer = vi.fn(async () => undefined);
     const result = await runLocalWorkerNodeTests({
       archive: snapshot.body,
       expectedArchiveSha256: snapshot.archiveSha256,
       expectedManifestSha256: snapshot.manifestSha256,
       expectedRepository: "owner/repository",
-    }, { platform: "linux", spawnImplementation });
+    }, { platform: "linux", spawnImplementation, removeContainer });
+    expect(removeContainer).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ status: "failed", exitCode: 1, stderr: "test failure" });
   });
 });
