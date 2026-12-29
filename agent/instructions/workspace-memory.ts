@@ -4,7 +4,7 @@ import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-tr
 import { createProjectMemoryStore } from "../../src/intelligence/project-memory-store.js";
 import { rankProjectMemory } from "../../src/intelligence/project-memory-search.js";
 import {
-  extractLatestUserText,
+  extractRecentUserText,
   formatWorkspaceMemoryContext,
   resolveWorkspaceMemoryCaller,
   type WorkspaceMemoryContextRecord,
