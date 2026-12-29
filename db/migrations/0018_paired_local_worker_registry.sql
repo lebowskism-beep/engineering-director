@@ -2,6 +2,18 @@
 -- This adds registry storage only. No worker endpoint or execution path is enabled.
 BEGIN;
 
+DO $preconditions$
+BEGIN
+  IF NOT pg_has_role(current_user, 'ed_table_owner', 'MEMBER')
+     OR NOT pg_has_role(current_user, 'ed_function_owner', 'MEMBER') THEN
+    RAISE EXCEPTION 'Migration identity must be a member of ed_table_owner and ed_function_owner';
+  END IF;
+END;
+$preconditions$;
+
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
+SET ROLE ed_table_owner;
+
 CREATE TABLE app.local_workers (
   id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL,
@@ -77,6 +89,31 @@ CREATE POLICY ed_runtime_local_workers_update ON app.local_workers
   USING (app_private.context_allows_workspace(tenant_id, workspace_id))
   WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
 
+ALTER TABLE app.local_worker_request_nonces OWNER TO ed_table_owner;
+ALTER TABLE app.local_worker_request_nonces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.local_worker_request_nonces FORCE ROW LEVEL SECURITY;
+CREATE POLICY ed_table_owner_all ON app.local_worker_request_nonces
+  FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
+CREATE POLICY ed_runtime_local_worker_nonces_read ON app.local_worker_request_nonces
+  FOR SELECT TO ed_runtime
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_local_worker_nonces_insert ON app.local_worker_request_nonces
+  FOR INSERT TO ed_runtime
+  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_local_worker_nonces_delete ON app.local_worker_request_nonces
+  FOR DELETE TO ed_runtime
+  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
+
+REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM PUBLIC;
+REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime;
+GRANT SELECT, INSERT ON app.local_workers TO ed_runtime;
+GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime;
+GRANT SELECT, INSERT, DELETE ON app.local_worker_request_nonces TO ed_runtime;
+
+RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
+GRANT CREATE ON SCHEMA app TO CURRENT_USER;
+
 -- The app runtime needs a narrow identity lookup before it can verify a
 -- worker signature and establish the worker owner's signed tenant context.
 -- It receives only the public key and scope for the exact opaque worker/key pair.
@@ -114,28 +151,13 @@ ALTER FUNCTION app.lookup_local_worker_for_auth(uuid, text)
 REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
 
-ALTER TABLE app.local_worker_request_nonces OWNER TO ed_table_owner;
-ALTER TABLE app.local_worker_request_nonces ENABLE ROW LEVEL SECURITY;
-ALTER TABLE app.local_worker_request_nonces FORCE ROW LEVEL SECURITY;
-CREATE POLICY ed_table_owner_all ON app.local_worker_request_nonces
-  FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
-CREATE POLICY ed_runtime_local_worker_nonces_read ON app.local_worker_request_nonces
-  FOR SELECT TO ed_runtime
-  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
-CREATE POLICY ed_runtime_local_worker_nonces_insert ON app.local_worker_request_nonces
-  FOR INSERT TO ed_runtime
-  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
-CREATE POLICY ed_runtime_local_worker_nonces_delete ON app.local_worker_request_nonces
-  FOR DELETE TO ed_runtime
-  USING (app_private.context_allows_workspace(tenant_id, workspace_id));
 
-REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM PUBLIC;
-REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime;
-GRANT SELECT, INSERT ON app.local_workers TO ed_runtime;
-GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime;
-GRANT SELECT, INSERT, DELETE ON app.local_worker_request_nonces TO ed_runtime;
+SET ROLE ed_function_owner;
+REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM CURRENT_USER;
 
-REVOKE UPDATE, DELETE, TRUNCATE ON app.local_worker_request_nonces FROM PUBLIC;
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0018_paired_local_worker_registry')
 ON CONFLICT (migration_id) DO NOTHING;
