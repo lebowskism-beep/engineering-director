@@ -16,7 +16,7 @@ export default defineDynamic(async (ctx) => {
   const caller = resolveWorkspaceMemoryCaller(ctx.session.auth.current);
   if (!caller) return null;
 
-  const query = extractLatestUserText(await ctx.messages());
+  const query = extractRecentUserText(await ctx.messages());
   if (!query) return null;
 
   try {
