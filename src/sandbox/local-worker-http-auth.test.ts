@@ -76,7 +76,6 @@ describe("signed local worker HTTP authentication", () => {
       context: unknown,
       work: (client: unknown) => Promise<unknown>,
     ) => {
-      mocks.lastTenantContext = context;
       return work({ query: vi.fn(), release: vi.fn() });
     });
     mocks.consumeLocalWorkerRequestNonce.mockResolvedValue(true);
@@ -120,7 +119,7 @@ describe("signed local worker HTTP authentication", () => {
 
   it("rejects query strings rather than authenticating an ambiguous route", async () => {
     const request = signedRequest();
-    const withQuery = new Request("https://apprentice.example/api/worker/v1/heartbeat?scope=other", request);
+    const withQuery = new Request("https://apprentice.example/api/worker/v1/heartbeat?scope=other", { method: "POST", headers: request.headers, body });
     await expect(authenticateSignedLocalWorkerRequest(withQuery, body, now))
       .rejects.toBeInstanceOf(WorkerRequestRejectedError);
     expect(mocks.findLocalWorkerForAuthentication).not.toHaveBeenCalled();
