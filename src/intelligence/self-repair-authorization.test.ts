@@ -20,7 +20,7 @@ describe("reported-defect self-repair authorization", () => {
       actorId: base.actorId,
       sessionId: base.sessionId,
       resourceScope: base.resourceScope,
-      actions: ["modify_workspace_files", "run_tests"],
+      actions: ["modify_workspace_files"],
       expiresAt: 1_000 + 30 * 60 * 1_000,
     });
   });
