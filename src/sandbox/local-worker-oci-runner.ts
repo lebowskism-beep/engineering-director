@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -140,6 +140,9 @@ export async function runLocalWorkerNodeTests(
     await mkdir(snapshotDirectory, { recursive: true, mode: 0o700 });
     await mkdir(dockerConfigDirectory, { recursive: true, mode: 0o700 });
     await stageSnapshot(snapshotDirectory, decoded);
+    // The container runs as UID 1000, not root. Make the bind-mount root
+    // traversable while keeping every staged file read-only.
+    await chmod(snapshotDirectory, 0o755);
     if (input.signal?.aborted) {
       return createBlocked("Worker job was cancelled before container start.", startedAt);
     }
