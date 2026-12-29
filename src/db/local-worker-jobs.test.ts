@@ -476,6 +476,7 @@ describe("workspace worker job cancellation", () => {
     expect(query).toHaveBeenCalledTimes(4);
     expect(query.mock.calls[1]?.[0]).toContain("SET status = 'cancelled'");
     expect(query.mock.calls[2]?.[0]).toContain("lease_worker_id = NULL");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
     expect(query.mock.calls[3]?.[0]).toContain("worker.job_cancelled");
   });
 
