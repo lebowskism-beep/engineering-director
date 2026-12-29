@@ -22,7 +22,7 @@ export interface TaskIntent {
   reason: string;
 }
 
-const QUESTION_OR_EXPLORATION = /^(?:how|what|why|when|where|who|which|should|is|are|do|does|did)\b|\b(?:how do i|how would i|how can i|what if|what would it take|should i|is it possible to|i have an idea|i was thinking|imagine if)\b/i;
+const QUESTION_OR_EXPLORATION = /^(?:how|what|why|when|where|who|which|should|is|are|do|does|did)\b|\b(?:how do i|how would i|how can i|what if|what would it take|should i|is it possible to)\b/i;
 const BUILD_VERB = /\b(?:build|create|make|develop|implement|write|code|generate|produce)\b/i;
 const WEBSITE = /\b(?:website|web site|web page|landing page|site)\b/i;
 const WEB_APP = /\b(?:web app|web application|browser app|saas)\b/i;
@@ -76,6 +76,10 @@ export function classifyTaskIntent(message: string): TaskIntent {
       explicitBuildRequest: true,
       reason: "explicit_build_directive",
     };
+  }
+
+  if (/\\b(?:i have an idea|i was thinking|imagine if)\\b/i.test(text)) {
+    return conversation("exploratory_idea_without_build_authorization");
   }
 
   if (QUESTION_OR_EXPLORATION.test(text)) {
