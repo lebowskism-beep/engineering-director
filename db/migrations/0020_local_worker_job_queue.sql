@@ -277,8 +277,10 @@ SET search_path = pg_catalog, app, pg_temp
 AS $function$
 DECLARE
   job_runtime_ms integer;
+  job_lease_started_at timestamptz;
 BEGIN
-  SELECT job.max_runtime_ms INTO job_runtime_ms
+  SELECT job.max_runtime_ms, job.lease_started_at
+    INTO job_runtime_ms, job_lease_started_at
   FROM app.local_worker_jobs AS job
   WHERE job.tenant_id = NEW.tenant_id
     AND job.workspace_id = NEW.workspace_id
@@ -288,7 +290,13 @@ BEGIN
     AND job.fencing_token = NEW.fencing_token
     AND job.lease_expires_at = NEW.lease_expires_at
     AND job.lease_started_at = NEW.leased_at;
+  IF TG_OP = 'INSERT' THEN
+    NEW.leased_at := job_lease_started_at;
+  ELSE
+    NEW.leased_at := OLD.leased_at;
+  END IF;
   IF job_runtime_ms IS NULL
+     OR NEW.leased_at IS DISTINCT FROM job_lease_started_at
      OR NEW.lease_expires_at <= NEW.leased_at
      OR NEW.lease_expires_at > NEW.leased_at + (job_runtime_ms * interval '1 millisecond') THEN
     RAISE EXCEPTION 'worker attempt does not match the active fenced job lease'
