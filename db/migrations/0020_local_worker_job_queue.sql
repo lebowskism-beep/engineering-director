@@ -245,7 +245,78 @@ SET search_path = pg_catalog, app, pg_temp
 AS $function$
 DECLARE
   worker_active boolean;
+  expired_attempt_exists boolean;
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'queued'
+       OR NEW.attempt_count <> 0
+       OR NEW.fencing_token <> 0
+       OR NEW.lease_worker_id IS NOT NULL
+       OR NEW.lease_expires_at IS NOT NULL THEN
+      RAISE EXCEPTION 'new worker jobs must enter the queue without a lease'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSE
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+       OR NEW.orchestration_id IS DISTINCT FROM OLD.orchestration_id
+       OR NEW.task_id IS DISTINCT FROM OLD.task_id
+       OR NEW.snapshot_id IS DISTINCT FROM OLD.snapshot_id
+       OR NEW.capability IS DISTINCT FROM OLD.capability
+       OR NEW.task_digest IS DISTINCT FROM OLD.task_digest
+       OR NEW.workspace_revision IS DISTINCT FROM OLD.workspace_revision
+       OR NEW.repository_commit IS DISTINCT FROM OLD.repository_commit
+       OR NEW.snapshot_sha256 IS DISTINCT FROM OLD.snapshot_sha256
+       OR NEW.snapshot_bytes IS DISTINCT FROM OLD.snapshot_bytes
+       OR NEW.snapshot_files IS DISTINCT FROM OLD.snapshot_files
+       OR NEW.max_attempts IS DISTINCT FROM OLD.max_attempts
+       OR NEW.max_runtime_ms IS DISTINCT FROM OLD.max_runtime_ms
+       OR NEW.priority IS DISTINCT FROM OLD.priority
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'worker job provenance and execution limits are immutable'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF OLD.status = 'queued' AND NEW.status = 'leased' THEN
+      IF NEW.attempt_count <> OLD.attempt_count + 1
+         OR NEW.fencing_token <> OLD.fencing_token + 1 THEN
+        RAISE EXCEPTION 'a new worker lease must advance attempt and fencing counters exactly once'
+          USING ERRCODE = '23514';
+      END IF;
+    ELSIF OLD.status = 'leased' AND NEW.status = 'leased' THEN
+      IF NEW.attempt_count <> OLD.attempt_count
+         OR NEW.fencing_token <> OLD.fencing_token
+         OR NEW.lease_worker_id IS DISTINCT FROM OLD.lease_worker_id
+         OR NEW.lease_expires_at <= OLD.lease_expires_at THEN
+        RAISE EXCEPTION 'worker lease renewal cannot change ownership or reduce its expiry'
+          USING ERRCODE = '23514';
+      END IF;
+    ELSIF OLD.status = 'leased' AND NEW.status = 'queued' THEN
+      SELECT EXISTS (
+        SELECT 1 FROM app.local_worker_job_attempts attempt
+        WHERE attempt.tenant_id = OLD.tenant_id
+          AND attempt.workspace_id = OLD.workspace_id
+          AND attempt.job_id = OLD.id
+          AND attempt.worker_id = OLD.lease_worker_id
+          AND attempt.fencing_token = OLD.fencing_token
+          AND attempt.status = 'expired'
+      ) INTO expired_attempt_exists;
+      IF OLD.lease_expires_at > now()
+         OR NOT expired_attempt_exists
+         OR NEW.attempt_count <> OLD.attempt_count
+         OR NEW.fencing_token <> OLD.fencing_token THEN
+        RAISE EXCEPTION 'a worker job can only be requeued after its matching lease expires'
+          USING ERRCODE = '23514';
+      END IF;
+    ELSIF NOT (
+      (OLD.status = 'queued' AND NEW.status = 'cancelled')
+      OR (OLD.status = 'leased' AND NEW.status IN ('passed', 'failed', 'blocked', 'cancelled'))
+    ) AND OLD.status IS DISTINCT FROM NEW.status THEN
+      RAISE EXCEPTION 'worker job state transition is not permitted'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
   IF NEW.status = 'leased' THEN
     IF TG_OP = 'INSERT' THEN
       NEW.lease_started_at := now();
