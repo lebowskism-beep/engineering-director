@@ -357,3 +357,53 @@ describe("expired local worker lease recovery", () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+
+describe("expired worker lease recovery", () => {
+  const expired = {
+    jobId,
+    workerId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+    attemptCount: 1,
+    maxAttempts: 2,
+    actorSubject: "paired-owner",
+  };
+
+  it("expires the old attempt, clears lease start, and requeues within the retry budget", async () => {
+    const { client, query } = clientWith([
+      { rows: [expired], rowCount: 1 },
+      { rows: [{ id: expired.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[1]?.[0]).toContain("status = $7, completed_at = now()");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
+    expect(query.mock.calls[2]?.[0]).toContain("completed_at = CASE WHEN $7 = 'cancelled' THEN now() ELSE NULL END");
+    expect(query.mock.calls[3]?.[0]).toContain("worker.job_lease_expired");
+  });
+
+  it("cancels a job after its final permitted attempt", async () => {
+    const exhaustedJob = { ...expired, attemptCount: 2, maxAttempts: 2 };
+    const { client, query } = clientWith([
+      { rows: [exhaustedJob], rowCount: 1 },
+      { rows: [{ id: exhaustedJob.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 1 }))
+      .resolves.toEqual({ recovered: 1, requeued: 0, exhausted: 1 });
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
+  });
+
+  it("rejects invalid recovery batch limits before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 101 }))
+      .rejects.toThrow("scope or batch limit is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
