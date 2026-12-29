@@ -60,7 +60,7 @@ describe("verified workspace event memory", () => {
       workspaceId: "20000000-0000-4000-8000-000000000002",
       repository: "octo/example",
       sourceCommitSha: "a".repeat(40),
-      result: { ...result, draft: false },
+      result: { ...result, draft: false } as unknown as DraftPullRequestResult,
     })).toThrow("evidence is incomplete or inconsistent");
   });
 });
