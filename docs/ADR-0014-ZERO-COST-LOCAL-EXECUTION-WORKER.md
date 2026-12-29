@@ -1,6 +1,6 @@
 # ADR-0014: Zero-Cost Paired Local Execution Worker
 
-- Status: Proposed. The design, strict job/result schemas, Ed25519 request signing, route/body binding, clock-window verification, and additive workspace-scoped worker registry/nonce schema are implemented. The schema is covered by migration and SQL contract tests, including single-use nonce/request constraints. The application pairing flow, atomic nonce-consumption endpoint, worker routes, dispatch, and local isolated execution are not implemented.
+- Status: Proposed. The design, strict job/result schemas, Ed25519 request signing, route/body binding, clock-window verification, and additive workspace-scoped worker registry/nonce schema are implemented. The schema is covered by migration and SQL contract tests, including single-use nonce/request constraints. The application pairing flow, HTTP worker routes, dispatch, and local isolated execution are not implemented. A database helper now resolves the exact worker/key pair through a narrowly granted SECURITY DEFINER lookup and atomically consumes nonce plus request ID inside the paired owner's signed tenant transaction.
 - Date: 2026-12-29
 
 ## Context
@@ -21,7 +21,7 @@ The worker is an execution provider, not an authorization authority. Apprentice 
 2. The worker generates an Ed25519 key pair locally. The private key remains on that machine and is never uploaded.
 3. Apprentice issues a short-lived, single-use pairing challenge bound to the authenticated actor, tenant, requested workspace scope, and expiry. Pairing completes only after proof of possession of the private key.
 4. The server stores the public key, owner, tenant, allowed workspace scope, worker capabilities, creation time, and revocation state. The user can inspect and revoke each worker.
-5. Every worker poll, heartbeat, claim acknowledgement, and result submission is signed. Requests include a bounded timestamp plus a unique request ID and nonce. The registry schema can persist one-time consumption, but no route currently consumes those values atomically. Signatures cover the HTTP method, canonical path, body digest, worker identity, and request identity.
+5. Every worker poll, heartbeat, claim acknowledgement, and result submission is signed. Requests include a bounded timestamp plus a unique request ID and nonce. The registry schema and database helper support atomic one-time consumption, but no HTTP route currently invokes that helper. Signatures cover the HTTP method, canonical path, body digest, worker identity, and request identity.
 6. Worker credentials never grant workspace membership, build authorization, approval, GitHub write access, production access, or permission to initiate tasks. A worker can claim only a job already authorized and queued by Apprentice.
 7. Revocation prevents new claims immediately. Existing leases are cancelled or allowed to expire under a documented stop policy; stale workers cannot commit results after a newer fencing token exists.
 
