@@ -123,7 +123,7 @@ describe("paired local worker HTTP client", () => {
     const { client } = setup(fetchImplementation);
     const digest = (await import("node:crypto")).createHash("sha256").update(archive).digest("hex");
     await expect(client.downloadSnapshot({ jobId, attemptId, fencingToken: "9", snapshotSha256: digest, snapshotBytes: archive.byteLength, snapshotId: job.snapshotId, workspaceRevision: job.workspaceRevision }))
-      .resolves.toEqual(archive);
+      .resolves.toMatchObject({ archive, manifestSha256: "d".repeat(64), repository: "owner/repository" });
   });
 
   it("rejects snapshot digest mismatches and oversized responses", async () => {
