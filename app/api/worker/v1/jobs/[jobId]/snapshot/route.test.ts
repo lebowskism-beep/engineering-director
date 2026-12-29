@@ -101,6 +101,22 @@ describe("signed worker snapshot transfer endpoint", () => {
     expect(mocks.loadCommittedWorkspaceSnapshotForWorker).not.toHaveBeenCalled();
   });
 
+  it("rejects a lease that expires while the immutable archive is being retrieved", async () => {
+    const grant = {
+      snapshotId: "aa000000-0000-4000-8000-00000000000a",
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: archive.byteLength,
+      snapshotFiles: 2,
+    };
+    mocks.withDatabaseTransactionContext
+      .mockResolvedValueOnce(grant)
+      .mockResolvedValueOnce(null);
+
+    const response = await POST(request(), { params: Promise.resolve({ jobId }) });
+    expect(response.status).toBe(409);
+    expect(mocks.withDatabaseTransactionContext).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects mismatched archive metadata", async () => {
     mocks.loadCommittedWorkspaceSnapshotForWorker.mockResolvedValueOnce({
       snapshot: {
