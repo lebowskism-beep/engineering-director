@@ -6,7 +6,7 @@ Daedala is a planned first-class specialist capability in the final Apprentice p
 
 Upstream: https://github.com/metavert-io/daedala  
 License: MIT, with bundled third-party components under their respective licenses. Preserve upstream and third-party notices.  
-Upstream stability: 0.x. Initial review pin: `cede4182500344191242f29bffdc4ddd250f0acb` (upstream `main` as observed 2026-12-29; signed GitHub commit). This is a review baseline, not yet a vendored dependency or installed runtime. Re-review changelog/security changes before upgrades.
+Upstream package version at the review pin: `0.1.5`. Upstream stability: 0.x. Initial review pin: `cede4182500344191242f29bffdc4ddd250f0acb` (upstream `main` as observed 2026-12-29; signed GitHub commit). This is a review baseline, not yet a vendored dependency or installed runtime. Re-review changelog/security changes before upgrades.
 
 ## Product role
 
@@ -58,7 +58,7 @@ Therefore:
 - The first capability must work in CPU-only mode.
 - GPU capability is optional and must be reported from a runtime probe, not inferred from GPU model or OS.
 - Windows/WSL2 and NVIDIA GPU support require explicit compatibility tests before being advertised.
-- Pin the exact upstream commit and verify package/binary hashes. Review the full dependency tree and license notices, including the Dawn package's actual bundled license.
+- Pin the exact upstream commit and verify package/binary hashes. At the review pin, the upstream notice records `webgpu` 0.6.2 with a metadata/license-file discrepancy: its package metadata says MIT, while its bundled Dawn `LICENSE.md` is BSD-3-Clause. Preserve and distribute the BSD-3-Clause notice for the Dawn binary. The notice also records Apache-2.0 for Manifold and Rapier, plus BSD-3-Clause, MIT, ISC and OFL components. Re-audit the complete dependency tree and notices on every pin update.
 - Installation and upgrades are separate, user-approved local setup actions. No automatic network package installation during a task.
 
 ## Implementation sequence
