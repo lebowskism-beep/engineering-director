@@ -5,12 +5,12 @@ description: Create and revise procedural 3D models with Bob through the isolate
 
 # Apprentice 3D modeling with Bob
 
-Use the `bob_model` tool for actual modeling. Do not pretend a script or a written plan is a rendered model.
+Use `bob_spec` to retrieve exact syntax for unfamiliar or advanced topics, then use `bob_model` for actual modeling. Do not pretend a script or a written plan is a rendered model.
 
 ## Workflow
 
 1. Establish the intended object, approximate dimensions, units, target use, required parts, and export needs. Ask a concise question only when a missing detail materially changes the geometry.
-2. Write a short Bob `.pipe` script. Prefer explicit part names, dimensions in metres unless the user specifies otherwise, and separate named parts for distinct materials.
+2. Use `bob_spec` for any unfamiliar command or feature instead of guessing its syntax. Write a short Bob `.pipe` script. Prefer explicit part names, dimensions in metres unless the user specifies otherwise, and separate named parts for distinct materials.
 3. Call `bob_model` with the selected repository and the script. Set `requireWatertight=true` for a model intended for 3D printing; leave it false for ordinary visual/game models unless the user requests closed solids.
 4. Read every part diagnostic and warning. Check dimensions and bounding boxes against the requested design. Do not treat a successful process exit as proof that the geometry is correct.
 5. Inspect the returned PNG preview. If proportions, composition, materials, or geometry are wrong, revise the original script and call `bob_model` again.
