@@ -44,6 +44,13 @@ CREATE TABLE app.local_worker_execution_grants (
 
 ALTER TABLE app.local_worker_jobs
   ADD COLUMN execution_grant_id uuid;
+ALTER TABLE app.local_worker_jobs
+  ADD COLUMN execution_grant_actor_subject text
+  CHECK (execution_grant_actor_subject IS NULL OR length(execution_grant_actor_subject) BETWEEN 1 AND 255);
+ALTER TABLE app.local_worker_jobs
+  ADD CONSTRAINT local_worker_jobs_execution_grant_actor_fk
+  FOREIGN KEY (tenant_id, execution_grant_actor_subject)
+  REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT;
 
 -- Jobs created before explicit grants existed must never remain claimable.
 -- Expire their live attempts first, then cancel queued/leased jobs atomically.
@@ -84,7 +91,8 @@ DECLARE
   grant_valid boolean;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    IF NEW.execution_grant_id IS DISTINCT FROM OLD.execution_grant_id THEN
+    IF NEW.execution_grant_id IS DISTINCT FROM OLD.execution_grant_id
+       OR NEW.execution_grant_actor_subject IS DISTINCT FROM OLD.execution_grant_actor_subject THEN
       RAISE EXCEPTION 'worker job execution grant is immutable'
         USING ERRCODE = '23514';
     END IF;
@@ -146,7 +154,7 @@ $function$;
 
 REVOKE ALL ON FUNCTION app.enforce_local_worker_job_execution_grant() FROM PUBLIC;
 CREATE TRIGGER local_worker_jobs_require_execution_grant
-BEFORE INSERT OR UPDATE OF execution_grant_id ON app.local_worker_jobs
+BEFORE INSERT OR UPDATE OF execution_grant_id, execution_grant_actor_subject ON app.local_worker_jobs
 FOR EACH ROW EXECUTE FUNCTION app.enforce_local_worker_job_execution_grant();
 
 CREATE INDEX local_worker_execution_grants_lookup_idx
