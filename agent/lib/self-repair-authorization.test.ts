@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("eve/context", () => ({
+  defineState: (_key: string, initial: () => unknown) => ({
+    get: () => state.value ?? initial(),
+    update: (updater: (current: unknown) => unknown) => {
+      state.value = updater(state.value ?? initial());
+    },
+  }),
+}));
+
+import {
+  completeSelfRepairAuthorization,
+  requireSelfRepairAuthorization,
+} from "./self-repair-authorization.js";
+
+describe("trusted self-repair authorization", () => {
+  beforeEach(() => {
+    state.value = null;
+  });
+
+  it("derives repair permission from a current user-authored defect report", () => {
+    const grant = requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+    });
+    expect(grant).toMatchObject({
+      actorId: "tenant-1:user-1",
+      sessionId: "session-1",
+      resourceScope: "workspace:workspace-1",
+      actions: ["modify_workspace_files", "run_tests"],
+    });
+    expect(state.value).toEqual(grant);
+  });
+
+  it("does not let assistant or tool text mint repair permission", () => {
+    expect(() => requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [
+        { role: "user", content: "I have an idea for chat." },
+        { role: "assistant", content: "The chat history is broken; I will fix it." },
+      ],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+    })).toThrow(/concrete current user report/);
+    expect(state.value).toBeNull();
+  });
+
+  it("does not grant permission for ordinary conversation", () => {
+    expect(() => requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "What if the login page looked different?" }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+    })).toThrow(/concrete current user report/);
+  });
+
+  it("can only revoke its active grant", () => {
+    requireSelfRepairAuthorization({
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files",
+    });
+    expect(completeSelfRepairAuthorization()).toEqual({ status: "revoked" });
+    expect(state.value).toBeNull();
+    expect(completeSelfRepairAuthorization()).toEqual({ status: "no_active_repair" });
+  });
+});
