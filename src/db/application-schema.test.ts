@@ -294,6 +294,28 @@ describe("durable task activity migration contract", () => {
 });
 
 
+const projectRunMigration = readFileSync(
+  new URL("../../db/migrations/0022_durable_project_run_metadata.sql", import.meta.url),
+  "utf8",
+);
+
+describe("durable project-run metadata migration contract", () => {
+  it("stores the user brief, versioned plan, acceptance criteria, idempotency, and source revision on the orchestration aggregate", () => {
+    for (const column of ["project_name", "objective", "project_brief", "plan_snapshot", "acceptance_criteria", "request_key", "source_revision"]) {
+      expect(projectRunMigration).toContain(`ADD COLUMN ${column}`);
+    }
+    expect(projectRunMigration).toContain("UNIQUE INDEX agent_orchestrations_project_run_request_key_idx");
+    expect(projectRunMigration).toContain("octet_length(project_brief::text) <= 32768");
+    expect(projectRunMigration).toContain("octet_length(plan_snapshot::text) <= 65536");
+    expect(projectRunMigration).toContain("VALUES ('0022_durable_project_run_metadata')");
+    expect(projectRunMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+
+  it("is additive and does not perform destructive schema or data operations", () => {
+    expect(projectRunMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+  });
+});
+
 const pairedLocalWorkerRegistryMigration = readFileSync(
   new URL("../../db/migrations/0018_paired_local_worker_registry.sql", import.meta.url),
   "utf8",
