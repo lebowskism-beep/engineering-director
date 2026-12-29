@@ -22,6 +22,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile
-        run: python -m py_compile training/apprentice-sft/build_sft_dataset.py training/apprentice-sft/train_qwen35_2b_qlora.py
+        run: python -m py_compile training/apprentice-sft/build_sft_dataset.py training/apprentice-sft/train_qwen35_2b_qlora.py training/apprentice-sft/evaluate_adapter.py
       - name: Unit tests
         run: python -m unittest discover -s training/apprentice-sft/tests -v
