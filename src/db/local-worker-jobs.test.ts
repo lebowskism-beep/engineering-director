@@ -575,6 +575,7 @@ describe("local worker job enqueue", () => {
     expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
     expect(query.mock.calls[5]?.[1]?.[7]).toMatch(/^[0-9a-f]{64}$/);
     expect(query.mock.calls[6]?.[0]).toContain("'worker.job_queued'");
+    expect(query.mock.calls[6]?.[1]?.[3]).toContain(executionGrantId);
   });
 
   it("returns the existing task/snapshot job without creating duplicates", async () => {
