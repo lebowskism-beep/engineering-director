@@ -25,7 +25,14 @@ export function createVerifiedDraftPullRequestMemory(input: {
     input.result.pullRequestNumber < 1 ||
     input.result.draft !== true ||
     input.result.repository !== input.repository ||
-    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/.test(input.result.pullRequestUrl)
+    !/^autodev\/[a-z0-9][a-z0-9-]{5,60}$/.test(input.result.branchName) ||
+    !Number.isSafeInteger(input.result.filesPublished) ||
+    input.result.filesPublished < 1 ||
+    input.result.filesPublished > 400 ||
+    !Number.isSafeInteger(input.result.bytesPublished) ||
+    input.result.bytesPublished < 0 ||
+    input.result.bytesPublished > 10_000_000 ||
+    input.result.pullRequestUrl !== `https://github.com/${input.repository}/pull/${input.result.pullRequestNumber}`
   ) {
     throw new Error("Verified draft pull request evidence is incomplete or inconsistent.");
   }
