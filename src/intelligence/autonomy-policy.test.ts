@@ -30,7 +30,7 @@ describe("autonomy authorization policy", () => {
     expect(evaluateAutonomyAuthorization({
       action: "publish_branch", resourceScope: "workspace-abc",
       taskId: "task-website-17", now: 1_000,
-    }, grant)).toEqual({ allowed: false, reason: "no_authorization" });
+    }, grant)).toEqual({ allowed: false, reason: "separate_approval_required" });
   });
 
   it("rejects a different task or resource", () => {
