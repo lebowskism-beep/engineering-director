@@ -174,7 +174,7 @@ export class LocalWorkerHttpClient {
   async downloadSnapshot(
     job: Pick<LocalWorkerJob, "jobId" | "attemptId" | "fencingToken" | "snapshotSha256" | "snapshotBytes" | "snapshotId" | "workspaceRevision">,
     signal?: AbortSignal,
-  ): Promise<Buffer> {
+  ): Promise<{ archive: Buffer; manifestSha256: string; repository: string }> {
     if (!UUID_PATTERN.test(job.jobId) || !UUID_PATTERN.test(job.attemptId) || !/^[1-9][0-9]{0,18}$/.test(job.fencingToken) || !/^[0-9a-f]{64}$/.test(job.snapshotSha256) || !Number.isSafeInteger(job.snapshotBytes) || job.snapshotBytes < 1 || job.snapshotBytes > LOCAL_WORKER_MAX_SNAPSHOT_BYTES) {
       throw new Error("Worker snapshot identity is invalid.");
     }
@@ -189,7 +189,11 @@ export class LocalWorkerHttpClient {
       throw new Error("Apprentice returned an unsupported worker snapshot format.");
     }
     const archive = await readBoundedBytes(response, LOCAL_WORKER_MAX_SNAPSHOT_BYTES);
+    const manifestSha256 = response.headers.get("x-apprentice-snapshot-manifest-sha256");
+    const repository = response.headers.get("x-apprentice-snapshot-repository");
     if (
+      !manifestSha256 || !/^[0-9a-f]{64}$/.test(manifestSha256) ||
+      !repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
       archive.byteLength !== job.snapshotBytes ||
       createHash("sha256").update(archive).digest("hex") !== job.snapshotSha256 ||
       response.headers.get("x-apprentice-snapshot-sha256") !== job.snapshotSha256 ||
@@ -198,7 +202,7 @@ export class LocalWorkerHttpClient {
     ) {
       throw new Error("The downloaded worker snapshot failed its size or SHA-256 integrity check.");
     }
-    return archive;
+    return { archive, manifestSha256, repository };
   }
 
   async submitResult(result: LocalWorkerResult, signal?: AbortSignal): Promise<string> {
