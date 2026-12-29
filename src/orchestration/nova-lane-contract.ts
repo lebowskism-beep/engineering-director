@@ -121,6 +121,9 @@ export function validateNovaLaneResult(
   ) {
     throw new Error("Nova result does not match its assigned task and immutable base snapshot.");
   }
+  if (Date.parse(result.completedAt) > Date.parse(parsedAssignment.expiresAt)) {
+    throw new Error("Nova result was completed after the assignment expired.");
+  }
   if (result.patches.length > parsedAssignment.maxPatchFiles) {
     throw new Error("Nova result exceeds the assignment's patch file limit.");
   }
