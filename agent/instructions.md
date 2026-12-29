@@ -282,3 +282,11 @@ The autonomy policy is defined in ADR-0013 and its deterministic primitive in sr
 - Prefer false negatives over unsolicited side effects. Do not build, write, publish, or operate external systems merely because conversation suggests an opportunity.
 
 The deterministic policy primitive is not proof of runtime enforcement until it is connected to the Eve tool gateway and every side-effecting tool. Never claim that integration is complete until bypass tests prove direct tool calls are denied without a valid grant.
+
+### Current runtime enforcement coverage
+
+- `create_workspace` requires an explicit actor- and repository-scoped build grant.
+- `stage_repository_file` and `write_workspace_file` require an explicit actor-, task-, and workspace-scoped grant at the shared `beginWorkspaceOperation` boundary.
+- These grants are held in Eve per-session state and derived from the latest user-authored message in the tool context. Model-supplied tool arguments cannot create or widen them.
+- The current continuation rule accepts only narrow directives such as "continue", "keep going", or "finish it" while the matching grant remains unexpired.
+- This is only the first enforcement slice. Do not assume other mutation tools are covered. Preserve their existing approvals and add equivalent checks at every remaining side-effect boundary before claiming system-wide autonomy enforcement.
