@@ -197,24 +197,25 @@ export async function runLocalWorkerNodeTests(
       DOCKER_HOST: "unix:///var/run/docker.sock",
       DOCKER_CONFIG: dockerConfigDirectory,
     };
-    child = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory, containerName), {
+    const processChild = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory, containerName), {
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"] as const,
       env,
     });
-    if (!child.stdout || !child.stderr) {
+    child = processChild;
+    containerMayExist = true;
+    if (!processChild.stdout || !processChild.stderr) {
       throw new Error("The local OCI process streams could not be opened.");
     }
-    const stdoutStream = child.stdout;
-    const stderrStream = child.stderr;
-    containerMayExist = true;
+    const stdoutStream = processChild.stdout;
+    const stderrStream = processChild.stderr;
 
     const stop = (reason: "cancelled" | "timeout" | "output") => {
       if (reason === "cancelled") cancelled = true;
       if (reason === "timeout") timedOut = true;
       if (reason === "output") outputExceeded = true;
-      child?.kill("SIGKILL");
+      processChild.kill("SIGKILL");
     };
 
     onAbort = () => stop("cancelled");
@@ -241,8 +242,8 @@ export async function runLocalWorkerNodeTests(
     });
 
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, reject) => {
-      child?.once("error", reject);
-      child?.once("close", (code, signal) => resolveExit({ code, signal }));
+      processChild.once("error", reject);
+      processChild.once("close", (code, signal) => resolveExit({ code, signal }));
     });
     const durationMs = Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt)));
     const out = Buffer.concat(stdout).toString("utf8");
