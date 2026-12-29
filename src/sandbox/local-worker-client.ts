@@ -9,8 +9,6 @@ import {
 import { signWorkerRequest } from "./local-worker-auth.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SHA256_PATTERN = /^[0-9a-f]{64}$/;
-const MAX_RESPONSE_BYTES = 25_000_000;
 
 export interface LocalWorkerClientIdentity {
   workerId: string;
@@ -109,6 +107,9 @@ export class LocalWorkerHttpClient {
     job: Pick<LocalWorkerJob, "jobId" | "attemptId" | "fencingToken">,
     signal?: AbortSignal,
   ): Promise<{ renewed: boolean; runtimeLimitReached: boolean; leaseExpiresAt: number | null }> {
+    if (!UUID_PATTERN.test(job.jobId) || !UUID_PATTERN.test(job.attemptId) || !/^[1-9][0-9]{0,18}$/.test(job.fencingToken)) {
+      throw new Error("Worker lease identity is invalid.");
+    }
     const payload = await this.postJson(
       `/api/worker/v1/jobs/${job.jobId}/lease`,
       { attemptId: job.attemptId, fencingToken: job.fencingToken },
@@ -134,9 +135,12 @@ export class LocalWorkerHttpClient {
   }
 
   async downloadSnapshot(
-    job: Pick<LocalWorkerJob, "jobId" | "attemptId" | "fencingToken" | "snapshotSha256" | "snapshotBytes">,
+    job: Pick<LocalWorkerJob, "jobId" | "attemptId" | "fencingToken" | "snapshotSha256" | "snapshotBytes" | "snapshotId" | "workspaceRevision">,
     signal?: AbortSignal,
   ): Promise<Buffer> {
+    if (!UUID_PATTERN.test(job.jobId) || !UUID_PATTERN.test(job.attemptId) || !/^[1-9][0-9]{0,18}$/.test(job.fencingToken) || !/^[0-9a-f]{64}$/.test(job.snapshotSha256) || !Number.isSafeInteger(job.snapshotBytes) || job.snapshotBytes < 1 || job.snapshotBytes > LOCAL_WORKER_MAX_SNAPSHOT_BYTES) {
+      throw new Error("Worker snapshot identity is invalid.");
+    }
     const path = `/api/worker/v1/jobs/${job.jobId}/snapshot`;
     const body = Buffer.from(JSON.stringify({
       attemptId: job.attemptId,
@@ -151,7 +155,9 @@ export class LocalWorkerHttpClient {
     if (
       archive.byteLength !== job.snapshotBytes ||
       createHash("sha256").update(archive).digest("hex") !== job.snapshotSha256 ||
-      response.headers.get("x-apprentice-snapshot-sha256") !== job.snapshotSha256
+      response.headers.get("x-apprentice-snapshot-sha256") !== job.snapshotSha256 ||
+      response.headers.get("x-apprentice-snapshot-id") !== job.snapshotId ||
+      response.headers.get("x-apprentice-snapshot-revision") !== String(job.workspaceRevision)
     ) {
       throw new Error("The downloaded worker snapshot failed its size or SHA-256 integrity check.");
     }
