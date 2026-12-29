@@ -104,10 +104,10 @@ BEGIN
       AND grant_row.workspace_revision = NEW.workspace_revision
       AND grant_row.capability = NEW.capability
       AND grant_row.task_digest = NEW.task_digest
-      AND (
-        current_user = 'ed_table_owner'
-        OR app_private.context_allows_subject(grant_row.granted_by_subject)
-      )
+      AND CASE
+        WHEN current_user = 'ed_table_owner' THEN true
+        ELSE app_private.context_allows_subject(grant_row.granted_by_subject)
+      END
       AND grant_row.consumed_at IS NOT NULL
       AND grant_row.revoked_at IS NULL
       AND grant_row.expires_at > grant_row.consumed_at
