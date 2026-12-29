@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, relative, resolve, sep } from "node:path";
@@ -37,6 +38,7 @@ export interface LocalWorkerOciRunnerDependencies {
   spawnImplementation?: typeof spawn;
   platform?: NodeJS.Platform;
   temporaryDirectory?: string;
+  removeContainer?: (containerName: string) => Promise<void>;
 }
 
 function createBlocked(message: string, startedAt: number): LocalWorkerOciTestResult {
@@ -67,10 +69,12 @@ async function stageSnapshot(root: string, decoded: DecodedWorkspaceSnapshot): P
   }
 }
 
-export function buildLocalWorkerOciArguments(snapshotDirectory: string): string[] {
+export function buildLocalWorkerOciArguments(snapshotDirectory: string, containerName = "apprentice-worker-default"): string[] {
   return [
     "run",
     "--rm",
+    "--name",
+    containerName,
     "--pull=never",
     "--network=none",
     "--read-only",
@@ -97,6 +101,42 @@ export function buildLocalWorkerOciArguments(snapshotDirectory: string): string[
  * digest-pinned OCI image. It never pulls an image, opens network access,
  * mounts host credentials, or accepts command/environment overrides.
  */
+
+async function removeLocalWorkerContainer(containerName: string): Promise<void> {
+  await new Promise<void>((resolveCleanup, rejectCleanup) => {
+    const child = spawn("docker", ["rm", "--force", containerName], {
+      shell: false,
+      windowsHide: true,
+      stdio: ["ignore", "ignore", "pipe"],
+      env: {
+        PATH: process.env.PATH ?? "/usr/bin:/bin",
+        DOCKER_HOST: "unix:///var/run/docker.sock",
+        DOCKER_CONFIG: process.env.DOCKER_CONFIG ?? resolve(tmpdir(), "apprentice-docker-config"),
+      },
+    });
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      rejectCleanup(new Error("The cancelled worker container could not be stopped within the cleanup limit."));
+    }, 5_000);
+    child.stderr?.on("data", (chunk: Buffer | string) => {
+      stderr = (stderr + Buffer.from(chunk).toString("utf8")).slice(-2_000);
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      rejectCleanup(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0 || /no such container/i.test(stderr)) {
+        resolveCleanup();
+      } else {
+        rejectCleanup(new Error("The cancelled worker container could not be removed."));
+      }
+    });
+  });
+}
+
 export async function runLocalWorkerNodeTests(
   input: LocalWorkerOciRunnerInput,
   dependencies: LocalWorkerOciRunnerDependencies = {},
@@ -123,6 +163,7 @@ export async function runLocalWorkerNodeTests(
   }
 
   const root = await mkdtemp(resolve(dependencies.temporaryDirectory ?? tmpdir(), "apprentice-worker-"));
+  const containerName = `apprentice-worker-${randomUUID()}`;
   const snapshotDirectory = resolve(root, "snapshot");
   const dockerConfigDirectory = resolve(root, "docker-config");
   let child: ChildProcessWithoutNullStreams | null = null;
@@ -153,7 +194,7 @@ export async function runLocalWorkerNodeTests(
       DOCKER_HOST: "unix:///var/run/docker.sock",
       DOCKER_CONFIG: dockerConfigDirectory,
     };
-    child = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory), {
+    child = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory, containerName), {
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
@@ -213,6 +254,13 @@ export async function runLocalWorkerNodeTests(
   } finally {
     if (timeout) clearTimeout(timeout);
     if (onAbort) input.signal?.removeEventListener("abort", onAbort);
+    if (child && (cancelled || timedOut || outputExceeded)) {
+      if (dependencies.removeContainer) {
+        await dependencies.removeContainer(containerName);
+      } else {
+        await removeLocalWorkerContainer(containerName);
+      }
+    }
     try {
       await rm(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 });
     } catch {
