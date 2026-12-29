@@ -36,7 +36,8 @@ describe("universal subject taxonomy", () => {
 
   it("routes interdisciplinary queries to multiple relevant domains", () => {
     const result = classifySubjects(
-      "Use statistics and computer science to analyze climate change and environmental policy."
+      "Use statistics and computer science to analyze climate change and environmental policy.",
+      20,
     );
     const ids = new Set(result.map((item) => item.nodeId));
     expect(ids.has("formal-sciences")).toBe(true);
@@ -45,7 +46,7 @@ describe("universal subject taxonomy", () => {
   });
 
   it("routes language questions into specialist linguistics branches", () => {
-    const result = classifySubjects("Pragmatics, syntax, phonology, and sociolinguistics in natural language processing.");
+    const result = classifySubjects("Pragmatics, syntax, phonology, and sociolinguistics in natural language processing.", 20);
     const ids = new Set(result.map((item) => item.nodeId));
     expect(ids.has("pragmatics-linguistics")).toBe(true);
     expect(ids.has("syntax-linguistics")).toBe(true);
