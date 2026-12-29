@@ -204,6 +204,7 @@ describe("model knowledge publication store", () => {
     const store = createModelKnowledgePublicationStore(transaction);
     const result = await store.reviewAndPublish({
       tenantId, workspaceId, userSubject, insightId, modelId,
+      expectedClaim: insightRow.claim,
     });
     expect(result).toMatchObject({ publicationId, insightId, modelId });
     expect(query).toHaveBeenCalledTimes(4);
@@ -245,6 +246,7 @@ describe("model knowledge publication store", () => {
     const store = createModelKnowledgePublicationStore(transaction);
     await expect(store.reviewAndPublish({
       tenantId, workspaceId, userSubject, insightId, modelId,
+      expectedClaim: "A proposed claim.",
     })).rejects.toThrow("reviewer different from the original author");
     expect(query).toHaveBeenCalledTimes(2);
   });
