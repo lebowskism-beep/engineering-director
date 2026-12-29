@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimLocalWorkerJob, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import { claimLocalWorkerJob, getLeasedLocalWorkerSnapshot, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const workerId = "33000000-0000-4000-8000-000000000003";
@@ -247,5 +247,57 @@ describe("local worker job result submission", () => {
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).rejects.toThrow("matching worker job could not be completed");
+  });
+});
+
+
+describe("leased worker snapshot access", () => {
+  const identity = {
+    workerId,
+    tenantId,
+    workspaceId,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+  };
+
+  it("returns only the exact committed snapshot bound to the live attempt", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{
+        snapshotId: "aa000000-0000-4000-8000-00000000000a",
+        snapshotSha256: "c".repeat(64),
+        snapshotBytes: 128,
+        snapshotFiles: 2,
+      }], rowCount: 1 },
+    ]);
+    await expect(getLeasedLocalWorkerSnapshot(client, identity)).resolves.toEqual({
+      snapshotId: "aa000000-0000-4000-8000-00000000000a",
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: 128,
+      snapshotFiles: 2,
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.fencing_token = $5::bigint");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
+  });
+
+  it("rejects paused workers and expired or stale attempts", async () => {
+    const paused = clientWith([{ rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 }]);
+    await expect(getLeasedLocalWorkerSnapshot(paused.client, identity)).resolves.toBeNull();
+    expect(paused.query).toHaveBeenCalledOnce();
+
+    const expired = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(getLeasedLocalWorkerSnapshot(expired.client, identity)).resolves.toBeNull();
+  });
+
+  it("rejects malformed transfer identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(getLeasedLocalWorkerSnapshot(client, { ...identity, fencingToken: "0" }))
+      .rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
   });
 });
