@@ -27,6 +27,11 @@ BEGIN
     RAISE EXCEPTION 'worker registry privileges exceed the intended runtime boundary';
   END IF;
 
+  IF NOT has_function_privilege('ed_runtime', 'app.lookup_local_worker_for_auth(uuid,text)', 'EXECUTE')
+     OR has_function_privilege('ed_worker_login', 'app.lookup_local_worker_for_auth(uuid,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'paired worker identity lookup is not restricted to the application runtime';
+  END IF;
+
   IF NOT has_table_privilege('ed_runtime', 'app.local_workers', 'SELECT')
      OR NOT has_table_privilege('ed_runtime', 'app.local_workers', 'INSERT')
      OR NOT has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'INSERT')
@@ -105,6 +110,28 @@ BEGIN
   END IF;
 END;
 $assert_nonce_single_use$;
+RESET ROLE;
+
+-- The runtime can retrieve the public key for an exact worker/key pair through
+-- the narrowly granted SECURITY DEFINER lookup, without direct table access.
+SET ROLE ed_runtime_login;
+DO $assert_worker_lookup$
+DECLARE found_count integer;
+BEGIN
+  SELECT count(*) INTO found_count
+  FROM app.lookup_local_worker_for_auth(
+    '33000000-0000-4000-8000-000000000003',
+    'ci-worker-key'
+  )
+  WHERE status = 'active'
+    AND tenant_id = '11000000-0000-4000-8000-000000000001'
+    AND workspace_id = '22000000-0000-4000-8000-000000000002'
+    AND paired_by_subject = 'worker-registry-test-user';
+  IF found_count <> 1 THEN
+    RAISE EXCEPTION 'runtime could not resolve the exact paired worker identity';
+  END IF;
+END;
+$assert_worker_lookup$;
 RESET ROLE;
 
 -- Invalid capabilities and malformed key metadata must be rejected by the DB,
