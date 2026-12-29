@@ -46,7 +46,7 @@ export function requireSelfRepairAuthorization(input: {
     resourceScope: input.resourceScope,
     userTurnCount: userTurns.length,
   });
-  if (!result.allowed || !result.grant) {
+  if (!result.allowed || !result.grant || !result.grant.actions.includes(input.action)) {
     activeSelfRepairGrant.update(() => null);
     throw new Error(
       "Self-repair requires a concrete current user report of a defect in Apprentice. " +
