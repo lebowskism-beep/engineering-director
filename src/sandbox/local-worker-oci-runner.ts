@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34,8 +34,10 @@ export interface LocalWorkerOciRunnerInput {
   signal?: AbortSignal;
 }
 
+type LocalWorkerSpawn = (command: string, args: string[], options: SpawnOptions) => ChildProcess;
+
 export interface LocalWorkerOciRunnerDependencies {
-  spawnImplementation?: typeof spawn;
+  spawnImplementation?: LocalWorkerSpawn;
   platform?: NodeJS.Platform;
   temporaryDirectory?: string;
   removeContainer?: (containerName: string) => Promise<void>;
@@ -190,9 +192,9 @@ export async function runLocalWorkerNodeTests(
       return createBlocked("Worker job was cancelled before container start.", startedAt);
     }
 
-    const spawnImplementation = dependencies.spawnImplementation ?? spawn;
+    const spawnImplementation: LocalWorkerSpawn = dependencies.spawnImplementation ?? ((command, args, options) => spawn(command, args, options));
     const env: NodeJS.ProcessEnv = {
-      NODE_ENV: "production",
+      NODE_ENV: "production" as const,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       DOCKER_HOST: "unix:///var/run/docker.sock",
       DOCKER_CONFIG: dockerConfigDirectory,
