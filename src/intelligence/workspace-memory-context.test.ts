@@ -4,6 +4,7 @@ import {
   formatWorkspaceMemoryContext,
   resolveWorkspaceMemoryCaller,
   resolveConversationContext,
+  selectWorkspaceMemoryContextRecords,
 } from "./workspace-memory-context.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -69,6 +70,18 @@ describe("automatic workspace memory context", () => {
     expect(context?.linguisticCues.hasNegation).toBe(true);
     expect(context?.linguisticCues.hasConditional).toBe(true);
     expect(context?.linguisticCues.hasDeicticReference).toBe(true);
+  });
+
+  it("compiles ranked memory into a bounded context package without reordering evidence", () => {
+    const records = [
+      { id: "high", kind: "user_constraint", evidenceKind: "explicit_user", observedAt: "2026-12-29T00:00:00.000Z", source: "conversation:1", relevance: 1.2, content: "A".repeat(500) },
+      { id: "next", kind: "project_fact", evidenceKind: "source_backed", observedAt: "2026-12-29T00:00:00.000Z", source: "document:2", relevance: 0.9, content: "B".repeat(500) },
+      { id: "overflow", kind: "hypothesis", evidenceKind: "inferred", observedAt: "2026-12-29T00:00:00.000Z", source: "model:3", relevance: 0.1, content: "C".repeat(500) },
+    ];
+    const selected = selectWorkspaceMemoryContextRecords(records, { maxRecords: 3, maxCharacters: 1_200, maxRecordCharacters: 600 });
+    expect(selected.map((record) => record.id)).toEqual(["high", "next"]);
+    expect(JSON.stringify(selected).length).toBeLessThanOrEqual(1_200);
+    expect(selectWorkspaceMemoryContextRecords(records, { maxRecords: 0 })).toEqual([]);
   });
 
   it("encodes memory as quoted evidence data with an explicit instruction boundary", () => {
