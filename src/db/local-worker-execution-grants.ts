@@ -136,3 +136,45 @@ export async function grantLocalWorkerTaskExecution(
   );
   return { grantId, taskDigest, expiresAt, snapshotId: input.snapshotId, snapshotSha256: snapshot.snapshotSha256 as string, workspaceRevision };
 }
+
+export async function revokeLocalWorkerTaskExecution(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    grantId: string;
+    actorSubject: string;
+  },
+): Promise<boolean> {
+  if (!isValidTenantId(input.tenantId) || !isValidTenantId(input.workspaceId) ||
+      !UUID_PATTERN.test(input.grantId) || typeof input.actorSubject !== "string" ||
+      input.actorSubject.length < 1 || input.actorSubject.length > 255 ||
+      /[\u0000-\u001f\u007f]/.test(input.actorSubject)) {
+    throw new Error("Task execution grant revocation identity is invalid.");
+  }
+  const revoked = await client.query(
+    `UPDATE app.local_worker_execution_grants
+     SET revoked_at = now()
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       AND granted_by_subject = $4
+       AND consumed_at IS NULL AND revoked_at IS NULL
+       AND expires_at > now()
+     RETURNING task_id::text AS "taskId", orchestration_id::text AS "orchestrationId",
+               capability, task_digest AS "taskDigest"`,
+    [input.tenantId, input.workspaceId, input.grantId, input.actorSubject],
+  );
+  if (revoked.rowCount !== 1) return false;
+  const row = revoked.rows[0] as Record<string, unknown>;
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+     ) VALUES ($1::uuid, $2, $3::uuid, 'worker.task_execution_grant_revoked',
+       $4::jsonb, now())`,
+    [input.tenantId, input.actorSubject, input.workspaceId, JSON.stringify({
+      grantId: input.grantId, taskId: row.taskId,
+      orchestrationId: row.orchestrationId, capability: row.capability,
+      taskDigest: row.taskDigest,
+    })],
+  );
+  return true;
+}
