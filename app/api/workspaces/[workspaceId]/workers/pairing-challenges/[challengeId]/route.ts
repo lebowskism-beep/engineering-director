@@ -1,10 +1,10 @@
 import { createPublicKey, randomUUID } from "node:crypto";
-import { authenticateNeonUser } from "../../../../../../../../src/auth/neon-managed-auth";
-import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../../../src/security/read-bounded-request-text.js";
-import { withAuthenticatedTenantTransaction } from "../../../../../../../../src/db/tenant-transaction";
-import { setDatabaseTransactionIdentityContext } from "../../../../../../../../src/db/transaction";
-import { verifyLocalWorkerPairingProof, type LocalWorkerPairingChallenge } from "../../../../../../../../src/sandbox/local-worker-pairing.js";
-import { TenantSelectionError } from "../../../../../../../../src/web/tenant-context";
+import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth";
+import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../../src/security/read-bounded-request-text.js";
+import { withAuthenticatedTenantTransaction } from "../../../../../../../src/db/tenant-transaction";
+import { setDatabaseTransactionIdentityContext } from "../../../../../../../src/db/transaction";
+import { verifyLocalWorkerPairingProof, type LocalWorkerPairingChallenge } from "../../../../../../../src/sandbox/local-worker-pairing.js";
+import { TenantSelectionError } from "../../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -13,7 +13,7 @@ function reply(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 function sameOrigin(request: Request): boolean {
-  if (/^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
