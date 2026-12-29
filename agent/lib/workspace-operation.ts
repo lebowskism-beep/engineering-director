@@ -14,7 +14,7 @@ import {
 } from "../../src/db/operations.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
-import { requireWorkspaceBuildAuthorization } from "./workspace-authorization.js";
+import { requireBuildAuthorization } from "./workspace-authorization.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
 
