@@ -20,7 +20,9 @@ BEGIN
 
   IF has_table_privilege('ed_runtime', 'app.local_workers', 'DELETE')
      OR has_table_privilege('ed_runtime', 'app.local_workers', 'TRUNCATE')
+     OR has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'SELECT')
      OR has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'UPDATE')
+     OR has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'DELETE')
      OR has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'TRUNCATE')
      OR has_table_privilege('ed_worker_login', 'app.local_workers', 'SELECT')
      OR has_table_privilege('ed_worker_login', 'app.local_worker_request_nonces', 'INSERT') THEN
@@ -34,8 +36,7 @@ BEGIN
 
   IF NOT has_table_privilege('ed_runtime', 'app.local_workers', 'SELECT')
      OR NOT has_table_privilege('ed_runtime', 'app.local_workers', 'INSERT')
-     OR NOT has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'INSERT')
-     OR NOT has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'DELETE') THEN
+     OR NOT has_table_privilege('ed_runtime', 'app.local_worker_request_nonces', 'INSERT') THEN
     RAISE EXCEPTION 'runtime worker registry privileges are incomplete';
   END IF;
 END;
