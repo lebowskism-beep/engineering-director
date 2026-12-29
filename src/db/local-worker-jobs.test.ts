@@ -302,3 +302,54 @@ describe("leased worker snapshot access", () => {
   });
 });
 
+
+
+describe("expired local worker lease recovery", () => {
+  const candidate = {
+    jobId,
+    workerId,
+    fencingToken: "9",
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    actorSubject: "paired-owner",
+  };
+
+  it("expires the old attempt before requeueing and audits the recovery", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ ...candidate, attemptCount: 1, maxAttempts: 3 }], rowCount: 1 },
+      { rows: [{ id: candidate.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF job, attempt SKIP LOCKED");
+    expect(query.mock.calls[1]?.[1]?.[6]).toBe("expired");
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("queued");
+    expect(query.mock.calls[3]?.[0]).toContain("worker.job_lease_expired");
+  });
+
+  it("terminates jobs at their retry ceiling instead of leaving unclaimable queue entries", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ ...candidate, attemptCount: 3, maxAttempts: 3 }], rowCount: 1 },
+      { rows: [{ id: candidate.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 0, exhausted: 1 });
+    expect(query.mock.calls[1]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[1]?.[7]).toBe("worker_attempts_exhausted");
+  });
+
+  it("rejects an invalid batch limit before database access", async () => {
+    const { client, query } = clientWith([]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 101 }))
+      .rejects.toThrow("scope or batch limit is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
