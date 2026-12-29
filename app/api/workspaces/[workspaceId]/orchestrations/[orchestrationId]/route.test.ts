@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateNeonUser: vi.fn(),
+  withAuthenticatedWorkspaceTransaction: vi.fn(),
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+  TenantSelectionError: class TenantSelectionError extends Error {
+    code: string;
+    constructor(code: string, message: string) { super(message); this.code = code; }
+  },
+  query: vi.fn(),
+}));
+
+vi.mock("../../../../../../src/auth/neon-managed-auth", () => ({ authenticateNeonUser: mocks.authenticateNeonUser }));
+vi.mock("../../../../../../src/db/workspace-transaction", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: mocks.WorkspaceAccessError,
+}));
+vi.mock("../../../../../../src/web/tenant-context", () => ({ TenantSelectionError: mocks.TenantSelectionError }));
+
+import { GET } from "./route";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const orchestrationId = "30000000-0000-4000-8000-000000000003";
+const userSubject = "neon-user-subject-123";
+const origin = "https://engineering-director.example";
+const context = { params: Promise.resolve({ workspaceId, orchestrationId }) };
+
+function makeRequest(headers: Record<string, string> = {}) {
+  return new Request(`${origin}/api/workspaces/${workspaceId}/orchestrations/${orchestrationId}`, {
+    headers: { authorization: "Bearer native-token", "x-engineering-director-tenant": tenantId, ...headers },
+  });
+}
+
+const projectRun = {
+  id: orchestrationId, tenantId, workspaceId,
+  projectName: "Apprentice Control Center", objective: "Deliver a usable project dashboard",
+  brief: { projectName: "Apprentice Control Center" },
+  planSnapshot: { phases: [{ name: "Project read API" }] },
+  acceptanceCriteria: ["Tenant scoped", "Read-only access"],
+  requestKey: "brief-request-001", sourceRevision: "abc123",
+  planVersion: "plan-v1", status: "running", maxConcurrency: 3,
+  taskCounts: { queued: 2, running: 1, succeeded: 4 },
+  createdAt: "2026-12-29T10:00:00.000Z", updatedAt: "2026-12-29T10:05:00.000Z",
+  startedAt: "2026-12-29T10:01:00.000Z", completedAt: null,
+};
+
+describe("GET durable project run", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.query.mockResolvedValue({ rows: [projectRun], rowCount: 1 });
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
+      work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
+    );
+  });
+
+  it("returns the persisted brief, plan, acceptance criteria and live task counts to a viewer", async () => {
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toMatchObject({ projectRun });
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+      { userSubject, tenantId, workspaceId }, expect.any(Function),
+    );
+    expect(mocks.query.mock.calls[0][0]).toContain("orchestration.tenant_id = $1::uuid");
+    expect(mocks.query.mock.calls[0][0]).toContain("orchestration.workspace_id = $2::uuid");
+    expect(mocks.query.mock.calls[0][0]).toContain("orchestration.id = $3::uuid");
+    expect(mocks.query.mock.calls[0][0]).toContain("project_name IS NOT NULL");
+    expect(mocks.query.mock.calls[0][1]).toEqual([tenantId, workspaceId, orchestrationId]);
+  });
+
+  it("returns not found for an orchestration that is not a durable project run", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(404);
+  });
+
+  it("rejects unauthenticated and cross-origin cookie requests before database access", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    expect((await GET(makeRequest(), context)).status).toBe(401);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    const response = await GET(makeRequest({ authorization: "", origin: "https://attacker.example" }), context);
+    expect(response.status).toBe(403);
+    expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
+  });
+
+  it("hides project-run existence outside active workspace membership", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(new mocks.WorkspaceAccessError());
+    expect((await GET(makeRequest(), context)).status).toBe(404);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed identifiers and invalid database records", async () => {
+    expect((await GET(makeRequest(), { params: Promise.resolve({ workspaceId: "bad", orchestrationId }) })).status).toBe(400);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+
+    mocks.query.mockResolvedValueOnce({ rows: [{ ...projectRun, maxConcurrency: 99 }], rowCount: 1 });
+    expect((await GET(makeRequest(), context)).status).toBe(503);
+  });
+});
