@@ -819,6 +819,7 @@ export async function cancelLocalWorkerJob(
     `UPDATE app.local_worker_jobs
      SET status = 'cancelled',
          lease_worker_id = NULL,
+         lease_started_at = NULL,
          lease_expires_at = NULL,
          completed_at = now(),
          error_code = 'cancelled_by_workspace_owner'
