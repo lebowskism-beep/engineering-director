@@ -23,12 +23,32 @@ const BUILD_ACTIONS: readonly AutonomyAction[] = [
   "modify_workspace_files",
 ];
 
-const GRANT_TTL_MS = 24 * 60 * 60 * 1_000;
+const GRANT_TTL_MS = 2 * 60 * 60 * 1_000;
 
 const BUILD_CANCELLATION = /\b(?:just kidding|kidding|not really|scratch that|never mind|just curious|only curious|do not actually|don't actually|not yet)\b/i;
 
 const CONTINUATION_DIRECTIVE =
   /^(?:continue|keep going|go on|proceed|continue building|keep building|finish it|complete it|do the next step|resume building)[.!?\s]*$/i;
+
+function hasUninterruptedTaskHistory(
+  userMessages: readonly string[],
+  grant: WorkspaceBuildGrant,
+): boolean {
+  let requestIndex = -1;
+  for (let index = userMessages.length - 1; index >= 0; index -= 1) {
+    const candidate = userMessages[index]?.trim() ?? "";
+    if (
+      candidate === grant.requestSummary ||
+      (grant.requestSummary.length === 500 && candidate.startsWith(grant.requestSummary))
+    ) {
+      requestIndex = index;
+      break;
+    }
+  }
+  if (requestIndex < 0 || requestIndex === userMessages.length - 1) return false;
+  const followUps = userMessages.slice(requestIndex + 1);
+  return followUps.length > 0 && followUps.every((entry) => CONTINUATION_DIRECTIVE.test(entry.trim()));
+}
 
 function taskIdFor(sessionId: string, actorId: string, resourceScope: string, request: string): string {
   return createHash("sha256")
@@ -49,6 +69,7 @@ export function resolveWorkspaceBuildAuthorization(input: {
   resourceScope: string;
   action: AutonomyAction;
   existingGrant?: WorkspaceBuildGrant | null;
+  userMessageHistory?: readonly string[];
   now?: number;
 }): WorkspaceBuildAuthorizationResult {
   const now = input.now ?? Date.now();
@@ -68,6 +89,7 @@ export function resolveWorkspaceBuildAuthorization(input: {
   } else if (
     CONTINUATION_DIRECTIVE.test(message) &&
     input.existingGrant &&
+    hasUninterruptedTaskHistory(input.userMessageHistory ?? [], input.existingGrant) &&
     input.existingGrant.actorId === input.actorId &&
     input.existingGrant.resourceScope === input.resourceScope &&
     input.existingGrant.expiresAt > now
