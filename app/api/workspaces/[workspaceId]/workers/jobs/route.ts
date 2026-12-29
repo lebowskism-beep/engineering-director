@@ -13,7 +13,7 @@ function reply(body: unknown, status = 200): Response {
 }
 
 function sameOriginOrNativeBearer(request: Request): boolean {
-  if (/^Bearer\\s+[^\\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
+  if (/^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) return true;
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
