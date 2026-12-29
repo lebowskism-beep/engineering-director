@@ -3,13 +3,22 @@ import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { createDurableOrchestrationStore } from "../../src/orchestration/durable-orchestration-store.js";
+import { resolveAgentModelRoutingMode } from "../lib/direct-models.js";
 
 export default defineTool({
-  description: "Retrieve the saved brief, immutable execution plan, acceptance criteria, lifecycle status, and task counts for a durable project run in the currently authenticated workspace. Use when the user asks what is being built, what was agreed, what the plan contains, or how a particular project run is progressing. Read-only. Tenant and workspace are always derived from the authenticated session; never accept scope identifiers from the model or user.",
+  description: "Retrieve the saved brief, immutable execution plan, acceptance criteria, lifecycle status, and task counts for a durable project run in the currently authenticated workspace. Use when the user asks what is being built, what was agreed, what the plan contains, or how a particular project run is progressing. Read-only. Project-confidential records are returned only when the configured model route is local. Tenant and workspace are always derived from the authenticated session; never accept scope identifiers from the model or user.",
   inputSchema: z.object({
     orchestrationId: z.string().uuid(),
   }),
   async execute({ orchestrationId }, ctx) {
+    if (resolveAgentModelRoutingMode() !== "local") {
+      return {
+        found: false,
+        available: false,
+        reason: "project_confidential_requires_local_route",
+        message: "Project-run details are project-confidential and can only be retrieved through the configured local model route. No hosted or metered fallback was used.",
+      };
+    }
     const caller = requireWorkspaceCaller(ctx);
     const store = createDurableOrchestrationStore((work) =>
       withAuthenticatedWorkspaceTransaction(
