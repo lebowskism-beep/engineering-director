@@ -1,42 +1,52 @@
 # Automation Contract
 
-## What the local sequencer automates
+## Actual model-driven runner
 
-- selects the next module from the curriculum;
-- emits a structured task prompt for Apprentice;
-- records task status, evidence paths, source hashes, and test results;
-- blocks advancement when required evidence is missing;
-- produces a machine-readable progress summary.
+The Academy curriculum is executed by the existing Engineering Director Kernel task engine. The runner integration lives on the separate branch:
 
-Run the sequencer in the existing Apprentice workspace:
+https://github.com/lebowskism-beep/engineering-director-kernel/tree/feat/apprentice-academy-runner
+
+It reuses the existing kernel's provider pool, $0 eligibility gates, quota accounting, fallback, durable task ledger, checkpoints, test execution, and different-family review.
+
+From the kernel repository root, run one module:
 
 ~~~bash
-python training/apprentice-academy/academy.py next
-python training/apprentice-academy/academy.py status
-python training/apprentice-academy/academy.py record --module math-discrete --status verified --evidence path/to/report.json --notes "Lean checks passed; transfer task passed"
+npm run academy -- run \
+  --workspace /absolute/path/to/apprentice-student-workspace \
+  --curriculum /absolute/path/to/engineering-director/training/apprentice-academy/curriculum.json
 ~~~
 
-The script writes progress.json in the current working directory unless --state is supplied. The ledger should be committed only if the workspace's normal change-control rules permit it.
+The runner stores progress and its SQLite event ledger under ~/.apprentice-academy, outside the student workspace. If the project does not use npm test, set APPRENTICE_TEST_COMMAND to a JSON array containing the command and arguments. Example:
 
-## What it cannot do by itself
+~~~bash
+APPRENTICE_TEST_COMMAND='["lake",["env","lean","ApprenticeSubmission.lean"]]' npm run academy -- run --workspace /path/to/lean-project --curriculum /path/to/curriculum.json
+~~~
 
-The sequencer is not an LLM and does not launch Apprentice. It has no model credentials or connection to the AutoDev task dispatcher. It prepares deterministic work packets and verifies recorded evidence. The existing AutoDev runner must call academy.py next, pass the emitted prompt to Apprentice, collect its output, run the relevant tests, and call academy.py record.
+It runs one module per invocation. If interrupted, repeat the same command to resume the same task from the kernel ledger. Provider quota exhaustion stops at the last durable checkpoint; no paid fallback is attempted.
 
-Do not claim end-to-end autonomous training until that runner integration is implemented and tested with a real Apprentice session.
+## Approval gate
 
-## Runner adapter contract
+After the kernel reports a task complete, it is pending independent approval. Inspect the report under ~/.apprentice-academy/reports, run module-specific checks and an unseen transfer task, and save the independent review evidence outside the student workspace. Then approve:
 
-The existing runner should:
-1. invoke the sequencer with a fixed workspace and bounded runtime;
-2. provide only the current module's student materials;
-3. give Apprentice scoped access to its own submission directory;
-4. run tests and independent evaluation outside the agent's writable area;
-5. record raw stdout/stderr, exit status, source hash, commit, and test report;
-6. resume from the last durable checkpoint after interruption;
-7. avoid replaying completed side effects;
-8. stop when the provider has no eligible free quota or the workspace is unavailable.
+~~~bash
+npm run academy -- approve --module math-discrete --evidence /absolute/path/to/independent-review.json --workspace /path/to/apprentice-student-workspace --curriculum /path/to/curriculum.json
+~~~
 
-The runner must not expose instructor-only contracts or answer keys during learning tasks. If it cannot enforce that filesystem boundary, label assessments non-blind.
+Only approved modules unlock their dependents. Status:
+
+~~~bash
+npm run academy -- status --workspace /path/to/apprentice-student-workspace --curriculum /path/to/curriculum.json
+~~~
+
+## Offline sequencer
+
+academy.py remains available for offline task generation and a simple evidence ledger. It does not invoke an LLM. Use the kernel runner above for model-driven work.
+
+## What is and is not automated
+
+Automated: selecting the next prerequisite-eligible module, task prompting, bounded model execution, provider fallback under the existing $0 policy, checkpoint/resume, project test execution, independent model-family review, report generation, and durable attempt tracking.
+
+Operator approval remains required before a module is marked mastered. The runner is a command-line entry point, not a background schedule. A continuously scheduled launch still requires an active AutoDev scheduler/host to invoke it; this branch does not create a new host or paid service.
 
 ## Safety and operating limits
 
@@ -44,5 +54,6 @@ The runner must not expose instructor-only contracts or answer keys during learn
 - No self-modification of the runner, credentials, provider pool, or production configuration.
 - No merging or production deployment without explicit human authorization.
 - All generated code is untrusted until tested and reviewed.
-- Tool access is least-privilege and task-scoped.
-- Network access is disabled unless a task explicitly needs it and policy allows it.
+- Tool access is confined to the configured student workspace.
+- State, SQLite ledger, and approval evidence stay outside the student workspace.
+- The agent does not receive instructor answer keys or hidden assessment contracts.
