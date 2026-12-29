@@ -130,6 +130,7 @@ export async function runLocalWorkerNodeTests(
   let cancelled = false;
   let timedOut = false;
   let outputExceeded = false;
+  let onAbort: (() => void) | null = null;
   let stdoutBytes = 0;
   let stderrBytes = 0;
   const stdout: Buffer[] = [];
@@ -163,7 +164,7 @@ export async function runLocalWorkerNodeTests(
       child?.kill("SIGKILL");
     };
 
-    const onAbort = () => stop("cancelled");
+    onAbort = () => stop("cancelled");
     input.signal?.addEventListener("abort", onAbort, { once: true });
     timeout = setTimeout(() => stop("timeout"), MAX_RUNTIME_MS);
 
@@ -190,7 +191,6 @@ export async function runLocalWorkerNodeTests(
       child?.once("error", reject);
       child?.once("close", (code, signal) => resolveExit({ code, signal }));
     });
-    input.signal?.removeEventListener("abort", onAbort);
     const durationMs = Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt)));
     const out = Buffer.concat(stdout).toString("utf8");
     const err = Buffer.concat(stderr).toString("utf8");
@@ -202,16 +202,18 @@ export async function runLocalWorkerNodeTests(
     if (exit.code === null) return { status: "blocked", exitCode: null, durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: "The local OCI runtime did not complete normally." };
     return { status: "failed", exitCode: Math.max(1, Math.min(255, exit.code)), durationMs, runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID, stdout: out, stderr: err };
   } catch (error) {
+    child?.kill("SIGKILL");
     const message = error instanceof Error && error.message.includes("ENOENT")
       ? "The local Docker CLI or daemon is unavailable. No host-process fallback was attempted."
       : "The isolated local worker runtime could not be started.";
     return createBlocked(message, startedAt);
   } finally {
     if (timeout) clearTimeout(timeout);
+    if (onAbort) input.signal?.removeEventListener("abort", onAbort);
     try {
       await rm(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 });
     } catch {
-      // The caller receives no success claim if the workspace cleanup fails.
+      throw new Error("The isolated worker workspace could not be cleaned up; no result may be accepted.");
     }
   }
 }
