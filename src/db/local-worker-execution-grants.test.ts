@@ -13,6 +13,9 @@ function fakeClient(responses: Array<{ rows: unknown[]; rowCount: number }>) {
   const query = vi.fn(async (_sql: string, _values?: unknown[]) => {
     const next = responses.shift();
     if (!next) throw new Error("Unexpected database query");
+    if (_sql.includes("INSERT INTO app.local_worker_execution_grants")) {
+      return { ...next, rows: [{ grantId: String(_values?.[0]), expiresAt: 1_900_000_000_000 }] };
+    }
     return next;
   });
   return { client: { query } as unknown as DatabaseTransactionClient, query };
