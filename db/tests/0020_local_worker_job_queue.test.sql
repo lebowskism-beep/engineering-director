@@ -299,6 +299,22 @@ JOIN app.local_worker_job_attempts attempt
  AND attempt.job_id = job.id
 WHERE job.id = '66000000-0000-4000-8000-000000000006';
 
+DO $assert_job_requires_completed_attempt$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    UPDATE app.local_worker_jobs
+    SET status = 'passed', lease_worker_id = NULL,
+        lease_expires_at = NULL, completed_at = now()
+    WHERE id = '66000000-0000-4000-8000-000000000006';
+  EXCEPTION WHEN check_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'worker job completed before its attempt was finalized';
+  END IF;
+END;
+$assert_job_requires_completed_attempt$;
+
 UPDATE app.local_worker_job_attempts
 SET status = 'passed', completed_at = now(), result_sha256 = repeat('3', 64)
 WHERE id = '77000000-0000-4000-8000-000000000007';
