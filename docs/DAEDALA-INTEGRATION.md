@@ -6,7 +6,7 @@ Daedala is a planned first-class specialist capability in the final Apprentice p
 
 Upstream: https://github.com/metavert-io/daedala  
 License: MIT, with bundled third-party components under their respective licenses. Preserve upstream and third-party notices.  
-Upstream stability: 0.x; pin an immutable commit and review changelog/security changes before upgrades.
+Upstream stability: 0.x. Initial review pin: `cede4182500344191242f29bffdc4ddd250f0acb` (upstream `main` as observed 2026-12-29; signed GitHub commit). This is a review baseline, not yet a vendored dependency or installed runtime. Re-review changelog/security changes before upgrades.
 
 ## Product role
 
