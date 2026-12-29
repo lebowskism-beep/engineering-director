@@ -226,6 +226,7 @@ describe("local worker job result submission", () => {
   it("records immutable result evidence before completing the attempt and job", async () => {
     const { client, query } = clientWith([
       { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
       { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
       { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
       { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
@@ -234,18 +235,19 @@ describe("local worker job result submission", () => {
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toMatchObject({ kind: "accepted" });
-    expect(query).toHaveBeenCalledTimes(5);
-    expect(query.mock.calls[1]?.[1]?.[4]).toBe("9007199254740993");
-    expect(query.mock.calls[2]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
-    expect(query.mock.calls[2]?.[1]?.[6]).toBe("9007199254740993");
-    expect(query.mock.calls[3]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
-    expect(query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_jobs");
-    expect(query.mock.calls[4]?.[0]).not.toContain("lease_started_at = NULL");
+    expect(query).toHaveBeenCalledTimes(6);
+    expect(query.mock.calls[2]?.[1]?.[4]).toBe("9007199254740993");
+    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
+    expect(query.mock.calls[3]?.[1]?.[6]).toBe("9007199254740993");
+    expect(query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(query.mock.calls[5]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[5]?.[0]).not.toContain("lease_started_at = NULL");
   });
 
   it("allows an already leased attempt to report while its worker is paused", async () => {
     const { client, query } = clientWith([
       { rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
       { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
       { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
       { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
@@ -271,16 +273,32 @@ describe("local worker job result submission", () => {
     const { client, query } = clientWith([
       { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
       { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
     ]);
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns the original acknowledgement for an exact replay after a lost response", async () => {
+    const { createHash } = await import("node:crypto");
+    const resultSha256 = createHash("sha256").update(JSON.stringify(workerResult), "utf8").digest("hex");
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008", resultSha256 }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "accepted", resultId: "88000000-0000-4000-8000-000000000008" });
     expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]?.[0]).toContain("result.result_sha256");
   });
 
   it("fails the transaction if a terminal job update cannot follow the recorded attempt", async () => {
     const { client } = clientWith([
       { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
       { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
       { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
       { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
