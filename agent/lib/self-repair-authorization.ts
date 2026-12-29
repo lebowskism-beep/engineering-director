@@ -46,6 +46,21 @@ export function requireSelfRepairAuthorization(input: {
     resourceScope: input.resourceScope,
     userTurnCount: userTurns.length,
   });
+  const existing = activeSelfRepairGrant.get();
+  if (
+    result.allowed &&
+    result.grant &&
+    existing &&
+    existing.taskId === result.grant.taskId &&
+    existing.actorId === input.actorId &&
+    existing.sessionId === input.sessionId &&
+    existing.resourceScope === input.resourceScope
+  ) {
+    if (existing.expiresAt <= Date.now() || !existing.actions.includes(input.action)) {
+      throw new Error("The reported-defect repair grant has expired or does not permit this action. A new defect report is required.");
+    }
+    return existing;
+  }
   if (!result.allowed || !result.grant || !result.grant.actions.includes(input.action)) {
     activeSelfRepairGrant.update(() => null);
     throw new Error(
