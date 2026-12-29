@@ -36,8 +36,8 @@ export const LocalWorkerJobSchema = z.object({
   fencingToken,
   issuedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   leaseExpiresAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  heartbeatIntervalMs: z.number().int().min(5_000).max(60_000),
-  maxRuntimeMs: z.number().int().min(1_000).max(LOCAL_WORKER_MAX_RUNTIME_MS),
+  heartbeatIntervalMs: z.number().int().min(1_000).max(5_000),
+  maxRuntimeMs: z.number().int().min(5_000).max(LOCAL_WORKER_MAX_RUNTIME_MS),
 }).strict().superRefine((job, context) => {
   const leaseDuration = job.leaseExpiresAt - job.issuedAt;
   if (leaseDuration <= 0) {
@@ -48,11 +48,11 @@ export const LocalWorkerJobSchema = z.object({
     });
     return;
   }
-  if (job.maxRuntimeMs > leaseDuration) {
+  if (leaseDuration > job.maxRuntimeMs) {
     context.addIssue({
       code: "custom",
       path: ["maxRuntimeMs"],
-      message: "Worker job runtime cannot exceed its lease duration.",
+      message: "Worker job lease cannot outlive its maximum runtime.",
     });
   }
   if (job.heartbeatIntervalMs >= leaseDuration) {
