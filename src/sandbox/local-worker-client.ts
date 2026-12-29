@@ -93,6 +93,43 @@ export class LocalWorkerHttpClient {
     this.now = options.now ?? Date.now;
   }
 
+  async heartbeat(signal?: AbortSignal): Promise<{
+    serverTime: number;
+    recovery: { recovered: number; requeued: number; exhausted: number };
+  }> {
+    const payload = await this.postJson("/api/worker/v1/heartbeat", {}, 16_384, signal);
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      throw new Error("Apprentice returned an invalid worker heartbeat response.");
+    }
+    const value = payload as Record<string, unknown>;
+    const recovery = value.recovery;
+    if (
+      value.accepted !== true ||
+      value.workerId !== this.options.identity.workerId ||
+      !Number.isSafeInteger(value.serverTime) ||
+      typeof recovery !== "object" || recovery === null || Array.isArray(recovery)
+    ) {
+      throw new Error("Apprentice returned an invalid worker heartbeat response.");
+    }
+    const counts = recovery as Record<string, unknown>;
+    if (
+      !Number.isSafeInteger(counts.recovered) || Number(counts.recovered) < 0 ||
+      !Number.isSafeInteger(counts.requeued) || Number(counts.requeued) < 0 ||
+      !Number.isSafeInteger(counts.exhausted) || Number(counts.exhausted) < 0 ||
+      Number(counts.recovered) !== Number(counts.requeued) + Number(counts.exhausted)
+    ) {
+      throw new Error("Apprentice returned invalid worker recovery counts.");
+    }
+    return {
+      serverTime: value.serverTime as number,
+      recovery: {
+        recovered: counts.recovered as number,
+        requeued: counts.requeued as number,
+        exhausted: counts.exhausted as number,
+      },
+    };
+  }
+
   async claim(signal?: AbortSignal): Promise<LocalWorkerJob | null> {
     const payload = await this.postJson("/api/worker/v1/jobs/claim", {}, 16_384, signal);
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
