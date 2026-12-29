@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { grantLocalWorkerTaskExecution, localWorkerExecutionTaskDigest } from "./local-worker-execution-grants.js";
+import { grantLocalWorkerTaskExecution, localWorkerExecutionTaskDigest, revokeLocalWorkerTaskExecution } from "./local-worker-execution-grants.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -76,6 +76,31 @@ describe("local worker task execution grants", () => {
     await expect(grantLocalWorkerTaskExecution(client, {
       tenantId, workspaceId, taskId, snapshotId, actorSubject,
     })).rejects.toThrow(/unavailable for explicit local execution approval/);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+
+  it("revokes an unused grant only for its approving user and writes an audit event", async () => {
+    const { client, query } = fakeClient([
+      { rows: [{
+        taskId, orchestrationId, capability: "node_builtin_tests", taskDigest: "a".repeat(64),
+      }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    await expect(revokeLocalWorkerTaskExecution(client, {
+      tenantId, workspaceId, grantId: "60000000-0000-4000-8000-000000000006", actorSubject,
+    })).resolves.toBe(true);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[0]?.[0]).toContain("granted_by_subject = $4");
+    expect(query.mock.calls[0]?.[0]).toContain("consumed_at IS NULL");
+    expect(query.mock.calls[1]?.[0]).toContain("'worker.task_execution_grant_revoked'");
+  });
+
+  it("does not report revocation for consumed, expired, revoked, or differently owned grants", async () => {
+    const { client, query } = fakeClient([{ rows: [], rowCount: 0 }]);
+    await expect(revokeLocalWorkerTaskExecution(client, {
+      tenantId, workspaceId, grantId: "60000000-0000-4000-8000-000000000006", actorSubject,
+    })).resolves.toBe(false);
     expect(query).toHaveBeenCalledTimes(1);
   });
 
