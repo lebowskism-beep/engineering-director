@@ -36,11 +36,40 @@ const roots: SubjectNode[] = [
   { id: "interdisciplinary", label: "Interdisciplinary studies", description: "Questions that require concepts or methods from multiple fields.", parentIds: [], aliases: ["interdisciplinary", "systems thinking", "complex systems"] },
 ];
 
-export const UNIVERSAL_SUBJECT_TAXONOMY_VERSION = "2026.1";
-export const UNIVERSAL_SUBJECT_TAXONOMY: readonly SubjectNode[] = roots;
+const subdomains: SubjectNode[] = [
+  { id: "physics", label: "Physics", description: "Matter, energy, motion, fields, and physical laws.", parentIds: ["natural-sciences"], aliases: ["physics", "quantum mechanics", "thermodynamics", "optics"] },
+  { id: "chemistry", label: "Chemistry", description: "Composition, properties, and transformations of matter.", parentIds: ["natural-sciences"], aliases: ["chemistry", "organic chemistry", "biochemistry"] },
+  { id: "biology", label: "Biology", description: "Living systems, organisms, and life processes.", parentIds: ["natural-sciences"], aliases: ["biology", "genetics", "evolution", "microbiology", "ecology"] },
+  { id: "earth-space-science", label: "Earth and space sciences", description: "Earth systems, astronomy, planetary science, and space.", parentIds: ["natural-sciences", "geography-place"], aliases: ["astronomy", "astrophysics", "geology", "meteorology", "oceanography", "planetary science"] },
+  { id: "mathematics", label: "Mathematics", description: "Pure and applied mathematical structures and methods.", parentIds: ["formal-sciences"], aliases: ["mathematics", "algebra", "calculus", "geometry", "number theory"] },
+  { id: "statistics-data-science", label: "Statistics and data science", description: "Statistical inference, data analysis, and quantitative modeling.", parentIds: ["formal-sciences", "social-sciences"], aliases: ["statistics", "data science", "probability", "regression", "data analysis"] },
+  { id: "computer-science", label: "Computer science", description: "Computation, algorithms, programming languages, and information systems.", parentIds: ["formal-sciences", "engineering"], aliases: ["computer science", "programming", "algorithms", "software engineering", "artificial intelligence", "machine learning"] },
+  { id: "electrical-engineering", label: "Electrical engineering", description: "Circuits, electronics, signals, and electrical systems.", parentIds: ["engineering"], aliases: ["electrical engineering", "electronics", "circuits", "signal processing"] },
+  { id: "mechanical-civil-engineering", label: "Mechanical and civil engineering", description: "Machines, structures, materials, and built infrastructure.", parentIds: ["engineering"], aliases: ["mechanical engineering", "civil engineering", "materials science", "structural engineering"] },
+  { id: "clinical-medicine", label: "Clinical medicine", description: "Medical specialties, diagnosis, and treatment.", parentIds: ["health-medicine"], aliases: ["clinical medicine", "diagnosis", "treatment", "surgery", "medical specialties"] },
+  { id: "public-health", label: "Public health", description: "Population health, epidemiology, and health systems.", parentIds: ["health-medicine", "social-sciences"], aliases: ["public health", "epidemiology", "health policy", "healthcare systems"] },
+  { id: "psychology", label: "Psychology", description: "Cognition, behavior, emotion, and mental processes.", parentIds: ["social-sciences", "health-medicine"], aliases: ["psychology", "cognitive science", "behavioral science", "mental health"] },
+  { id: "economics", label: "Economics", description: "Production, distribution, incentives, markets, and economic policy.", parentIds: ["social-sciences", "business", "finance"], aliases: ["economics", "macroeconomics", "microeconomics", "econometrics"] },
+  { id: "politics-international-relations", label: "Politics and international relations", description: "Political systems, institutions, diplomacy, and international affairs.", parentIds: ["social-sciences", "law-governance"], aliases: ["political science", "international relations", "geopolitics", "diplomacy"] },
+  { id: "sociology-anthropology", label: "Sociology and anthropology", description: "Social structures, cultures, communities, and human societies.", parentIds: ["social-sciences", "humanities"], aliases: ["sociology", "anthropology", "demography", "social theory"] },
+  { id: "history", label: "History", description: "Past events, societies, sources, and historical interpretation.", parentIds: ["humanities"], aliases: ["history", "historiography", "archaeology"] },
+  { id: "philosophy-ethics", label: "Philosophy and ethics", description: "Reasoning, knowledge, values, logic, and normative questions.", parentIds: ["humanities", "formal-sciences"], aliases: ["philosophy", "ethics", "epistemology", "metaphysics", "moral philosophy"] },
+  { id: "languages-linguistics", label: "Languages and linguistics", description: "Human languages, language structure, translation, and communication.", parentIds: ["humanities", "communication-media"], aliases: ["linguistics", "translation", "language learning", "semantics", "syntax"] },
+  { id: "legal-systems", label: "Legal systems", description: "Legal doctrine, procedure, jurisprudence, and comparative law.", parentIds: ["law-governance"], aliases: ["constitutional law", "criminal law", "civil law", "contract law", "jurisprudence"] },
+  { id: "accounting-investment", label: "Accounting and investment", description: "Financial reporting, valuation, portfolio theory, and capital markets.", parentIds: ["finance", "business"], aliases: ["accounting", "portfolio management", "stock market", "capital markets", "valuation"] },
+  { id: "visual-performing-arts", label: "Visual and performing arts", description: "Visual art, music, dance, theater, and performance.", parentIds: ["arts"], aliases: ["painting", "sculpture", "music theory", "dance", "theater", "visual arts"] },
+  { id: "architecture-design", label: "Architecture and design", description: "Built environments, product design, and visual communication.", parentIds: ["arts", "engineering"], aliases: ["architecture", "graphic design", "industrial design", "ux design", "product design"] },
+  { id: "agronomy-food-science", label: "Agronomy and food science", description: "Crop systems, soil, food production, and food technology.", parentIds: ["agriculture-food", "natural-sciences"], aliases: ["agronomy", "soil science", "food science", "plant science", "animal science"] },
+  { id: "cybersecurity", label: "Cybersecurity", description: "Security of software, networks, data, and digital systems.", parentIds: ["security", "engineering"], aliases: ["cybersecurity", "network security", "application security", "cryptography", "incident response"] },
+  { id: "transportation-logistics", label: "Transportation and logistics", description: "Mobility, supply chains, and movement of people and goods.", parentIds: ["engineering", "business", "geography-place"], aliases: ["transportation", "logistics", "supply chain", "aviation", "automotive"] },
+  { id: "education-research", label: "Education research", description: "Learning theory, instructional design, and educational measurement.", parentIds: ["education", "social-sciences"], aliases: ["instructional design", "learning theory", "educational psychology", "assessment"] },
+];
 
-const nodesById = new Map(roots.map((node) => [node.id, node]));
-const aliases = roots.flatMap((node) =>
+export const UNIVERSAL_SUBJECT_TAXONOMY_VERSION = "2026.2";
+export const UNIVERSAL_SUBJECT_TAXONOMY: readonly SubjectNode[] = [...roots, ...subdomains];
+
+const nodesById = new Map(UNIVERSAL_SUBJECT_TAXONOMY.map((node) => [node.id, node]));
+const aliases = UNIVERSAL_SUBJECT_TAXONOMY.flatMap((node) =>
   [node.label, ...node.aliases].map((alias) => ({ node, normalized: normalize(alias) })),
 );
 
