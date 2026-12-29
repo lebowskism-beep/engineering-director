@@ -557,6 +557,7 @@ type WorkspaceOrchestrationTask = {
 
 type WorkspaceOrchestration = {
   id: string;
+  projectName: string | null;
   status: "queued" | "ready" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
   createdAt: string;
   startedAt?: string;
@@ -937,7 +938,9 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
                     : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
                 </p>
               )}
-              <ProjectRunDetails tenantId={tenantId} workspaceId={workspaceId} orchestrationId={orchestration.id} />
+              {orchestration.projectName && (
+                <ProjectRunDetails tenantId={tenantId} workspaceId={workspaceId} orchestrationId={orchestration.id} />
+              )}
               <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
             </article>
           ))}
