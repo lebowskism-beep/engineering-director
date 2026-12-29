@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -28,15 +29,18 @@ function archive() {
 
 function fakeChild(options: { code?: number; stdout?: string; stderr?: string } = {}) {
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
-  child.stdin = new PassThrough();
-  child.stdout = new PassThrough();
-  child.stderr = new PassThrough();
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  child.stdin = stdin;
+  child.stdout = stdout;
+  child.stderr = stderr;
   child.kill = vi.fn(() => true);
   queueMicrotask(() => {
-    if (options.stdout) child.stdout.write(options.stdout);
-    if (options.stderr) child.stderr.write(options.stderr);
-    child.stdout.end();
-    child.stderr.end();
+    if (options.stdout) stdout.write(options.stdout);
+    if (options.stderr) stderr.write(options.stderr);
+    stdout.end();
+    stderr.end();
     child.emit("close", options.code ?? 0, null);
   });
   return child;
@@ -63,14 +67,15 @@ describe("local worker OCI test runner", () => {
   it("verifies and stages an immutable snapshot, then invokes only the fixed test runner", async () => {
     const snapshot = archive();
     const child = fakeChild({ stdout: "tests passed" });
-    const spawnImplementation = vi.fn((_command, args) => {
+    const spawnMock = vi.fn((_command, args) => {
       const mountIndex = args.indexOf("--mount");
       const mount = args[mountIndex + 1];
       const source = mount?.match(/(?:^|,)src=([^,]+)/)?.[1];
       expect(source).toBeDefined();
       expect(statSync(source!).mode & 0o777).toBe(0o755);
       return child;
-    }) as unknown as typeof import("node:child_process").spawn;
+    });
+    const spawnImplementation = spawnMock as unknown as typeof import("node:child_process").spawn;
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-test-"));
     try {
       const result = await runLocalWorkerNodeTests({
@@ -89,8 +94,8 @@ describe("local worker OCI test runner", () => {
         runtimeId: LOCAL_WORKER_NODE_TEST_RUNTIME_ID,
         stdout: "tests passed",
       });
-      expect(spawnImplementation).toHaveBeenCalledOnce();
-      const [command, args, options] = spawnImplementation.mock.calls[0] as unknown as [string, string[], { shell: boolean; env: Record<string, string> }];
+      expect(spawnMock).toHaveBeenCalledOnce();
+      const [command, args, options] = spawnMock.mock.calls[0] as unknown as [string, string[], { shell: boolean; env: Record<string, string> }];
       expect(command).toBe("docker");
       expect(args).toContain("--network=none");
       expect(args).toContain("--pull=never");
