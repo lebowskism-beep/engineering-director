@@ -131,23 +131,18 @@ export function getExecutionProvider(): ExecutionProvider {
 }
 
 /**
- * The Bob tool is allowed to use only the connected team's included Hobby
- * sandbox allowance. This is deliberately separate from the metered runner
- * switch used by project tests and dependency installation. The flag is set
- * only on the verified Hobby preview environment; never set it on Pro or
- * Enterprise projects without revisiting the spend policy.
+ * Hosted sandbox execution is prohibited by the standing zero-spend policy,
+ * including included/free-tier quotas. Keep the legacy selector fail-closed
+ * so an environment flag cannot silently re-enable hosted compute.
  */
 export function isVercelHobbySandboxEnabled(
-  value: string | undefined = process.env.ENGINEERING_DIRECTOR_HOBBY_SANDBOX,
+  _value: string | undefined = process.env.ENGINEERING_DIRECTOR_HOBBY_SANDBOX,
 ): boolean {
-  return value === "1" && process.env.VERCEL === "1";
+  return false;
 }
 
 export function getHobbyExecutionProvider(): ExecutionProvider {
-  if (!isVercelHobbySandboxEnabled()) {
-    throw new Error(
-      "Bob modeling requires the explicitly enabled Vercel Hobby sandbox allowance in the hosted preview runtime.",
-    );
-  }
-  return vercelExecutionProvider;
+  throw new Error(
+    "Bob modeling is unavailable until it is moved to the paired local-worker runtime. Hosted Vercel sandboxes are prohibited by Apprentice's zero-spend policy.",
+  );
 }
