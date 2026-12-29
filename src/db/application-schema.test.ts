@@ -312,7 +312,7 @@ describe("durable project-run metadata migration contract", () => {
   });
 
   it("is additive and does not perform destructive schema or data operations", () => {
-    expect(projectRunMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+    expect(projectRunMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
   });
 });
 
