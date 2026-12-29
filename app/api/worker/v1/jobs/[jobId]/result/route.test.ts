@@ -118,7 +118,7 @@ describe("signed worker result endpoint", () => {
     const nonJson = await POST(request("{}", "text/plain"), { params: Promise.resolve({ jobId }) });
     const tooLarge = await POST(request("x".repeat(64_001)), { params: Promise.resolve({ jobId }) });
     expect(nonJson.status).toBe(415);
-    expect(tooLarge.status).toBe(400);
+    expect(tooLarge.status).toBe(413);
   });
 
   it("maps replayed signatures to unauthorized and hides database errors", async () => {
