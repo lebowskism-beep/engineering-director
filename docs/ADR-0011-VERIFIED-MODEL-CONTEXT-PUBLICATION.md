@@ -1,6 +1,6 @@
 # ADR-0011: Verified knowledge publication into model context
 
-- Status: Persistent publication/revocation, exact-model retrieval, and request-time dynamic instruction integration implemented and CI-verified; independent-reviewer workflow hookup and live request-level delivery proof pending
+- Status: Persistent publication/revocation, exact-model retrieval, request-time dynamic instruction integration, and approval-gated independent-review tool implemented; live request-level delivery proof pending
 - Date: 2026-12-29
 
 ## Context
@@ -31,6 +31,8 @@ Implemented:
 - `src/intelligence/model-knowledge-publication-store.ts` with workspace-authorized publish, revoke, and active-publication retrieval operations.
 - `agent/instructions/model-knowledge.ts` loads active publications for the exact `ctx.model.id` selected for each inference call. It does not memoize results, so a committed revocation is checked on the next call.
 - `agent/instructions/model-knowledge.test.ts` exercises the Eve dynamic instruction resolver: selected-model identity, authenticated tenant/workspace transaction scope, per-request retrieval, revocation reflected on the next request, and fail-closed behavior when identity/model context is missing. This is a mocked runtime-boundary test, not a live hosted model request.
+- `agent/tools/review_and_publish_academy_knowledge.ts` provides the bounded reviewer workflow workaround: an authenticated non-viewer workspace member explicitly approves the exact claim and target model; the database transaction independently rechecks author/reviewer separation, persisted-claim equality, source snapshot identity/checksum, evidence provenance, confidence, and timestamps before atomically validating and publishing. The explicit tool approval is the human review gate; it does not delegate trust to a model-generated reviewer identity.
+- `src/intelligence/model-knowledge-publication-store.test.ts` verifies that a stale claim cannot be published after the reviewer approved a different claim. `agent/tools/review_and_publish_academy_knowledge.test.ts` verifies explicit approval, exact-claim display, authenticated scope, and tool-to-store arguments.
 - CI now applies migration 0016 and runs `db/tests/0016_model_knowledge_publications.test.sql`. The latest PR-head CI run passed migration verification, typecheck, unit tests, Eve/Nitro and Next.js builds, portable container build, self-hosted runtime smoke, durable Postgres workflow evaluation, and process-restart recovery. Desktop/mobile UI E2E also passed on the same PR head.
 
 Not yet implemented:
