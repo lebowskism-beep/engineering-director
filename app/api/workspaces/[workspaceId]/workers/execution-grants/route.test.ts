@@ -28,6 +28,7 @@ import { POST } from "./route";
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
 const taskId = "30000000-0000-4000-8000-000000000003";
+const snapshotId = "40000000-0000-4000-8000-000000000004";
 const userSubject = "neon-user-subject-123";
 const origin = "https://engineering-director.example";
 const params = { params: Promise.resolve({ workspaceId }) };
@@ -48,6 +49,7 @@ describe("task-specific local worker execution grant API", () => {
       grantId: "60000000-0000-4000-8000-000000000006",
       taskDigest: "a".repeat(64),
       expiresAt: 1_900_000_000_000,
+      snapshotId, snapshotSha256: "b".repeat(64), workspaceRevision: 12,
     });
     mocks.withAuthenticatedTenantTransaction.mockImplementation(
       async (_scope: unknown, work: (client: unknown, membership: unknown) => Promise<unknown>) =>
@@ -56,14 +58,14 @@ describe("task-specific local worker execution grant API", () => {
   });
 
   it("records explicit owner approval for one task and fixed capability", async () => {
-    const response = await POST(request({ taskId }), params);
+    const response = await POST(request({ taskId, snapshotId }), params);
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({
       grantId: "60000000-0000-4000-8000-000000000006",
       capability: "node_builtin_tests",
     });
     expect(mocks.grantLocalWorkerTaskExecution).toHaveBeenCalledWith(expect.anything(), {
-      tenantId, workspaceId, taskId, actorSubject: userSubject,
+      tenantId, workspaceId, taskId, snapshotId, actorSubject: userSubject,
     });
   });
 
@@ -75,13 +77,13 @@ describe("task-specific local worker execution grant API", () => {
   });
 
   it("rejects extra fields and arbitrary capability requests", async () => {
-    const response = await POST(request({ taskId, capability: "shell" }), params);
+    const response = await POST(request({ taskId, snapshotId, capability: "shell" }), params);
     expect(response.status).toBe(400);
     expect(mocks.grantLocalWorkerTaskExecution).not.toHaveBeenCalled();
   });
 
   it("rejects cross-origin requests without native bearer proof", async () => {
-    const response = await POST(request({ taskId }, { origin: "https://attacker.example" }), params);
+    const response = await POST(request({ taskId, snapshotId }, { origin: "https://attacker.example" }), params);
     expect(response.status).toBe(403);
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
   });
