@@ -23,6 +23,7 @@ const mock = vi.hoisted(() => {
     work: (dbClient: typeof client, access: { status: string; role: string }) => Promise<unknown>,
   ) => work(client, { status: "active", role: "member" }));
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
+  const claimOperation = vi.fn(async () => ({ status: "claimed" as const, operationId: "operation-self-repair", fencingToken: "fence-self-repair" }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
     revision: 5, stable: true, leaseValid: null, repositoryCommit: null, repository: "acme/engineering-director",
@@ -32,7 +33,7 @@ const mock = vi.hoisted(() => {
     tenantId, workspaceId, userSubject, sessionDbId, caller, buildGrantState,
     query, client, withAuthenticatedWorkspaceTransaction, findRegisteredAgentSession,
     getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
-    requireWorkspaceCaller,
+    claimOperation, requireWorkspaceCaller,
   };
 });
 
