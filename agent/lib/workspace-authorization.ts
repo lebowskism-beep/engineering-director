@@ -82,3 +82,15 @@ export function bindCreatedWorkspaceBuildGrant(
     resourceScope: `workspace:${workspaceId}`,
   }));
 }
+
+/**
+ * Revoke the active task grant after the requested artifact has been verified.
+ * This function can only remove authority; it cannot create or widen a grant.
+ */
+export function completeBuildAuthorization(): { status: "revoked" | "no_active_build"; taskId?: string } {
+  const grant = activeBuildGrant.get();
+  activeBuildGrant.update(() => null);
+  return grant
+    ? { status: "revoked", taskId: grant.taskId }
+    : { status: "no_active_build" };
+}
