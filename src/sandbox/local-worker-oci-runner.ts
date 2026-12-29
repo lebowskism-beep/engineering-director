@@ -239,10 +239,7 @@ export async function runLocalWorkerNodeTests(
 
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, reject) => {
       child?.once("error", reject);
-      child?.once("close", (code, signal) => {
-        containerMayExist = false;
-        resolveExit({ code, signal });
-      });
+      child?.once("close", (code, signal) => resolveExit({ code, signal }));
     });
     const durationMs = Math.min(MAX_RUNTIME_MS, Math.max(0, Math.floor(performance.now() - startedAt)));
     const out = Buffer.concat(stdout).toString("utf8");
