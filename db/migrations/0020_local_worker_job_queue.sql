@@ -231,7 +231,9 @@ DECLARE
   worker_active boolean;
 BEGIN
   IF NEW.status = 'leased' THEN
-    IF TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'leased' THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.lease_started_at := now();
+    ELSIF OLD.status IS DISTINCT FROM 'leased' THEN
       NEW.lease_started_at := now();
     ELSE
       NEW.lease_started_at := OLD.lease_started_at;
