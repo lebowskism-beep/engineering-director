@@ -12,6 +12,9 @@ function clientWith(responses: Array<{ rows?: unknown[]; rowCount?: number | nul
   const query = vi.fn(async (_sql: string, _values?: unknown[]) => {
     const next = queue.shift();
     if (!next) throw new Error("Unexpected query.");
+    if (_sql.includes("INSERT INTO app.local_worker_jobs")) {
+      return { rows: [{ jobId: String(_values?.[0]), status: "queued" }], rowCount: 1 };
+    }
     return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
   });
   return { client: { query, release: vi.fn() } as unknown as DatabaseTransactionClient, query };
