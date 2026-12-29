@@ -71,7 +71,7 @@ describe("task-specific local worker execution grant API", () => {
 
   it("rejects members and viewers", async () => {
     mocks.membership.role = "member";
-    const response = await POST(request({ taskId }), params);
+    const response = await POST(request({ taskId, snapshotId }), params);
     expect(response.status).toBe(403);
     expect(mocks.grantLocalWorkerTaskExecution).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe("task-specific local worker execution grant API", () => {
   });
 
   it("accepts the native bearer path", async () => {
-    const response = await POST(request({ taskId }, {
+    const response = await POST(request({ taskId, snapshotId }, {
       origin: "https://attacker.example", authorization: "Bearer native-session-token",
     }), params);
     expect(response.status).toBe(201);
