@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { defineTool } from "eve/tools";
+import { assertMeteredExecutionAllowed } from "../../src/security/spend-policy.js";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import {
@@ -57,6 +58,7 @@ function approvedPaths(repository: string): string[] {
 }
 
 function assertFeatureGates(): void {
+  assertMeteredExecutionAllowed("OpenCode/Qwen inference and Vercel Sandbox");
   if (process.env.VERCEL !== "1") {
     throw new Error("OpenCode with Qwen is available only in the configured hosted runtime.");
   }
