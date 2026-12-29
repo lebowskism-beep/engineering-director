@@ -3,6 +3,7 @@ import {
   createWorkspaceSnapshotIntent,
   markWorkspaceSnapshotNeedsReconciliation,
   getLatestCommittedWorkspaceSnapshot,
+  getCommittedWorkspaceSnapshotById,
   WorkspaceSnapshotError,
   type WorkspaceSnapshotRecord,
 } from "../db/workspace-snapshots.js";
@@ -293,4 +294,75 @@ export async function loadLatestWorkspaceSnapshotForRestore(
     throw new Error("The workspace checkpoint manifest does not match its committed Postgres metadata.");
   }
   return { ...metadata, decoded };
+}
+
+
+export interface LoadedCommittedWorkspaceSnapshotForWorker {
+  snapshot: WorkspaceSnapshotRecord;
+  repository: string;
+  currentWorkspaceRevision: number;
+  archive: Buffer;
+  decoded: DecodedWorkspaceSnapshot;
+}
+
+/**
+ * Loads one exact committed snapshot for a paired worker. It never resolves
+ * through the workspace's mutable latest-checkpoint pointer.
+ */
+export async function loadCommittedWorkspaceSnapshotForWorker(
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    snapshotId: string;
+    userSubject: string;
+    signal?: AbortSignal;
+  },
+  dependencies?: WorkspaceSnapshotServiceDependencies,
+): Promise<LoadedCommittedWorkspaceSnapshotForWorker> {
+  if (input.signal?.aborted) {
+    throw new Error("Worker snapshot retrieval was cancelled.");
+  }
+  const activeDependencies = dependencies ?? createDefaultDependencies();
+  const metadata = await activeDependencies.withTransaction(
+    { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
+    (client) => getCommittedWorkspaceSnapshotById(client, {
+      tenantId: input.tenantId,
+      workspaceId: input.workspaceId,
+      snapshotId: input.snapshotId,
+      userSubject: input.userSubject,
+    }),
+  );
+
+  if (metadata.snapshot.byteCount > 20_000_000 || metadata.snapshot.fileCount > 400) {
+    throw new Error("The committed snapshot exceeds the local worker transfer budget.");
+  }
+  const stored = await activeDependencies.storage.getArchive(
+    metadata.snapshot.objectKey,
+    input.signal,
+  );
+  if (
+    !stored ||
+    stored.contentLength !== metadata.snapshot.byteCount ||
+    stored.body.byteLength !== metadata.snapshot.byteCount
+  ) {
+    throw new Error("The exact committed worker snapshot is missing or has an invalid size.");
+  }
+  const decoded = decodeWorkspaceSnapshotArchive({
+    body: stored.body,
+    expectedArchiveSha256: metadata.snapshot.archiveSha256,
+    expectedManifestSha256: metadata.snapshot.manifestSha256,
+    expectedRepository: metadata.repository,
+  });
+  if (
+    decoded.manifest.workspaceRevision !== metadata.snapshot.workspaceRevision ||
+    decoded.manifest.sourceCommit !== metadata.snapshot.sourceCommit ||
+    decoded.files.length !== metadata.snapshot.fileCount
+  ) {
+    throw new Error("The exact worker snapshot does not match its committed metadata.");
+  }
+  return {
+    ...metadata,
+    archive: stored.body,
+    decoded,
+  };
 }
