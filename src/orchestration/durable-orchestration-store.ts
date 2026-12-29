@@ -344,6 +344,9 @@ export function createDurableOrchestrationStore(
           typeof row.requestKey !== "string" ||
           typeof row.planVersion !== "string" ||
           typeof row.status !== "string" ||
+          !Number.isInteger(row.maxConcurrency) || (row.maxConcurrency as number) < 1 ||
+          (row.maxConcurrency as number) > 32 ||
+          row.acceptanceCriteria.some((criterion) => typeof criterion !== "string") ||
           !row.taskCounts || typeof row.taskCounts !== "object" || Array.isArray(row.taskCounts) ||
           typeof row.createdAt !== "string" || typeof row.updatedAt !== "string"
         ) {
