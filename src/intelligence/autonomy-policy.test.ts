@@ -60,7 +60,7 @@ describe("autonomy authorization policy", () => {
   });
 
   it("keeps spending, credentials, merges, and deletion independently gated", () => {
-    for (const action of ["spend_money", "change_credentials", "merge_pull_request", "delete_data"] as const) {
+    for (const action of ["spend_money", "change_credentials", "merge_pull_request", "delete_data", "persist_project_plan"] as const) {
       expect(evaluateAutonomyAuthorization({
         action, resourceScope: "workspace-abc", taskId: "task-website-17", now: 1_000,
       }, { ...grant, actions: [action] })).toMatchObject({
