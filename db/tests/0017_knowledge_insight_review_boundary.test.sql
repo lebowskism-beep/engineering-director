@@ -226,6 +226,8 @@ END;
 $assert_valid_review$;
 
 DO $reject_post_validation_mutation$
+DECLARE
+  affected_rows integer;
 BEGIN
   BEGIN
     UPDATE app.knowledge_insights
@@ -236,17 +238,13 @@ BEGIN
     NULL;
   END;
 
-  DECLARE
-    affected_rows integer;
-  BEGIN
-    UPDATE app.knowledge_insights
-    SET validation = 'proposed'
-    WHERE id = 'd4000000-0000-4000-8000-000000000004';
-    GET DIAGNOSTICS affected_rows = ROW_COUNT;
-    IF affected_rows <> 0 THEN
-      RAISE EXCEPTION 'A validated Academy insight could be reopened';
-    END IF;
-  END;
+  UPDATE app.knowledge_insights
+  SET validation = 'proposed'
+  WHERE id = 'd4000000-0000-4000-8000-000000000004';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN
+    RAISE EXCEPTION 'A validated Academy insight could be reopened';
+  END IF;
 
   BEGIN
     DELETE FROM app.knowledge_insights
