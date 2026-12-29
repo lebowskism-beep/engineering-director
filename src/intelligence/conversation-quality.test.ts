@@ -63,6 +63,13 @@ describe("conversation-quality memory evaluation", () => {
     expect(results[0]?.record.id).toBe("correction");
   });
 
+  it("does not match unrelated records on common conjunctions", () => {
+    const results = rankProjectMemory([
+      memory("billing", "Provider billing and quota reconciliation."),
+    ], "Apprentice conversational memory and multi-turn continuity.");
+    expect(results).toEqual([]);
+  });
+
   it("does not retrieve unrelated memories merely because they are recent", () => {
     const results = rankProjectMemory([
       memory("unrelated", "The mobile navigation uses a compact responsive drawer."),
