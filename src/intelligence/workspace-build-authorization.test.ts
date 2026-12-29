@@ -52,26 +52,27 @@ describe("workspace build authorization", () => {
     expect(result.grant).toMatchObject({
       resourceScope: "workspace:workspace-1",
       actions: ["create_workspace_files", "modify_workspace_files"],
-      expiresAt: 10_000 + 24 * 60 * 60 * 1_000,
+      expiresAt: 10_000 + 2 * 60 * 60 * 1_000,
     });
   });
 
   it("allows a narrow continuation only while the matching task grant remains active", () => {
-    expect(resolve("Keep going", { existingGrant }).allowed).toBe(true);
-    expect(resolve("Continue building", { existingGrant }).allowed).toBe(true);
-    expect(resolve("Keep going").allowed).toBe(false);
+    expect(resolve("Keep going", { existingGrant, userMessageHistory: [existingGrant.requestSummary, "Keep going"] }).allowed).toBe(true);
+    expect(resolve("Continue building", { existingGrant, userMessageHistory: [existingGrant.requestSummary, "Continue building"] }).allowed).toBe(true);
+    expect(resolve("Keep going", { userMessageHistory: ["Keep going"] }).allowed).toBe(false);
   });
 
   it("does not reuse a grant for another workspace", () => {
     const result = resolve("Keep going", {
       existingGrant: { ...existingGrant, resourceScope: "workspace:other" },
+      userMessageHistory: [existingGrant.requestSummary, "Keep going"],
     });
     expect(result.allowed).toBe(false);
     expect(result.grant).toBeNull();
   });
 
   it("does not reuse a grant from a different authenticated actor", () => {
-    const result = resolve("Keep going", { existingGrant, actorId: "tenant-1:user-2" });
+    const result = resolve("Keep going", { existingGrant, actorId: "tenant-1:user-2", userMessageHistory: [existingGrant.requestSummary, "Keep going"] });
     expect(result.allowed).toBe(false);
     expect(result.grant).toBeNull();
   });
@@ -79,9 +80,32 @@ describe("workspace build authorization", () => {
   it("does not reuse an expired grant", () => {
     const result = resolve("Keep going", {
       existingGrant: { ...existingGrant, expiresAt: 10_000 },
+      userMessageHistory: [existingGrant.requestSummary, "Keep going"],
     });
     expect(result.allowed).toBe(false);
     expect(result.grant).toBeNull();
+  });
+
+
+  it("does not resume a task after an intervening conversational user turn", () => {
+    const result = resolve("Keep going", {
+      existingGrant,
+      userMessageHistory: [
+        existingGrant.requestSummary,
+        "What do you think about the design?",
+        "Keep going",
+      ],
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.grant).toBeNull();
+  });
+
+  it("fails closed when the original task request is no longer in conversation history", () => {
+    const result = resolve("Keep going", {
+      existingGrant,
+      userMessageHistory: ["Keep going"],
+    });
+    expect(result.allowed).toBe(false);
   });
 
   it("creates a new task identity for a new explicit build request", () => {
