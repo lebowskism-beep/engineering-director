@@ -63,6 +63,24 @@ describe("trusted self-repair authorization", () => {
     })).toThrow(/concrete current user report/);
   });
 
+  it("binds a repair grant to exactly one target file", () => {
+    const input = {
+      sessionId: "session-1",
+      messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      actorId: "tenant-1:user-1",
+      resourceScope: "workspace:workspace-1",
+      action: "modify_workspace_files" as const,
+      targetPath: "src/chat/history.ts",
+    };
+    const grant = requireSelfRepairAuthorization(input);
+    expect(grant.targetPath).toBe("src/chat/history.ts");
+    expect(() => requireSelfRepairAuthorization({
+      ...input,
+      targetPath: "src/chat/sidebar.ts",
+    })).toThrow(/bound to a different actor, session, or workspace/);
+    expect(state.value).toMatchObject({ targetPath: "src/chat/history.ts" });
+  });
+
   it("does not refresh an expired grant for the same reported defect", () => {
     const input = {
       sessionId: "session-1",
