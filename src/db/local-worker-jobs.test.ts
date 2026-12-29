@@ -144,7 +144,7 @@ describe("local worker job lease renewal", () => {
 
   it("rejects malformed fencing identity before database access", async () => {
     const { client, query } = clientWith([]);
-    await expect(renewLocalWorkerJobLease(client, { ...identity, fencingToken: 0 }))
+    await expect(renewLocalWorkerJobLease(client, { ...identity, fencingToken: "0" }))
       .rejects.toThrow("identity is invalid");
     expect(query).not.toHaveBeenCalled();
   });
