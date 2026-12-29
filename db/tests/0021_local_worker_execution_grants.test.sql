@@ -27,6 +27,26 @@ BEGIN
     task_id, tenant_id, workspace_id, orchestration_id, 'test-engineer',
     'Run bounded tests', '[]'::jsonb, 'queued', 'grant-test-task', '{}'::jsonb
   );
+  INSERT INTO app.operations (
+    id, tenant_id, workspace_id, initiated_by_subject, operation_key,
+    payload_hash, kind, status, started_at, completed_at
+  ) VALUES (
+    '99000000-0000-4000-8000-000000000009', tenant_id, workspace_id, actor,
+    'execution-grant-snapshot', repeat('6', 64), 'workspace_snapshot',
+    'succeeded', now(), now()
+  );
+  INSERT INTO app.workspace_snapshots (
+    id, tenant_id, workspace_id, operation_id, created_by_subject,
+    workspace_revision, source_commit, bucket_name, object_key,
+    archive_sha256, manifest_sha256, byte_count, file_count,
+    status, committed_at
+  ) VALUES (
+    'aa000000-0000-4000-8000-00000000000a', tenant_id, workspace_id,
+    '99000000-0000-4000-8000-000000000009', actor, 0, NULL,
+    'test-bucket', 'execution-grant-test.snapshot', repeat('2', 64),
+    repeat('3', 64), 128, 1, 'committed', now()
+  );
+
   INSERT INTO app.local_worker_execution_grants (
     id, tenant_id, workspace_id, orchestration_id, task_id, capability,
     task_digest, granted_by_subject, expires_at
@@ -58,10 +78,34 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
+  BEGIN
+    INSERT INTO app.local_worker_jobs (
+      id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+      capability, task_digest, workspace_revision, snapshot_sha256,
+      snapshot_bytes, snapshot_files, max_runtime_ms
+    ) VALUES (
+      '66000000-0000-4000-8000-000000000006', tenant_id, workspace_id,
+      orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+      'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+    );
+    RAISE EXCEPTION 'worker job without execution grant unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
   UPDATE app.local_worker_execution_grants SET consumed_at = now() WHERE id = grant_id;
   IF (SELECT consumed_at IS NULL FROM app.local_worker_execution_grants WHERE id = grant_id) THEN
     RAISE EXCEPTION 'execution grant consumption was not recorded';
   END IF;
+
+  INSERT INTO app.local_worker_jobs (
+    id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+    execution_grant_id, capability, task_digest, workspace_revision,
+    snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
+  ) VALUES (
+    '66000000-0000-4000-8000-000000000007', tenant_id, workspace_id,
+    orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+    grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+  );
 
   BEGIN
     UPDATE app.local_worker_execution_grants SET revoked_at = now() WHERE id = grant_id;
