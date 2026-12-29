@@ -88,19 +88,18 @@ describe("execution provider boundary", () => {
   });
 
 
-  it("keeps the Hobby allowance separate from the metered project-execution switch", () => {
+  it("keeps hosted Hobby sandbox execution disabled even when the legacy flag is set", () => {
     vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "1");
-    expect(isVercelHobbySandboxEnabled()).toBe(true);
-    expect(getHobbyExecutionProvider().id).toBe("vercel-sandbox");
-    vi.stubEnv("VERCEL", "");
     expect(isVercelHobbySandboxEnabled()).toBe(false);
-    expect(() => getHobbyExecutionProvider()).toThrow(/Hobby sandbox allowance/);
+    expect(() => getHobbyExecutionProvider()).toThrow(/paired local-worker runtime/);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("does not enable the Hobby runner without its explicit environment gate", () => {
+  it("does not enable hosted Bob execution when the legacy flag is absent", () => {
     vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "");
     expect(isVercelHobbySandboxEnabled()).toBe(false);
-    expect(() => getHobbyExecutionProvider()).toThrow(/Hobby sandbox allowance/);
+    expect(() => getHobbyExecutionProvider()).toThrow(/zero-spend policy/);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("fails closed for an uninstalled provider instead of silently falling back", () => {
