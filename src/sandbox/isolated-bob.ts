@@ -403,7 +403,7 @@ export async function runBobModelInIsolatedSandbox(
       timeoutMs: 5_000,
       signal,
     });
-    const sizes = (await sizeCheck.stdout()).trim().split(/\\r?\\n/).map((value) => Number(value));
+    const sizes = (await sizeCheck.stdout()).trim().split(/\r?\n/).map((value) => Number(value));
     if (sizeCheck.exitCode !== 0 || sizes.length !== 2 ||
         sizes.some((value) => !Number.isSafeInteger(value) || value < 1) ||
         sizes[0] + sizes[1] > MAX_BOB_ARTIFACT_BYTES) {
