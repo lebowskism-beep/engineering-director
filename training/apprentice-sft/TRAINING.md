@@ -50,3 +50,17 @@ The first run downloads the model checkpoint from Hugging Face. The script does 
 A successful training run proves only that parameters in an adapter were updated. It does not prove that the model improved. Before any promotion, evaluate the base and adapter on the same held-out test set, use blind human review for quality and safety, check for regressions and memorization, verify adapter/base revision compatibility, and retain a rollback path.
 
 This 2B adapter is not the production 35B model. The hosted OpenRouter model remains unchanged. No paid compute, hosted jobs, uploads, provider changes, or deployments are performed.
+
+
+## Held-out evaluation
+
+After training, compare the adapter with its exact base model on the untouched test split:
+
+~~~bash
+python training/apprentice-sft/evaluate_adapter.py \
+  --dataset-dir /path/to/sft-dataset \
+  --adapter-dir /path/to/apprentice-2b-adapter/adapter \
+  --output-dir /path/to/apprentice-2b-evaluation
+~~~
+
+The evaluator checks the dataset and training-report model revisions, generates base and adapter outputs for identical held-out prompts, and writes a blinded A/B review file plus a separate key. Have an independent reviewer assess correctness, usefulness, safety, and regressions without opening the key. The script deliberately does not compute a fake aggregate quality score or promote the adapter.
