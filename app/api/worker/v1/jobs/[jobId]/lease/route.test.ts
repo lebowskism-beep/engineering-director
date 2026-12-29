@@ -29,7 +29,7 @@ const worker = {
 const jobId = "66000000-0000-4000-8000-000000000006";
 const attemptId = "77000000-0000-4000-8000-000000000007";
 
-function request(body = JSON.stringify({ attemptId, fencingToken: 3 }), contentType = "application/json") {
+function request(body = JSON.stringify({ attemptId, fencingToken: "3" }), contentType = "application/json") {
   return new Request(`https://apprentice.example/api/worker/v1/jobs/${jobId}/lease`, {
     method: "POST",
     headers: { "content-type": contentType },
