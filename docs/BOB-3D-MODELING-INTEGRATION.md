@@ -27,18 +27,21 @@ A user should be able to ask Apprentice to create or revise a 3D object in natur
 6. Export the requested format and provide the actual artifact path and measured file size. For GLB, optionally hand off to Blender/Unity/three.js; for printing, require watertight parts and correct units.
 7. Keep source script, output files, diagnostics and revision provenance together so a user can revise the model later.
 
-## Tool contract when a Bob runtime is available
+## Current Apprentice tool contract
 
-Expose narrowly scoped Apprentice tools corresponding to Bob's MCP interface:
-- `bob_spec(topic?)`: retrieve only the needed syntax reference.
-- `bob_eval(script | workspace-relative path + unique edits, output format, scene/merge flags)`: build and validate a model.
-- `bob_render(script | workspace-relative path, preview/final settings)`: render PNG or supported animation.
-- `bob_inspect(workspace-relative mesh path)`: inspect an existing STL/OBJ.
-- `bob_live_preview` is optional and should be enabled only when the host can safely manage and terminate a long-lived local preview process.
+Implemented in the current branch:
+- `bob_spec(topic?)`: retrieve Bob's exact syntax reference for one or more topics.
+- `bob_model(script, requireWatertight?)`: write the script into a fresh isolated runner, evaluate and export a GLB, render a 400x300 preview, parse Bob's diagnostics, validate output structure, and return the editable `.pipe`, GLB and PNG as Eve attachments.
 
-All file paths must be normalized and confined to the active tenant workspace's dedicated modeling directory. Reject traversal, absolute paths, symlinks escaping the root, control characters, oversized scripts, unsupported extensions and output paths outside that directory. Bound stdout/stderr, render dimensions, samples, frames, wall time, CPU/memory and output bytes. Treat Bob output and imported assets as untrusted data. Do not expose arbitrary shell, environment variables, network access, or general-purpose subprocess arguments through these tools.
+The model tool combines evaluation and preview into one sandbox session to avoid a second VM creation. It does not expose Bob's generic shell or MCP stdio process to the model.
 
-For every invocation, record the workspace/session identity from verified runtime context, Bob binary version and SHA-256, upstream source/release reference, script digest, input asset digests, tool arguments, exit status, diagnostics, output digests and byte sizes. Use idempotent operation IDs and the workspace writer lease for file-producing calls. Do not overwrite user artifacts without explicit approval; prefer versioned output names.
+Not implemented yet:
+- standalone inspection of user-supplied STL/OBJ/GLB assets;
+- high-resolution/final rendering controls, animation/video export, FBX, GPU rendering;
+- long-lived live preview or persistent project asset storage inside the selected Git workspace;
+- automatic model-edit/revision history beyond the attached source script and returned artifacts.
+
+Add those as separate bounded tools only when a concrete workflow requires them. Do not claim them as available today.
 
 ## Runtime and security gate
 
