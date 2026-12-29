@@ -24,9 +24,15 @@ function textFromContent(value: unknown): string {
     .join("\n");
 }
 
+const SELF_REPAIR_ALLOWED_ROOTS = new Set([
+  "agent", "app", "docs", "public", "scripts", "src", "tests", "__tests__",
+]);
+
 const SELF_REPAIR_BLOCKED_SEGMENTS = new Set([
-  ".github", ".vercel", "migrations", "migration", "drizzle", "infra",
-  "infrastructure", "terraform", "k8s", "deploy", "deployment",
+  ".git", ".ssh", ".aws", ".azure", ".config", ".github", ".vercel",
+  "credentials", "secrets", "certificates", "private", "migrations",
+  "migration", "drizzle", "infra", "infrastructure", "terraform",
+  "k8s", "deploy", "deployment",
 ]);
 
 const SELF_REPAIR_BLOCKED_FILES = new Set([
@@ -43,6 +49,7 @@ function isAllowedRepairPath(path: string): boolean {
   }
   const segments = path.toLowerCase().split("/");
   const base = segments.at(-1) ?? "";
+  if (!SELF_REPAIR_ALLOWED_ROOTS.has(segments[0] ?? "")) return false;
   if (segments.some((segment) => SELF_REPAIR_BLOCKED_SEGMENTS.has(segment))) return false;
   if (SELF_REPAIR_BLOCKED_FILES.has(base)) return false;
   if (
