@@ -63,7 +63,7 @@ img { display: block; max-width: 100%; }
 .auth-tabs button.active { background: #fff; box-shadow: 0 1px 4px rgba(43, 59, 45, .09); color: var(--ink); }
 .stack-form, .oauth-form { display: grid; gap: 16px; }
 label { color: var(--ink-soft); display: grid; font-size: 12px; font-weight: 620; gap: 8px; }
-input, select, textarea, .oauth-form input { background: #fff; border: 1px solid var(--line-strong); border-radius: 11px; color: var(--ink); min-width: 0; outline: none; padding: 12px 14px; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; width: 100%; }
+input, select, textarea, .oauth-form input { scroll-margin-block: 24px; background: #fff; border: 1px solid var(--line-strong); border-radius: 11px; color: var(--ink); min-width: 0; outline: none; padding: 12px 14px; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; width: 100%; }
 input:focus, select:focus, textarea:focus, .oauth-form input:focus { border-color: #5C9B91; box-shadow: 0 0 0 3px rgba(111, 137, 111, .12); }
 input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .primary-button { align-items: center; background: var(--sage-deep); border: 1px solid var(--sage-deep); border-radius: 11px; color: #fff; display: inline-flex; font-size: 13px; font-weight: 650; justify-content: center; min-height: 42px; padding: 10px 16px; transition: background .16s ease, border-color .16s ease, transform .16s ease, box-shadow .16s ease; }
@@ -221,7 +221,7 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .approval-card { background: #f4f7f1; border: 1px solid #dce7d7; border-radius: 12px; padding: 15px; }
 .approval-card p:not(.eyebrow) { color: #425647; font-size: 12px; line-height: 1.65; }
 .composer { background: #fbfcf9; border-top: 1px solid #E7EFEB; padding: 15px 17px 17px; }
-.composer textarea { background: #fff; border: 1px solid #D6E5DF; border-radius: 13px; font-size: 14px; line-height: 1.65; min-height: 94px; padding: 14px 15px; resize: vertical; }
+.composer textarea { scroll-margin-block: 24px; background: #fff; border: 1px solid #D6E5DF; border-radius: 13px; font-size: 14px; line-height: 1.65; min-height: 94px; padding: 14px 15px; resize: vertical; }
 .composer textarea:focus { border-color: #5C9B91; box-shadow: 0 0 0 3px rgba(52, 125, 120, .14); }
 .composer-footer { align-items: center; display: flex; gap: 12px; justify-content: space-between; padding-top: 11px; }
 .composer-footer .muted { color: #8a968b; font-size: 10px; }
@@ -325,4 +325,11 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* Keep focused controls reachable when mobile browser chrome or the virtual keyboard reduces the viewport. */
+@media (max-width: 760px) {
+  .auth-shell, .oauth-page { align-items: safe center; min-height: 100dvh; }
+  .auth-card, .oauth-card { margin-block: 12px; }
+  .composer { scroll-margin-block-end: 24px; }
 }
