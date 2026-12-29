@@ -39,15 +39,15 @@ function latestUserMessage(messages: readonly unknown[]): string {
  * Enforce build consent at the shared workspace mutation boundary. The grant
  * is held in Eve's per-session state, never supplied by model tool arguments.
  */
-export function requireWorkspaceBuildAuthorization(
+export function requireBuildAuthorization(
   ctx: {
     session: { id: string };
     messages: readonly unknown[];
   },
-  workspaceId: string,
+  resourceScope: string,
   action: AutonomyAction,
 ): void {
-  const scope = `workspace:${workspaceId}`;
+  const scope = resourceScope;
   const result = resolveWorkspaceBuildAuthorization({
     message: latestUserMessage(ctx.messages),
     sessionId: ctx.session.id,
@@ -65,4 +65,18 @@ export function requireWorkspaceBuildAuthorization(
       "Discussing an idea, asking how something works, or mentioning software does not authorize file changes.",
     );
   }
+}
+
+
+/** Rebind a repository-scoped creation grant to the workspace it created. */
+export function bindCreatedWorkspaceBuildGrant(
+  repository: string,
+  workspaceId: string,
+): void {
+  const grant = activeBuildGrant.get();
+  if (!grant || grant.resourceScope !== `repository:${repository}` || grant.expiresAt <= Date.now()) return;
+  activeBuildGrant.update(() => ({
+    ...grant,
+    resourceScope: `workspace:${workspaceId}`,
+  }));
 }
