@@ -351,6 +351,20 @@ BEGIN
          AND result.job_id = NEW.id
          AND result.fencing_token = NEW.fencing_token
          AND result.status = NEW.status
+     )
+     OR (
+       TG_OP = 'UPDATE'
+       AND OLD.status = 'leased'
+       AND NEW.status = 'cancelled'
+       AND NOT EXISTS (
+         SELECT 1 FROM app.local_worker_job_attempts AS attempt
+         WHERE attempt.tenant_id = NEW.tenant_id
+           AND attempt.workspace_id = NEW.workspace_id
+           AND attempt.job_id = NEW.id
+           AND attempt.worker_id = OLD.lease_worker_id
+           AND attempt.fencing_token = OLD.fencing_token
+           AND attempt.status = 'cancelled'
+       )
      ) THEN
     RAISE EXCEPTION 'terminal worker job state requires a matching immutable result'
       USING ERRCODE = '23514';
