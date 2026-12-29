@@ -116,6 +116,8 @@ describe("paired local worker HTTP client", () => {
         "X-Apprentice-Snapshot-SHA256": digest,
         "X-Apprentice-Snapshot-Id": job.snapshotId,
         "X-Apprentice-Snapshot-Revision": String(job.workspaceRevision),
+        "X-Apprentice-Snapshot-Manifest-SHA256": "d".repeat(64),
+        "X-Apprentice-Snapshot-Repository": "owner/repository",
       },
     })) as typeof fetch;
     const { client } = setup(fetchImplementation);
