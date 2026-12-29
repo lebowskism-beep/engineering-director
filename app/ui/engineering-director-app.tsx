@@ -115,7 +115,7 @@ function AuthScreen() {
         <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
         <p className="eyebrow">APPRENTICE</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
-        <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
+        <p className="muted">A thoughtful AI workspace for questions, ideas, and real project work.</p>
         <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
@@ -453,7 +453,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <div>
             <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
             <h1>What are we building?</h1>
-            <p className="muted">Connect a repository, choose a workspace, and give your engineering agent a task.</p>
+            <p className="muted">Bring a question, connect a project, or ask Apprentice to help you move work forward.</p>
           </div>
           <div className="heading-actions">
             {tenants.length > 1 && (
@@ -1143,7 +1143,7 @@ function AgentConversation({
 export function EngineeringDirectorApp() {
   const session = authClient.useSession();
   if (session.isPending) {
-    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
+    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
   }
   if (!session.data?.user) return <AuthScreen />;
   return <WorkspaceDashboard email={session.data.user.email} />;
