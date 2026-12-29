@@ -6,6 +6,7 @@ import { rankProjectMemory } from "../../src/intelligence/project-memory-search.
 import {
   formatWorkspaceMemoryContext,
   resolveConversationContext,
+  selectWorkspaceMemoryContextRecords,
   resolveWorkspaceMemoryCaller,
   type WorkspaceMemoryContextRecord,
 } from "../../src/intelligence/workspace-memory-context.js";
@@ -53,7 +54,8 @@ export default defineDynamic(async (ctx) => {
       },
     );
 
-    const content = formatWorkspaceMemoryContext(memories, conversation);
+    const boundedMemories = selectWorkspaceMemoryContextRecords(memories, { maxRecords: 6, maxCharacters: 8_000, maxRecordCharacters: 1_200 });
+    const content = formatWorkspaceMemoryContext(boundedMemories, conversation);
     return content ? defineInstructions({ content, role: "system" }) : null;
   } catch {
     // Memory is an optional aid. A retrieval outage must not block conversation.
