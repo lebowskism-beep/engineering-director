@@ -107,6 +107,29 @@ BEGIN
       AND grant_row.consumed_at IS NOT NULL
       AND grant_row.revoked_at IS NULL
       AND grant_row.expires_at > grant_row.consumed_at
+      AND grant_row.expires_at > clock_timestamp()
+      AND EXISTS (
+        SELECT 1 FROM app.agent_tasks AS task
+        WHERE task.tenant_id = grant_row.tenant_id
+          AND task.workspace_id = grant_row.workspace_id
+          AND task.orchestration_id = grant_row.orchestration_id
+          AND task.id = grant_row.task_id
+          AND task.status IN ('queued', 'ready')
+      )
+      AND EXISTS (
+        SELECT 1
+        FROM app.workspace_snapshots AS snapshot
+        INNER JOIN app.workspaces AS workspace
+          ON workspace.tenant_id = snapshot.tenant_id
+         AND workspace.id = snapshot.workspace_id
+        WHERE snapshot.tenant_id = grant_row.tenant_id
+          AND snapshot.workspace_id = grant_row.workspace_id
+          AND snapshot.id = grant_row.snapshot_id
+          AND snapshot.status = 'committed'
+          AND snapshot.archive_sha256 = grant_row.snapshot_sha256
+          AND snapshot.workspace_revision = grant_row.workspace_revision
+          AND workspace.revision = grant_row.workspace_revision
+      )
   ) INTO grant_valid;
 
   IF NOT COALESCE(grant_valid, false) THEN
