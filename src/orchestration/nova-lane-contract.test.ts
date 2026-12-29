@@ -78,6 +78,7 @@ describe("Nova lane contract", () => {
   it("rejects paid billing policy and unknown assignment fields", () => {
     expect(NovaLaneAssignmentSchema.safeParse({ ...assignment(), billingPolicy: "paid-approved" }).success).toBe(false);
     expect(NovaLaneAssignmentSchema.safeParse({ ...assignment(), shellCommand: "rm -rf /" }).success).toBe(false);
+    expect(NovaLaneAssignmentSchema.safeParse({ ...assignment(), privacyClass: "sensitive" }).success).toBe(false);
   });
 
   it("rejects absolute and traversal paths", () => {
@@ -98,6 +99,7 @@ describe("Nova lane contract", () => {
     const a = assignment();
     expect(() => validateNovaLaneResult(a, result(a, { baseSnapshotSha256: "e".repeat(64) }))).toThrow(/immutable base snapshot/);
     expect(() => validateNovaLaneResult(a, result(a, { taskId: "30000000-0000-4000-8000-000000000009" }))).toThrow(/immutable base snapshot/);
+    expect(() => validateNovaLaneResult(assignment({ expiresAt: "2026-12-29T21:00:00.000Z" }), result(a))).toThrow(/assignment expired/);
   });
 
   it("rejects a patch with a false content digest", () => {
