@@ -90,8 +90,11 @@ async function loadBobBinary(
   expectedSha256: string,
   signal?: AbortSignal,
 ): Promise<Buffer> {
+  const downloadSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+    : AbortSignal.timeout(15_000);
   const response = await fetchImpl(BOB_BINARY_URL, {
-    signal: signal ?? AbortSignal.timeout(15_000),
+    signal: downloadSignal,
     redirect: "error",
   });
   if (!response.ok) {
@@ -188,10 +191,28 @@ function parseGlb(bytes: Buffer): { meshes: number; nodes: number } {
   if (typeof document !== "object" || document === null) {
     throw new Error("Bob's GLB document is invalid.");
   }
-  const gltf = document as { asset?: { version?: unknown }; meshes?: unknown[]; nodes?: unknown[] };
+  const gltf = document as {
+    asset?: { version?: unknown };
+    meshes?: unknown[];
+    nodes?: unknown[];
+    buffers?: Array<{ byteLength?: unknown }>;
+  };
   if (gltf.asset?.version !== "2.0" || !Array.isArray(gltf.meshes) || gltf.meshes.length === 0 ||
-      !Array.isArray(gltf.nodes) || gltf.nodes.length === 0) {
-    throw new Error("Bob's GLB is missing its glTF 2.0 asset, meshes, or nodes.");
+      !Array.isArray(gltf.nodes) || gltf.nodes.length === 0 ||
+      !Array.isArray(gltf.buffers) || gltf.buffers.length === 0) {
+    throw new Error("Bob's GLB is missing its glTF 2.0 asset, meshes, nodes, or binary buffer.");
+  }
+  const binaryOffset = 20 + jsonLength;
+  if (binaryOffset + 8 > bytes.length) {
+    throw new Error("Bob's GLB is missing its binary geometry chunk.");
+  }
+  const binaryLength = bytes.readUInt32LE(binaryOffset);
+  const binaryType = bytes.readUInt32LE(binaryOffset + 4);
+  if (binaryType !== 0x004e4942 || binaryLength < 1 ||
+      binaryOffset + 8 + binaryLength !== bytes.length ||
+      typeof gltf.buffers[0]?.byteLength !== "number" ||
+      gltf.buffers[0].byteLength > binaryLength) {
+    throw new Error("Bob's GLB binary geometry chunk is invalid.");
   }
   return { meshes: gltf.meshes.length, nodes: gltf.nodes.length };
 }
