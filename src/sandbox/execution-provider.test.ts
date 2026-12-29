@@ -23,6 +23,8 @@ vi.mock("@vercel/sandbox", () => ({
 
 import {
   getExecutionProvider,
+  getHobbyExecutionProvider,
+  isVercelHobbySandboxEnabled,
   isVercelExecutionProviderEnabled,
   vercelExecutionProvider,
 } from "./execution-provider.js";
@@ -83,6 +85,22 @@ describe("execution provider boundary", () => {
     expect(getExecutionProvider().id).toBe("vercel-sandbox");
     vi.stubEnv("VERCEL", "");
     expect(() => getExecutionProvider()).toThrow("only in the configured hosted runtime");
+  });
+
+
+  it("keeps the Hobby allowance separate from the metered project-execution switch", () => {
+    vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "1");
+    expect(isVercelHobbySandboxEnabled()).toBe(true);
+    expect(getHobbyExecutionProvider().id).toBe("vercel-sandbox");
+    vi.stubEnv("VERCEL", "");
+    expect(isVercelHobbySandboxEnabled()).toBe(false);
+    expect(() => getHobbyExecutionProvider()).toThrow(/Hobby sandbox allowance/);
+  });
+
+  it("does not enable the Hobby runner without its explicit environment gate", () => {
+    vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "");
+    expect(isVercelHobbySandboxEnabled()).toBe(false);
+    expect(() => getHobbyExecutionProvider()).toThrow(/Hobby sandbox allowance/);
   });
 
   it("fails closed for an uninstalled provider instead of silently falling back", () => {
