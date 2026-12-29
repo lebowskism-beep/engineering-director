@@ -77,6 +77,13 @@ describe("workspace worker lifecycle API", () => {
     const resumed = await PATCH(request("PATCH", JSON.stringify({ status: "active" })), params);
     expect(resumed.status).toBe(200);
     await expect(resumed.json()).resolves.toEqual({ workerId, status: "active" });
+    const auditEvents = mocks.query.mock.calls
+      .filter(([sql]) => String(sql).includes("INSERT INTO app.audit_events"));
+    expect(auditEvents).toHaveLength(2);
+    expect(auditEvents.map(([sql, values]) => [String(sql).includes("worker.paused"), values?.[3]])).toEqual([
+      [true, "worker.paused"],
+      [false, "worker.resumed"],
+    ]);
   });
 
   it("irreversibly revokes a worker and makes repeated revocation idempotent", async () => {
@@ -86,6 +93,9 @@ describe("workspace worker lifecycle API", () => {
     const repeated = await DELETE(request("DELETE"), params);
     expect(repeated.status).toBe(200);
     await expect(repeated.json()).resolves.toEqual({ workerId, status: "revoked" });
+    expect(mocks.query.mock.calls.filter(([sql]) =>
+      String(sql).includes("INSERT INTO app.audit_events"),
+    )).toHaveLength(1);
   });
 
   it("does not allow a revoked worker to be reactivated", async () => {
