@@ -57,7 +57,7 @@ describe("signed worker lease renewal endpoint", () => {
       leaseExpiresAt: 1_800_000_015_000,
     });
     expect(mocks.authenticateSignedLocalWorkerRequest.mock.calls[0]?.[1]).toEqual(
-      Buffer.from(JSON.stringify({ attemptId, fencingToken: 3 }), "utf8"),
+      Buffer.from(JSON.stringify({ attemptId, fencingToken: "3" }), "utf8"),
     );
     expect(mocks.withDatabaseTransactionContext).toHaveBeenCalledWith(
       {
