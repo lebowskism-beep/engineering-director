@@ -101,8 +101,8 @@ function AuthScreen() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
-        <p className="eyebrow">AUTODEV</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
+        <p className="eyebrow">APPRENTICE</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
         <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
@@ -417,8 +417,30 @@ function WorkspaceDashboard({ email }: { email: string }) {
 
   return (
     <main className="app-shell">
+      <aside className="app-sidebar" aria-label="Primary navigation">
+        <a className="sidebar-brand" href="/" aria-label="Apprentice home">
+          <span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span>
+          <span>Apprentice</span>
+        </a>
+        <button className="sidebar-new-chat" type="button" disabled={!workspaceId} onClick={() => {
+          window.dispatchEvent(new Event("apprentice:new-session"));
+          window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(), 0);
+        }}>
+          <span aria-hidden="true">＋</span> New chat
+        </button>
+        <nav className="sidebar-nav">
+          <a href="#chat"><span aria-hidden="true">◌</span> Chat</a>
+          <a href="#projects"><span aria-hidden="true">▦</span> Projects</a>
+          <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
+        </nav>
+        <div className="sidebar-bottom">
+          <span className="sidebar-status-dot" aria-hidden="true" />
+          <span>Private workspace</span>
+        </div>
+      </aside>
+      <div className="app-main">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
+        <div className="topbar-context"><span>Workspace</span><span className="topbar-divider">/</span><span>Assistant</span></div>
         <div className="account-area">
           <label className="model-select">
             <span>Model for new sessions</span>
@@ -469,7 +491,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
         {error && <p className="form-error banner-error" role="alert">{error}</p>}
         {workspaceId ? (
-          <section className="workspace-selected">
+          <section className="workspace-selected" id="projects">
             <div className="workspace-selected-head">
               <div>
                 <p className="eyebrow">ACTIVE WORKSPACE</p>
@@ -487,7 +509,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
           </section>
         ) : (
-          <section className="workspace-grid">
+          <section className="workspace-grid" id="projects">
             <div className="workspace-list">
               <div className="section-title">
                 <div><p className="eyebrow">PROJECT WORKSPACES</p><h2>{selectedTenant?.name ?? "Your organization"}</h2></div>
@@ -528,6 +550,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           </section>
         )}
       </section>
+      </div>
     </main>
   );
 }
@@ -780,7 +803,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   }, [tenantId, workspaceId]);
 
   return (
-    <section className="orchestration-monitor" aria-label="Durable project work">
+    <section className="orchestration-monitor" id="activity" aria-label="Durable project work">
       <div className="orchestration-monitor-heading">
         <div>
           <p className="eyebrow">WORK QUEUE</p>
@@ -1015,8 +1038,16 @@ function AgentConversation({
     window.localStorage.removeItem(storageKey);
   }
 
+  useEffect(() => {
+    const handleNewSession = () => {
+      if (!busy) void startNewSession();
+    };
+    window.addEventListener("apprentice:new-session", handleNewSession);
+    return () => window.removeEventListener("apprentice:new-session", handleNewSession);
+  }, [busy]);
+
   return (
-    <section className="chat-panel">
+    <section className="chat-panel" id="chat">
       <div className="chat-heading">
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
@@ -1027,7 +1058,7 @@ function AgentConversation({
       <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
-            <span className="welcome-orb">ED</span>
+            <span className="welcome-orb"><img src="/apprentice-mark.svg" alt="" /></span>
             <h3>Your engineering partner is ready.</h3>
             <p>Start with a goal. The agent will inspect the repository, explain what it finds, and propose a plan before making changes.</p>
             <div className="starter-prompts">
@@ -1038,7 +1069,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "AUTODEV"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "APPRENTICE"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
