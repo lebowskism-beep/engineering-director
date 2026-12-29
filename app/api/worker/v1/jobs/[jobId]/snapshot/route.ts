@@ -128,6 +128,8 @@ export async function POST(
         "X-Apprentice-Snapshot-Id": loaded.snapshot.id,
         "X-Apprentice-Snapshot-SHA256": loaded.snapshot.archiveSha256,
         "X-Apprentice-Snapshot-Revision": String(loaded.snapshot.workspaceRevision),
+        "X-Apprentice-Snapshot-Manifest-SHA256": loaded.snapshot.manifestSha256,
+        "X-Apprentice-Snapshot-Repository": loaded.repository,
       },
     });
   } catch (error) {
