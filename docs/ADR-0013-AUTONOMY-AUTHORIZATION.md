@@ -1,6 +1,6 @@
 # ADR-0013: Explicit Autonomy Authorization and Action Boundaries
 
-- Status: Accepted architecture; deterministic policy primitive and initial Eve runtime enforcement implemented for workspace provisioning, repository staging, and workspace file writes; full tool coverage and end-to-end bypass verification pending.
+- Status: Accepted architecture; deterministic policy primitive and initial Eve runtime enforcement implemented for workspace provisioning, repository staging, workspace file writes, and guarded command/OpenCode entry points; full tool coverage and end-to-end bypass verification pending.
 - Date: 2026-12-29
 
 ## Context
@@ -58,12 +58,12 @@ After implementation, Apprentice verifies the requested artifact and reports act
 
 - src/intelligence/autonomy-policy.ts implements a deterministic policy evaluator with ambient read-only actions, explicit task grants, exact task/resource binding, expiry, and separate approval checks.
 - src/intelligence/autonomy-policy.test.ts tests denial by default, task/resource scope, expiry, action allowlists, and separately gated high-impact actions.
-- `src/intelligence/workspace-build-authorization.ts` creates actor-, task-, and resource-scoped build grants only from an explicit current build request. It rejects exploratory/cancelled phrasing and permits only narrow continuation directives against an unexpired matching grant whose original request remains in history with no intervening conversational user turns with uninterrupted user-authored task history.
+- `src/intelligence/workspace-build-authorization.ts` creates actor-, task-, and resource-scoped build grants only from an explicit current build request. It rejects exploratory/cancelled phrasing, resolves pronoun-based build directives only against one unambiguous deliverable in the immediately preceding user turn, and permits only narrow continuation directives against an unexpired matching grant whose original request remains in history with no intervening conversational user turns.
 - `agent/lib/workspace-authorization.ts` stores the grant in Eve per-session state and reads the latest user-authored message from the tool context; model tool arguments cannot supply or widen the grant.
-- `create_workspace` requires a repository-scoped grant. `stage_repository_file` and `write_workspace_file` enforce a workspace-scoped grant through the shared `beginWorkspaceOperation` boundary. The grant is bound to the authenticated actor and rebound from repository scope to the created workspace after successful provisioning.
+- `create_workspace` requires a repository-scoped grant. `stage_repository_file` and `write_workspace_file` enforce a workspace-scoped grant through the shared `beginWorkspaceOperation` boundary. `run_command` and `run_opencode_qwen_task` independently check the same task grant before execution. The grant is bound to the authenticated actor and rebound from repository scope to the created workspace after successful provisioning. `complete_workspace_build` revokes the grant after artifact verification; this is an explicit model-invoked lifecycle signal, not automatic proof of completion.
 - `create_durable_project_plan` requires separate human approval before it can persist a reviewed task graph. `checkpoint_workspace`, `restore_workspace_checkpoint`, `publish_workspace_changes`, and `remember_workspace_memory` retain their exact-action approval gates.
 - `src/security/spend-policy.ts` hard-disables metered execution. The OpenCode/Qwen, Sprites command, Vercel Node test, npm artifact acquisition, and npm installation tools deny at approval and execution entry points. Remote Sprites/Vercel session sandboxes are also blocked at provider selection. This preserves the standing $0 budget even if provider credentials or feature flags exist.
-- This is initial enforcement, not a complete tool gateway. Every remaining side-effecting tool and any direct write path still require inventory and guards. Unit tests cover the pure grant resolver and Eve authorization helper; actual hosted Eve tool-call denial and full bypass tests remain pending.
+- This is initial enforcement, not a complete tool gateway. Every remaining side-effecting tool and any direct write path still require inventory and guards. Unit tests cover the pure grant resolver, Eve authorization helper, contextual directives, cancellations, grant revocation, and the shell-command tool boundary. Actual hosted Eve tool-call denial and full bypass tests remain pending.
 - Existing per-tool approval controls remain in force; this ADR does not weaken or replace them.
 
 ## Acceptance criteria
