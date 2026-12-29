@@ -855,3 +855,209 @@ export async function cancelLocalWorkerJob(
   );
   return { kind: "cancelled" };
 }
+
+
+export type EnqueueLocalWorkerJobResult =
+  | { kind: "queued"; jobId: string; status: "queued" }
+  | { kind: "existing"; jobId: string; status: "queued" | "leased" | "passed" | "failed" | "blocked" | "cancelled" };
+
+/**
+ * Enqueues a fixed Node built-in test capability for an existing, user-authorized
+ * orchestration task and an exact committed snapshot. The caller must already
+ * have authenticated workspace write authority and established tenant RLS context.
+ */
+export async function enqueueLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    taskId: string;
+    snapshotId: string;
+    actorSubject: string;
+    maxAttempts?: number;
+    maxRuntimeMs?: number;
+    priority?: number;
+  },
+): Promise<EnqueueLocalWorkerJobResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !UUID_PATTERN.test(input.taskId) ||
+    !UUID_PATTERN.test(input.snapshotId) ||
+    typeof input.actorSubject !== "string" ||
+    input.actorSubject.length < 1 ||
+    input.actorSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(input.actorSubject) ||
+    (input.maxAttempts !== undefined && (!Number.isSafeInteger(input.maxAttempts) || input.maxAttempts < 1 || input.maxAttempts > 10)) ||
+    (input.maxRuntimeMs !== undefined && (!Number.isSafeInteger(input.maxRuntimeMs) || input.maxRuntimeMs < 5_000 || input.maxRuntimeMs > 60_000)) ||
+    (input.priority !== undefined && (!Number.isSafeInteger(input.priority) || input.priority < -100 || input.priority > 100))
+  ) {
+    throw new Error("Worker job enqueue identity or execution bounds are invalid.");
+  }
+
+  const taskResult = await client.query(
+    `SELECT
+       task.id::text AS "taskId",
+       task.orchestration_id::text AS "orchestrationId",
+       task.status,
+       task.objective,
+       task.acceptance_criteria AS "acceptanceCriteria",
+       task.idempotency_key AS "idempotencyKey"
+     FROM app.agent_tasks AS task
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = task.tenant_id
+      AND workspace.id = task.workspace_id
+     WHERE task.tenant_id = $1::uuid
+       AND task.workspace_id = $2::uuid
+       AND task.id = $3::uuid
+       AND task.status IN ('queued', 'ready', 'running')
+       AND workspace.status = 'active'
+     FOR UPDATE OF task, workspace`,
+    [input.tenantId, input.workspaceId, input.taskId],
+  );
+  const task = taskResult.rows[0] as Record<string, unknown> | undefined;
+  if (!task) throw new Error("The authorized orchestration task is unavailable or not runnable.");
+  if (
+    typeof task.taskId !== "string" ||
+    !UUID_PATTERN.test(task.taskId) ||
+    typeof task.orchestrationId !== "string" ||
+    !UUID_PATTERN.test(task.orchestrationId) ||
+    typeof task.objective !== "string" ||
+    task.objective.length > 12_000 ||
+    !Array.isArray(task.acceptanceCriteria) ||
+    typeof task.idempotencyKey !== "string"
+  ) {
+    throw new Error("The orchestration task provenance is invalid.");
+  }
+
+  const snapshotResult = await client.query(
+    `SELECT
+       snapshot.id::text AS "snapshotId",
+       snapshot.status,
+       snapshot.workspace_revision::text AS "workspaceRevision",
+       snapshot.source_commit AS "repositoryCommit",
+       snapshot.archive_sha256 AS "snapshotSha256",
+       snapshot.byte_count::text AS "snapshotBytes",
+       snapshot.file_count AS "snapshotFiles",
+       workspace.revision::text AS "currentWorkspaceRevision"
+     FROM app.workspace_snapshots AS snapshot
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = snapshot.tenant_id
+      AND workspace.id = snapshot.workspace_id
+     WHERE snapshot.tenant_id = $1::uuid
+       AND snapshot.workspace_id = $2::uuid
+       AND snapshot.id = $3::uuid
+       AND workspace.status = 'active'
+     FOR SHARE OF snapshot, workspace`,
+    [input.tenantId, input.workspaceId, input.snapshotId],
+  );
+  const snapshot = snapshotResult.rows[0] as Record<string, unknown> | undefined;
+  const workspaceRevision = Number(snapshot?.workspaceRevision);
+  const currentWorkspaceRevision = Number(snapshot?.currentWorkspaceRevision);
+  const snapshotBytes = Number(snapshot?.snapshotBytes);
+  const snapshotFiles = Number(snapshot?.snapshotFiles);
+  if (
+    !snapshot ||
+    snapshot.snapshotId !== input.snapshotId ||
+    snapshot.status !== "committed" ||
+    !Number.isSafeInteger(workspaceRevision) ||
+    workspaceRevision < 0 ||
+    workspaceRevision !== currentWorkspaceRevision ||
+    !Number.isSafeInteger(snapshotBytes) ||
+    snapshotBytes < 1 || snapshotBytes > 20_000_000 ||
+    !Number.isSafeInteger(snapshotFiles) ||
+    snapshotFiles < 1 || snapshotFiles > 400 ||
+    typeof snapshot.snapshotSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(snapshot.snapshotSha256) ||
+    !(snapshot.repositoryCommit === null ||
+      (typeof snapshot.repositoryCommit === "string" && /^[0-9a-f]{40}$/.test(snapshot.repositoryCommit)))
+  ) {
+    throw new Error("The worker job requires an exact committed snapshot of the current workspace revision.");
+  }
+
+  const taskDigest = createHash("sha256").update(JSON.stringify({
+    taskId: task.taskId,
+    orchestrationId: task.orchestrationId,
+    objective: task.objective,
+    acceptanceCriteria: task.acceptanceCriteria,
+    idempotencyKey: task.idempotencyKey,
+    snapshotId: input.snapshotId,
+    capability: "node_builtin_tests",
+  }), "utf8").digest("hex");
+
+  // The task row lock serializes duplicate enqueue requests for this task.
+  const existingResult = await client.query(
+    `SELECT id::text AS "jobId", status
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND task_id = $3::uuid
+       AND snapshot_id = $4::uuid
+       AND capability = 'node_builtin_tests'
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+  );
+  const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
+  if (existing) {
+    if (
+      typeof existing.jobId !== "string" ||
+      !UUID_PATTERN.test(existing.jobId) ||
+      !["queued", "leased", "passed", "failed", "blocked", "cancelled"].includes(String(existing.status))
+    ) {
+      throw new Error("The existing worker job record is invalid.");
+    }
+    return {
+      kind: "existing",
+      jobId: existing.jobId,
+      status: existing.status as EnqueueLocalWorkerJobResult["status"],
+    };
+  }
+
+  const jobId = randomUUID();
+  const inserted = await client.query(
+    `INSERT INTO app.local_worker_jobs (
+       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+       capability, task_digest, workspace_revision, repository_commit,
+       snapshot_sha256, snapshot_bytes, snapshot_files, priority,
+       max_attempts, max_runtime_ms
+     ) VALUES (
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+       'node_builtin_tests', $7, $8::bigint, $9, $10, $11, $12, $13, $14, $15
+     )
+     RETURNING id::text AS "jobId", status`,
+    [
+      jobId, input.tenantId, input.workspaceId, task.orchestrationId, input.taskId, input.snapshotId,
+      taskDigest, workspaceRevision, snapshot.repositoryCommit, snapshot.snapshotSha256,
+      snapshotBytes, snapshotFiles, input.priority ?? 0, input.maxAttempts ?? 2, input.maxRuntimeMs ?? 60_000,
+    ],
+  );
+  const created = inserted.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
+  if (inserted.rowCount !== 1 || created?.jobId !== jobId || created.status !== "queued") {
+    throw new Error("The local worker job could not be durably queued.");
+  }
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'worker.job_queued', $4::jsonb, now()
+     )`,
+    [
+      input.tenantId,
+      input.actorSubject,
+      input.workspaceId,
+      JSON.stringify({
+        jobId,
+        orchestrationId: task.orchestrationId,
+        taskId: input.taskId,
+        snapshotId: input.snapshotId,
+        capability: "node_builtin_tests",
+        taskDigest,
+      }),
+    ],
+  );
+
+  return { kind: "queued", jobId, status: "queued" };
+}
