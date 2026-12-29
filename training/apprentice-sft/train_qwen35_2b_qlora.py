@@ -18,6 +18,7 @@ TARGET_MODULES = [
 ]
 
 def load_rows(path: Path, tokenizer: Any, max_length: int) -> list[dict[str, list[int]]]:
+    """Tokenize conversations and train only on assistant-generated tokens."""
     rows = []
     with path.open(encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, 1):
@@ -27,19 +28,33 @@ def load_rows(path: Path, tokenizer: Any, max_length: int) -> list[dict[str, lis
             messages = record.get("messages")
             if not isinstance(messages, list) or len(messages) < 2:
                 raise ValueError(f"{path}:{line_number}: invalid messages")
-            token_ids = tokenizer.apply_chat_template(
-                messages,
-                tokenize=True,
-                add_generation_prompt=False,
-                enable_thinking=False,
+            if messages[-1].get("role") != "assistant":
+                raise ValueError(f"{path}:{line_number}: conversation must end with assistant")
+            encoded = tokenizer.apply_chat_template(
+                messages, tokenize=True, add_generation_prompt=False,
+                enable_thinking=False, return_dict=True,
+                return_assistant_tokens_mask=True,
             )
+            token_ids = encoded.get("input_ids")
+            assistant_mask = encoded.get("assistant_masks")
             if hasattr(token_ids, "tolist"):
                 token_ids = token_ids.tolist()
+            if hasattr(assistant_mask, "tolist"):
+                assistant_mask = assistant_mask.tolist()
             if token_ids and isinstance(token_ids[0], list):
                 token_ids = token_ids[0]
-            if not isinstance(token_ids, list) or len(token_ids) < 2:
-                raise ValueError(f"{path}:{line_number}: chat template returned no usable tokens")
-            rows.append({"input_ids": token_ids[:max_length]})
+            if assistant_mask and isinstance(assistant_mask[0], list):
+                assistant_mask = assistant_mask[0]
+            if not isinstance(token_ids, list) or not isinstance(assistant_mask, list):
+                raise ValueError(f"{path}:{line_number}: template lacks assistant_masks; refusing prompt loss")
+            if len(token_ids) != len(assistant_mask) or len(token_ids) < 2:
+                raise ValueError(f"{path}:{line_number}: token/mask length mismatch")
+            if len(token_ids) > max_length:
+                raise ValueError(f"{path}:{line_number}: {len(token_ids)} tokens exceed max_length={max_length}; refusing truncation")
+            labels = [token if mask else -100 for token, mask in zip(token_ids, assistant_mask)]
+            if all(label == -100 for label in labels):
+                raise ValueError(f"{path}:{line_number}: no assistant tokens selected for loss")
+            rows.append({"input_ids": token_ids, "labels": labels})
     if not rows:
         raise ValueError(f"{path}: split is empty")
     return rows
@@ -136,9 +151,13 @@ def main() -> int:
 
     class Collator:
         def __call__(self, features):
-            batch = tokenizer.pad(features, padding=True, return_tensors="pt")
-            batch["labels"] = batch["input_ids"].clone()
-            batch["labels"][batch["attention_mask"] == 0] = -100
+            input_features = [{"input_ids": row["input_ids"]} for row in features]
+            batch = tokenizer.pad(input_features, padding=True, return_tensors="pt")
+            label_rows = [
+                row["labels"] + [-100] * (batch["input_ids"].shape[1] - len(row["labels"]))
+                for row in features
+            ]
+            batch["labels"] = torch.tensor(label_rows, dtype=torch.long)
             return batch
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -190,7 +209,7 @@ def main() -> int:
         "train_metrics": result.metrics,
         "final_eval_metrics": trainer.evaluate(),
         "status": "adapter_trained_not_promoted",
-        "note": "Full chat sequence tokens are used for causal loss. The held-out test split is not used during training.",
+        "note": "Assistant-mask tokens only contribute to causal loss. Examples exceeding max_length are rejected rather than truncated. The held-out test split is not used during training.",
     }
     (args.output_dir / "training-report.json").write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, default=str))
