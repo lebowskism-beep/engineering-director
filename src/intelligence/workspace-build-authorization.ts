@@ -1,0 +1,92 @@
+import { createHash } from "node:crypto";
+import { classifyTaskIntent } from "./task-intent.js";
+import {
+  evaluateAutonomyAuthorization,
+  type AutonomyAction,
+  type ExplicitTaskGrant,
+} from "./autonomy-policy.js";
+
+export interface WorkspaceBuildGrant extends ExplicitTaskGrant {
+  resourceScope: string;
+  requestSummary: string;
+}
+
+export interface WorkspaceBuildAuthorizationResult {
+  grant: WorkspaceBuildGrant | null;
+  allowed: boolean;
+  reason: string;
+}
+
+const BUILD_ACTIONS: readonly AutonomyAction[] = [
+  "create_workspace_files",
+  "modify_workspace_files",
+];
+
+const GRANT_TTL_MS = 24 * 60 * 60 * 1_000;
+
+const CONTINUATION_DIRECTIVE =
+  /^(?:continue|keep going|go on|proceed|continue building|keep building|finish it|complete it|do the next step|resume building)[.!?\s]*$/i;
+
+function taskIdFor(sessionId: string, resourceScope: string, request: string): string {
+  return createHash("sha256")
+    .update([sessionId, resourceScope, request.trim().toLocaleLowerCase("en-US")].join("\0"))
+    .digest("hex");
+}
+
+/**
+ * A build grant is created only from an explicit build request in the current
+ * user turn. A narrow continuation directive may reuse an unexpired grant
+ * for the same authenticated workspace. Conversation and research never
+ * create or refresh a grant.
+ */
+export function resolveWorkspaceBuildAuthorization(input: {
+  message: string;
+  sessionId: string;
+  resourceScope: string;
+  action: AutonomyAction;
+  existingGrant?: WorkspaceBuildGrant | null;
+  now?: number;
+}): WorkspaceBuildAuthorizationResult {
+  const now = input.now ?? Date.now();
+  const message = input.message.trim();
+  const intent = classifyTaskIntent(message);
+  let grant: WorkspaceBuildGrant | null = null;
+
+  if (intent.mode === "build" && intent.explicitBuildRequest) {
+    grant = {
+      taskId: taskIdFor(input.sessionId, input.resourceScope, message),
+      actions: BUILD_ACTIONS,
+      resourceScope: input.resourceScope,
+      expiresAt: now + GRANT_TTL_MS,
+      requestSummary: message.slice(0, 500),
+    };
+  } else if (
+    CONTINUATION_DIRECTIVE.test(message) &&
+    input.existingGrant &&
+    input.existingGrant.resourceScope === input.resourceScope &&
+    input.existingGrant.expiresAt > now
+  ) {
+    grant = { ...input.existingGrant, expiresAt: now + GRANT_TTL_MS };
+  }
+
+  if (!grant) {
+    return {
+      grant: null,
+      allowed: false,
+      reason: "A current explicit build request or an unexpired task continuation is required.",
+    };
+  }
+
+  const decision = evaluateAutonomyAuthorization({
+    action: input.action,
+    resourceScope: input.resourceScope,
+    taskId: grant.taskId,
+    now,
+  }, grant);
+
+  return {
+    grant,
+    allowed: decision.allowed,
+    reason: decision.allowed ? "authorized_explicit_build_task" : decision.reason,
+  };
+}
