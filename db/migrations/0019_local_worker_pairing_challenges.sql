@@ -69,7 +69,6 @@ GRANT SELECT, INSERT, UPDATE (consumed_at) ON app.local_worker_pairing_challenge
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
-GRANT USAGE ON SCHEMA app TO ed_runtime;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0019_local_worker_pairing_challenges')
