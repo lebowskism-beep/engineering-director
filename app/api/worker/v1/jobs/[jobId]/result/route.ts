@@ -1,14 +1,14 @@
-import { submitLocalWorkerJobResult } from "../../../../../../../src/db/local-worker-jobs.js";
-import { withDatabaseTransactionContext } from "../../../../../../../src/db/transaction.js";
-import { LocalWorkerResultSchema } from "../../../../../../../src/sandbox/local-worker-protocol.js";
+import { submitLocalWorkerJobResult } from "../../../../../../../../src/db/local-worker-jobs.js";
+import { withDatabaseTransactionContext } from "../../../../../../../../src/db/transaction.js";
+import { LocalWorkerResultSchema } from "../../../../../../../../src/sandbox/local-worker-protocol.js";
 import {
   authenticateSignedLocalWorkerRequest,
   WorkerRequestRejectedError,
-} from "../../../../../../../src/sandbox/local-worker-http-auth.js";
+} from "../../../../../../../../src/sandbox/local-worker-http-auth.js";
 import {
   readBoundedRequestText,
   RequestBodyTooLargeError,
-} from "../../../../../../../src/security/read-bounded-request-text.js";
+} from "../../../../../../../../src/security/read-bounded-request-text.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
