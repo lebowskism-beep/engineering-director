@@ -92,8 +92,9 @@ export async function findLocalWorkerForAuthentication(
 /**
  * Atomically consumes a signed request nonce. This must run inside a signed
  * tenant transaction for the worker's registered owner and exact workspace.
- * A false result means either the worker is no longer active or the nonce /
- * request ID was already consumed. No caller may act on a false result.
+ * A false result means the worker is revoked or the nonce / request ID
+ * was already consumed. Paused workers may report an existing lease, but the
+ * claim and renewal primitives independently reject paused workers. No caller may act on a false result.
  */
 export async function consumeLocalWorkerRequestNonce(
   client: DatabaseTransactionClient,
@@ -134,7 +135,7 @@ export async function consumeLocalWorkerRequestNonce(
        AND worker.workspace_id = $2::uuid
        AND worker.id = $3::uuid
        AND worker.key_id = $4
-       AND worker.status = 'active'
+       AND worker.status IN ('active', 'paused')
        AND workspace.status = 'active'
      ON CONFLICT DO NOTHING
      RETURNING worker_id::text AS "workerId"`,
@@ -157,7 +158,7 @@ export async function consumeLocalWorkerRequestNonce(
        AND workspace_id = $2::uuid
        AND id = $3::uuid
        AND key_id = $4
-       AND status = 'active'`,
+       AND status IN ('active', 'paused')`,
     [input.tenantId, input.workspaceId, input.workerId, input.keyId],
   );
   if (touched.rowCount !== 1) {
