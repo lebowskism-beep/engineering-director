@@ -26,10 +26,11 @@ const inputSchema = z.object({
     acceptanceCriteria: z.array(z.string().trim().min(1).max(1_000)).min(1).max(50),
   })).min(1).max(20).optional(),
   maxConcurrency: z.number().int().min(1).max(8).default(3),
+  requestKey: z.string().uuid(),
 });
 
 export default defineWorkflowTool({
-  description: "Decompose the requested outcome into a dependency-ordered set of phases and concrete tasks. Put prerequisites before dependents, group independent tasks into the same phase for parallel execution, and place security/data-integrity foundations before dependent features. Include acceptance criteria for each phase. Then obtain structured Architect and QA Reviewer assessments and persist tasks only when both reviews pass. Project-confidential plan content is sent only when the configured agent route is local Ollama. This queues work only: it does not assign agents, execute code, approve paid models, or deploy.",
+  description: "Decompose the requested outcome into a dependency-ordered set of phases and concrete tasks. Supply a fresh UUID requestKey for each genuinely new project request and reuse the same UUID when retrying that exact request. The store returns the original orchestration for an identical retry and rejects reuse of the key for a different plan. Put prerequisites before dependents, group independent tasks into the same phase for parallel execution, and place security/data-integrity foundations before dependent features. Include acceptance criteria for each phase. Then obtain structured Architect and QA Reviewer assessments and persist tasks only when both reviews pass. Project-confidential plan content is sent only when the configured agent route is local Ollama. This queues work only: it does not assign agents, execute code, approve paid models, or deploy.",
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
@@ -140,6 +141,7 @@ export default defineWorkflowTool({
       plan,
       caller,
       maxConcurrency: input.maxConcurrency,
+      requestKey: input.requestKey,
     });
 
     return {
@@ -171,6 +173,7 @@ async function persistReviewedPlan(input: {
   plan: ProjectPlan;
   caller: WorkspaceCaller;
   maxConcurrency: number;
+  requestKey: string;
 }) {
   "use step";
   const withWorkspaceTransaction = <T>(
@@ -191,6 +194,7 @@ async function persistReviewedPlan(input: {
     userSubject: input.caller.userSubject,
     planVersion: "project-plan-v1-reviewed",
     maxConcurrency: input.maxConcurrency,
+    projectRunIdempotencyKey: input.requestKey,
     modelPolicy: {
       requiredCapabilities: ["text"],
       billingClass: "free-only",
