@@ -396,15 +396,26 @@ export async function runBobModelInIsolatedSandbox(
       throw new Error(`Bob preview rendering failed (exit ${render.exitCode}).\n${bounded(await render.stderr())}`);
     }
 
+    const sizeCheck = await sandbox.runCommand({
+      cmd: "stat",
+      args: ["-c", "%s", "model.glb", "preview.png"],
+      cwd: "/vercel/sandbox",
+      timeoutMs: 5_000,
+      signal,
+    });
+    const sizes = (await sizeCheck.stdout()).trim().split(/\\r?\\n/).map((value) => Number(value));
+    if (sizeCheck.exitCode !== 0 || sizes.length !== 2 ||
+        sizes.some((value) => !Number.isSafeInteger(value) || value < 1) ||
+        sizes[0] + sizes[1] > MAX_BOB_ARTIFACT_BYTES) {
+      throw new Error(`Bob artifacts exceed the combined ${MAX_BOB_ARTIFACT_BYTES}-byte attachment limit or have invalid file sizes.`);
+    }
     const [glbBytes, previewBytes] = await Promise.all([
       sandbox.readFileToBuffer({ path: "/vercel/sandbox/model.glb" }),
       sandbox.readFileToBuffer({ path: "/vercel/sandbox/preview.png" }),
     ]);
-    if (!glbBytes || !previewBytes) {
-      throw new Error("Bob did not produce both the GLB model and preview image.");
-    }
-    if (glbBytes.byteLength + previewBytes.byteLength > MAX_BOB_ARTIFACT_BYTES) {
-      throw new Error(`Bob artifacts exceed the combined ${MAX_BOB_ARTIFACT_BYTES}-byte attachment limit.`);
+    if (!glbBytes || !previewBytes || glbBytes.byteLength !== sizes[0] ||
+        previewBytes.byteLength !== sizes[1]) {
+      throw new Error("Bob artifact bytes did not match their bounded on-disk sizes.");
     }
     const glb = parseGlb(glbBytes);
     const preview = parsePng(previewBytes);
