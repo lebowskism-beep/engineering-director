@@ -33,7 +33,7 @@ describe("trusted self-repair authorization", () => {
       actorId: "tenant-1:user-1",
       sessionId: "session-1",
       resourceScope: "workspace:workspace-1",
-      actions: ["modify_workspace_files", "run_tests"],
+      actions: ["modify_workspace_files"],
     });
     expect(state.value).toEqual(grant);
   });
