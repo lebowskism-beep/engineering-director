@@ -216,6 +216,86 @@ function parsePng(bytes: Buffer): { width: number; height: number } {
   return { width, height };
 }
 
+export interface BobSpecReport {
+  bobVersion: string;
+  sourceCommit: string;
+  binarySha256: string;
+  topic: string | null;
+  output: string;
+}
+
+export async function runBobSpecInIsolatedSandbox(
+  input: { topic?: string },
+  dependencies: IsolatedBobDependencies,
+  signal?: AbortSignal,
+): Promise<BobSpecReport> {
+  const topic = input.topic?.trim() ?? "";
+  if (topic.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(topic)) {
+    throw new Error("Bob spec topic is invalid or exceeds 120 characters.");
+  }
+  const topicArgs = topic ? topic.split(/\\s+/) : [];
+  if (topicArgs.some((item) => !/^[a-zA-Z0-9_-]+$/.test(item))) {
+    throw new Error("Bob spec topics may contain only letters, numbers, underscores, and hyphens.");
+  }
+  if (signal?.aborted) throw signal.reason ?? new Error("Bob spec lookup was cancelled.");
+
+  const fetchImpl = dependencies.fetch ?? globalThis.fetch;
+  const binarySha = dependencies.expectedBinarySha256 ?? BOB_BINARY_SHA256;
+  const binary = await loadBobBinary(fetchImpl, binarySha, signal);
+  const sandbox = await dependencies.createSandbox({
+    persistent: false,
+    networkPolicy: "deny-all",
+    timeout: BOB_SANDBOX_TIMEOUT_MS,
+    resources: { vcpus: 1 },
+    signal,
+  });
+  let primaryError: unknown;
+  try {
+    await sandbox.writeFiles([{ path: "bob", content: binary }]);
+    const chmod = await sandbox.runCommand({
+      cmd: "chmod",
+      args: ["0555", "bob"],
+      cwd: "/vercel/sandbox",
+      timeoutMs: 5_000,
+      signal,
+    });
+    if (chmod.exitCode !== 0) {
+      throw new Error("The isolated sandbox could not prepare the verified Bob binary.");
+    }
+    const result = await sandbox.runCommand({
+      cmd: "/vercel/sandbox/bob",
+      args: ["spec", ...topicArgs],
+      cwd: "/vercel/sandbox",
+      timeoutMs: 15_000,
+      signal,
+    });
+    const output = bounded(await result.stdout(), BOB_OUTPUT_LIMIT_BYTES);
+    if (result.exitCode !== 0) {
+      throw new Error(`Bob spec lookup failed (exit ${result.exitCode}). ${bounded(await result.stderr(), 4_000)}`);
+    }
+    return {
+      bobVersion: BOB_VERSION,
+      sourceCommit: BOB_SOURCE_COMMIT,
+      binarySha256: binarySha,
+      topic: topic || null,
+      output,
+    };
+  } catch (error) {
+    primaryError = error;
+    throw error;
+  } finally {
+    try {
+      await sandbox.delete();
+    } catch (cleanupError) {
+      if (primaryError === undefined) {
+        throw new Error("The isolated Bob sandbox could not be deleted after spec lookup.", {
+          cause: cleanupError,
+        });
+      }
+    }
+  }
+}
+
 export async function runBobModelInIsolatedSandbox(
   input: BobModelInput,
   dependencies: IsolatedBobDependencies,
