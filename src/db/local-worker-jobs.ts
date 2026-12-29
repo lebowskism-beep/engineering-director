@@ -686,6 +686,7 @@ export async function recoverExpiredLocalWorkerJobs(
       `UPDATE app.local_worker_jobs
        SET status = $7,
            lease_worker_id = NULL,
+           lease_started_at = NULL,
            lease_expires_at = NULL,
            completed_at = CASE WHEN $7 = 'cancelled' THEN now() ELSE NULL END,
            error_code = $8
