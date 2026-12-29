@@ -1089,17 +1089,17 @@ export async function enqueueLocalWorkerJob(
   const inserted = await client.query(
     `INSERT INTO app.local_worker_jobs (
        id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id, execution_grant_id,
-       capability, task_digest, workspace_revision, repository_commit,
+       execution_grant_actor_subject, capability, task_digest, workspace_revision, repository_commit,
        snapshot_sha256, snapshot_bytes, snapshot_files, priority,
        max_attempts, max_runtime_ms
      ) VALUES (
        $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid,
-       'node_builtin_tests', $8, $9::bigint, $10, $11, $12, $13, $14, $15, $16
+       $8, 'node_builtin_tests', $9, $10::bigint, $11, $12, $13, $14, $15, $16, $17
      )
      RETURNING id::text AS "jobId", status`,
     [
       jobId, input.tenantId, input.workspaceId, task.orchestrationId, input.taskId, input.snapshotId, input.executionGrantId,
-      taskDigest, workspaceRevision, snapshot.repositoryCommit, snapshot.snapshotSha256,
+      input.actorSubject, taskDigest, workspaceRevision, snapshot.repositoryCommit, snapshot.snapshotSha256,
       snapshotBytes, snapshotFiles, input.priority ?? 0, input.maxAttempts ?? 2, input.maxRuntimeMs ?? 60_000,
     ],
   );
