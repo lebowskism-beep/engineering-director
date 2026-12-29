@@ -109,8 +109,8 @@ export async function claimLocalWorkerJob(
        snapshot_bytes AS "snapshotBytes",
        snapshot_files AS "snapshotFiles",
        fencing_token AS "fencingToken",
-       extract(epoch FROM lease_started_at) * 1000 AS "issuedAt",
-       extract(epoch FROM lease_expires_at) * 1000 AS "leaseExpiresAt",
+       floor(extract(epoch FROM lease_started_at) * 1000)::bigint AS "issuedAt",
+       floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "leaseExpiresAt",
        max_runtime_ms AS "maxRuntimeMs"`,
     [input.tenantId, input.workspaceId, candidate.jobId, input.workerId, INITIAL_LEASE_MS],
   );
