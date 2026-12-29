@@ -16,6 +16,7 @@ import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-tr
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 import { requireBuildAuthorization } from "./workspace-authorization.js";
 import { requireSelfRepairAuthorization } from "./self-repair-authorization.js";
+import type { SelfRepairGrant } from "../../src/intelligence/self-repair-authorization.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
 
@@ -60,6 +61,8 @@ export async function beginWorkspaceOperation(
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
+  let selfRepairGrant: SelfRepairGrant | null = null;
+  let selfRepairTargetPath: string | null = null;
   if (kind === "write_workspace_file" || kind === "stage_repository_file") {
     if (!ctx.messages) {
       throw new Error("Eve conversation history is unavailable. Workspace writes are denied.");
@@ -85,7 +88,8 @@ export async function beginWorkspaceOperation(
           "path" in payload && typeof payload.path === "string"
           ? payload.path
           : undefined;
-        requireSelfRepairAuthorization({ ...authorization, targetPath });
+        selfRepairGrant = requireSelfRepairAuthorization({ ...authorization, targetPath });
+        selfRepairTargetPath = targetPath ?? null;
       } catch (repairAuthorizationError) {
         if (
           repairAuthorizationError instanceof Error &&
@@ -122,7 +126,7 @@ export async function beginWorkspaceOperation(
       if (!session) {
         throw new Error("Register this Eve session to the active workspace before writing files.");
       }
-      return claimOperation(client, {
+      const operation = await claimOperation(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
         userSubject: caller.userSubject,
@@ -133,6 +137,34 @@ export async function beginWorkspaceOperation(
         approvalId: null,
         leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
       });
+      if (selfRepairGrant && operation.status === "claimed") {
+        await client.query(
+          `INSERT INTO app.audit_events (
+             tenant_id, actor_subject, session_id, workspace_id, operation_id,
+             event_type, details
+           ) VALUES (
+             $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+             'workspace.self_repair_write_authorized',
+             jsonb_build_object(
+               'taskId', $6,
+               'reportSha256', $7,
+               'targetPath', $8,
+               'action', 'modify_workspace_files'
+             )
+           )`,
+          [
+            caller.tenantId,
+            caller.userSubject,
+            session.id,
+            caller.workspaceId,
+            operation.operationId,
+            selfRepairGrant.taskId,
+            sha256(selfRepairGrant.reportSummary),
+            selfRepairTargetPath,
+          ],
+        );
+      }
+      return operation;
     });
   } catch (error) {
     const databaseCode = typeof error === "object" && error !== null && "code" in error
