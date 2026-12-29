@@ -223,6 +223,7 @@ Implemented on the current Apprentice branch:
 - deterministic provenance policy for proposed conversational memory candidates, including explicit-user authorship, model-claim separation, hypothesis handling, independent-evidence requirements, and credential/sensitivity rejection;
 - an approval-gated `remember_workspace_memory` Eve tool that writes concise user-approved items to the existing authenticated workspace memory store; its source reference is a SHA-256 fingerprint of the exact approved payload scoped to the verified Eve session, and its UUID is deterministically derived from the authenticated tenant/workspace plus that source reference;
 - immutable memory append retries return the existing record only when the same authenticated user owns it and every persisted field matches; a conflicting or differently owned ID is rejected;
+- successful `publish_workspace_changes` calls automatically append an `execution_backed` work-history record from the validated GitHub commit and draft pull request response; memory persistence failure is surfaced separately and cannot misreport the already-completed publish;
 - agent instructions describing when and how to use deliberate memory capture.
 
 The approval-gated capture tool is not an automatic distiller. It does not capture every message, index full transcripts, persist arbitrary model claims, or support cross-workspace personal memory. The candidate policy is currently a pure validation boundary and is not yet wired to an asynchronous extraction worker.
