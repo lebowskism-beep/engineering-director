@@ -134,6 +134,16 @@ describe("workspace snapshot coordination", () => {
       tenantId: mock.tenantId, workspaceId: mock.workspaceId, userSubject: mock.userSubject,
       kind: "write_workspace_file",
     }));
+    expect(mock.query).toHaveBeenCalledWith(
+      expect.stringContaining("workspace.self_repair_write_authorized"),
+      expect.arrayContaining([
+        mock.tenantId,
+        mock.userSubject,
+        "eve-session-abc",
+        mock.workspaceId,
+        "operation-self-repair",
+      ]),
+    );
     expect(mock.buildGrantState.value).toMatchObject({
       actorId: mock.tenantId + ":" + mock.userSubject,
       resourceScope: "workspace:" + mock.workspaceId,
