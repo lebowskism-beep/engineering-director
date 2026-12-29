@@ -93,6 +93,7 @@ CREATE POLICY ed_runtime_local_worker_nonces_delete ON app.local_worker_request_
   USING (app_private.context_allows_workspace(tenant_id, workspace_id));
 
 REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM PUBLIC;
+REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime;
 GRANT SELECT, INSERT ON app.local_workers TO ed_runtime;
 GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime;
 GRANT SELECT, INSERT, DELETE ON app.local_worker_request_nonces TO ed_runtime;
