@@ -1,3 +1,4 @@
+import { createPublicKey } from "node:crypto";
 import {
   verifyWorkerRequest,
   WORKER_REQUEST_MAX_CLOCK_SKEW_MS,
@@ -78,7 +79,7 @@ export async function authenticateSignedLocalWorkerRequest(
   let verified = false;
   try {
     verified = verifyWorkerRequest(signed, {
-      publicKey: (await import("node:crypto")).createPublicKey(identity.publicKeyPem),
+      publicKey: createPublicKey(identity.publicKeyPem),
       now,
     });
   } catch {
