@@ -27,8 +27,13 @@ CREATE POLICY ed_table_owner_all ON app.agent_orchestration_activity_events
  FOR ALL TO ed_table_owner USING(true) WITH CHECK(true);
 CREATE POLICY ed_function_owner_all ON app.agent_orchestration_activity_events
  FOR ALL TO ed_function_owner USING(true) WITH CHECK(true);
+-- The migration identity inherits the table-owner and context-verifier roles.
+-- Create this policy outside SET ROLE ed_table_owner so it can resolve the
+-- narrowly granted app_private authorization predicate.
+RESET ROLE;
 CREATE POLICY ed_runtime_orchestration_activity_read ON app.agent_orchestration_activity_events
  FOR SELECT TO ed_runtime USING(app_private.context_allows_workspace_read(tenant_id,workspace_id));
+SET ROLE ed_table_owner;
 GRANT USAGE ON SCHEMA app TO ed_function_owner;
 GRANT INSERT ON app.agent_orchestration_activity_events TO ed_function_owner;
 GRANT SELECT ON app.agent_orchestration_activity_events TO ed_runtime;
