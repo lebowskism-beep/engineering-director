@@ -2,11 +2,11 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
-    FROM pg_trigger AS trigger
-    WHERE trigger.tgrelid = 'app.agent_orchestrations'::regclass
-      AND trigger.tgname = 'agent_orchestrations_reject_project_run_plan_mutation'
-      AND pg_get_triggerdef(trigger.oid) ILIKE '%request_fingerprint%'
-      AND NOT trigger.tgisinternal
+    FROM pg_trigger AS t
+    WHERE t.tgrelid = 'app.agent_orchestrations'::regclass
+      AND t.tgname = 'agent_orchestrations_reject_project_run_plan_mutation'
+      AND pg_get_triggerdef(t.oid) ILIKE '%request_fingerprint%'
+      AND NOT t.tgisinternal
   ) THEN
     RAISE EXCEPTION 'project-run immutability trigger does not cover request_fingerprint';
   END IF;
