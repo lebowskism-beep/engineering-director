@@ -1,6 +1,6 @@
 # ADR-0011: Verified knowledge publication into model context
 
-- Status: Context assembly helper implemented; persistence and inference integration pending
+- Status: Persistent publication/revocation, exact-model retrieval, and request-time dynamic instruction integration implemented; independent-reviewer event hookup and live end-to-end runtime proof pending
 - Date: 2026-12-29
 
 ## Context
@@ -26,19 +26,19 @@ The helper is a second validation boundary, not a trust root. Its caller must au
 ## Implementation boundary
 
 Implemented:
-- `src/intelligence/model-knowledge-context.ts`
-- `src/intelligence/model-knowledge-context.test.ts`
+- `src/intelligence/model-knowledge-context.ts` and deterministic context-assembly tests.
+- Additive schema migration `db/migrations/0016_model_knowledge_publications.sql` with append-only publication and revocation records, forced RLS, and exact workspace authorization.
+- `src/intelligence/model-knowledge-publication-store.ts` with workspace-authorized publish, revoke, and active-publication retrieval operations.
+- `agent/instructions/model-knowledge.ts` loads active publications for the exact `ctx.model.id` selected for each inference call. It does not memoize results, so a committed revocation is checked on the next call.
+- CI now applies migration 0016 and runs `db/tests/0016_model_knowledge_publications.test.sql`.
 
 Not yet implemented:
-- durable Academy publication records and their database migration;
-- automatic publication after the independent Academy reviewer passes;
-- resolving the designated model from the curriculum/module registry;
-- a durable model-targeted publication store and publisher/revocation service;
-- loading publications through the authenticated Eve request context, using the exact `ctx.model.id` selected for that call;
-- injecting the resulting context into the actual model invocation through a dynamic system instruction;
-- publication revocation/deletion propagation and audit events.
+- automatic invocation of the publisher immediately after the independent Academy reviewer validates an insight; the store operations exist, but no reviewer workflow is currently connected to them;
+- resolving the designated model from a curriculum/module registry, which does not yet exist in this repository;
+- live hosted-runtime verification proving the dynamic instruction is present in an actual model request and that a subsequent revocation removes it from the next request;
+- a durable publication audit event stream beyond the append-only publication and revocation rows.
 
-Do not report that Apprentice currently injects Academy knowledge into live model requests until those integration steps are implemented and tested end-to-end. The present code supplies a tested-by-CI building block only.
+Do not report successful live delivery until CI has passed with migration 0016 and a hosted-runtime integration test has observed the exact selected model receiving the context, then observed revocation preventing delivery on the next call. The implementation is wired into Eve's dynamic instruction path, but live inference delivery remains unverified.
 
 ## Security and isolation
 
