@@ -22,7 +22,7 @@ describe("conservative task intent routing", () => {
   });
 
   it.each([
-    "I have an idea for a website.",
+    ["I have an idea for a website.", "conversation"],
     ["What if we made an app that did this?", "answer"],
     ["That would be a useful tool.", "conversation"],
     ["I was thinking about building a website.", "conversation"],
