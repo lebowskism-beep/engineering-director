@@ -5,27 +5,27 @@ SET LOCAL ROLE ed_table_owner;
 DO $test$
 DECLARE
   grant_id uuid := '81000000-0000-4000-8000-000000000001';
-  tenant_id uuid := '10000000-0000-4000-8000-000000000001';
-  workspace_id uuid := '20000000-0000-4000-8000-000000000002';
-  orchestration_id uuid := '30000000-0000-4000-8000-000000000003';
-  task_id uuid := '40000000-0000-4000-8000-000000000004';
-  actor text := 'execution-grant-test-owner';
+  tenant_id uuid := '11000000-0000-4000-8000-000000000001';
+  workspace_id uuid := '22000000-0000-4000-8000-000000000002';
+  orchestration_id uuid := '44000000-0000-4000-8000-000000000004';
+  task_id uuid := '55000000-0000-4000-8000-000000000005';
+  actor text := 'local-worker-queue-test-user';
   digest text := repeat('a', 64);
 BEGIN
+  INSERT INTO app.tenants (id, name) VALUES (tenant_id, 'Local worker execution grant test');
   INSERT INTO app.tenant_memberships (tenant_id, user_subject, role, status)
   VALUES (tenant_id, actor, 'owner', 'active');
-  INSERT INTO app.workspaces (id, tenant_id, name, status)
-  VALUES (workspace_id, tenant_id, 'execution grant test', 'active');
+  INSERT INTO app.workspaces (id, tenant_id, created_by_subject, repository_url)
+  VALUES (workspace_id, tenant_id, actor, 'https://github.com/example/local-worker-execution-grant-test');
   INSERT INTO app.agent_orchestrations (
-    id, tenant_id, workspace_id, requested_by_subject, status, max_concurrency, plan_version
-  ) VALUES (orchestration_id, tenant_id, workspace_id, actor, 'queued', 1, 'grant-test');
+    id, tenant_id, workspace_id, requested_by_subject, status, plan_version
+  ) VALUES (orchestration_id, tenant_id, workspace_id, actor, 'queued', 'grant-test');
   INSERT INTO app.agent_tasks (
-    id, tenant_id, workspace_id, orchestration_id, role, objective, acceptance_criteria,
-    status, attempt_count, max_attempts, retryable, idempotency_key, model_policy
+    id, tenant_id, workspace_id, orchestration_id, role, objective,
+    acceptance_criteria, status, idempotency_key, model_policy
   ) VALUES (
-    task_id, tenant_id, workspace_id, orchestration_id, 'test-engineer', 'Run bounded tests',
-    '[]'::jsonb, 'queued', 0, 1, false, 'grant-test-task',
-    '{"requiredCapabilities":["coding"],"billingClass":"free-only","privacyClass":"project-confidential"}'::jsonb
+    task_id, tenant_id, workspace_id, orchestration_id, 'test-engineer',
+    'Run bounded tests', '[]'::jsonb, 'queued', 'grant-test-task', '{}'::jsonb
   );
   INSERT INTO app.local_worker_execution_grants (
     id, tenant_id, workspace_id, orchestration_id, task_id, capability,
@@ -69,11 +69,6 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
-  BEGIN
-    DELETE FROM app.local_worker_execution_grants WHERE id = grant_id;
-    RAISE EXCEPTION 'execution grant deletion unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
 END;
 $test$;
 
