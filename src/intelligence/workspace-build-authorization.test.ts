@@ -6,6 +6,7 @@ import {
 
 const existingGrant: WorkspaceBuildGrant = {
   taskId: "existing-task",
+  actorId: "tenant-1:user-1",
   actions: ["create_workspace_files", "modify_workspace_files"],
   resourceScope: "workspace:workspace-1",
   expiresAt: 20_000,
@@ -16,6 +17,7 @@ function resolve(message: string, overrides: Partial<Parameters<typeof resolveWo
   return resolveWorkspaceBuildAuthorization({
     message,
     sessionId: "session-1",
+    actorId: "tenant-1:user-1",
     resourceScope: "workspace:workspace-1",
     action: "modify_workspace_files",
     now: 10_000,
@@ -61,6 +63,12 @@ describe("workspace build authorization", () => {
     const result = resolve("Keep going", {
       existingGrant: { ...existingGrant, resourceScope: "workspace:other" },
     });
+    expect(result.allowed).toBe(false);
+    expect(result.grant).toBeNull();
+  });
+
+  it("does not reuse a grant from a different authenticated actor", () => {
+    const result = resolve("Keep going", { existingGrant, actorId: "tenant-1:user-2" });
     expect(result.allowed).toBe(false);
     expect(result.grant).toBeNull();
   });
