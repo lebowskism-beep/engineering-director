@@ -100,6 +100,7 @@ export async function executeClaimedLocalWorkerJob(
   };
   const timer = setInterval(() => { void renew(); }, dependencies.renewEveryMs ?? job.heartbeatIntervalMs);
   let result: LocalWorkerOciTestResult;
+  let acceptedResultId: string | null = null;
   try {
     const snapshot = await client.downloadSnapshot(job, controller.signal);
     if (stopped) return { kind: "stopped" };
@@ -111,6 +112,14 @@ export async function executeClaimedLocalWorkerJob(
       expectedRepository: snapshot.repository,
       signal: controller.signal,
     });
+    // Keep lease renewal active until the server acknowledges the result.
+    // An acknowledgement may be lost after commit; the server accepts only
+    // an exact digest-matching replay and returns the original result ID.
+    acceptedResultId = await submitWorkerResultWithRetry(
+      client,
+      makeResult(job, result),
+      controller.signal,
+    );
   } catch (error) {
     if (stopped) return { kind: "stopped" };
     if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
@@ -134,8 +143,8 @@ export async function executeClaimedLocalWorkerJob(
 
   if (stopped) return { kind: "stopped" };
   if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
-  const resultId = await client.submitResult(makeResult(job, result!));
-  return { kind: "accepted", resultId };
+  if (!acceptedResultId) throw new Error("Worker result was not acknowledged.");
+  return { kind: "accepted", resultId: acceptedResultId };
 }
 
 /**
@@ -146,6 +155,25 @@ function isRetryableWorkerTransportError(error: unknown): boolean {
   if (error instanceof TypeError) return true;
   if (!(error instanceof LocalWorkerHttpError)) return false;
   return [408, 425, 429, 500, 502, 503, 504].includes(error.status);
+}
+
+async function submitWorkerResultWithRetry(
+  client: LocalWorkerHttpClient,
+  result: LocalWorkerResult,
+  signal: AbortSignal,
+): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (signal.aborted) throw new Error("Worker result submission was aborted.");
+    try {
+      return await client.submitResult(result, signal);
+    } catch (error) {
+      if (signal.aborted || !isRetryableWorkerTransportError(error) || attempt === 5) throw error;
+      lastError = error;
+      await waitFor(Math.min(1_000 * (2 ** attempt), 16_000), signal);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Worker result acknowledgement failed.");
 }
 
 export async function runLocalWorkerDaemon(options: LocalWorkerDaemonOptions): Promise<void> {
