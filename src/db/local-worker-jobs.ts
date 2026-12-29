@@ -89,6 +89,7 @@ export async function claimLocalWorkerJob(
        AND workspace_id = $2::uuid
        AND status = 'queued'
        AND capability = 'node_builtin_tests'
+       AND execution_grant_id IS NOT NULL
        AND available_at <= now()
        AND attempt_count < max_attempts
      ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC
