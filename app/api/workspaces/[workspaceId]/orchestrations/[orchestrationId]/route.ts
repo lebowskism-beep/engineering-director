@@ -190,10 +190,13 @@ export async function POST(
     return privateJson({ error: "The only supported project-run action is cancel." }, { status: 400 });
   }
   try {
-    const tenantId = request.headers.get(TENANT_HEADER) ?? "";
+    const tenantId = request.headers.get(TENANT_HEADER);
+    if (!tenantId) {
+      return privateJson({ error: "Select a tenant to continue.", code: "tenant_selection_required" }, { status: 409 });
+    }
     const store = createDurableOrchestrationStore((work) =>
       withAuthenticatedWorkspaceTransaction(
-        { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER), workspaceId },
+        { userSubject: identity.userSubject, tenantId, workspaceId },
         (client) => work(client),
       ),
     );

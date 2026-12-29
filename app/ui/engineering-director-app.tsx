@@ -862,6 +862,8 @@ function ProjectRunControls({ tenantId, workspaceId, orchestrationId, projectNam
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [cancelled, setCancelled] = useState(false);
+  if (cancelled) return <p className="activity-event-meta" role="status">{message}</p>;
   if (!["queued", "ready", "running", "waiting_for_approval"].includes(status)) return null;
 
   async function cancel() {
@@ -882,6 +884,7 @@ function ProjectRunControls({ tenantId, workspaceId, orchestrationId, projectNam
         tenantId,
       );
       setMessage(`Cancelled. ${result.cancelledTaskCount} active task(s) stopped.`);
+      setCancelled(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The project run could not be cancelled.");
     } finally {

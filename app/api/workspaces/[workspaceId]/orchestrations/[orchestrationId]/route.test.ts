@@ -112,7 +112,12 @@ describe("POST durable project-run cancellation", () => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.cancelProjectRun.mockResolvedValue({ kind: "cancelled", cancelledTaskCount: 2 });
-    mocks.createDurableOrchestrationStore.mockImplementation((runner: unknown) => ({ cancelProjectRun: mocks.cancelProjectRun, runner }));
+    mocks.createDurableOrchestrationStore.mockImplementation((runner: (work: (client: unknown) => Promise<unknown>) => Promise<unknown>) => ({
+      cancelProjectRun: async (input: unknown) => {
+        await runner(async (_client: unknown) => undefined);
+        return mocks.cancelProjectRun(input);
+      },
+    }));
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
       work({ query: mocks.query }, { tenantId, workspaceId, userSubject, role: "member", status: "active" }),
     );
@@ -138,6 +143,12 @@ describe("POST durable project-run cancellation", () => {
     expect((await POST(cancelRequest({}, { authorization: "", origin: "https://attacker.example" }), context)).status).toBe(403);
     expect((await POST(cancelRequest({}, { "content-type": "text/plain" }), context)).status).toBe(415);
     expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
+  });
+  it("requires an explicit tenant selection before invoking the project store", async () => {
+    const response = await POST(cancelRequest({ action: "cancel" }, { "x-engineering-director-tenant": "" }), context);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: "tenant_selection_required" });
+    expect(mocks.createDurableOrchestrationStore).not.toHaveBeenCalled();
   });
   it("rejects unsupported actions and malformed identifiers", async () => {
     expect((await POST(cancelRequest({ action: "pause" }), context)).status).toBe(400);
