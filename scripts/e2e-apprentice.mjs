@@ -102,7 +102,7 @@ try {
     await desktop.locator("#chat").waitFor({ state: "visible" });
     await desktop.locator(".composer textarea").waitFor({ state: "visible" });
     await desktop.getByRole("button", { name: /Send message/ }).waitFor();
-    await desktop.getByText("Your engineering partner is ready.").waitFor();
+    await desktop.getByText("What would you like to work on?").waitFor();
     await desktop.getByText("APPRENTICE", { exact: true }).waitFor();
   });
 
