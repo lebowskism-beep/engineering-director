@@ -129,3 +129,25 @@ export function getExecutionProvider(): ExecutionProvider {
   }
   return vercelExecutionProvider;
 }
+
+/**
+ * The Bob tool is allowed to use only the connected team's included Hobby
+ * sandbox allowance. This is deliberately separate from the metered runner
+ * switch used by project tests and dependency installation. The flag is set
+ * only on the verified Hobby preview environment; never set it on Pro or
+ * Enterprise projects without revisiting the spend policy.
+ */
+export function isVercelHobbySandboxEnabled(
+  value: string | undefined = process.env.ENGINEERING_DIRECTOR_HOBBY_SANDBOX,
+): boolean {
+  return value === "1" && process.env.VERCEL === "1";
+}
+
+export function getHobbyExecutionProvider(): ExecutionProvider {
+  if (!isVercelHobbySandboxEnabled()) {
+    throw new Error(
+      "Bob modeling requires the explicitly enabled Vercel Hobby sandbox allowance in the hosted preview runtime.",
+    );
+  }
+  return vercelExecutionProvider;
+}
