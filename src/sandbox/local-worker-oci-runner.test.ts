@@ -189,7 +189,7 @@ describe("local worker OCI test runner", () => {
   it("removes temporary workspace even when forced container cleanup fails", async () => {
     const snapshot = archive();
     const child = fakeChild({ stdout: "x".repeat(16_001) });
-    const spawnImplementation = vi.fn(() => child) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
+    const spawnImplementation = vi.fn(() => { child.start(); return child; }) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
     const removeContainer = vi.fn(async () => { throw new Error("cleanup failed"); });
     const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-cleanup-test-"));
     try {
@@ -210,7 +210,7 @@ describe("local worker OCI test runner", () => {
   it("reports a failed test process without treating it as a passing result", async () => {
     const snapshot = archive();
     const child = fakeChild({ code: 1, stderr: "test failure" });
-    const spawnImplementation = vi.fn(() => child) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
+    const spawnImplementation = vi.fn(() => { child.start(); return child; }) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
     const removeContainer = vi.fn(async () => undefined);
     const result = await runLocalWorkerNodeTests({
       archive: snapshot.body,
