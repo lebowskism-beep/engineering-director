@@ -17,7 +17,24 @@ TARGET_MODULES = [
     "gate_proj", "up_proj", "down_proj",
 ]
 
-def load_rows(path: Path, tokenizer: Any, max_length: int) -> list[dict[str, list[int]]]:
+def assistant_training_template(template: str) -> str:
+    """Mark the complete assistant turn for HF assistant-only loss masking.
+
+    The pinned Qwen3.5 base template does not ship {% generation %} markers.
+    Wrap the existing assistant branch without otherwise rewriting its format.
+    """
+    assistant_branch = '{%- elif message.role == "assistant" %}'
+    tool_branch = '{%- elif message.role == "tool" %}'
+    if template.count(assistant_branch) != 1 or template.count(tool_branch) != 1:
+        raise ValueError("Unexpected Qwen3.5 chat template; refusing an unverified training-template patch.")
+    patched = template.replace(assistant_branch, assistant_branch + "\\n{% generation %}", 1)
+    patched = patched.replace(tool_branch, "{% endgeneration %}\\n" + tool_branch, 1)
+    if patched.count("{% generation %}") != 1 or patched.count("{% endgeneration %}") != 1:
+        raise ValueError("Failed to install exactly one assistant generation span.")
+    return patched
+
+
+def load_rows(path: Path, tokenizer: Any, max_length: int, chat_template: str) -> list[dict[str, list[int]]]:
     """Tokenize conversations and train only on assistant-generated tokens."""
     rows = []
     with path.open(encoding="utf-8") as handle:
@@ -33,7 +50,7 @@ def load_rows(path: Path, tokenizer: Any, max_length: int) -> list[dict[str, lis
             encoded = tokenizer.apply_chat_template(
                 messages, tokenize=True, add_generation_prompt=False,
                 enable_thinking=False, return_dict=True,
-                return_assistant_tokens_mask=True,
+                return_assistant_tokens_mask=True, chat_template=chat_template,
             )
             token_ids = encoded.get("input_ids")
             assistant_mask = encoded.get("assistant_masks")
@@ -99,6 +116,7 @@ def main() -> int:
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
+    training_chat_template = assistant_training_template(tokenizer.chat_template)
 
     quantization = BitsAndBytesConfig(
         load_in_4bit=True,
@@ -137,8 +155,8 @@ def main() -> int:
     model = get_peft_model(model, lora)
     model.print_trainable_parameters()
 
-    train_rows = load_rows(args.dataset_dir / "train.jsonl", tokenizer, args.max_length)
-    eval_rows = load_rows(args.dataset_dir / "validation.jsonl", tokenizer, args.max_length)
+    train_rows = load_rows(args.dataset_dir / "train.jsonl", tokenizer, args.max_length, training_chat_template)
+    eval_rows = load_rows(args.dataset_dir / "validation.jsonl", tokenizer, args.max_length, training_chat_template)
 
     import torch
     class ChatDataset(torch.utils.data.Dataset):
