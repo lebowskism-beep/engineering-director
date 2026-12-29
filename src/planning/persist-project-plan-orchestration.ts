@@ -18,6 +18,7 @@ export interface PersistProjectPlanInput {
 
 export interface PersistedProjectPlan {
   orchestrationId: string;
+  requestKey: string;
   taskCount: number;
   phaseCount: number;
   status: "queued";
@@ -47,6 +48,7 @@ export async function persistProjectPlanAsOrchestration(
 
   return {
     orchestrationId: persistedOrchestrationId,
+    requestKey: input.projectRunIdempotencyKey,
     replayed: persistedOrchestrationId !== orchestration.id,
     taskCount: orchestration.tasks.length,
     phaseCount: input.plan.phases.length,
