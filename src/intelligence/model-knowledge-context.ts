@@ -133,7 +133,7 @@ export function assembleVerifiedModelKnowledgeContext(
   for (const publication of eligible) {
     if (selected.length >= maxPublications) break;
     const estimate = Math.ceil(
-      (publication.content.length + publication.evidence.reduce((sum, item) => sum + item.sourceId.length, 0)) / 4,
+      (publication.content.length + publication.evidence.reduce((sum: number, item: ModelKnowledgeEvidence) => sum + item.sourceId.length, 0)) / 4,
     );
     if (estimatedTokens + estimate > tokenBudget) continue;
     selected.push(publication);
