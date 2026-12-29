@@ -77,6 +77,43 @@ CREATE POLICY ed_runtime_local_workers_update ON app.local_workers
   USING (app_private.context_allows_workspace(tenant_id, workspace_id))
   WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
 
+-- The app runtime needs a narrow identity lookup before it can verify a
+-- worker signature and establish the worker owner's signed tenant context.
+-- It receives only the public key and scope for the exact opaque worker/key pair.
+CREATE POLICY ed_function_owner_local_workers_read ON app.local_workers
+  FOR SELECT TO ed_function_owner USING (true);
+GRANT SELECT ON app.local_workers TO ed_function_owner;
+
+CREATE OR REPLACE FUNCTION app.lookup_local_worker_for_auth(
+  target_worker_id uuid,
+  target_key_id text
+)
+RETURNS TABLE (
+  worker_id uuid,
+  tenant_id uuid,
+  workspace_id uuid,
+  paired_by_subject text,
+  public_key_pem text,
+  status text
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, app, pg_temp
+AS $function$
+  SELECT worker.id, worker.tenant_id, worker.workspace_id,
+         worker.paired_by_subject, worker.public_key_pem, worker.status
+  FROM app.local_workers AS worker
+  WHERE worker.id = target_worker_id
+    AND worker.key_id = target_key_id
+  LIMIT 1
+$function$;
+ALTER FUNCTION app.lookup_local_worker_for_auth(uuid, text)
+  OWNER TO ed_function_owner;
+ALTER FUNCTION app.lookup_local_worker_for_auth(uuid, text)
+  SET search_path = pg_catalog, app, pg_temp;
+REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
+
 ALTER TABLE app.local_worker_request_nonces OWNER TO ed_table_owner;
 ALTER TABLE app.local_worker_request_nonces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.local_worker_request_nonces FORCE ROW LEVEL SECURITY;
