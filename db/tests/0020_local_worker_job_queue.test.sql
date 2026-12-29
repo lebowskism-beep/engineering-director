@@ -126,8 +126,33 @@ INSERT INTO app.local_workers (
 UPDATE app.local_workers SET status = 'paused'
 WHERE id = '33000000-0000-4000-8000-000000000006';
 
+INSERT INTO app.operations (
+  id, tenant_id, workspace_id, initiated_by_subject, operation_key,
+  payload_hash, kind, status, started_at, completed_at
+) VALUES (
+  '99000000-0000-4000-8000-000000000009',
+  '11000000-0000-4000-8000-000000000001',
+  '22000000-0000-4000-8000-000000000002',
+  'local-worker-queue-test-user', 'local-worker-queue-test-snapshot',
+  repeat('6', 64), 'workspace_snapshot', 'succeeded', now(), now()
+);
+INSERT INTO app.workspace_snapshots (
+  id, tenant_id, workspace_id, operation_id, created_by_subject,
+  workspace_revision, source_commit, bucket_name, object_key,
+  archive_sha256, manifest_sha256, byte_count, file_count,
+  status, committed_at
+) VALUES (
+  'aa000000-0000-4000-8000-00000000000a',
+  '11000000-0000-4000-8000-000000000001',
+  '22000000-0000-4000-8000-000000000002',
+  '99000000-0000-4000-8000-000000000009',
+  'local-worker-queue-test-user', 0, NULL, 'test-bucket',
+  'tenants/11000000-0000-4000-8000-000000000001/workspaces/22000000-0000-4000-8000-000000000002/snapshots/' || repeat('2', 64) || '.snapshot.gz',
+  repeat('2', 64), repeat('3', 64), 128, 1, 'committed', now()
+);
+
 INSERT INTO app.local_worker_jobs (
-  id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+  id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id, capability,
   task_digest, workspace_revision, snapshot_sha256, snapshot_bytes,
   snapshot_files, max_runtime_ms
 ) VALUES (
@@ -136,6 +161,7 @@ INSERT INTO app.local_worker_jobs (
   '22000000-0000-4000-8000-000000000002',
   '44000000-0000-4000-8000-000000000004',
   '55000000-0000-4000-8000-000000000005',
+  'aa000000-0000-4000-8000-00000000000a',
   'node_builtin_tests', repeat('1', 64), 0, repeat('2', 64), 128, 1, 60000
 );
 
@@ -236,7 +262,7 @@ DO $assert_paused_worker_cannot_lease$
 DECLARE rejected boolean := false;
 BEGIN
   INSERT INTO app.local_worker_jobs (
-    id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+    id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id, capability,
     task_digest, workspace_revision, snapshot_sha256, snapshot_bytes,
     snapshot_files, max_runtime_ms
   ) VALUES (
@@ -245,7 +271,8 @@ BEGIN
     '22000000-0000-4000-8000-000000000002',
     '44000000-0000-4000-8000-000000000004',
     '55000000-0000-4000-8000-000000000005',
-    'node_builtin_tests', repeat('4', 64), 0, repeat('5', 64), 128, 1, 60000
+    'aa000000-0000-4000-8000-00000000000a',
+    'node_builtin_tests', repeat('4', 64), 0, repeat('2', 64), 128, 1, 60000
   );
   BEGIN
     UPDATE app.local_worker_jobs
