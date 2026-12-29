@@ -2,8 +2,10 @@
 -- This migration is additive and must not be applied to a live database without explicit approval.
 BEGIN;
 
-SET ROLE ed_table_owner;
+-- Temporarily grant schema creation from the migration owner, then execute DDL
+-- as the restricted table-owner role. The grant is revoked before commit.
 GRANT CREATE ON SCHEMA app TO ed_table_owner;
+SET ROLE ed_table_owner;
 
 CREATE TABLE app.model_knowledge_publications (
   id uuid PRIMARY KEY,
@@ -107,8 +109,8 @@ GRANT USAGE ON SCHEMA app TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publications TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publication_revocations TO ed_runtime;
 
-REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
 RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
 
 DO $assert_model_knowledge_publication_boundary$
 BEGIN
@@ -132,5 +134,9 @@ BEGIN
   END IF;
 END;
 $assert_model_knowledge_publication_boundary$;
+
+INSERT INTO app.schema_migrations (migration_id)
+VALUES ('0016_model_knowledge_publications')
+ON CONFLICT (migration_id) DO NOTHING;
 
 COMMIT;
