@@ -87,8 +87,70 @@ describe("durable project memory store", () => {
     })).rejects.toThrow("active workspace membership");
   });
 
-  it("does not overwrite an existing memory ID on retry", async () => {
-    const harness = createHarness([access(), { rows: [], rowCount: 0 }]);
+  it("returns the existing immutable record for an identical append retry", async () => {
+    const original = record();
+    const persisted = {
+      id: original.id,
+      tenantId,
+      workspaceId,
+      memoryKind: original.kind,
+      content: original.content,
+      evidenceKind: original.evidenceKind,
+      sourceRef: original.sourceId,
+      sourceRevision: original.sourceRevision,
+      sensitivity: original.sensitivity,
+      status: original.status,
+      tokenEstimate: original.tokenEstimate,
+      supersedesRecordId: null,
+      observedAt: new Date(original.observedAt),
+      createdBySubject: userSubject,
+    };
+    const harness = createHarness([
+      access(),
+      { rows: [], rowCount: 0 },
+      { rows: [persisted], rowCount: 1 },
+    ]);
+    await expect(harness.store.append({
+      tenantId, workspaceId, userSubject, record: original,
+    })).resolves.toEqual(original);
+    expect(harness.query).toHaveBeenCalledTimes(3);
+    expect(harness.query.mock.calls[2]?.[0]).toContain("created_by_subject = $4");
+  });
+
+  it("rejects a conflicting or differently-owned existing memory ID", async () => {
+    const original = record();
+    const conflicting = {
+      id: original.id,
+      tenantId,
+      workspaceId,
+      memoryKind: original.kind,
+      content: "Different immutable content.",
+      evidenceKind: original.evidenceKind,
+      sourceRef: original.sourceId,
+      sourceRevision: original.sourceRevision,
+      sensitivity: original.sensitivity,
+      status: original.status,
+      tokenEstimate: original.tokenEstimate,
+      supersedesRecordId: null,
+      observedAt: new Date(original.observedAt),
+      createdBySubject: userSubject,
+    };
+    const harness = createHarness([
+      access(),
+      { rows: [], rowCount: 0 },
+      { rows: [conflicting], rowCount: 1 },
+    ]);
+    await expect(harness.store.append({
+      tenantId, workspaceId, userSubject, record: original,
+    })).rejects.toThrow("conflicts with different immutable content");
+  });
+
+  it("does not return an existing memory ID owned by another user", async () => {
+    const harness = createHarness([
+      access(),
+      { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
+    ]);
     await expect(harness.store.append({
       tenantId, workspaceId, userSubject, record: record(),
     })).rejects.toThrow("append is immutable");
