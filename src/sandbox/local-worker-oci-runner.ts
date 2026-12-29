@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import type { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -110,6 +109,7 @@ async function removeLocalWorkerContainer(containerName: string, dockerConfigDir
       windowsHide: true,
       stdio: ["ignore", "ignore", "pipe"] as const,
       env: {
+        NODE_ENV: "production",
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         DOCKER_HOST: "unix:///var/run/docker.sock",
         DOCKER_CONFIG: dockerConfigDirectory,
@@ -167,7 +167,7 @@ export async function runLocalWorkerNodeTests(
   const containerName = `apprentice-worker-${randomUUID()}`;
   const snapshotDirectory = resolve(root, "snapshot");
   const dockerConfigDirectory = resolve(root, "docker-config");
-  let child: (ChildProcess & { stdout: Readable; stderr: Readable }) | null = null;
+  let child: ChildProcess | null = null;
   let containerMayExist = false;
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let cancelled = false;
@@ -201,10 +201,12 @@ export async function runLocalWorkerNodeTests(
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"] as const,
       env,
-    }) as ChildProcess & { stdout: Readable; stderr: Readable };
+    });
     if (!child.stdout || !child.stderr) {
       throw new Error("The local OCI process streams could not be opened.");
     }
+    const stdoutStream = child.stdout;
+    const stderrStream = child.stderr;
     containerMayExist = true;
 
     const stop = (reason: "cancelled" | "timeout" | "output") => {
@@ -218,7 +220,7 @@ export async function runLocalWorkerNodeTests(
     input.signal?.addEventListener("abort", onAbort, { once: true });
     timeout = setTimeout(() => stop("timeout"), MAX_RUNTIME_MS);
 
-    child.stdout.on("data", (chunk: Buffer | string) => {
+    stdoutStream.on("data", (chunk: Buffer | string) => {
       const bytes = Buffer.from(chunk);
       stdoutBytes += bytes.byteLength;
       if (stdoutBytes + stderrBytes > MAX_OUTPUT_BYTES) {
@@ -227,7 +229,7 @@ export async function runLocalWorkerNodeTests(
       }
       stdout.push(bytes);
     });
-    child.stderr.on("data", (chunk: Buffer | string) => {
+    stderrStream.on("data", (chunk: Buffer | string) => {
       const bytes = Buffer.from(chunk);
       stderrBytes += bytes.byteLength;
       if (stdoutBytes + stderrBytes > MAX_OUTPUT_BYTES) {
