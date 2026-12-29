@@ -2,6 +2,7 @@ BEGIN;
 
 -- The post-0014 migration identity is deliberately not a member of the app
 -- schema's CREATE ACL. Create the table as its non-login owner instead.
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
 SET ROLE ed_table_owner;
 
 CREATE TABLE app.agent_orchestration_activity_events (
@@ -38,6 +39,7 @@ CREATE INDEX agent_orchestration_activity_chronology_idx ON app.agent_orchestrat
 -- The function owner receives temporary schema CREATE only while these two
 -- trigger functions are defined. It receives no table ownership or mutation grant.
 GRANT CREATE ON SCHEMA app TO ed_function_owner;
+REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
 RESET ROLE;
 SET ROLE ed_function_owner;
 
