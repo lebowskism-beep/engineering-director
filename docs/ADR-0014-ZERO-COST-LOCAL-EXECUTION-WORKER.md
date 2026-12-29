@@ -35,7 +35,7 @@ A job contains:
 - Protocol version and unique job/attempt IDs.
 - Tenant, workspace, and authorized task identifiers.
 - Exact workspace revision and repository commit, where available.
-- Immutable file snapshot reference, byte count, file count, and SHA-256 digest.
+- Exact immutable committed workspace snapshot ID, byte count, file count, and SHA-256 digest; queue insertion must prove that all metadata matches the referenced committed snapshot.
 - Fixed test capability and fixed command semantics. The worker does not accept a model-supplied command, shell fragment, executable path, environment variable, or arbitrary arguments.
 - Lease expiry, heartbeat interval, maximum wall time, and bounded resource limits.
 - Cancellation identity and fencing token.
