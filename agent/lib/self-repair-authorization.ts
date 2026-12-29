@@ -60,7 +60,7 @@ export function requireSelfRepairAuthorization(input: {
   messages: readonly unknown[];
   actorId: string;
   resourceScope: string;
-  action: "modify_workspace_files" | "run_tests";
+  action: "modify_workspace_files";
   targetPath?: string;
 }): SelfRepairGrant {
   const userTurns = input.messages
