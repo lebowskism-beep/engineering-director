@@ -181,9 +181,23 @@ try {
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,
       composer: document.querySelector(".composer")?.getBoundingClientRect().width ?? 0,
+      viewportPolicy: document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
     }));
     assert.ok(metrics.document <= metrics.viewport, `mobile horizontal overflow: ${JSON.stringify(metrics)}`);
     assert.ok(metrics.composer > 300, `composer too narrow: ${JSON.stringify(metrics)}`);
+    assert.match(metrics.viewportPolicy, /interactive-widget=resizes-content/i);
+  });
+
+  await check("mobile composer remains reachable in a reduced keyboard-height viewport", async () => {
+    await mobile.setViewportSize({ width: 390, height: 420 });
+    const composer = mobile.locator(".composer textarea");
+    await composer.focus();
+    await composer.scrollIntoViewIfNeeded();
+    const bounds = await composer.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, viewport: window.innerHeight };
+    });
+    assert.ok(bounds.top >= 0 && bounds.bottom <= bounds.viewport, `composer obscured in reduced viewport: ${JSON.stringify(bounds)}`);
   });
   await mobile.screenshot({ path: "artifacts/apprentice-mobile.png", fullPage: true });
 
@@ -196,7 +210,16 @@ try {
     await auth.getByRole("button", { name: "Create account" }).click();
     await auth.getByLabel("Name").waitFor({ state: "visible" });
     await auth.getByLabel("Email").waitFor({ state: "visible" });
-    await auth.getByLabel("Password").waitFor({ state: "visible" });
+    const password = auth.getByLabel("Password");
+    await password.waitFor({ state: "visible" });
+    await auth.setViewportSize({ width: 390, height: 420 });
+    await password.focus();
+    await password.scrollIntoViewIfNeeded();
+    const bounds = await password.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, viewport: window.innerHeight };
+    });
+    assert.ok(bounds.top >= 0 && bounds.bottom <= bounds.viewport, `password field obscured in reduced viewport: ${JSON.stringify(bounds)}`);
     await auth.screenshot({ path: "artifacts/apprentice-auth-mobile.png", fullPage: true });
   });
 
