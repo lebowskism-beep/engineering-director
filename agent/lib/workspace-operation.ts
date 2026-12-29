@@ -54,13 +54,13 @@ export type WorkspaceOperation =
  * call; a new model-issued call receives a distinct operation key.
  */
 export async function beginWorkspaceOperation(
-  ctx: SessionContext & { callId: string; messages: readonly unknown[] },
+  ctx: SessionContext & { callId: string; messages: () => Promise<readonly unknown[]> },
   kind: "write_workspace_file" | "stage_repository_file" | "workspace_snapshot" | "workspace_restore",
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
   if (kind === "write_workspace_file" || kind === "stage_repository_file") {
-    requireWorkspaceBuildAuthorization(ctx, caller.workspaceId, "modify_workspace_files");
+    requireBuildAuthorization(ctx.session.id, await ctx.messages(), `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
   }
   const databaseScope = {
     userSubject: caller.userSubject,
