@@ -60,7 +60,7 @@ An OCI runtime such as Docker or Podman may be an implementation option, but its
 
 - The server owns the durable job state machine. Worker state is advisory.
 - Claims are atomic and idempotent. A worker may receive a job more than once; job and attempt IDs make retries explicit.
-- A short renewable lease is bound to the worker identity and a monotonically increasing fencing token.
+- A short renewable lease is bound to the worker identity and a monotonically increasing fencing token. The initial lease is shorter than the separate total-runtime ceiling; heartbeat renewal may extend it only up to `lease_started_at + max_runtime_ms`.
 - Heartbeats renew only the current lease. Expired leases are not silently reassigned while an old worker may still be executing; the operation enters reconciliation or cancellation handling.
 - Results are accepted only from the currently leased worker with the current fencing token, valid signature, matching attempt ID, and unexpired lease.
 - The worker reports status, exit code, duration, bounded output, runtime identity, snapshot digest, and artifact digests. The server independently validates every field and digest.
