@@ -90,7 +90,7 @@ A worker may run only while the user has explicitly enabled it. It must not sile
 
 1. [Implemented foundation] Define and adversarially test the versioned job/result schemas and canonical Ed25519 request-signature format. The pure helpers reject unknown job fields, arbitrary command/environment injection, invalid routes, altered bodies, stale timestamps, and malformed signatures. Signed heartbeat requests consume nonces and request IDs atomically in durable storage before the endpoint reports acceptance.
 2. [Partially implemented] Add durable worker registration, revocation, request-replay records, and forced-RLS job/attempt/result tables. Remaining: broader concurrency/recovery integration tests and audit coverage for every job transition.
-3. [Partially implemented] Add authenticated workspace worker management, signed heartbeat, proof-of-possession pairing, claim, lease renewal, snapshot transfer and result submission. Remaining: rate/concurrency limits and cancellation/recovery lifecycle.
+3. [Partially implemented] Add authenticated workspace worker management, signed heartbeat, proof-of-possession pairing, claim, lease renewal, snapshot transfer and result submission. Remaining: rate/concurrency limits and end-to-end orchestration integration.
 4. [Partially implemented] Implement the signed worker HTTP client. Remaining: local key storage, explicit user start/stop, retry/backoff, revocation checks, and safe shutdown.
 5. Implement the first isolated OCI runner for dependency-free Node tests; validate isolation on each supported host platform.
 6. Connect only the approved test capability to the self-repair lifecycle. Keep all other execution tools blocked under the $0 policy.
