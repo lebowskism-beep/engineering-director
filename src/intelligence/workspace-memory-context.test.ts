@@ -3,6 +3,7 @@ import {
   extractRecentUserText,
   formatWorkspaceMemoryContext,
   resolveWorkspaceMemoryCaller,
+  resolveConversationContext,
 } from "./workspace-memory-context.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -56,6 +57,18 @@ describe("automatic workspace memory context", () => {
       { role: "user", content: "two" },
     ], 100, 1)).toBe("two");
     expect(extractRecentUserText([{ role: "assistant", content: "not a query" }])).toBe("");
+  });
+
+  it("attaches linguistic speech-act and pragmatic cues to reconstructed conversation context", () => {
+    const context = resolveConversationContext([
+      { role: "user", content: "We are designing Apprentice's persistent knowledge and memory architecture." },
+      { role: "assistant", content: "Let's continue." },
+      { role: "user", content: "Actually, don't deploy it unless CI passes. Keep going." },
+    ]);
+    expect(context?.linguisticCues.speechAct).toBe("correction");
+    expect(context?.linguisticCues.hasNegation).toBe(true);
+    expect(context?.linguisticCues.hasConditional).toBe(true);
+    expect(context?.linguisticCues.hasDeicticReference).toBe(true);
   });
 
   it("encodes memory as quoted evidence data with an explicit instruction boundary", () => {
