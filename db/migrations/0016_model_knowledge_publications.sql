@@ -80,6 +80,11 @@ CREATE POLICY ed_runtime_model_knowledge_publications_insert
         AND insight.validated_at IS NOT NULL
         AND jsonb_typeof(insight.evidence) = 'array'
         AND jsonb_array_length(insight.evidence) > 0
+        AND NOT EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(insight.evidence) AS evidence_item
+          WHERE evidence_item->>'kind' = 'inferred'
+        )
     )
   );
 
