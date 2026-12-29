@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { executeClaimedLocalWorkerJob, runLocalWorkerDaemon } from "./local-worker-daemon.js";
-import type { LocalWorkerHttpClient } from "./local-worker-client.js";
+import { LocalWorkerHttpError, type LocalWorkerHttpClient } from "./local-worker-client.js";
 import type { LocalWorkerJob } from "./local-worker-protocol.js";
 
 const job: LocalWorkerJob = {
@@ -61,6 +61,16 @@ describe("local worker daemon", () => {
       },
     });
     expect(outcome).toEqual({ kind: "stopped" });
+    expect(client.submitResult).not.toHaveBeenCalled();
+  });
+
+
+  it("does not record a blocked result for a transient snapshot API failure", async () => {
+    const client = fakeClient({
+      downloadSnapshot: vi.fn(async () => { throw new LocalWorkerHttpError(503, "temporarily unavailable"); }),
+    });
+    await expect(executeClaimedLocalWorkerJob(client, job, { renewEveryMs: 60_000 }))
+      .rejects.toMatchObject({ status: 503 });
     expect(client.submitResult).not.toHaveBeenCalled();
   });
 
