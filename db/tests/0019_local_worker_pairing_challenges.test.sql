@@ -11,7 +11,7 @@ BEGIN
   END IF;
   IF has_table_privilege('ed_runtime', 'app.local_worker_pairing_challenges', 'DELETE')
      OR has_table_privilege('ed_runtime', 'app.local_worker_pairing_challenges', 'TRUNCATE')
-     OR has_table_privilege('ed_runtime', 'app.local_worker_pairing_challenges', 'UPDATE') = false
+     OR NOT has_column_privilege('ed_runtime', 'app.local_worker_pairing_challenges', 'consumed_at', 'UPDATE')
      OR has_table_privilege('ed_worker_login', 'app.local_worker_pairing_challenges', 'SELECT')
      OR has_table_privilege('ed_worker_login', 'app.local_worker_pairing_challenges', 'INSERT') THEN
     RAISE EXCEPTION 'pairing challenge privileges exceed the intended runtime boundary';
