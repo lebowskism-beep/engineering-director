@@ -25,7 +25,7 @@ function textFromContent(value: unknown): string {
     .join("\n");
 }
 
-/** Extract only the latest user-authored message from the model input. */
+/** Preserve the user-authored turn sequence; assistant and tool text cannot authorize work. */
 function userMessageHistory(messages: readonly unknown[]): string[] {
   return messages
     .filter((message): message is Record<string, unknown> =>
@@ -46,13 +46,13 @@ export function requireBuildAuthorization(
   resourceScope: string,
   action: AutonomyAction,
 ): void {
-  const scope = resourceScope;
+  const userTurns = userMessageHistory(messages);
   const result = resolveWorkspaceBuildAuthorization({
-    message: userMessageHistory(messages).at(-1) ?? "",
-    userMessageHistory: userMessageHistory(messages),
+    message: userTurns.at(-1) ?? "",
+    userMessageHistory: userTurns,
     sessionId,
     actorId,
-    resourceScope: scope,
+    resourceScope,
     action,
     existingGrant: activeBuildGrant.get(),
   });
@@ -64,7 +64,8 @@ export function requireBuildAuthorization(
       "Discussing an idea, asking how something works, or mentioning software does not authorize file changes.",
     );
   }
-  if (result.grant) activeBuildGrant.update(() => result.grant);
+  const grant = result.grant;
+  if (grant) activeBuildGrant.update(() => grant);
 }
 
 
