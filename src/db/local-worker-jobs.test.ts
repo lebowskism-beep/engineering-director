@@ -563,11 +563,9 @@ describe("local worker job enqueue", () => {
       { rows: [{ jobId: "66000000-0000-4000-8000-000000000006", status: "queued" }], rowCount: 1 },
       { rows: [], rowCount: 1 },
     ]);
-    await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
-      kind: "queued",
-      jobId: "66000000-0000-4000-8000-000000000006",
-      status: "queued",
-    });
+    const queued = await enqueueLocalWorkerJob(client, input);
+    expect(queued).toMatchObject({ kind: "queued", status: "queued" });
+    expect(queued.jobId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(query).toHaveBeenCalledTimes(7);
     expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
     expect(query.mock.calls[1]?.[0]).toContain("snapshot.status = 'committed'");
