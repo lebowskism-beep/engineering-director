@@ -73,6 +73,8 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .form-error { background: var(--danger-wash); border: 1px solid #f0d5d1; color: var(--danger); }
 .form-success { background: #edf5ed; border: 1px solid #d5e5d4; color: #4b7351; }
 .auth-footnote { border-top: 1px solid var(--line); color: #8b978d; font-size: 10px; line-height: 1.65; margin: 24px 0 0; padding-top: 16px; }
+.auth-footnote a { color: var(--sage-deep); font-weight: 650; text-decoration: none; }
+.auth-footnote a:hover { text-decoration: underline; }
 .center-state { align-items: center; color: var(--muted); display: flex; flex-direction: column; gap: 13px; justify-content: center; min-height: 100vh; }
 .center-state p { font-size: 13px; }
 
