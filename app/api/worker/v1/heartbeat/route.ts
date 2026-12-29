@@ -15,7 +15,7 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
   return Response.json(body, { ...init, headers });
 }
 
-/** First live worker endpoint: signed heartbeat only, no job dispatch yet. */
+/** Accepts a signed worker heartbeat and reconciles a bounded batch of expired leases. */
 export async function POST(request: Request): Promise<Response> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return privateJson({ error: "A JSON request is required." }, { status: 415 });
