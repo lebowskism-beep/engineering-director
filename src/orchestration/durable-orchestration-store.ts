@@ -424,7 +424,7 @@ export function createDurableOrchestrationStore(
       });
     },
 
-    async create(input): Promise<string> {
+    async create(input): Promise<CreateOrchestrationResult> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.id)) throw new Error("Orchestration ID must be a UUID.");
       if (
