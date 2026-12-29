@@ -105,7 +105,7 @@ function AuthScreen() {
         <p className="eyebrow">APPRENTICE</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -1133,7 +1133,7 @@ function AgentConversation({
 export function EngineeringDirectorApp() {
   const session = authClient.useSession();
   if (session.isPending) {
-    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
+    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
   }
   if (!session.data?.user) return <AuthScreen />;
   return <WorkspaceDashboard email={session.data.user.email} />;
