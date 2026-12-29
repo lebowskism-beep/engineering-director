@@ -161,7 +161,6 @@ export async function executeClaimedLocalWorkerJob(
   if (acceptedResultId) return { kind: "accepted", resultId: acceptedResultId };
   if (leaseLost || controller.signal.aborted) return { kind: "lease-lost" };
   throw new Error("Worker result was not acknowledged.");
-  return { kind: "accepted", resultId: acceptedResultId };
 }
 
 /**
