@@ -48,6 +48,7 @@ describe("persistProjectPlanAsOrchestration", () => {
     });
     expect(result).toEqual({
       orchestrationId: input.id,
+      requestKey: "request-brief-001",
       taskCount: 9,
       phaseCount: 3,
       status: "queued",
@@ -74,6 +75,7 @@ describe("persistProjectPlanAsOrchestration", () => {
     });
     expect(result).toMatchObject({
       orchestrationId: originalId,
+      requestKey: "request-brief-001",
       replayed: true,
       executionStarted: false,
     });
