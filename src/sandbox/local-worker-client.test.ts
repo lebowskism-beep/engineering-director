@@ -41,7 +41,7 @@ function signedRequest(input: RequestInfo | URL, init?: RequestInit) {
     requestId: headers.get("x-apprentice-worker-request-id")!,
     timestamp: Number(headers.get("x-apprentice-worker-timestamp")),
     nonce: headers.get("x-apprentice-worker-nonce")!,
-    method: String(init?.method),
+    method: String(init?.method) as "POST",
     path: url.pathname,
     bodySha256: headers.get("x-apprentice-worker-body-sha256")!,
     signature: headers.get("x-apprentice-worker-signature")!,
