@@ -42,6 +42,7 @@ describe("GET workspace orchestrations", () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.query.mockResolvedValue({ rows: [{
       id: "30000000-0000-4000-8000-000000000003",
+      projectName: "Project Alpha",
       status: "queued",
       createdAt: "2026-12-24T12:00:00.000Z",
       startedAt: null,
@@ -69,6 +70,7 @@ describe("GET workspace orchestrations", () => {
     const payload = await response.json();
     expect(payload.orchestrations[0]).toMatchObject({
       id: "30000000-0000-4000-8000-000000000003",
+      projectName: "Project Alpha",
       status: "queued",
       taskCount: 1,
       tasks: [{ role: "architect", status: "queued", attemptCount: 0, maxAttempts: 2 }],
