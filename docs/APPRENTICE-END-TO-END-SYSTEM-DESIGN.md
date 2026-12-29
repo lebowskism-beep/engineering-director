@@ -284,12 +284,14 @@ No task may be marked delivered while a required gate is missing. A user may exp
 ### Stage 2: Build the integrated control plane
 
 **Implemented foundation (not yet complete):**
-- Persist project-run identity, brief, immutable plan snapshot, acceptance criteria, request key, and optional source revision atomically with the task graph.
+- Persist project-run identity, brief, immutable plan snapshot, acceptance criteria, request key, source revision, and canonical SHA-256 request fingerprint atomically with the task graph.
+- Make project-plan creation idempotent: an identical retry returns the original orchestration ID without duplicating tasks; reuse of the same key for a different plan is rejected. Existing requests are resolved before workspace execution-lock checks, so retrying an already-started project does not attempt to create a second run.
+- Require the project-plan tool to carry a stable UUID request key across retries; the fingerprint covers plan metadata, policy, concurrency, and normalized task-graph content.
 - Retrieve a project run through tenant/workspace-authorized server APIs and expose the saved brief/plan in the Control Center.
 - Provide the built-in agent a read-only `get_durable_project_run` tool. It derives tenant, workspace, and user identity exclusively from the authenticated session, cannot mutate run state, and refuses to return project-confidential data unless the configured model route is local.
 - Reuse the existing append-only task activity ledger and bounded activity API for task-level progress evidence.
 
-**Remaining work:** implement durable request replay semantics (the unique request-key index currently prevents duplicate inserts but does not return the existing run), run-level lifecycle events, approvals, pause/resume/cancel controls, artifact linkage, and final acceptance records.
+**Remaining work:** implement run-level lifecycle events, approvals, pause/resume/cancel controls, artifact linkage, and final acceptance records.
 - Persist project runs, plan versions, task/lane assignments, events, approvals, artifact references, and acceptance results.
 - Connect chat actions to the orchestrator through authorized server commands.
 - Implement pause/resume/cancel and reconnect-safe event streaming.
