@@ -79,6 +79,12 @@ def main() -> int:
         report_path.relative_to(root)
         student = safe_project_file(root, args.student)
         contract = safe_project_file(root, args.contract)
+        if report_path.suffix != ".json":
+            raise ValueError("report path must end in .json")
+        if report_path in {student, contract}:
+            raise ValueError("report path must not overwrite a Lean source file")
+        if args.timeout < 1:
+            raise ValueError("timeout must be at least one second")
     except (ValueError, FileNotFoundError) as exc:
         print(f"preflight failed: {exc}", file=sys.stderr)
         return 2
