@@ -942,7 +942,7 @@ export async function enqueueLocalWorkerJob(
      WHERE task.tenant_id = $1::uuid
        AND task.workspace_id = $2::uuid
        AND task.id = $3::uuid
-       AND task.status IN ('queued', 'ready', 'running')
+       AND task.status IN ('queued', 'ready')
        AND workspace.status = 'active'
      FOR UPDATE OF task, workspace`,
     [input.tenantId, input.workspaceId, input.taskId],
@@ -1013,6 +1013,9 @@ export async function enqueueLocalWorkerJob(
     objective: task.objective as string,
     acceptanceCriteria: task.acceptanceCriteria,
     idempotencyKey: task.idempotencyKey as string,
+    snapshotId: input.snapshotId,
+    snapshotSha256: snapshot.snapshotSha256 as string,
+    workspaceRevision,
   });
 
   // The task row lock serializes duplicate enqueue requests for this task.
