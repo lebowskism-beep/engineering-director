@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => {
+  const buildGrantState = { value: null as unknown };
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const workspaceId = "20000000-0000-4000-8000-000000000002";
   const userSubject = "neon-user-subject-123";
@@ -28,13 +29,21 @@ const mock = vi.hoisted(() => {
   }));
   const requireWorkspaceCaller = vi.fn(() => caller);
   return {
-    tenantId, workspaceId, userSubject, sessionDbId, caller,
+    tenantId, workspaceId, userSubject, sessionDbId, caller, buildGrantState,
     query, client, withAuthenticatedWorkspaceTransaction, findRegisteredAgentSession,
     getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
     requireWorkspaceCaller,
   };
 });
 
+vi.mock("eve/context", () => ({
+  defineState: (_key: string, initial: () => unknown) => ({
+    get: () => mock.buildGrantState.value ?? initial(),
+    update: (updater: (current: unknown) => unknown) => {
+      mock.buildGrantState.value = updater(mock.buildGrantState.value ?? initial());
+    },
+  }),
+}));
 vi.mock("../../src/auth/tenant-caller.js", () => ({
   requireWorkspaceCaller: mock.requireWorkspaceCaller,
 }));
@@ -68,6 +77,7 @@ describe("workspace snapshot coordination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.requireWorkspaceCaller.mockReturnValue(mock.caller);
+    mock.buildGrantState.value = null;
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
@@ -87,6 +97,33 @@ describe("workspace snapshot coordination", () => {
         { path: "README.md" },
       ),
     ).rejects.toThrow("write access");
+    expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+  });
+
+
+  it("denies a conversational file write before opening a workspace database transaction", async () => {
+    await expect(beginWorkspaceOperation(
+      {
+        session: { id: "eve-session-abc" },
+        callId: "call-conversation-write",
+        messages: [{ role: "user", content: "I have an idea for a website" }],
+      } as never,
+      "write_workspace_file",
+      { path: "README.md" },
+    )).rejects.toThrow("explicit build request");
+    expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(mock.buildGrantState.value).toBeNull();
+  });
+
+  it("fails closed when workspace write context has no user conversation history", async () => {
+    await expect(beginWorkspaceOperation(
+      {
+        session: { id: "eve-session-abc" },
+        callId: "call-no-history",
+      } as never,
+      "write_workspace_file",
+      { path: "README.md" },
+    )).rejects.toThrow("conversation history is unavailable");
     expect(mock.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
   });
 
