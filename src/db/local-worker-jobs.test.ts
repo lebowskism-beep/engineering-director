@@ -575,7 +575,7 @@ describe("local worker job enqueue", () => {
     expect(query.mock.calls[5]?.[1]?.[7]).toBe(actorSubject);
     expect(query.mock.calls[4]?.[0]).toContain("SET consumed_at = now()");
     expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
-    expect(query.mock.calls[5]?.[1]?.[7]).toMatch(/^[0-9a-f]{64}$/);
+    expect(query.mock.calls[5]?.[1]?.[8]).toMatch(/^[0-9a-f]{64}$/);
     expect(query.mock.calls[6]?.[0]).toContain("'worker.job_queued'");
     expect(query.mock.calls[6]?.[1]?.[3]).toContain(executionGrantId);
   });
