@@ -89,8 +89,37 @@ export interface RenewTaskLeaseInput {
   leaseDurationMs?: number;
 }
 
+export interface GetProjectRunInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+}
+
+export interface ProjectRunRecord {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  projectName: string;
+  objective: string;
+  brief: Record<string, unknown>;
+  planSnapshot: Record<string, unknown>;
+  acceptanceCriteria: string[];
+  requestKey: string;
+  sourceRevision: string | null;
+  planVersion: string;
+  status: string;
+  maxConcurrency: number;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
 export interface DurableOrchestrationStore {
   create(input: CreateOrchestrationInput): Promise<void>;
+  getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -251,6 +280,105 @@ export function createDurableOrchestrationStore(
   withTransaction: OrchestrationTransactionRunner,
 ): DurableOrchestrationStore {
   return {
+    async getProjectRun(input): Promise<ProjectRunRecord | null> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) {
+        throw new Error("Orchestration ID must be a UUID.");
+      }
+      return withTransaction(async (client) => {
+        const access = await findWorkspaceAccess(
+          client, input.tenantId, input.workspaceId, input.userSubject,
+        );
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required to read project runs.");
+        }
+        const result = await client.query(
+          `SELECT
+             orchestration.id::text AS id,
+             orchestration.tenant_id::text AS "tenantId",
+             orchestration.workspace_id::text AS "workspaceId",
+             orchestration.project_name AS "projectName",
+             orchestration.objective,
+             orchestration.project_brief AS brief,
+             orchestration.plan_snapshot AS "planSnapshot",
+             orchestration.acceptance_criteria AS "acceptanceCriteria",
+             orchestration.request_key AS "requestKey",
+             orchestration.source_revision AS "sourceRevision",
+             orchestration.plan_version AS "planVersion",
+             orchestration.status,
+             orchestration.max_concurrency AS "maxConcurrency",
+             orchestration.created_at::text AS "createdAt",
+             orchestration.updated_at::text AS "updatedAt",
+             orchestration.started_at::text AS "startedAt",
+             orchestration.completed_at::text AS "completedAt",
+             COALESCE((
+               SELECT jsonb_object_agg(counts.status, counts.total)
+               FROM (
+                 SELECT task.status, count(*)::integer AS total
+                 FROM app.agent_tasks AS task
+                 WHERE task.tenant_id = orchestration.tenant_id
+                   AND task.workspace_id = orchestration.workspace_id
+                   AND task.orchestration_id = orchestration.id
+                 GROUP BY task.status
+               ) AS counts
+             ), '{}'::jsonb) AS "taskCounts"
+           FROM app.agent_orchestrations AS orchestration
+           WHERE orchestration.tenant_id = $1::uuid
+             AND orchestration.workspace_id = $2::uuid
+             AND orchestration.id = $3::uuid
+             AND orchestration.project_name IS NOT NULL
+           FOR SHARE OF orchestration`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const row = result.rows[0] as Record<string, unknown> | undefined;
+        if (!row) return null;
+        if (
+          row.id !== input.orchestrationId ||
+          row.tenantId !== input.tenantId ||
+          row.workspaceId !== input.workspaceId ||
+          typeof row.projectName !== "string" ||
+          typeof row.objective !== "string" ||
+          !row.brief || typeof row.brief !== "object" || Array.isArray(row.brief) ||
+          !row.planSnapshot || typeof row.planSnapshot !== "object" || Array.isArray(row.planSnapshot) ||
+          !Array.isArray(row.acceptanceCriteria) ||
+          typeof row.requestKey !== "string" ||
+          typeof row.planVersion !== "string" ||
+          typeof row.status !== "string" ||
+          !row.taskCounts || typeof row.taskCounts !== "object" || Array.isArray(row.taskCounts) ||
+          typeof row.createdAt !== "string" || typeof row.updatedAt !== "string"
+        ) {
+          throw new Error("Project-run retrieval returned an invalid durable record.");
+        }
+        const taskCounts: Record<string, number> = {};
+        for (const [status, count] of Object.entries(row.taskCounts as Record<string, unknown>)) {
+          if (!Number.isInteger(count) || (count as number) < 0) {
+            throw new Error("Project-run task counts are invalid.");
+          }
+          taskCounts[status] = count as number;
+        }
+        return {
+          id: row.id,
+          tenantId: row.tenantId,
+          workspaceId: row.workspaceId,
+          projectName: row.projectName,
+          objective: row.objective,
+          brief: row.brief as Record<string, unknown>,
+          planSnapshot: row.planSnapshot as Record<string, unknown>,
+          acceptanceCriteria: row.acceptanceCriteria as string[],
+          requestKey: row.requestKey,
+          sourceRevision: typeof row.sourceRevision === "string" ? row.sourceRevision : null,
+          planVersion: row.planVersion,
+          status: row.status,
+          maxConcurrency: Number(row.maxConcurrency),
+          taskCounts,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          startedAt: typeof row.startedAt === "string" ? row.startedAt : null,
+          completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+        };
+      });
+    },
+
     async create(input): Promise<void> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.id)) throw new Error("Orchestration ID must be a UUID.");
