@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   WorkerRequestRejectedError: class WorkerRequestRejectedError extends Error {},
 }));
 
-vi.mock("../../../../src/sandbox/local-worker-http-auth.js", () => ({
+vi.mock("../../../../../src/sandbox/local-worker-http-auth.js", () => ({
   authenticateSignedLocalWorkerRequest: mocks.authenticateSignedLocalWorkerRequest,
   WorkerRequestRejectedError: mocks.WorkerRequestRejectedError,
 }));
