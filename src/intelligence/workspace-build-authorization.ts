@@ -7,6 +7,7 @@ import {
 } from "./autonomy-policy.js";
 
 export interface WorkspaceBuildGrant extends ExplicitTaskGrant {
+  actorId: string;
   resourceScope: string;
   requestSummary: string;
 }
@@ -27,9 +28,9 @@ const GRANT_TTL_MS = 24 * 60 * 60 * 1_000;
 const CONTINUATION_DIRECTIVE =
   /^(?:continue|keep going|go on|proceed|continue building|keep building|finish it|complete it|do the next step|resume building)[.!?\s]*$/i;
 
-function taskIdFor(sessionId: string, resourceScope: string, request: string): string {
+function taskIdFor(sessionId: string, actorId: string, resourceScope: string, request: string): string {
   return createHash("sha256")
-    .update([sessionId, resourceScope, request.trim().toLocaleLowerCase("en-US")].join("\0"))
+    .update([sessionId, actorId, resourceScope, request.trim().toLocaleLowerCase("en-US")].join("\0"))
     .digest("hex");
 }
 
@@ -42,6 +43,7 @@ function taskIdFor(sessionId: string, resourceScope: string, request: string): s
 export function resolveWorkspaceBuildAuthorization(input: {
   message: string;
   sessionId: string;
+  actorId: string;
   resourceScope: string;
   action: AutonomyAction;
   existingGrant?: WorkspaceBuildGrant | null;
@@ -54,7 +56,8 @@ export function resolveWorkspaceBuildAuthorization(input: {
 
   if (intent.mode === "build" && intent.explicitBuildRequest) {
     grant = {
-      taskId: taskIdFor(input.sessionId, input.resourceScope, message),
+      taskId: taskIdFor(input.sessionId, input.actorId, input.resourceScope, message),
+      actorId: input.actorId,
       actions: BUILD_ACTIONS,
       resourceScope: input.resourceScope,
       expiresAt: now + GRANT_TTL_MS,
@@ -63,6 +66,7 @@ export function resolveWorkspaceBuildAuthorization(input: {
   } else if (
     CONTINUATION_DIRECTIVE.test(message) &&
     input.existingGrant &&
+    input.existingGrant.actorId === input.actorId &&
     input.existingGrant.resourceScope === input.resourceScope &&
     input.existingGrant.expiresAt > now
   ) {
