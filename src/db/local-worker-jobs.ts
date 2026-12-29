@@ -8,6 +8,7 @@ const INITIAL_LEASE_MS = 15_000;
 const HEARTBEAT_INTERVAL_MS = 5_000;
 
 export interface ClaimedLocalWorkerJob {
+  protocolVersion: 1;
   jobId: string;
   attemptId: string;
   workerId: string;
@@ -161,6 +162,7 @@ export async function claimLocalWorkerJob(
   return {
     kind: "claimed",
     job: {
+      protocolVersion: 1,
       jobId: string(leased.jobId, "jobId"),
       attemptId,
       workerId: input.workerId,
