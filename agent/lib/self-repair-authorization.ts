@@ -24,6 +24,36 @@ function textFromContent(value: unknown): string {
     .join("\n");
 }
 
+const SELF_REPAIR_BLOCKED_SEGMENTS = new Set([
+  ".github", ".vercel", "migrations", "migration", "drizzle", "infra",
+  "infrastructure", "terraform", "k8s", "deploy", "deployment",
+]);
+
+const SELF_REPAIR_BLOCKED_FILES = new Set([
+  "package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
+  "bun.lock", "bun.lockb", "pnpm-workspace.yaml", "vercel.json",
+  "dockerfile", "docker-compose.yml", "docker-compose.yaml", ".npmrc",
+  ".pypirc", ".netrc", ".git-credentials",
+]);
+
+function isAllowedRepairPath(path: string): boolean {
+  if (!path || path.length > 500 || path.startsWith("/") || path.includes("\\") ||
+      path.split("/").some((segment) => !segment || segment === "." || segment === "..")) {
+    return false;
+  }
+  const segments = path.toLowerCase().split("/");
+  const base = segments.at(-1) ?? "";
+  if (segments.some((segment) => SELF_REPAIR_BLOCKED_SEGMENTS.has(segment))) return false;
+  if (SELF_REPAIR_BLOCKED_FILES.has(base)) return false;
+  if (
+    base === ".env" ||
+    (base.startsWith(".env.") && ![".env.example", ".env.sample", ".env.template"].includes(base)) ||
+    /\.(?:pem|key|p12|pfx|p8|jks|keystore|token)$/.test(base) ||
+    /^(?:id_rsa|id_ed25519)$/.test(base)
+  ) return false;
+  return true;
+}
+
 /** Only the authenticated conversation's user-authored turns can authorize repair. */
 export function requireSelfRepairAuthorization(input: {
   sessionId: string;
@@ -31,6 +61,7 @@ export function requireSelfRepairAuthorization(input: {
   actorId: string;
   resourceScope: string;
   action: "modify_workspace_files" | "run_tests";
+  targetPath?: string;
 }): SelfRepairGrant {
   const userTurns = input.messages
     .filter((message): message is Record<string, unknown> =>
@@ -39,6 +70,10 @@ export function requireSelfRepairAuthorization(input: {
     .map((message) => textFromContent(message.content).trim())
     .filter(Boolean);
   const report = userTurns.at(-1) ?? "";
+  if (input.action === "modify_workspace_files" &&
+      (!input.targetPath || !isAllowedRepairPath(input.targetPath))) {
+    throw new Error("The requested repair path is outside the self-repair file policy.");
+  }
   const result = resolveSelfRepairAuthorization({
     report,
     sessionId: input.sessionId,
