@@ -292,3 +292,38 @@ describe("durable task activity migration contract", () => {
     expect(unverifiedWorkerAttributionMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 });
+
+
+const pairedLocalWorkerRegistryMigration = readFileSync(
+  new URL("../../db/migrations/0018_paired_local_worker_registry.sql", import.meta.url),
+  "utf8",
+);
+const pairedLocalWorkerRegistryTest = readFileSync(
+  new URL("../../db/tests/0018_paired_local_worker_registry.test.sql", import.meta.url),
+  "utf8",
+);
+
+describe("paired local worker registry migration contract", () => {
+  it("stores workspace-bound worker identities and one-time request nonces", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("CREATE TABLE app.local_workers");
+    expect(pairedLocalWorkerRegistryMigration).toContain("CREATE TABLE app.local_worker_request_nonces");
+    expect(pairedLocalWorkerRegistryMigration).toContain("UNIQUE (tenant_id, key_id)");
+    expect(pairedLocalWorkerRegistryMigration).toContain("UNIQUE (tenant_id, worker_id, request_id)");
+    expect(pairedLocalWorkerRegistryMigration).toContain("'node_builtin_tests'");
+    expect(pairedLocalWorkerRegistryMigration).toContain("status IN ('active', 'paused', 'revoked')");
+  });
+
+  it("forces RLS and limits worker registry mutation privileges", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("ENABLE ROW LEVEL SECURITY");
+    expect(pairedLocalWorkerRegistryMigration).toContain("FORCE ROW LEVEL SECURITY");
+    expect(pairedLocalWorkerRegistryMigration).toContain("REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime");
+    expect(pairedLocalWorkerRegistryMigration).toContain("GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime");
+    expect(pairedLocalWorkerRegistryTest).toContain("has_table_privilege('ed_worker_login', 'app.local_workers', 'SELECT')");
+  });
+
+  it("records the additive migration transactionally", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("VALUES ('0018_paired_local_worker_registry')");
+    expect(pairedLocalWorkerRegistryMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(pairedLocalWorkerRegistryMigration).not.toMatch(/DROP\\s+(TABLE|SCHEMA)|TRUNCATE\\s+/i);
+  });
+});
