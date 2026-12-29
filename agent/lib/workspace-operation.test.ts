@@ -139,7 +139,7 @@ describe("workspace snapshot coordination", () => {
       expect.arrayContaining([
         mock.tenantId,
         mock.userSubject,
-        "eve-session-abc",
+        mock.sessionDbId,
         mock.workspaceId,
         "operation-self-repair",
       ]),
