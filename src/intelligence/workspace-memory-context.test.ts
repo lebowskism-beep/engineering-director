@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  extractLatestUserText,
+  extractRecentUserText,
   formatWorkspaceMemoryContext,
   resolveWorkspaceMemoryCaller,
 } from "./workspace-memory-context.js";
@@ -40,7 +40,7 @@ describe("automatic workspace memory context", () => {
     })).toBeNull();
   });
 
-  it("extracts only the latest user-authored text and ignores assistant/tool content", () => {
+  it("combines recent user messages so short follow-ups retain the topic, ignoring assistant/tool content", () => {
     expect(extractLatestUserText([
       { role: "user", content: "Earlier question" },
       { role: "assistant", content: "Assistant answer" },
