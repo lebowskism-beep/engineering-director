@@ -110,16 +110,13 @@ GRANT SELECT, INSERT ON app.local_workers TO ed_runtime;
 GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime;
 GRANT SELECT, INSERT, DELETE ON app.local_worker_request_nonces TO ed_runtime;
 
-RESET ROLE;
-REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
-GRANT CREATE ON SCHEMA app TO CURRENT_USER;
-
--- The app runtime needs a narrow identity lookup before it can verify a
--- worker signature and establish the worker owner's signed tenant context.
--- It receives only the public key and scope for the exact opaque worker/key pair.
 CREATE POLICY ed_function_owner_local_workers_read ON app.local_workers
   FOR SELECT TO ed_function_owner USING (true);
 GRANT SELECT ON app.local_workers TO ed_function_owner;
+GRANT CREATE ON SCHEMA app TO ed_function_owner;
+
+RESET ROLE;
+SET ROLE ed_function_owner;
 
 CREATE OR REPLACE FUNCTION app.lookup_local_worker_for_auth(
   target_worker_id uuid,
@@ -144,19 +141,11 @@ AS $function$
     AND worker.key_id = target_key_id
   LIMIT 1
 $function$;
-ALTER FUNCTION app.lookup_local_worker_for_auth(uuid, text)
-  OWNER TO ed_function_owner;
-ALTER FUNCTION app.lookup_local_worker_for_auth(uuid, text)
-  SET search_path = pg_catalog, app, pg_temp;
-REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
 
-
-SET ROLE ed_function_owner;
+REVOKE CREATE ON SCHEMA app FROM ed_function_owner;
 REVOKE ALL ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.lookup_local_worker_for_auth(uuid, text) TO ed_runtime;
 RESET ROLE;
-REVOKE CREATE ON SCHEMA app FROM CURRENT_USER;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0018_paired_local_worker_registry')
