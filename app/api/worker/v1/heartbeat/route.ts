@@ -1,3 +1,5 @@
+import { recoverExpiredLocalWorkerJobs } from "../../../../../src/db/local-worker-jobs.js";
+import { withDatabaseTransactionContext } from "../../../../../src/db/transaction.js";
 import {
   authenticateSignedLocalWorkerRequest,
   WorkerRequestRejectedError,
@@ -47,10 +49,26 @@ export async function POST(request: Request): Promise<Response> {
       request,
       Buffer.from(bodyText, "utf8"),
     );
+    const recovery = worker.status === "active"
+      ? await withDatabaseTransactionContext(
+          {
+            kind: "tenant",
+            userSubject: worker.pairedBySubject,
+            tenantId: worker.tenantId,
+            workspaceId: worker.workspaceId,
+          },
+          (client) => recoverExpiredLocalWorkerJobs(client, {
+            tenantId: worker.tenantId,
+            workspaceId: worker.workspaceId,
+            limit: 25,
+          }),
+        )
+      : { recovered: 0, requeued: 0, exhausted: 0 };
     return privateJson({
       accepted: true,
       workerId: worker.workerId,
       serverTime: Date.now(),
+      recovery,
     });
   } catch (error) {
     if (error instanceof WorkerRequestRejectedError) {
