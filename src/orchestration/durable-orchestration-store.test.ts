@@ -222,7 +222,10 @@ describe("durable orchestration store", () => {
     await fingerprintHarness.store.create({
       id: orchestrationId, tenantId, workspaceId, userSubject,
       maxConcurrency: 1, planVersion: "v1", projectRun,
-      tasks: [task("40000000-0000-4000-8000-000000000004", { idempotencyKey: "task-0" })],
+      tasks: [task("40000000-0000-4000-8000-000000000004", {
+        objective: "Research project",
+        idempotencyKey: "task-0",
+      })],
     });
     const fingerprint = fingerprintHarness.query.mock.calls[2]?.[1]?.[13];
 
@@ -238,6 +241,7 @@ describe("durable orchestration store", () => {
       maxConcurrency: 1, planVersion: "v1", projectRun,
       tasks: [task("80000000-0000-4000-8000-000000000008", {
         orchestrationId: concurrentId,
+        objective: "Research project",
         idempotencyKey: "task-0",
       })],
     })).resolves.toEqual({ orchestrationId, created: false, status: "running" });
