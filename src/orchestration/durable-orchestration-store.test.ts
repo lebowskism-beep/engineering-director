@@ -52,6 +52,51 @@ function access(role = "member") {
 }
 
 describe("durable orchestration store", () => {
+  it("retrieves a project run and task counts for an active viewer without granting write access", async () => {
+    const record = {
+      id: orchestrationId, tenantId, workspaceId,
+      projectName: "Dashboard", objective: "Deliver the control center",
+      brief: { projectName: "Dashboard" },
+      planSnapshot: { phases: [{ name: "Build" }] },
+      acceptanceCriteria: ["Works", "No production deployment"],
+      requestKey: "brief-submit-001", sourceRevision: "abc123",
+      planVersion: "v1", status: "running", maxConcurrency: 2,
+      taskCounts: { queued: 2, running: 1, succeeded: 3 },
+      createdAt: "2026-12-29T10:00:00.000Z",
+      updatedAt: "2026-12-29T10:05:00.000Z",
+      startedAt: "2026-12-29T10:01:00.000Z", completedAt: null,
+    };
+    const harness = createHarness([access("viewer"), { rows: [record], rowCount: 1 }]);
+    await expect(harness.store.getProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toEqual(record);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("app.agent_orchestrations");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("app.agent_tasks");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("project_name IS NOT NULL");
+    expect(harness.query.mock.calls[1]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
+  });
+
+  it("returns null for a missing run and denies inactive workspace membership", async () => {
+    const missing = createHarness([access("viewer"), { rows: [], rowCount: 0 }]);
+    await expect(missing.store.getProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).resolves.toBeNull();
+
+    const denied = createHarness([{ rows: [], rowCount: 0 }]);
+    await expect(denied.store.getProjectRun({
+      orchestrationId, tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("active workspace membership");
+    expect(denied.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed project-run IDs before database access", async () => {
+    const harness = createHarness([]);
+    await expect(harness.store.getProjectRun({
+      orchestrationId: "not-a-uuid", tenantId, workspaceId, userSubject,
+    })).rejects.toThrow("Orchestration ID must be a UUID");
+    expect(harness.query).not.toHaveBeenCalled();
+  });
+
   it("persists an authorized, validated DAG and its dependency edges atomically", async () => {
     const harness = createHarness([
       access(),
