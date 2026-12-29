@@ -73,7 +73,7 @@ describe("local worker daemon", () => {
     const renewLease = vi.fn(async () => ({ renewed: true, runtimeLimitReached: false, leaseExpiresAt: Date.now() + 10_000 }));
     const client = fakeClient({ submitResult, renewLease });
     const outcome = await executeClaimedLocalWorkerJob(client, job, {
-      renewEveryMs: 1_000,
+      renewEveryMs: 10,
       execute: async () => ({
         status: "passed",
         exitCode: 0,
