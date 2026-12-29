@@ -26,6 +26,7 @@ import {
 } from "../../src/sandbox/workspace-path.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import type { SnapshotFileInput } from "../../src/sandbox/workspace-snapshot-archive.js";
+import { requireBuildAuthorization } from "../lib/workspace-authorization.js";
 import {
   OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
   OPENCODE_QWEN_MODEL_REFERENCE,
@@ -134,6 +135,7 @@ export default defineTool({
   async execute(input, ctx) {
     assertFeatureGates();
     const caller = requireWorkspaceCaller(ctx);
+    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
     if (caller.tenantRole === "viewer") {
       throw new Error("An active workspace member with write access is required to run a coding task.");
     }
