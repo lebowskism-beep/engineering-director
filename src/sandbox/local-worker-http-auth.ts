@@ -99,7 +99,7 @@ export async function authenticateSignedLocalWorkerRequest(
 
   let verified = false;
   try {
-    verified = verifyWorkerRequest(signed, {
+    verified = verifyWorkerRequest({ ...signed, body }, {
       publicKey: createPublicKey(identity.publicKeyPem),
       now,
     });
