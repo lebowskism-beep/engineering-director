@@ -28,6 +28,12 @@ BEGIN
     RAISE EXCEPTION 'worker queue privileges exceed the intended runtime boundary';
   END IF;
 
+  IF has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'snapshot_sha256', 'UPDATE')
+     OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'capability', 'UPDATE')
+     OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'task_id', 'UPDATE') THEN
+    RAISE EXCEPTION 'runtime can mutate immutable worker job provenance';
+  END IF;
+
   IF NOT has_table_privilege('ed_runtime', 'app.local_worker_jobs', 'SELECT')
      OR NOT has_table_privilege('ed_runtime', 'app.local_worker_jobs', 'INSERT')
      OR NOT has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'fencing_token', 'UPDATE')
@@ -42,6 +48,20 @@ $assert_local_worker_job_privileges$;
 -- The worker result ledger is append-only at the SQL privilege boundary.
 DO $assert_result_shape$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'app.local_worker_jobs'::regclass
+      AND tgname = 'local_worker_jobs_enforce_state'
+      AND NOT tgisinternal
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'app.local_worker_job_attempts'::regclass
+      AND tgname = 'local_worker_attempts_enforce_state'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'worker queue lease and terminal-result triggers are missing';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'app.local_worker_job_results'::regclass
