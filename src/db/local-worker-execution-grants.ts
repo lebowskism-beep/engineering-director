@@ -49,7 +49,7 @@ export async function grantLocalWorkerTaskExecution(
   }
 
   const taskResult = await client.query(
-    `SELECT id::text AS "taskId", orchestration_id::text AS "orchestrationId",
+    `SELECT task.id::text AS "taskId", task.orchestration_id::text AS "orchestrationId",
             objective, acceptance_criteria AS "acceptanceCriteria",
             idempotency_key AS "idempotencyKey", status
      FROM app.agent_tasks AS task
