@@ -120,6 +120,36 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
+  BEGIN
+    INSERT INTO app.local_worker_jobs (
+      id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id,
+      execution_grant_id, capability, task_digest, workspace_revision,
+      snapshot_sha256, snapshot_bytes, snapshot_files, max_runtime_ms
+    ) VALUES (
+      '66000000-0000-4000-8000-000000000008', tenant_id, workspace_id,
+      orchestration_id, task_id, 'aa000000-0000-4000-8000-00000000000a',
+      grant_id, 'node_builtin_tests', digest, 0, repeat('2', 64), 128, 1, 60000
+    );
+    RAISE EXCEPTION 'one execution grant authorized multiple worker jobs';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  INSERT INTO app.local_worker_execution_grants (
+    id, tenant_id, workspace_id, orchestration_id, task_id, capability,
+    task_digest, granted_by_subject, created_at, expires_at
+  ) VALUES (
+    '81000000-0000-4000-8000-000000000002', tenant_id, workspace_id,
+    orchestration_id, task_id, 'node_builtin_tests', digest, actor,
+    now() - interval '1 hour', now() - interval '1 minute'
+  );
+  BEGIN
+    UPDATE app.local_worker_execution_grants
+    SET consumed_at = now()
+    WHERE id = '81000000-0000-4000-8000-000000000002';
+    RAISE EXCEPTION 'expired execution grant was consumed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
 END;
 $test$;
 
