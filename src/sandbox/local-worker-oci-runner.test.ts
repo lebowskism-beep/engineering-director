@@ -125,6 +125,34 @@ describe("local worker OCI test runner", () => {
     expect(spawnImplementation).not.toHaveBeenCalled();
   });
 
+  it("stops the container when cancellation lands during process startup", async () => {
+    const snapshot = archive();
+    const operator = new AbortController();
+    const child = fakeChild();
+    child.kill = vi.fn(() => {
+      queueMicrotask(() => child.emit("close", null, "SIGKILL"));
+      return true;
+    });
+    const spawnImplementation = vi.fn(() => {
+      // Simulate the narrow race between the pre-spawn check and listener setup.
+      operator.abort();
+      return child;
+    }) as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
+    const removeContainer = vi.fn(async () => undefined);
+
+    const result = await runLocalWorkerNodeTests({
+      archive: snapshot.body,
+      expectedArchiveSha256: snapshot.archiveSha256,
+      expectedManifestSha256: snapshot.manifestSha256,
+      expectedRepository: "owner/repository",
+      signal: operator.signal,
+    }, { platform: "linux", spawnImplementation, removeContainer });
+
+    expect(result.status).toBe("cancelled");
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(removeContainer).toHaveBeenCalledOnce();
+  });
+
   it("rejects a tampered snapshot before starting the container", async () => {
     const snapshot = archive();
     const spawnImplementation = vi.fn() as unknown as NonNullable<LocalWorkerOciRunnerDependencies["spawnImplementation"]>;
