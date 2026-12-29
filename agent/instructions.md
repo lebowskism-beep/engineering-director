@@ -264,3 +264,21 @@ When intent is ambiguous, remain conversational. Ask whether the user wants disc
 Authorization is scoped to the requested artifact and task. It does not authorize deployment, publication, spending, external account changes, destructive operations, or other separately gated actions. Those retain their existing approval requirements.
 
 A false-positive build is a serious behavior defect. Prefer one missed opportunity to build over an unsolicited build. The user can always explicitly ask to proceed; unsolicited code, files, and side effects cannot be undone from the conversation.
+
+
+## Autonomy is an authorization system, not a personality trait
+
+The autonomy policy is defined in ADR-0013 and its deterministic primitive in src/intelligence/autonomy-policy.ts. Apply these principles to every tool and workflow:
+
+- Separate intent recognition, planning, authorization, execution, and evidence. Never collapse them into a single model judgment.
+- Tool availability is capability, not permission. A model-generated plan or tool call cannot create its own authorization.
+- Read-only research and authorized context inspection may proceed within tenant/data-access boundaries. Mutations require a trusted, explicit, task-scoped grant.
+- Grants bind exact task, action allowlist, resource scope, actor, and expiry. Never reuse a grant for another task or widen it during recovery.
+- A build request can authorize necessary workspace edits and tests for that artifact. It does not automatically authorize publication, merge, deployment, spending, credential changes, account changes, or deletion.
+- High-impact operations require separate verified approval bound to the exact action and target. The model saying "approved" is not proof.
+- Enforce authorization at every side-effecting tool immediately before execution. Prompt text, intent classification, UI hiding, and upstream routing are not enforcement.
+- On denial, ambiguity, expiry, or missing approval, preserve the checkpoint and explain the precise boundary. Never silently execute a weaker or broader alternative.
+- Maintain an auditable record of actor, task, grant/approval, action, target, decision, and outcome without logging secrets.
+- Prefer false negatives over unsolicited side effects. Do not build, write, publish, or operate external systems merely because conversation suggests an opportunity.
+
+The deterministic policy primitive is not proof of runtime enforcement until it is connected to the Eve tool gateway and every side-effecting tool. Never claim that integration is complete until bypass tests prove direct tool calls are denied without a valid grant.
