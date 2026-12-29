@@ -64,20 +64,17 @@ describe("paired local worker HTTP client", () => {
   });
 
   it("signs a claim with the exact transmitted body and route", async () => {
+    let keys: ReturnType<typeof generateKeyPairSync>;
     const fetchImplementation = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const signed = signedRequest(input, init);
-      expect(verifyWorkerRequest(signed, { publicKey: generateKeyPairSync("ed25519").publicKey, now: signed.timestamp })).toBe(false);
-      return Response.json({ job });
-    }) as typeof fetch;
-    const { client, keys } = setup(fetchImplementation);
-    fetchImplementation.mockImplementationOnce(async (input: RequestInfo | URL, init?: RequestInit) => {
       const signed = signedRequest(input, init);
       expect(verifyWorkerRequest(signed, { publicKey: keys.publicKey, now: signed.timestamp })).toBe(true);
       expect(signed.path).toBe("/api/worker/v1/jobs/claim");
       expect(signed.body.toString("utf8")).toBe("{}");
       return Response.json({ job });
-    });
-    await expect(client.claim()).resolves.toMatchObject({ jobId, attemptId, capability: "node_builtin_tests" });
+    }) as typeof fetch;
+    const setupResult = setup(fetchImplementation);
+    keys = setupResult.keys;
+    await expect(setupResult.client.claim()).resolves.toMatchObject({ jobId, attemptId, capability: "node_builtin_tests" });
   });
 
   it("verifies snapshot bytes and digest before returning them", async () => {
@@ -92,7 +89,7 @@ describe("paired local worker HTTP client", () => {
     })) as typeof fetch;
     const { client } = setup(fetchImplementation);
     const digest = (await import("node:crypto")).createHash("sha256").update(archive).digest("hex");
-    await expect(client.downloadSnapshot({ jobId, attemptId, fencingToken: "9", snapshotSha256: digest, snapshotBytes: archive.byteLength }))
+    await expect(client.downloadSnapshot({ jobId, attemptId, fencingToken: "9", snapshotSha256: digest, snapshotBytes: archive.byteLength, snapshotId: job.snapshotId, workspaceRevision: job.workspaceRevision }))
       .resolves.toEqual(archive);
   });
 
@@ -102,7 +99,7 @@ describe("paired local worker HTTP client", () => {
       headers: { "Content-Type": "application/gzip" },
     })) as typeof fetch;
     const { client } = setup(fetchImplementation);
-    await expect(client.downloadSnapshot({ jobId, attemptId, fencingToken: "9", snapshotSha256, snapshotBytes: 5 }))
+    await expect(client.downloadSnapshot({ jobId, attemptId, fencingToken: "9", snapshotSha256, snapshotBytes: 5, snapshotId: job.snapshotId, workspaceRevision: job.workspaceRevision }))
       .rejects.toThrow(/integrity check/);
   });
 
