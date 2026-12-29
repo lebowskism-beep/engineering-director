@@ -541,7 +541,12 @@ export function createDurableOrchestrationStore(
             requestFingerprint,
           ],
         );
-        const insertedId = (orchestrationInsert.rows[0] as { id?: unknown } | undefined)?.id;
+        const returnedId = (orchestrationInsert.rows[0] as { id?: unknown } | undefined)?.id;
+        const insertedId = typeof returnedId === "string"
+          ? returnedId
+          : orchestrationInsert.rowCount === 1
+            ? input.id
+            : undefined;
         if (typeof insertedId !== "string") {
           if (!input.projectRun || !requestFingerprint) {
             throw new Error("Orchestration insert did not return its identifier.");
