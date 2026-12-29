@@ -79,6 +79,10 @@ describe("remember_workspace_memory", () => {
       },
     });
     expect(appendInput.record.sourceId).toMatch(/^eve-session:eve-session-123:approved-memory:[a-f0-9]{64}$/);
+    expect(appendInput.record.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    await definition.execute(input, { session: { id: "eve-session-123" } });
+    expect(mocks.append.mock.calls[1][0].record.id).toBe(appendInput.record.id);
+    expect(mocks.append.mock.calls[1][0].record.sourceId).toBe(appendInput.record.sourceId);
     expect(result).toMatchObject({
       status: "saved",
       category: "user_constraint",
