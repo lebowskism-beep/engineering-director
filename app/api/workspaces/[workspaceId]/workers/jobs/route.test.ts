@@ -72,6 +72,15 @@ describe("workspace local worker job enqueue API", () => {
     expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
   });
 
+  it("accepts the native bearer request path without same-origin headers", async () => {
+    const response = await POST(request({ taskId, snapshotId }, {
+      origin: "https://attacker.example",
+      authorization: "Bearer native-session-token",
+    }), params);
+    expect(response.status).toBe(201);
+    expect(mocks.enqueueLocalWorkerJob).toHaveBeenCalledOnce();
+  });
+
   it("rejects arbitrary command fields", async () => {
     const response = await POST(request({ taskId, snapshotId, command: "rm -rf /" }), params);
     expect(response.status).toBe(400);
