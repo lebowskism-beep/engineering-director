@@ -500,6 +500,24 @@ export function createDurableOrchestrationStore(
       const requestFingerprint = input.projectRun ? createProjectRunFingerprint(input) : null;
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (input.projectRun && requestFingerprint) {
+          const existing = await client.query(
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint"
+             FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid
+               AND workspace_id = $2::uuid
+               AND request_key = $3
+             FOR SHARE`,
+            [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
+          );
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown } | undefined;
+          if (typeof row?.id === "string") {
+            if (row.requestFingerprint !== requestFingerprint) {
+              throw new Error("This project-run idempotency key was already used for a different plan.");
+            }
+            return row.id;
+          }
+        }
         if (input.requireStableWorkspace === true) {
           // This row lock and the inserts share one transaction. Workspace
           // operation acquisition cannot race between the stability check and
