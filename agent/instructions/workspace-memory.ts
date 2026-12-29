@@ -4,8 +4,8 @@ import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-tr
 import { createProjectMemoryStore } from "../../src/intelligence/project-memory-store.js";
 import { rankProjectMemory } from "../../src/intelligence/project-memory-search.js";
 import {
-  extractRecentUserText,
   formatWorkspaceMemoryContext,
+  resolveConversationContext,
   resolveWorkspaceMemoryCaller,
   type WorkspaceMemoryContextRecord,
 } from "../../src/intelligence/workspace-memory-context.js";
@@ -16,8 +16,8 @@ export default defineDynamic(async (ctx) => {
   const caller = resolveWorkspaceMemoryCaller(ctx.session.auth.current);
   if (!caller) return null;
 
-  const query = extractRecentUserText(await ctx.messages());
-  if (!query) return null;
+  const conversation = resolveConversationContext(await ctx.messages());
+  if (!conversation) return null;
 
   try {
     const memories = await ctx.memo(
@@ -40,7 +40,7 @@ export default defineDynamic(async (ctx) => {
           allowedSensitivity: ["public", "project_confidential"],
           limit: 100,
         });
-        return rankProjectMemory(records, query, 6).map(({ record, score }) => ({
+        return rankProjectMemory(records, conversation.retrievalQuery, 6).map(({ record, score }) => ({
           id: record.id,
           kind: record.kind,
           evidenceKind: record.evidenceKind,
@@ -53,10 +53,11 @@ export default defineDynamic(async (ctx) => {
       },
     );
 
-    const content = formatWorkspaceMemoryContext(memories);
+    const content = formatWorkspaceMemoryContext(memories, conversation);
     return content ? defineInstructions({ content, role: "system" }) : null;
   } catch {
     // Memory is an optional aid. A retrieval outage must not block conversation.
+    // The model still receives the native conversation history from Eve.
     return null;
   }
 });
