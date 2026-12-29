@@ -69,7 +69,9 @@ BEGIN
      OR has_table_privilege('ed_runtime', 'app.local_worker_execution_grants', 'TRUNCATE')
      OR NOT has_column_privilege('ed_runtime', 'app.local_worker_execution_grants', 'consumed_at', 'UPDATE')
      OR NOT has_column_privilege('ed_runtime', 'app.local_worker_execution_grants', 'revoked_at', 'UPDATE')
-     OR has_column_privilege('ed_runtime', 'app.local_worker_execution_grants', 'task_digest', 'UPDATE') THEN
+     OR has_column_privilege('ed_runtime', 'app.local_worker_execution_grants', 'task_digest', 'UPDATE')
+     OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'execution_grant_id', 'UPDATE')
+     OR has_column_privilege('ed_runtime', 'app.local_worker_jobs', 'execution_grant_actor_subject', 'UPDATE') THEN
     RAISE EXCEPTION 'execution grant runtime privileges are too broad or incomplete';
   END IF;
 
