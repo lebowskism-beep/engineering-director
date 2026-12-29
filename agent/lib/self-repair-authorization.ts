@@ -83,6 +83,17 @@ export function requireSelfRepairAuthorization(input: {
   });
   const existing = activeSelfRepairGrant.get();
   if (
+    existing &&
+    existing.reportSummary === report.slice(0, 500) &&
+    (
+      existing.actorId !== input.actorId ||
+      existing.sessionId !== input.sessionId ||
+      existing.resourceScope !== input.resourceScope
+    )
+  ) {
+    throw new Error("The reported-defect repair grant is bound to a different actor, session, or workspace.");
+  }
+  if (
     result.allowed &&
     result.grant &&
     existing &&
