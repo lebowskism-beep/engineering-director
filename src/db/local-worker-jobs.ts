@@ -73,6 +73,14 @@ export async function claimLocalWorkerJob(
     return { kind: "worker-inactive" };
   }
 
+  // Every authenticated poll also reconciles a bounded number of expired leases.
+  // This keeps recovery durable without introducing a paid queue or scheduler.
+  await recoverExpiredLocalWorkerJobs(client, {
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    limit: 25,
+  });
+
   const candidateResult = await client.query(
     `SELECT id::text AS "jobId"
      FROM app.local_worker_jobs
