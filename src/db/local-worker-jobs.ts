@@ -485,3 +485,90 @@ export async function submitLocalWorkerJobResult(
 
   return { kind: "accepted", resultId };
 }
+
+
+export interface LeasedLocalWorkerSnapshot {
+  snapshotId: string;
+  snapshotSha256: string;
+  snapshotBytes: number;
+  snapshotFiles: number;
+}
+
+/** Resolves the exact snapshot only for the worker's current live attempt. */
+export async function getLeasedLocalWorkerSnapshot(
+  client: DatabaseTransactionClient,
+  input: {
+    workerId: string;
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    attemptId: string;
+    fencingToken: string;
+  },
+): Promise<LeasedLocalWorkerSnapshot | null> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    !UUID_PATTERN.test(input.attemptId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
+  ) {
+    throw new Error("Worker snapshot transfer identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown } | undefined;
+  if (worker?.status !== "active" || worker.workspaceStatus !== "active") return null;
+
+  const result = await client.query(
+    `SELECT
+       job.snapshot_id::text AS "snapshotId",
+       job.snapshot_sha256 AS "snapshotSha256",
+       job.snapshot_bytes AS "snapshotBytes",
+       job.snapshot_files AS "snapshotFiles"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.id = $3::uuid
+       AND job.status = 'leased'
+       AND job.lease_worker_id = $4::uuid
+       AND job.fencing_token = $5::bigint
+       AND job.lease_expires_at > now()
+       AND attempt.id = $6::uuid
+       AND attempt.worker_id = $4::uuid
+       AND attempt.fencing_token = $5::bigint
+       AND attempt.status = 'leased'
+       AND attempt.lease_expires_at = job.lease_expires_at
+     FOR UPDATE OF job, attempt`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const snapshotBytes = Number(row.snapshotBytes);
+  const snapshotFiles = Number(row.snapshotFiles);
+  if (
+    typeof row.snapshotId !== "string" || !UUID_PATTERN.test(row.snapshotId) ||
+    typeof row.snapshotSha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.snapshotSha256) ||
+    !Number.isSafeInteger(snapshotBytes) || snapshotBytes < 1 || snapshotBytes > 20_000_000 ||
+    !Number.isSafeInteger(snapshotFiles) || snapshotFiles < 1 || snapshotFiles > 400
+  ) {
+    throw new Error("The leased worker snapshot metadata is invalid.");
+  }
+  return { snapshotId: row.snapshotId, snapshotSha256: row.snapshotSha256, snapshotBytes, snapshotFiles };
+}
