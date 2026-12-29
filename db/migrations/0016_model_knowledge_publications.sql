@@ -2,6 +2,8 @@
 -- This migration is additive and must not be applied to a live database without explicit approval.
 BEGIN;
 
+SET ROLE ed_table_owner;
+
 CREATE TABLE app.model_knowledge_publications (
   id uuid PRIMARY KEY,
   tenant_id uuid NOT NULL,
@@ -45,7 +47,6 @@ CREATE TABLE app.model_knowledge_publication_revocations (
 CREATE INDEX model_knowledge_publication_revocations_lookup_idx
   ON app.model_knowledge_publication_revocations (tenant_id, workspace_id, publication_id);
 
-ALTER TABLE app.model_knowledge_publications OWNER TO ed_table_owner;
 ALTER TABLE app.model_knowledge_publications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.model_knowledge_publications FORCE ROW LEVEL SECURITY;
 CREATE POLICY ed_table_owner_all ON app.model_knowledge_publications
@@ -76,7 +77,6 @@ CREATE POLICY ed_runtime_model_knowledge_publications_insert
     )
   );
 
-ALTER TABLE app.model_knowledge_publication_revocations OWNER TO ed_table_owner;
 ALTER TABLE app.model_knowledge_publication_revocations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.model_knowledge_publication_revocations FORCE ROW LEVEL SECURITY;
 CREATE POLICY ed_table_owner_all ON app.model_knowledge_publication_revocations
@@ -105,6 +105,8 @@ REVOKE ALL ON app.model_knowledge_publication_revocations FROM PUBLIC;
 GRANT USAGE ON SCHEMA app TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publications TO ed_runtime;
 GRANT SELECT, INSERT ON app.model_knowledge_publication_revocations TO ed_runtime;
+
+RESET ROLE;
 
 DO $assert_model_knowledge_publication_boundary$
 BEGIN
