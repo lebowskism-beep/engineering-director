@@ -12,7 +12,7 @@ export interface ExecutionSandboxOptions {
   persistent: false;
   networkPolicy: "deny-all";
   timeout: number;
-  resources: { vcpus: 1 };
+  resources: { vcpus: 1; memory?: number };
   signal?: AbortSignal;
   image?: string;
 }
