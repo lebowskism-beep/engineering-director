@@ -1,4 +1,5 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import type { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -107,7 +108,7 @@ async function removeLocalWorkerContainer(containerName: string, dockerConfigDir
     const child = spawn("docker", ["rm", "--force", containerName], {
       shell: false,
       windowsHide: true,
-      stdio: ["ignore", "ignore", "pipe"],
+      stdio: ["ignore", "ignore", "pipe"] as const,
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         DOCKER_HOST: "unix:///var/run/docker.sock",
@@ -166,7 +167,7 @@ export async function runLocalWorkerNodeTests(
   const containerName = `apprentice-worker-${randomUUID()}`;
   const snapshotDirectory = resolve(root, "snapshot");
   const dockerConfigDirectory = resolve(root, "docker-config");
-  let child: ChildProcessWithoutNullStreams | null = null;
+  let child: (ChildProcess & { stdout: Readable; stderr: Readable }) | null = null;
   let containerMayExist = false;
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let cancelled = false;
@@ -198,9 +199,12 @@ export async function runLocalWorkerNodeTests(
     child = spawnImplementation("docker", buildLocalWorkerOciArguments(snapshotDirectory, containerName), {
       shell: false,
       windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe"] as const,
       env,
-    }) as ChildProcessWithoutNullStreams;
+    }) as ChildProcess & { stdout: Readable; stderr: Readable };
+    if (!child.stdout || !child.stderr) {
+      throw new Error("The local OCI process streams could not be opened.");
+    }
     containerMayExist = true;
 
     const stop = (reason: "cancelled" | "timeout" | "output") => {
