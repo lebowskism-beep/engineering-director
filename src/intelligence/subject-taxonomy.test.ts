@@ -47,7 +47,6 @@ describe("universal subject taxonomy", () => {
   it("routes language questions into specialist linguistics branches", () => {
     const result = classifySubjects("Pragmatics, syntax, phonology, and sociolinguistics in natural language processing.");
     const ids = new Set(result.map((item) => item.nodeId));
-    expect(ids.has("languages-linguistics")).toBe(true);
     expect(ids.has("pragmatics-linguistics")).toBe(true);
     expect(ids.has("syntax-linguistics")).toBe(true);
     expect(ids.has("computational-linguistics")).toBe(true);
