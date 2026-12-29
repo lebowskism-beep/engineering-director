@@ -63,11 +63,12 @@ describe("durable orchestration store", () => {
       orchestrationId, tenantId, workspaceId, userSubject,
     })).resolves.toEqual({ kind: "cancelled", cancelledTaskCount: 3 });
     expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('queued', 'ready', 'running', 'waiting-for-approval')");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = NULL");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at = now()");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("status = 'cancelled'");
-    expect(harness.query.mock.calls[3]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
+    expect(harness.query.mock.calls[2]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("status IN ('queued', 'ready', 'running', 'waiting-for-approval')");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("completed_at = now()");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("status = 'cancelled'");
+    expect(harness.query.mock.calls[4]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
   });
 
   it("returns not found for a missing run and does not update tasks", async () => {

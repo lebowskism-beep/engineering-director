@@ -375,6 +375,11 @@ export function createDurableOrchestrationStore(
           return { kind: "already-terminal", status: current.status };
         }
 
+        // The database trigger records a user actor only when this transaction
+        // also carries a matching, verified signed workspace identity.
+        await client.query(
+          "SELECT set_config('app.orchestration_actor_kind', 'user', true)",
+        );
         const cancelled = await client.query(
           `UPDATE app.agent_tasks
            SET status = 'cancelled',
