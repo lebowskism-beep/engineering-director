@@ -147,6 +147,27 @@ describe("local worker OCI test runner", () => {
     expect(removeContainer).toHaveBeenCalledOnce();
   });
 
+  it("removes temporary workspace even when forced container cleanup fails", async () => {
+    const snapshot = archive();
+    const child = fakeChild({ stdout: "x".repeat(16_001) });
+    const spawnImplementation = vi.fn(() => child) as unknown as typeof import("node:child_process").spawn;
+    const removeContainer = vi.fn(async () => { throw new Error("cleanup failed"); });
+    const temporaryDirectory = await mkdtemp(join(tmpdir(), "apprentice-runner-cleanup-test-"));
+    try {
+      await expect(runLocalWorkerNodeTests({
+        archive: snapshot.body,
+        expectedArchiveSha256: snapshot.archiveSha256,
+        expectedManifestSha256: snapshot.manifestSha256,
+        expectedRepository: "owner/repository",
+      }, { platform: "linux", temporaryDirectory, spawnImplementation, removeContainer }))
+        .rejects.toThrow(/could not be cleaned up/);
+      expect(await readdir(temporaryDirectory)).toEqual([]);
+      expect(removeContainer).toHaveBeenCalledOnce();
+    } finally {
+      await rm(temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
   it("reports a failed test process without treating it as a passing result", async () => {
     const snapshot = archive();
     const child = fakeChild({ code: 1, stderr: "test failure" });
