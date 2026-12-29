@@ -66,6 +66,12 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("base_model_id") != MODEL_ID or manifest.get("base_model_revision") != MODEL_REVISION:
         raise SystemExit("Dataset manifest does not match the pinned base checkpoint.")
+    training_report_path = args.adapter_dir.parent / "training-report.json"
+    if not training_report_path.is_file():
+        raise SystemExit("Training report missing; adapter provenance cannot be verified.")
+    training_report = json.loads(training_report_path.read_text(encoding="utf-8"))
+    if training_report.get("base_model_id") != MODEL_ID or training_report.get("base_model_revision") != MODEL_REVISION:
+        raise SystemExit("Training report does not match the pinned base checkpoint.")
     adapter_config = PeftConfig.from_pretrained(args.adapter_dir)
     if adapter_config.base_model_name_or_path != MODEL_ID:
         raise SystemExit("Adapter metadata names a different base model.")
