@@ -25,6 +25,8 @@ const BUILD_ACTIONS: readonly AutonomyAction[] = [
 
 const GRANT_TTL_MS = 24 * 60 * 60 * 1_000;
 
+const BUILD_CANCELLATION = /\b(?:just kidding|kidding|not really|scratch that|never mind|just curious|only curious|do not actually|don't actually|not yet)\b/i;
+
 const CONTINUATION_DIRECTIVE =
   /^(?:continue|keep going|go on|proceed|continue building|keep building|finish it|complete it|do the next step|resume building)[.!?\s]*$/i;
 
@@ -54,7 +56,7 @@ export function resolveWorkspaceBuildAuthorization(input: {
   const intent = classifyTaskIntent(message);
   let grant: WorkspaceBuildGrant | null = null;
 
-  if (intent.mode === "build" && intent.explicitBuildRequest) {
+  if (!BUILD_CANCELLATION.test(message) && intent.mode === "build" && intent.explicitBuildRequest) {
     grant = {
       taskId: taskIdFor(input.sessionId, input.actorId, input.resourceScope, message),
       actorId: input.actorId,
