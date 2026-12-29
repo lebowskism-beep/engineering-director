@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isValidTenantId } from "../db/tenant-memberships.js";
 import { findWorkspaceAccess, getWorkspaceDatabaseRevisionState } from "../db/workspaces.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
@@ -118,7 +119,8 @@ export interface ProjectRunRecord {
 }
 
 export interface DurableOrchestrationStore {
-  create(input: CreateOrchestrationInput): Promise<void>;
+  /** Creates a run or returns the existing run for an identical idempotency key and payload. */
+  create(input: CreateOrchestrationInput): Promise<string>;
   getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -152,6 +154,40 @@ interface TaskRow {
 const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
   "succeeded", "failed", "blocked", "cancelled", "timed-out",
 ]);
+
+function canonicalizeForFingerprint(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeForFingerprint);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => [key, canonicalizeForFingerprint(item)]),
+    );
+  }
+  return value;
+}
+
+function createProjectRunFingerprint(input: CreateOrchestrationInput): string {
+  if (!input.projectRun) throw new Error("Project-run metadata is required for fingerprinting.");
+  const taskIndexes = new Map(input.tasks.map((task, index) => [task.id, index]));
+  const canonicalPayload = canonicalizeForFingerprint({
+    planVersion: input.planVersion,
+    maxConcurrency: input.maxConcurrency,
+    projectRun: input.projectRun,
+    tasks: input.tasks.map((task) => ({
+      role: task.role,
+      objective: task.objective,
+      acceptanceCriteria: task.acceptanceCriteria,
+      dependencies: task.dependencies.map((id) => taskIndexes.get(id)).sort((a, b) => (a ?? -1) - (b ?? -1)),
+      maxAttempts: task.maxAttempts,
+      retryable: task.retryable,
+      idempotencyKey: task.idempotencyKey,
+      modelPolicy: task.modelPolicy,
+      assignedModel: task.assignedModel ?? null,
+    })),
+  });
+  return createHash("sha256").update(JSON.stringify(canonicalPayload)).digest("hex");
+}
 
 function validateScope(tenantId: string, workspaceId: string, userSubject: string): void {
   if (!isValidTenantId(tenantId) || !isValidTenantId(workspaceId)) {
@@ -382,7 +418,7 @@ export function createDurableOrchestrationStore(
       });
     },
 
-    async create(input): Promise<void> {
+    async create(input): Promise<string> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.id)) throw new Error("Orchestration ID must be a UUID.");
       if (
@@ -461,7 +497,8 @@ export function createDurableOrchestrationStore(
         idempotencyKeys.add(task.idempotencyKey);
       }
 
-      await withTransaction(async (client) => {
+      const requestFingerprint = input.projectRun ? createProjectRunFingerprint(input) : null;
+      return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
         if (input.requireStableWorkspace === true) {
           // This row lock and the inserts share one transaction. Workspace
@@ -477,16 +514,20 @@ export function createDurableOrchestrationStore(
             throw new Error("The plan repository must match the selected workspace repository.");
           }
         }
-        await client.query(
+        const orchestrationInsert = await client.query(
           `INSERT INTO app.agent_orchestrations (
              id, tenant_id, workspace_id, requested_by_subject,
              status, max_concurrency, plan_version,
              project_name, objective, project_brief, plan_snapshot,
-             acceptance_criteria, request_key, source_revision
+             acceptance_criteria, request_key, source_revision, request_fingerprint
            ) VALUES (
              $1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6,
-             $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13
-           )`,
+             $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14
+           )
+           ON CONFLICT (tenant_id, workspace_id, request_key)
+             WHERE request_key IS NOT NULL
+           DO NOTHING
+           RETURNING id::text AS id`,
           [
             input.id, input.tenantId, input.workspaceId, input.userSubject,
             input.maxConcurrency, input.planVersion,
@@ -497,8 +538,32 @@ export function createDurableOrchestrationStore(
             input.projectRun ? JSON.stringify(input.projectRun.acceptanceCriteria) : null,
             input.projectRun?.idempotencyKey ?? null,
             input.projectRun?.sourceRevision ?? null,
+            requestFingerprint,
           ],
         );
+        const insertedId = (orchestrationInsert.rows[0] as { id?: unknown } | undefined)?.id;
+        if (typeof insertedId !== "string") {
+          if (!input.projectRun || !requestFingerprint) {
+            throw new Error("Orchestration insert did not return its identifier.");
+          }
+          const existing = await client.query(
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint"
+             FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid
+               AND workspace_id = $2::uuid
+               AND request_key = $3
+             FOR SHARE`,
+            [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
+          );
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown } | undefined;
+          if (typeof row?.id !== "string") {
+            throw new Error("Idempotency conflict could not be resolved to an existing project run.");
+          }
+          if (row.requestFingerprint !== requestFingerprint) {
+            throw new Error("This project-run idempotency key was already used for a different plan.");
+          }
+          return row.id;
+        }
         for (const task of input.tasks) {
           await client.query(
             `INSERT INTO app.agent_tasks (
@@ -527,6 +592,7 @@ export function createDurableOrchestrationStore(
             );
           }
         }
+        return insertedId;
       });
     },
 
