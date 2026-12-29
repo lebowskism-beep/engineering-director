@@ -60,7 +60,7 @@ def main():
     if not 16 <= args.max_new_tokens <= 1024:
         raise SystemExit("max-new-tokens must be between 16 and 1024")
     import torch
-    from transformers import AutoProcessor, AutoModelForMultimodalLM, BitsAndBytesConfig
+    from transformers import AutoProcessor, Qwen3_5ForConditionalGeneration, BitsAndBytesConfig
     from peft import PeftConfig, PeftModel
     manifest_path = args.dataset_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -86,7 +86,7 @@ def main():
         load_in_4bit=True, bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16,
     )
-    base = AutoModelForMultimodalLM.from_pretrained(
+    base = Qwen3_5ForConditionalGeneration.from_pretrained(
         MODEL_ID, revision=MODEL_REVISION, quantization_config=quantization,
         torch_dtype=torch.bfloat16, device_map="auto",
     )
