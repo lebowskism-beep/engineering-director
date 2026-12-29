@@ -24,6 +24,11 @@ const mock = vi.hoisted(() => {
   ) => work(client, { status: "active", role: "member" }));
   const findRegisteredAgentSession = vi.fn(async () => ({ id: sessionDbId }));
   const claimOperation = vi.fn(async () => ({ status: "claimed" as const, operationId: "operation-self-repair", fencingToken: "fence-self-repair" }));
+  const completeOperation = vi.fn(async (_client: unknown, input: { outcome: "succeeded" | "failed" | "cancelled" }) => ({
+    status: "completed" as const,
+    operationId: "operation-self-repair",
+    terminalStatus: input.outcome,
+  }));
   const getWorkspaceDatabaseRevision = vi.fn(async () => 5);
   const getWorkspaceDatabaseRevisionState = vi.fn(async () => ({
     revision: 5, stable: true, leaseValid: null, repositoryCommit: null, repository: "acme/engineering-director",
@@ -33,7 +38,7 @@ const mock = vi.hoisted(() => {
     tenantId, workspaceId, userSubject, sessionDbId, caller, buildGrantState,
     query, client, withAuthenticatedWorkspaceTransaction, findRegisteredAgentSession,
     getWorkspaceDatabaseRevision, getWorkspaceDatabaseRevisionState,
-    claimOperation, requireWorkspaceCaller,
+    claimOperation, completeOperation, requireWorkspaceCaller,
   };
 });
 
@@ -57,7 +62,7 @@ vi.mock("../../src/db/workspaces.js", () => ({
 }));
 vi.mock("../../src/db/operations.js", () => ({
   claimOperation: mock.claimOperation,
-  completeOperation: vi.fn(),
+  completeOperation: mock.completeOperation,
   renewOperationLease: vi.fn(),
 }));
 vi.mock("../../src/db/workspace-transaction.js", () => ({
@@ -81,6 +86,11 @@ describe("workspace snapshot coordination", () => {
     mock.buildGrantState.value = null;
     mock.findRegisteredAgentSession.mockResolvedValue({ id: mock.sessionDbId });
     mock.claimOperation.mockResolvedValue({ status: "claimed", operationId: "operation-self-repair", fencingToken: "fence-self-repair" });
+    mock.completeOperation.mockImplementation(async (_client, input) => ({
+      status: "completed",
+      operationId: "operation-self-repair",
+      terminalStatus: input.outcome,
+    }));
     mock.query.mockResolvedValue({
       rows: [{ revision: "5", activeOperationId: null as string | null, leaseValid: null as boolean | null }],
       rowCount: 1,
@@ -149,6 +159,59 @@ describe("workspace snapshot coordination", () => {
       resourceScope: "workspace:" + mock.workspaceId,
       actions: ["modify_workspace_files", "run_tests"],
     });
+  });
+
+  it("audits successful completion of an authorized self-repair write", async () => {
+    const operation = await beginWorkspaceOperation(
+      {
+        session: { id: "eve-session-abc" },
+        callId: "call-repair-complete",
+        messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      } as never,
+      "write_workspace_file",
+      { path: "src/chat/history.ts", content: "repair" },
+    );
+    if (operation.status !== "claimed") throw new Error("Expected a claimed workspace operation.");
+
+    await operation.complete({ verified: true });
+
+    expect(mock.completeOperation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      outcome: "succeeded",
+    }));
+    expect(mock.query).toHaveBeenCalledWith(
+      expect.stringContaining("workspace.self_repair_write_completed"),
+      expect.arrayContaining([
+        mock.tenantId, mock.userSubject, mock.sessionDbId, mock.workspaceId,
+        "operation-self-repair",
+      ]),
+    );
+  });
+
+  it("audits failed completion of an authorized self-repair write", async () => {
+    const operation = await beginWorkspaceOperation(
+      {
+        session: { id: "eve-session-abc" },
+        callId: "call-repair-fail",
+        messages: [{ role: "user", content: "Your chat history disappears after refresh." }],
+      } as never,
+      "write_workspace_file",
+      { path: "src/chat/history.ts", content: "repair" },
+    );
+    if (operation.status !== "claimed") throw new Error("Expected a claimed workspace operation.");
+
+    await operation.fail("regression_test_failed");
+
+    expect(mock.completeOperation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      outcome: "failed",
+      errorCode: "regression_test_failed",
+    }));
+    expect(mock.query).toHaveBeenCalledWith(
+      expect.stringContaining("workspace.self_repair_write_failed"),
+      expect.arrayContaining([
+        mock.tenantId, mock.userSubject, mock.sessionDbId, mock.workspaceId,
+        "operation-self-repair",
+      ]),
+    );
   });
 
   it("fails closed when workspace write context has no user conversation history", async () => {
