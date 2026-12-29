@@ -1,0 +1,177 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseTransactionClient } from "./transaction.js";
+import { isValidTenantId } from "./tenant-memberships.js";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const INITIAL_LEASE_MS = 15_000;
+const HEARTBEAT_INTERVAL_MS = 5_000;
+
+export interface ClaimedLocalWorkerJob {
+  jobId: string;
+  attemptId: string;
+  workerId: string;
+  tenantId: string;
+  workspaceId: string;
+  taskDigest: string;
+  snapshotId: string;
+  workspaceRevision: number;
+  repositoryCommit: string | null;
+  capability: "node_builtin_tests";
+  snapshotSha256: string;
+  snapshotBytes: number;
+  snapshotFiles: number;
+  fencingToken: number;
+  issuedAt: number;
+  leaseExpiresAt: number;
+  heartbeatIntervalMs: number;
+  maxRuntimeMs: number;
+}
+
+export type ClaimLocalWorkerJobResult =
+  | { kind: "claimed"; job: ClaimedLocalWorkerJob }
+  | { kind: "no-job" }
+  | { kind: "worker-inactive" };
+
+/**
+ * Claims one queued job under the worker's paired-owner tenant context.
+ * The worker row is locked before the queue row so pause/revoke and claim
+ * serialize. SKIP LOCKED prevents two workers from claiming the same job.
+ */
+export async function claimLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: { workerId: string; tenantId: string; workspaceId: string },
+): Promise<ClaimLocalWorkerJobResult> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId)
+  ) {
+    throw new Error("Worker claim identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT status, capabilities
+     FROM app.local_workers
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; capabilities?: unknown } | undefined;
+  if (
+    worker?.status !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) {
+    return { kind: "worker-inactive" };
+  }
+
+  const candidateResult = await client.query(
+    `SELECT id::text AS "jobId"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND status = 'queued'
+       AND capability = 'node_builtin_tests'
+       AND available_at <= now()
+       AND attempt_count < max_attempts
+     ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC
+     FOR UPDATE SKIP LOCKED
+     LIMIT 1`,
+    [input.tenantId, input.workspaceId],
+  );
+  const candidate = candidateResult.rows[0] as { jobId?: unknown } | undefined;
+  if (typeof candidate?.jobId !== "string" || !UUID_PATTERN.test(candidate.jobId)) {
+    return { kind: "no-job" };
+  }
+
+  const attemptId = randomUUID();
+  const leasedResult = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = 'leased',
+         attempt_count = attempt_count + 1,
+         fencing_token = fencing_token + 1,
+         lease_worker_id = $4::uuid,
+         lease_expires_at = now() + ($5::integer * interval '1 millisecond')
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'queued'
+     RETURNING
+       id::text AS "jobId",
+       tenant_id::text AS "tenantId",
+       workspace_id::text AS "workspaceId",
+       task_digest AS "taskDigest",
+       snapshot_id::text AS "snapshotId",
+       workspace_revision AS "workspaceRevision",
+       repository_commit AS "repositoryCommit",
+       capability,
+       snapshot_sha256 AS "snapshotSha256",
+       snapshot_bytes AS "snapshotBytes",
+       snapshot_files AS "snapshotFiles",
+       fencing_token AS "fencingToken",
+       extract(epoch FROM lease_started_at) * 1000 AS "issuedAt",
+       extract(epoch FROM lease_expires_at) * 1000 AS "leaseExpiresAt",
+       max_runtime_ms AS "maxRuntimeMs"`,
+    [input.tenantId, input.workspaceId, candidate.jobId, input.workerId, INITIAL_LEASE_MS],
+  );
+  const leased = leasedResult.rows[0] as Record<string, unknown> | undefined;
+  if (!leased || leasedResult.rowCount !== 1) {
+    throw new Error("The selected worker job could not be leased.");
+  }
+
+  const attemptResult = await client.query(
+    `INSERT INTO app.local_worker_job_attempts (
+       id, tenant_id, workspace_id, job_id, worker_id,
+       attempt_number, fencing_token, lease_expires_at
+     )
+     SELECT $1::uuid, tenant_id, workspace_id, id, lease_worker_id,
+            attempt_count, fencing_token, lease_expires_at
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $2::uuid
+       AND workspace_id = $3::uuid
+       AND id = $4::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $5::uuid
+     RETURNING id::text AS "attemptId"`,
+    [attemptId, input.tenantId, input.workspaceId, candidate.jobId, input.workerId],
+  );
+  if (attemptResult.rowCount !== 1) {
+    throw new Error("The worker job attempt could not be recorded.");
+  }
+
+  const number = (value: unknown, field: string): number => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error(`Claimed worker job has invalid ${field}.`);
+    return parsed;
+  };
+  const string = (value: unknown, field: string): string => {
+    if (typeof value !== "string") throw new Error(`Claimed worker job has invalid ${field}.`);
+    return value;
+  };
+  const nullableString = (value: unknown): string | null =>
+    value === null || value === undefined ? null : string(value, "repositoryCommit");
+
+  return {
+    kind: "claimed",
+    job: {
+      jobId: string(leased.jobId, "jobId"),
+      attemptId,
+      workerId: input.workerId,
+      tenantId: string(leased.tenantId, "tenantId"),
+      workspaceId: string(leased.workspaceId, "workspaceId"),
+      taskDigest: string(leased.taskDigest, "taskDigest"),
+      snapshotId: string(leased.snapshotId, "snapshotId"),
+      workspaceRevision: number(leased.workspaceRevision, "workspaceRevision"),
+      repositoryCommit: nullableString(leased.repositoryCommit),
+      capability: "node_builtin_tests",
+      snapshotSha256: string(leased.snapshotSha256, "snapshotSha256"),
+      snapshotBytes: number(leased.snapshotBytes, "snapshotBytes"),
+      snapshotFiles: number(leased.snapshotFiles, "snapshotFiles"),
+      fencingToken: number(leased.fencingToken, "fencingToken"),
+      issuedAt: number(leased.issuedAt, "issuedAt"),
+      leaseExpiresAt: number(leased.leaseExpiresAt, "leaseExpiresAt"),
+      heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+      maxRuntimeMs: number(leased.maxRuntimeMs, "maxRuntimeMs"),
+    },
+  };
+}
