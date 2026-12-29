@@ -137,6 +137,46 @@ export interface WorkspaceMemoryContextRecord {
   content: string;
 }
 
+
+export interface WorkspaceMemoryContextBudget {
+  maxRecords?: number;
+  maxCharacters?: number;
+  maxRecordCharacters?: number;
+}
+
+/**
+ * Compile ranked evidence into a small context package. Input order is the
+ * retrieval ranking; the compiler never upgrades lower-ranked evidence.
+ */
+export function selectWorkspaceMemoryContextRecords(
+  records: readonly WorkspaceMemoryContextRecord[],
+  budget: WorkspaceMemoryContextBudget = {},
+): WorkspaceMemoryContextRecord[] {
+  const maxRecords = budget.maxRecords ?? 6;
+  const maxCharacters = budget.maxCharacters ?? 8_000;
+  const maxRecordCharacters = budget.maxRecordCharacters ?? 1_200;
+  if (
+    !Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 20 ||
+    !Number.isInteger(maxCharacters) || maxCharacters < 256 || maxCharacters > 32_000 ||
+    !Number.isInteger(maxRecordCharacters) || maxRecordCharacters < 64 || maxRecordCharacters > 8_000
+  ) return [];
+
+  const selected: WorkspaceMemoryContextRecord[] = [];
+  let used = 0;
+  for (const record of records) {
+    if (selected.length >= maxRecords) break;
+    const candidate = {
+      ...record,
+      content: record.content.slice(0, maxRecordCharacters),
+    };
+    const cost = JSON.stringify(candidate).length + 1;
+    if (used + cost > maxCharacters) continue;
+    selected.push(candidate);
+    used += cost;
+  }
+  return selected;
+}
+
 export function formatWorkspaceMemoryContext(
   records: readonly WorkspaceMemoryContextRecord[],
   conversation?: ConversationContext | null,
