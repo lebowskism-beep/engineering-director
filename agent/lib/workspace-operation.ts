@@ -99,6 +99,14 @@ export async function beginWorkspaceOperation(
       }
     }
   }
+  // Defense in depth: the trusted repair grant and the operation payload must
+  // identify the same exact file before a durable write operation is claimed.
+  if (
+    selfRepairGrant &&
+    (!selfRepairTargetPath || selfRepairGrant.targetPath !== selfRepairTargetPath)
+  ) {
+    throw new Error("The self-repair grant does not authorize this exact workspace file.");
+  }
   const databaseScope = {
     userSubject: caller.userSubject,
     tenantId: caller.tenantId,
