@@ -63,6 +63,28 @@ describe("paired local worker HTTP client", () => {
     })).toThrow(/HTTPS origin/);
   });
 
+  it("sends a signed heartbeat and validates recovery accounting", async () => {
+    let keys: ReturnType<typeof generateKeyPairSync> | undefined;
+    const fetchImplementation = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const signed = signedRequest(input, init);
+      expect(keys).toBeDefined();
+      expect(verifyWorkerRequest(signed, { publicKey: keys!.publicKey, now: signed.timestamp })).toBe(true);
+      expect(signed.path).toBe("/api/worker/v1/heartbeat");
+      return Response.json({
+        accepted: true,
+        workerId,
+        serverTime: 1_800_000_000_000,
+        recovery: { recovered: 2, requeued: 1, exhausted: 1 },
+      });
+    }) as typeof fetch;
+    const setupResult = setup(fetchImplementation);
+    keys = setupResult.keys;
+    await expect(setupResult.client.heartbeat()).resolves.toEqual({
+      serverTime: 1_800_000_000_000,
+      recovery: { recovered: 2, requeued: 1, exhausted: 1 },
+    });
+  });
+
   it("signs a claim with the exact transmitted body and route", async () => {
     const keys = generateKeyPairSync("ed25519");
     const fetchImplementation = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
