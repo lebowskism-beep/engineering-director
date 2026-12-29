@@ -40,9 +40,8 @@ describe("signed worker heartbeat endpoint", () => {
       pairedBySubject: "paired-owner",
       status: "active",
     });
-    mocks.withDatabaseTransactionContext.mockResolvedValue({
-      recovered: 0, requeued: 0, exhausted: 0,
-    });
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_scope, work) =>
+      work({ query: vi.fn() }));
   });
 
   it("accepts an authenticated empty heartbeat and disables caching", async () => {
