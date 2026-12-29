@@ -50,15 +50,21 @@ export async function claimLocalWorkerJob(
   }
 
   const workerResult = await client.query(
-    `SELECT status, capabilities
-     FROM app.local_workers
-     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
-     FOR UPDATE`,
+    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
     [input.tenantId, input.workspaceId, input.workerId],
   );
   const worker = workerResult.rows[0] as { status?: unknown; capabilities?: unknown } | undefined;
   if (
     worker?.status !== "active" ||
+    worker.workspaceStatus !== "active" ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
   ) {
