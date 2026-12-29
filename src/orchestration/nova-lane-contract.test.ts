@@ -123,7 +123,7 @@ describe("Nova lane contract", () => {
   it("rejects modifications outside allowed roots and below excluded roots", () => {
     const outside = assignment({ allowedPaths: ["agent"] });
     expect(() => validateNovaLaneResult(outside, result(outside))).toThrow(/outside the assignment's allowed roots/);
-    const excluded = assignment({ allowedPaths: ["."], excludedPaths: ["src/private"] });
+    const excluded = assignment({ allowedPaths: ["src"], excludedPaths: ["src/private"] });
     expect(() => validateNovaLaneResult(excluded, result(excluded, {
       patches: [{ ...result(excluded).patches[0], path: "src/private/credentials.ts" }],
     }))).toThrow(/excluded/);
