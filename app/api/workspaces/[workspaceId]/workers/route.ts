@@ -186,6 +186,20 @@ export async function POST(
           [workerId, membership.tenantId, workspaceId, auth.identity.userSubject,
             input.label, keyId, publicKeyPem],
         );
+        await client.query(
+          `INSERT INTO app.audit_events (
+             tenant_id, actor_subject, workspace_id, event_type, details
+           ) VALUES (
+             $1::uuid, $2, $3::uuid, 'worker.registered',
+             jsonb_build_object(
+               'workerId', $4::text,
+               'label', $5::text,
+               'keyId', $6::text,
+               'capability', 'node_builtin_tests'
+             )
+           )`,
+          [membership.tenantId, auth.identity.userSubject, workspaceId, workerId, input.label, keyId],
+        );
         return { kind: "created" as const };
       },
     );
