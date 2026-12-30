@@ -205,3 +205,24 @@ Define delivery state transitions explicitly:
 The initial Nova consumer is an application-side trusted service path, not a second external machine principal. It must be authenticated by the server's existing application runtime boundary and may only claim Nova-directed messages. The Axiom database login must not be able to impersonate Nova or choose an arbitrary recipient. Axiom-originated sends target the fixed Nova service endpoint; Axiom replies are not permitted to route to arbitrary runtime IDs in this first slice.
 
 Message payloads use a versioned strict schema and fixed maximum byte size. Store both the canonical payload digest and schema version. Enforce limits in the API and again in SQL. Correlation IDs are opaque identifiers, not authorization credentials. Do not store arbitrary transcript history or mutate the user's chat conversation as a side effect of this transport.
+
+
+## 14. Concrete migration ownership and credential provisioning
+
+Migration 0032 must follow the repository's established least-privilege role-handoff pattern without granting Axiom any migration authority.
+
+1. Create `ed_axiom_mailbox_owner` and `ed_axiom_runtime` as NOLOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS, NOINHERIT roles. Create `ed_axiom_login` as LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS, INHERIT. The migration creates the login without a source-controlled password.
+2. Grant `ed_axiom_runtime` to `ed_axiom_login` without ADMIN OPTION. Do not grant the login or runtime role membership in any other role.
+3. Grant `ed_axiom_mailbox_owner` to the verified migration identity only as needed for `SET ROLE` during DDL. This is a migration-time membership, not an application membership.
+4. Temporarily grant database CREATE to `ed_axiom_mailbox_owner`, switch to that role, create `axiom_private` with that role as owner, and create the tables and SECURITY DEFINER functions under that owner. Reset role and revoke temporary database CREATE before commit.
+5. Revoke PUBLIC privileges on the schema, tables, sequences and functions. Grant schema USAGE and EXECUTE on the exact public function signatures only to `ed_axiom_runtime`. Grant no table or sequence privileges to either runtime role.
+6. Ensure `ed_axiom_mailbox_owner` has no LOGIN, no application table privileges, no membership in `ed_runtime`, `ed_worker_runtime`, or owner/verifier/key-owner roles, and no residual database CREATE. The mailbox login must not be a member of the mailbox owner.
+7. Set the `ed_axiom_login` password only in deployment/CI secret provisioning. CI must use a generated ephemeral password and a separate PostgreSQL connection. Production provisioning remains a separately approved operator action.
+
+Do not rely on role names alone. Migration assertions must inspect `pg_roles`, `pg_auth_members`, schema owners/ACLs, table ACLs, function ACLs and database privileges. Assert the mailbox owner and runtime roles have no elevated flags and that `ed_axiom_login` cannot assume any role other than its intentionally inherited mailbox runtime role.
+
+The dedicated schema should not depend on `app` tables or the human signed-context functions in this first transport slice. This keeps the migration testable on the restricted migration harness's pre-0030/0031 schema as well as the full CI schema. Tenant/workspace IDs are authorization attributes in the Axiom grant registry, not foreign keys that would grant the Axiom function owner indirect access to application tables. The trusted API resolves human approval and workspace existence before provisioning a grant; grant provisioning itself must be an operator-only path added separately.
+
+The CI proof has two independent phases:
+- Migration phase: apply 0032 as the intended migration identity in a disposable database and assert all role/schema ownership/ACL invariants, including cleanup of temporary CREATE privileges.
+- Runtime phase: set a masked random password for `ed_axiom_login`, connect in a new `psql` process using that credential, and assert `session_user = current_user = 'ed_axiom_login'`. Verify allowed function calls and denied direct access/role escalation from this actual login. A `SET ROLE` performed by the migration connection is not evidence for the runtime phase.
