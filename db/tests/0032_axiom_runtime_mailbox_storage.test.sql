@@ -29,15 +29,14 @@ BEGIN
     RAISE EXCEPTION 'Axiom login/NOLOGIN role boundary is invalid';
   END IF;
 
-  IF (
-    SELECT count(*)
-    FROM pg_auth_members
-    WHERE member = login_oid AND roleid = runtime_oid
-  ) <> 1 OR (
-    SELECT count(*)
-    FROM pg_auth_members
-    WHERE member = login_oid
-  ) <> 1 THEN
+  IF NOT pg_has_role('ed_axiom_login', 'ed_axiom_runtime', 'MEMBER')
+     OR EXISTS (
+       SELECT 1
+       FROM pg_auth_members m
+       JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+       WHERE m.member = login_oid
+         AND granted_role.rolname <> 'ed_axiom_runtime'
+     ) THEN
     RAISE EXCEPTION 'Axiom login must inherit only the Axiom runtime role';
   END IF;
 
