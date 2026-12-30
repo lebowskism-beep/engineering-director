@@ -45,6 +45,7 @@ DECLARE
   request_id uuid := '99000000-0000-4000-8000-000000000041';
   payload_text text;
   payload_value jsonb;
+  payload_digest text;
   first_message uuid;
   second_message uuid;
   created_value boolean;
@@ -63,14 +64,15 @@ BEGIN
     'observedAt', 1798675200000
   );
   payload_text := payload_value::text;
+  payload_digest := encode(pg_catalog.sha256(convert_to(payload_text, 'UTF8')), 'hex');
 
   SELECT message_id, created, replayed
   INTO first_message, created_value, replayed_value
   FROM axiom_private.send_to_nova(
     runtime_id, 'test-key', request_id,
-    'AAAAAAAAAAAAAAAAAAAAAA', repeat('b', 64), grant_id,
+    'AAAAAAAAAAAAAAAAAAAAAA', payload_digest, grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, payload_digest
   );
 
   IF first_message IS NULL OR NOT created_value OR replayed_value THEN
@@ -81,9 +83,9 @@ BEGIN
   INTO second_message, created_value, replayed_value
   FROM axiom_private.send_to_nova(
     runtime_id, 'test-key', request_id,
-    'AAAAAAAAAAAAAAAAAAAAAA', repeat('b', 64), grant_id,
+    'AAAAAAAAAAAAAAAAAAAAAA', payload_digest, grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, payload_digest
   );
 
   IF second_message <> first_message OR created_value OR NOT replayed_value THEN
@@ -95,9 +97,9 @@ BEGIN
   FROM axiom_private.send_to_nova(
     runtime_id, 'test-key',
     '99000000-0000-4000-8000-000000000042',
-    'BBBBBBBBBBBBBBBBBBBBBB', repeat('b', 64), grant_id,
+    'BBBBBBBBBBBBBBBBBBBBBB', payload_digest, grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, payload_digest
   );
 
   IF second_message <> first_message OR created_value OR NOT replayed_value THEN
