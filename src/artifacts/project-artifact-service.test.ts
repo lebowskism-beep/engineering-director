@@ -172,7 +172,7 @@ describe("project artifact service", () => {
       expect(authorizedClient).toBe(client);
       order.push("authorize");
     });
-    repository.list.mockImplementation(async (repositoryClient: unknown) => {
+    repository.list.mockImplementation(async (repositoryClient?: unknown) => {
       expect(repositoryClient).toBe(client);
       order.push("list");
       return [manifest];
@@ -201,7 +201,7 @@ describe("project artifact service", () => {
       expect(authorizedClient).toBe(client);
       order.push("authorize");
     });
-    repository.get.mockImplementation(async (repositoryClient: unknown) => {
+    repository.get.mockImplementation(async (repositoryClient?: unknown) => {
       expect(repositoryClient).toBe(client);
       order.push("get");
       return manifest;
