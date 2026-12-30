@@ -497,6 +497,12 @@ function WorkspaceDashboard({ email }: { email: string }) {
               </div>
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            {(() => {
+              const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
+              return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
+                ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                : null;
+            })()}
             <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
           </section>
@@ -544,6 +550,164 @@ function WorkspaceDashboard({ email }: { email: string }) {
       </section>
       </div>
     </main>
+  );
+}
+
+
+type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control";
+type ExternalAgentGrantView = {
+  grantId: string;
+  oauthClientId: string;
+  capabilities: ExternalAgentCapability[];
+  expiresAt: number;
+  revokedAt: number | null;
+};
+const EXTERNAL_AGENT_CAPABILITY_OPTIONS: { value: ExternalAgentCapability; label: string; description: string }[] = [
+  { value: "project.read", label: "Project status", description: "Read project plans, status, and task activity." },
+  { value: "task.read", label: "Task details", description: "Read task-level information exposed by approved tools." },
+  { value: "artifact.read", label: "Deliverables", description: "List and download project artifacts." },
+  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Apprentice review." },
+  { value: "project.control", label: "Project controls", description: "Request project control actions such as cancellation." },
+];
+
+function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [grants, setGrants] = useState<ExternalAgentGrantView[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [capabilities, setCapabilities] = useState<ExternalAgentCapability[]>(["project.read"]);
+  const [expiryDays, setExpiryDays] = useState("7");
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/external-agent-grants`;
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ grants: ExternalAgentGrantView[] }>(endpoint, {}, tenantId);
+      setGrants(result.grants);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Connected-agent access could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [endpoint, tenantId]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  function toggleCapability(value: ExternalAgentCapability) {
+    setCapabilities((current) => current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value]);
+  }
+
+  async function createGrant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ grant: ExternalAgentGrantView }>(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          oauthClientId: clientId.trim(),
+          capabilities,
+          expiresInMs: Number(expiryDays) * 24 * 60 * 60 * 1000,
+        }),
+      }, tenantId);
+      setClientId("");
+      setCapabilities(["project.read"]);
+      setExpiryDays("7");
+      setMessage("Access granted. The connected application is limited to the permissions selected above.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The access grant could not be created.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function revokeGrant(grantId: string) {
+    setRevokingId(grantId);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ revoked: boolean }>(`${endpoint}/${encodeURIComponent(grantId)}`, { method: "DELETE" }, tenantId);
+      setMessage("Access revoked. Future requests using this grant will be denied.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The access grant could not be revoked.");
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  return (
+    <section className="external-agent-access" aria-labelledby="external-agent-access-title">
+      <div className="section-title">
+        <div>
+          <p className="eyebrow">CONNECTED APPLICATIONS</p>
+          <h3 id="external-agent-access-title">External-agent access</h3>
+        </div>
+        <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
+      </div>
+      <p className="muted">Approve only OAuth client IDs configured as trusted by this Apprentice deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
+      <form className="external-agent-grant-form" onSubmit={(event) => void createGrant(event)}>
+        <label>
+          Approved OAuth client ID
+          <input value={clientId} onChange={(event) => setClientId(event.target.value)} required maxLength={255} autoComplete="off" spellCheck={false} placeholder="Client ID from your OAuth provider" />
+        </label>
+        <fieldset className="external-agent-capabilities">
+          <legend>Permissions</legend>
+          {EXTERNAL_AGENT_CAPABILITY_OPTIONS.map((option) => (
+            <label className="external-agent-capability" key={option.value}>
+              <input type="checkbox" checked={capabilities.includes(option.value)} onChange={() => toggleCapability(option.value)} />
+              <span><strong>{option.label}</strong><small>{option.description}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <label>
+          Grant duration
+          <select value={expiryDays} onChange={(event) => setExpiryDays(event.target.value)}>
+            <option value="1">1 day</option>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </label>
+        <button className="primary-button compact" type="submit" disabled={pending || !clientId.trim() || capabilities.length === 0}>
+          {pending ? "Granting access…" : "Grant access"}
+        </button>
+      </form>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="form-success" role="status">{message}</p>}
+      <div className="external-agent-grant-list">
+        <h4>Existing grants</h4>
+        {loading ? <p className="muted activity-empty">Loading access grants…</p> : grants.length === 0 ? (
+          <p className="muted activity-empty">No external-agent grants have been created by your account in this workspace.</p>
+        ) : grants.map((grant) => {
+          const expired = grant.expiresAt <= Date.now();
+          const status = grant.revokedAt !== null ? "Revoked" : expired ? "Expired" : "Active";
+          return (
+            <article className="external-agent-grant" key={grant.grantId}>
+              <div className="external-agent-grant-copy">
+                <strong>{grant.oauthClientId}</strong>
+                <small>{status} · expires {new Date(grant.expiresAt).toLocaleString()}</small>
+                <small>{grant.capabilities.join(" · ")}</small>
+              </div>
+              {status === "Active" && (
+                <button className="danger-button" type="button" disabled={revokingId === grant.grantId} onClick={() => void revokeGrant(grant.grantId)}>
+                  {revokingId === grant.grantId ? "Revoking…" : "Revoke"}
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
