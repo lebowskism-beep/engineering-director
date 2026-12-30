@@ -94,7 +94,8 @@ export async function dispatchLocalWorkerOrchestrationTask(
      FOR UPDATE`,
     [input.tenantId, input.workspaceId],
   );
-  if (workspaceResult.rows[0]?.status !== "active") {
+  const workspace = workspaceResult.rows[0] as { status?: unknown } | undefined;
+  if (workspace?.status !== "active") {
     return { kind: "not-runnable", reason: "workspace-inactive" };
   }
 
@@ -174,7 +175,8 @@ export async function dispatchLocalWorkerOrchestrationTask(
        AND status IN ('running', 'ready')`,
     [input.tenantId, input.workspaceId, orchestrationId, input.taskId],
   );
-  const activeCount = Number(activeResult.rows[0]?.count ?? 0);
+  const activeCountRow = activeResult.rows[0] as { count?: unknown } | undefined;
+  const activeCount = Number(activeCountRow?.count ?? 0);
   const maxConcurrency = Number(orchestration.maxConcurrency);
   if (!Number.isSafeInteger(activeCount) || activeCount < 0) {
     throw new Error("Orchestration concurrency accounting returned an invalid count.");
