@@ -7,6 +7,7 @@ ALTER TABLE app.project_artifacts
 
 -- The object must be independently read back and hash-verified before the
 -- registry row becomes visible to ordinary artifact readers.
+RESET ROLE;
 DROP POLICY IF EXISTS ed_runtime_project_artifacts_read ON app.project_artifacts;
 CREATE POLICY ed_runtime_project_artifacts_read ON app.project_artifacts
   FOR SELECT TO ed_runtime
@@ -40,6 +41,8 @@ CREATE POLICY ed_runtime_project_artifacts_finalize ON app.project_artifacts
     AND app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(created_by_subject)
   );
+
+SET ROLE ed_table_owner;
 
 CREATE OR REPLACE FUNCTION app.reject_project_artifact_mutation()
 RETURNS trigger
