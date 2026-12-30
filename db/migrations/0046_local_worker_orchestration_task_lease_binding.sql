@@ -25,7 +25,8 @@ ALTER TABLE app.local_worker_jobs
 ALTER TABLE app.local_worker_jobs
   ADD CONSTRAINT local_worker_jobs_task_lease_binding_check
   CHECK (
-    (status = 'queued' AND task_lease_token IS NULL AND task_attempt_number IS NULL)
+    (status = 'queued' AND ((task_lease_token IS NULL AND task_attempt_number IS NULL)
+      OR (task_lease_token IS NOT NULL AND task_attempt_number BETWEEN 1 AND 10))
     OR
     (status = 'leased' AND task_lease_token IS NOT NULL AND task_attempt_number BETWEEN 1 AND 10)
     OR
@@ -58,11 +59,13 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  IF TG_OP = 'UPDATE' AND OLD.status = 'leased' AND NEW.status = 'leased' AND
-     (NEW.task_lease_token IS DISTINCT FROM OLD.task_lease_token OR
-      NEW.task_attempt_number IS DISTINCT FROM OLD.task_attempt_number) THEN
-    RAISE EXCEPTION 'the orchestration task lease fence is immutable during a worker lease'
-      USING ERRCODE = '23514';
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.status = 'leased' AND NEW.status = 'leased' AND
+       (NEW.task_lease_token IS DISTINCT FROM OLD.task_lease_token OR
+        NEW.task_attempt_number IS DISTINCT FROM OLD.task_attempt_number) THEN
+      RAISE EXCEPTION 'the orchestration task lease fence is immutable during a worker lease'
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
   RETURN NEW;
 END;
