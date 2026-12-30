@@ -157,11 +157,34 @@ describe("Axiom authenticated send endpoint", () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
-  it("rejects duplicate JSON object keys before signature lookup", async () => {
-    const body = '{"grantId":"30000000-0000-4000-8000-000000000003","grantId":"30000000-0000-4000-8000-000000000004"}';
+  it("rejects duplicate JSON object keys before database access", async () => {
+    const body = Buffer.from(
+      '{"grantId":"30000000-0000-4000-8000-000000000003","grantId":"30000000-0000-4000-8000-000000000004"}',
+      "utf8",
+    );
+    const identity = {
+      runtimeId,
+      keyId,
+      requestId: randomUUID(),
+      timestamp: Date.now(),
+      nonce: randomBytes(32).toString("base64url"),
+      method: "POST" as const,
+      path: "/api/axiom/v1/send",
+      body,
+    };
+    const signed = signAxiomRuntimeRequest(identity, privateKey);
     const response = await POST(new Request("https://engineering-director.test/api/axiom/v1/send", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-axiom-runtime-id": signed.runtimeId,
+        "x-axiom-key-id": signed.keyId,
+        "x-axiom-request-id": signed.requestId,
+        "x-axiom-timestamp": String(signed.timestamp),
+        "x-axiom-nonce": signed.nonce,
+        "x-axiom-body-sha256": signed.bodySha256,
+        "x-axiom-signature": signed.signature,
+      },
       body,
     }));
     expect(response.status).toBe(400);
