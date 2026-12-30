@@ -922,3 +922,16 @@ body {
   .settings-advanced-summary { align-items:flex-start; flex-direction:column; padding:17px; }
   .settings-advanced-content { padding:14px; }
 }
+
+.settings-model-details { display:grid; gap:16px; }
+.settings-model-details > summary {
+  align-items:center; cursor:pointer; display:flex; gap:16px; justify-content:space-between; list-style:none;
+}
+.settings-model-details > summary::-webkit-details-marker { display:none; }
+.settings-model-details > summary > span:first-child { display:grid; gap:5px; }
+.settings-model-details > summary strong { color:#EEF3FF; font-size:14px; }
+.settings-model-details > summary small { color:#AAB8D8; font-size:11px; line-height:1.5; }
+.settings-model-details > summary:focus-visible { outline:2px solid #56D8FF; outline-offset:4px; }
+.settings-model-details[open] > summary { border-bottom:1px solid rgba(132,151,210,.18); padding-bottom:15px; }
+.settings-model-details .settings-model-select { display:grid; gap:9px; }
+.settings-project-row .danger-button { background:rgba(181,66,91,.12); border-color:rgba(224,107,135,.25); color:#FF9DB1; }
