@@ -22,7 +22,11 @@ VALUES (
 );
 RESET ROLE;
 
-CREATE FUNCTION pg_temp.set_axiom_registration_test_context(subject_value text)
+CREATE FUNCTION pg_temp.set_axiom_registration_test_context(
+  subject_value text,
+  lifetime_seconds integer DEFAULT 180,
+  corrupt_signature boolean DEFAULT false
+)
 RETURNS void
 LANGUAGE plpgsql
 AS $set_axiom_registration_test_context$
@@ -46,14 +50,16 @@ BEGIN
     'workspace', '24000000-0000-4000-8000-000000000041',
     'purpose', NULL,
     'iat', issued_at::text,
-    'exp', (issued_at + 180)::text,
+    'exp', (issued_at + lifetime_seconds)::text,
     'nonce', gen_random_uuid()::text
   )::text;
 
   PERFORM set_config('app.context_payload', payload, true);
   PERFORM set_config(
     'app.context_signature',
-    encode(app_private.hmac(convert_to(payload, 'UTF8'), key_material, 'sha256'), 'hex'),
+    CASE WHEN corrupt_signature THEN repeat('0', 64)
+      ELSE encode(app_private.hmac(convert_to(payload, 'UTF8'), key_material, 'sha256'), 'hex')
+    END,
     true
   );
 END;
@@ -69,7 +75,7 @@ BEGIN
      OR NOT has_function_privilege('ed_runtime',
        'axiom_private.register_runtime_with_pairing_challenge(uuid,text,text,text,text,text,bytea)', 'EXECUTE')
      OR has_function_privilege('ed_runtime',
-       'app_private.require_axiom_workspace_operator()', 'EXECUTE')
+       'app_private.verified_axiom_operator_subject(uuid,uuid)', 'EXECUTE')
      OR has_function_privilege('ed_axiom_login',
        'axiom_private.register_runtime_with_pairing_challenge(uuid,text,text,text,text,text,bytea)', 'EXECUTE')
      OR has_function_privilege('ed_nova_mailbox_login',
