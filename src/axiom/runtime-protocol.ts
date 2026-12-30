@@ -41,6 +41,18 @@ export const AxiomAckRequestSchema = z.object({
 
 export type AxiomAckRequest = z.infer<typeof AxiomAckRequestSchema>;
 
+export const AxiomRenewRequestSchema = z.object({
+  grantId: uuid,
+  protocolVersion: z.literal(AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION),
+  messageType: z.literal("lease_renew_request"),
+  deliveryId: uuid,
+  leaseToken: z.string().length(72).regex(/^[0-9a-f-]{72}$/i),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  leaseSeconds: z.number().int().min(10).max(300),
+}).strict();
+
+export type AxiomRenewRequest = z.infer<typeof AxiomRenewRequestSchema>;
+
 const capabilityAssessment = z.object({
   name: capabilityName,
   state: z.enum(["implemented_tested", "implemented_unverified", "proposed", "unavailable"]),
@@ -204,6 +216,10 @@ export function parseAxiomPollRequest(raw: Uint8Array): AxiomPollRequest {
 
 export function parseAxiomAckRequest(raw: Uint8Array): AxiomAckRequest {
   return AxiomAckRequestSchema.parse(parseMessageBytes(raw));
+}
+
+export function parseAxiomRenewRequest(raw: Uint8Array): AxiomRenewRequest {
+  return AxiomRenewRequestSchema.parse(parseMessageBytes(raw));
 }
 
 export function parseAxiomSelfAssessmentResponse(
