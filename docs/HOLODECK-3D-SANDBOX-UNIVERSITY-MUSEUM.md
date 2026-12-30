@@ -338,3 +338,71 @@ The Museum is not complete when a gallery renders or a demo runs. A release cand
 ## 14. Non-negotiable product principle
 
 The Museum is a fraction of the Holodeck, not its replacement. It should make the universe understandable by letting people interact with scientifically grounded models. It must be beautiful, playful, deep, historically honest, reproducible, and rigorous. When the science is uncertain, the experience teaches the uncertainty rather than hiding it.
+
+## 15. All-ages public learning and accessibility
+
+The Museum is a public learning environment for everyone: children, families, curious adults, school groups, educators, university students, researchers, and visitors with different languages, abilities, learning preferences, and levels of prior knowledge. It must be welcoming to a first-time five-year-old and still intellectually useful to a graduate researcher. Do not treat this as a children-only product or an expert-only laboratory.
+
+### 15.1 Progressive learning, one truthful science
+
+Every exhibit supports progressive layers without fragmenting the underlying scientific truth:
+
+- **Play:** immediate, safe, intuitive interaction with a clear invitation. Visitors can explore before reading.
+- **Discover:** short, plain-language explanations of what happened and what to notice.
+- **Understand:** causal explanations, vocabulary, diagrams, and guided experiments.
+- **Investigate:** controlled variables, measurement instruments, graphs, units, repeatable runs, and hypothesis testing.
+- **Study deeply:** equations, derivations, model assumptions, uncertainty, source documents, datasets, solver configuration, and research references.
+
+Visitors can move freely between layers. No knowledge level is a locked gate. Advanced controls can be revealed progressively, while an educator or visitor can open the full controls immediately. Keep the science consistent: simplify wording and interaction, never falsify the model or conceal a material limitation.
+
+### 15.2 Age-aware pathways, not age-based restrictions
+
+Offer optional pathways such as Family Explorer, Young Scientist, School Visit, Independent Learner, University Study, Educator/Lab, and Researcher. These are adjustable presentation and guidance presets, not assumptions about a visitor's ability. Let visitors choose their pace, reading depth, narration, challenge level, and amount of guidance. A child may be ready for advanced mathematics; an adult may be encountering the concept for the first time.
+
+For younger visitors, use short sentences, concrete examples, large touch targets, visual cause-and-effect, friendly narration, and safe resettable interactions. Avoid baby talk, patronizing language, frightening presentation, manipulative rewards, and unnecessary reading barriers. For advanced visitors, expose full parameter ranges, mathematical detail, raw measurements, downloadable data, and references.
+
+### 15.3 Learning by doing
+
+Every experiment should offer a welcoming first action and a meaningful discovery loop:
+
+1. Invite the visitor with a question, puzzle, challenge, or surprising observation.
+2. Let them predict what might happen, with no penalty for being wrong.
+3. Let them manipulate the exhibit and observe the result.
+4. Show measurements and help them compare prediction with observation.
+5. Explain why the result occurred and what the model does not include.
+6. Invite another experiment that changes one variable or tests a new hypothesis.
+7. Offer an optional real-world connection, historical story, or deeper investigation.
+
+Provide guided tours and open exploration. Support hints that reveal progressively rather than immediately giving away an answer. Allow reset, replay, compare, save, and share within the visitor's authorized workspace. Do not use public leaderboards or competitive scoring as the default measure of learning.
+
+### 15.4 Accessibility and inclusive interaction
+
+Accessibility is a core acceptance requirement, not a later polish task. Support keyboard-only navigation, mouse, touch, controller where available, screen readers for interface content, captions and transcripts, adjustable text size, strong contrast, color-independent data encoding, reduced motion, and non-hover alternatives. Essential information must never exist only in a hover effect, sound cue, color, or 3D spatial position. Provide 2D diagrams, text descriptions, and accessible controls when a 3D interaction is difficult or unavailable.
+
+Offer adjustable narration speed, optional audio description, plain-language glossary definitions, multilingual-ready content, and units that can be switched without changing the underlying SI canonical values. Respect reduced-motion settings and avoid flashing or disorienting effects. Make the experience usable on supported desktop, tablet, and mobile devices without requiring VR.
+
+### 15.5 Family, classroom, and educator experiences
+
+Support a shared family or classroom session in which participants can observe the same experiment, take turns controlling it, compare predictions, and discuss results. Provide educator-created lesson sequences, age/grade-band suggestions as optional guidance, learning objectives, preparation notes, discussion prompts, and exportable experiment records. Educator tools must not expose one learner's private data to another without authorization. School/group modes require appropriate privacy controls and must not depend on collecting unnecessary personal information from children.
+
+### 15.6 Natural history as a first-class museum domain
+
+The Museum is both a science museum and a natural history museum. Include immersive, evidence-grounded galleries for paleontology, fossils, prehistoric life, evolution, biodiversity, ecology, botany, zoology, marine life, human origins, Earth history, minerals, rocks, meteorites, and the history of life. Visitors should inspect accurate 3D specimens, anatomical structures, geological strata, habitats, food webs, geological timelines, and reconstructed ancient environments.
+
+Distinguish original specimens, scans, casts, reconstructions, artistic restorations, and hypothetical interpretations. Cite collection institutions, specimen identifiers, discoverers where documented, locality and geological context where publishable, age-dating method and uncertainty, taxonomy/version, and image/scan rights. Do not invent missing provenance or present disputed reconstructions as settled fact. Respect cultural heritage, Indigenous knowledge and sovereignty, repatriation concerns, and restrictions on sensitive archaeological or fossil locality data.
+
+### 15.7 Child safety and respectful learning
+
+Use age-appropriate presentation settings without making unsupported claims about a visitor's age. Do not expose children to public contact, unsolicited external messaging, targeted advertising, manipulative engagement loops, or unnecessary data collection. Any account, group, sharing, or communication feature must follow the platform's applicable privacy, consent, and safeguarding requirements. Experiments involving hazards must be clearly simulated, with no unsafe real-world procedural instructions.
+
+### 15.8 Acceptance gates for an all-ages exhibit
+
+An exhibit is not accepted until reviewers can verify:
+- A first-time visitor can begin and achieve a meaningful interaction without prior subject knowledge.
+- A child-friendly explanation is understandable without being scientifically false.
+- An adult beginner can progress to a sound conceptual explanation.
+- An advanced learner can inspect the model, variables, measurements, assumptions, uncertainty, and sources.
+- The same experiment produces consistent underlying results across presentation levels.
+- Keyboard, touch, screen-reader-relevant labels, contrast, text scaling, captions/transcripts where applicable, and reduced-motion behavior are tested.
+- The visitor can reset and reproduce the experiment, and its data/provenance are retained correctly.
+- The Museum's educational UI remains isolated from the regular Holodeck Simulator.
