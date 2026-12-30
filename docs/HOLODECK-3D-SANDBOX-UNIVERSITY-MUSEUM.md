@@ -427,3 +427,78 @@ The visual standard across the Museum is **real, or convincingly realistic**. Th
 Every featured exhibit must pass documented visual review at close-up, interaction distance, and gallery-wide scale. Review includes geometry, scale, texture fidelity, materials, lighting, shadows, reflections, transparency, animation, motion, accessibility, and performance on the declared target hardware. Compare against licensed reference photographs, scans, drawings, measured dimensions, or authoritative imagery. Record the reference and the reviewer.
 
 A placeholder, primitive proxy, untextured gray model, or obviously synthetic low-detail asset may be used during development only. It cannot pass exhibit acceptance or be presented as finished content. Where realism is impossible because evidence is incomplete, communicate the uncertainty clearly and use the best-supported representation available.
+
+## 17. Gems, minerals, crystals, and Earth materials galleries
+
+Create a major, richly detailed natural-history and Earth-science destination for mineralogy, gemology, crystallography, petrology, and economic geology. This is a core museum collection, not a small subsection. It should combine the atmosphere of a leading natural history museum, a gem and mineral hall, and an interactive scientific laboratory.
+
+### 17.1 Museum collection and specimen experience
+
+- Build extensive galleries for native elements, sulfides, oxides, halides, carbonates, sulfates, phosphates, silicates, borates, organic minerals, meteorites, mineraloids, rocks, ores, and gemstones.
+- Include major gem varieties and mineral species, common rock-forming minerals, rare and unusual specimens, industrially important minerals, and historically significant discoveries.
+- Visitors can inspect full 3D specimens at life-like scale, compare specimens side-by-side, rotate and zoom, view under different illumination, examine polished and unpolished surfaces, and inspect cutaway or microscopic views where source data supports them.
+- Include crystal clusters, geodes, druses, veins, pegmatites, mineralized cavities, ore bodies, metamorphic textures, igneous textures, sedimentary formations, and realistic geological field settings.
+- Represent specimen size and scale honestly. A magnified microscopic structure must be explicitly marked with its magnification or scale.
+
+### 17.2 Interactive mineral identification laboratory
+
+Provide a hands-on identification bench where visitors can test and compare:
+- Mohs hardness, with a clear distinction between ordinal scratch resistance and measured material properties.
+- Streak, luster, transparency, color, crystal habit, cleavage, fracture, tenacity, density/specific gravity, and magnetism.
+- Optical behavior including refractive index, birefringence, pleochroism, dispersion, fluorescence, phosphorescence, and chatoyancy/asterism where scientifically applicable.
+- Diagnostic reactions or instruments only as safe simulations; do not provide unsafe chemical testing instructions.
+- X-ray diffraction pattern interpretation, Raman/IR spectra, UV-visible spectra, and other analytical techniques using sourced reference data and clearly identified simulated instrument behavior.
+
+Visitors should be able to form an identification hypothesis, choose tests, compare results against a curated reference collection, and see confidence and alternative candidates. Do not claim that color or appearance alone uniquely identifies a mineral.
+
+### 17.3 Crystal structure and atomic-scale exploration
+
+- Show the seven crystal systems and fourteen Bravais lattices, with interactive unit cells, symmetry operations, lattice parameters, Miller indices, planes, directions, and packing.
+- Explore polymorphs and phase transitions, including examples such as diamond/graphite and other well-documented mineral systems.
+- Connect chemical formula and atomic arrangement to physical properties, cleavage, hardness, density, optical behavior, and anisotropy.
+- Offer linked scales: hand specimen, crystal habit, unit cell, atomic arrangement, and electron-density or bonding visualization when supported by appropriate scientific data/model.
+- Make clear that atomic visualizations are representations of mathematical/experimental models, not direct photographs of atoms.
+
+### 17.4 Gemology and optical pavilion
+
+Create a dedicated gem hall and gemology lab with realistic photogrammetric or scan-based specimens where available, physically based optical rendering, and calibrated lighting:
+- Diamond, corundum (ruby and sapphire), beryl (emerald and aquamarine), quartz varieties, garnet, tourmaline, spinel, topaz, opal, jadeite/nephrite, zircon, peridot, feldspar gems, and other documented gem materials.
+- Show rough crystals, natural crystal faces, cleavage/fracture, lapidary cuts, cabochons, faceting geometry, inclusions, growth zoning, color zoning, and treatments when documented.
+- Demonstrate reflection, refraction, total internal reflection, dispersion, birefringence, pleochroism, fluorescence, and light return. Keep artistic enhancement distinct from physically based optical behavior.
+- Compare rough, cut, polished, synthetic, treated, imitation, and simulant examples without implying that synthetic means fake or that appearance establishes origin.
+- Include gem identification concepts, grading factors, durability, care, and ethical sourcing context. Avoid presenting price estimates as intrinsic scientific facts.
+
+### 17.5 Geological formation and deep-time processes
+
+Interactive experiments should explain how minerals and rocks form:
+- Magmatic crystallization, fractional crystallization, pegmatites, hydrothermal fluids, veins, skarns, greisens, and ore deposition.
+- Metamorphism, pressure-temperature paths, recrystallization, foliation, and index minerals.
+- Sedimentary precipitation, evaporites, diagenesis, weathering, oxidation, and supergene enrichment.
+- Mineral growth kinetics, supersaturation, nucleation, crystal habit, defects, twinning, zoning, and inclusions.
+- Weathering, transport, placer deposits, erosion, sediment sorting, and the rock cycle.
+- Meteorite formation and classification, impact processes, and extraterrestrial mineralogy.
+
+Visitors should be able to adjust scientifically meaningful conditions such as temperature, pressure, fluid composition, cooling rate, saturation, and time where the admitted model supports them. Clearly label conceptual models versus validated geochemical or thermodynamic simulations.
+
+### 17.6 Specimen records, provenance, and real data
+
+Each collection specimen should have a structured record where available:
+- Accepted mineral name and classification authority/version, chemical formula, crystal system, space group, physical properties, and known synonyms.
+- Collection institution, catalog/accession identifier, locality at an appropriate privacy-safe precision, collector/donor when documented, acquisition history, and rights/permissions.
+- Geological context, paragenesis, associated minerals, host rock, formation environment, and age information with method and uncertainty where known.
+- Whether the 3D asset is a photogrammetric scan, structured-light/LiDAR scan, CT reconstruction, measured model, scientific reconstruction, procedural model, or artistic illustration.
+- Scale calibration, capture date, source imagery rights, processing history, mesh/texture quality, and missing/occluded surfaces.
+- Treatment, synthetic origin, enhancement, or uncertainty disclosures for gem specimens when documented.
+
+Prioritize authoritative museum collections, geological surveys, university collections, mineralogical databases and societies, peer-reviewed research, crystallographic databases with appropriate licenses, and original analytical datasets. Candidate resources include major natural history museum open collections, USGS, Mindat (subject to its data terms), the RRUFF Project, the Crystallography Open Database, and peer-reviewed mineralogical literature. These are candidate sources, not claims of existing integrations or blanket reuse rights. Verify license, attribution, provenance, version, and data quality before ingestion.
+
+### 17.7 Exhibit acceptance
+
+A featured mineral or gem exhibit must pass:
+- Visual comparison against authorized specimen photographs/scans at macro, hand-specimen, and gallery scale.
+- Correct dimensions, scale, crystal habit, visible faces, surface texture, and material response within the evidence available.
+- Correct scientific metadata and traceable source records.
+- Reproducible identification/measurement experiments with documented model limitations.
+- Correct distinction among natural, synthetic, treated, imitation, and reconstructed examples where applicable.
+- Beginner-friendly discovery path plus advanced crystallographic, chemical, optical, and geological detail.
+- Accessible controls and non-hover alternatives, reset/replay, and Museum-only educational overlays.
