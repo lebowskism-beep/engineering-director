@@ -21,7 +21,7 @@ export const ProactiveSignalSchema = z.object({
   suggestedAction: z.string().max(500).nullable(),
   confidence: z.number().min(0).max(1),
   createdAt: z.string().datetime({ offset: true }),
-  evidenceReferences: z.array(z.string().min(1).max(240)).max(20),
+  evidenceReferences: z.array(z.string().min(1).max(240)).min(1).max(20),
 }).strict();
 
 export type ProactiveSignal = z.infer<typeof ProactiveSignalSchema>;
@@ -45,7 +45,7 @@ export type ProactivePreferences = z.infer<typeof ProactivePreferencesSchema>;
 
 export type ProactiveDeliveryDecision =
   | { deliver: true; reason: "eligible" }
-  | { deliver: false; reason: "disabled" | "channel_disabled" | "quiet_hours" | "daily_limit" | "duplicate" | "low_confidence" | "priority_filtered" | "invalid_clock" };
+  | { deliver: false; reason: "disabled" | "channel_disabled" | "quiet_hours" | "daily_limit" | "duplicate" | "low_confidence" | "priority_filtered" | "invalid_clock" | "invalid_signal_or_preferences" };
 
 /** Returns whether a verified, evidence-backed signal may be surfaced in-app.
  * This is policy only: callers still own authentication, persistence, scheduling,
