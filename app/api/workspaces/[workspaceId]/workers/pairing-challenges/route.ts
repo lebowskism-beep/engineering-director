@@ -25,6 +25,7 @@ export async function POST(request: Request, context: { params: Promise<{ worksp
   try {
     const found = await authenticateNeonUser(request);
     if (!found) return reply({ error: "Sign in to continue." }, 401);
+    if (found.oauthClientId !== undefined) return reply({ error: "External OAuth clients cannot issue or complete worker pairing." }, 403);
     identity = found;
   } catch { return reply({ error: "Sign-in verification is temporarily unavailable." }, 503); }
 

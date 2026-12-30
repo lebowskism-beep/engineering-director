@@ -35,6 +35,7 @@ async function authenticate(request: Request) {
   try {
     const identity = await authenticateNeonUser(request);
     if (!identity) return { response: privateJson({ error: "Sign in to continue." }, { status: 401 }) };
+    if (identity.oauthClientId !== undefined) return { response: privateJson({ error: "External OAuth clients cannot manage local workers." }, { status: 403 }) };
     return { identity };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
