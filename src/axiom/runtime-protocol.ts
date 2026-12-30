@@ -141,7 +141,7 @@ function parseJsonWithoutDuplicateKeys(text: string): unknown {
     const start = offset;
     while (
       offset < text.length &&
-      !/[\\s,\\]}]/.test(text[offset]!)
+      !/[\s,\]}]/.test(text[offset]!)
     ) {
       offset += 1;
     }
