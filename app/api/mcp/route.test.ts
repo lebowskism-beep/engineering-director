@@ -70,10 +70,11 @@ function rpc(method: string, params: Record<string, unknown> = {}, id = 1) {
 async function parseMcpResponse(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text();
   if (response.headers.get("content-type")?.includes("text/event-stream")) {
-    const data = text.split(/\\r?\\n/)
+    const newline = String.fromCharCode(10);
+    const data = text.split(newline)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trim())
-      .join("\\n");
+      .join(newline);
     return JSON.parse(data) as Record<string, unknown>;
   }
   return JSON.parse(text) as Record<string, unknown>;
@@ -103,7 +104,7 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
   it("advertises only the three bounded read-only tools", async () => {
     const response = await POST(request(rpc("tools/list")));
     expect(response.status).toBe(200);
-    const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> };
+    const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> } };
     expect(body.result?.tools?.map((tool) => tool.name).sort()).toEqual([
       "list_project_artifacts",
       "list_project_runs",
@@ -194,6 +195,14 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect((body.result as { isError?: boolean }).isError).toBe(true);
     expect(JSON.stringify(body)).toContain("does not have the required user-approved workspace capability");
     expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();
+  });
+
+  it("returns the protected-resource discovery pointer in the bearer challenge", async () => {
+    const response = await POST(request(rpc("tools/list"), { authorization: "" }));
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain(
+      "https://apprentice.example/.well-known/oauth-protected-resource/api/mcp",
+    );
   });
 
   it("rejects first-party session tokens because this endpoint is OAuth-client-only", async () => {

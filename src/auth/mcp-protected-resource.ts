@@ -41,13 +41,20 @@ export function getMcpProtectedResourceMetadata(
   } catch {
     throw new McpProtectedResourceConfigurationError();
   }
+  const resourcePath = resource.pathname.endsWith("/")
+    ? resource.pathname.slice(0, -1)
+    : resource.pathname;
+  const resourceUri = resource.origin + resourcePath;
+  const authorizationServerUri = authorizationServer.href.endsWith("/")
+    ? authorizationServer.href.slice(0, -1)
+    : authorizationServer.href;
   if (
-    resource.pathname !== "/api/mcp" ||
+    resourcePath !== "/api/mcp" ||
     request.origin !== resource.origin
   ) throw new McpProtectedResourceConfigurationError();
 
   return {
-    resource: resource.href.replace(/\\/+$/, ""),
-    authorization_servers: [authorizationServer.href.replace(/\\/+$/, "")],
+    resource: resourceUri,
+    authorization_servers: [authorizationServerUri],
   };
 }

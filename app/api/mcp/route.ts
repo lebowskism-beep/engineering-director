@@ -276,7 +276,7 @@ function createApprenticeMcpServer(identity: McpIdentity, scope: McpScope): McpS
 export async function POST(request: Request): Promise<Response> {
   if (!isAllowedOrigin(request)) return privateError("This MCP request origin was not accepted.", 403);
   if (!/^Bearer\s+[^\s]+$/i.test(request.headers.get("authorization")?.trim() ?? "")) {
-    return privateError("A valid OAuth bearer token is required.", 401);
+    return unauthorized(request, "A valid OAuth bearer token is required.");
   }
   if ((request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return privateError("MCP requests must use application/json.", 415);
