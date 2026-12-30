@@ -375,6 +375,8 @@ psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0042_axiom_runtime_lifecycle_and_key_rotation.test.sql
 test_axiom_operator_independent_login engineering_director_restricted_fresh
 
 # Existing-schema path: a distinct non-login owner holds app_private and
