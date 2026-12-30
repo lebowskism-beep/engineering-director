@@ -44,7 +44,7 @@ BEGIN
     SET oauth_client_id = 'attacker-client'
     WHERE id = grant_id;
     RAISE EXCEPTION 'grant identity mutation unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  EXCEPTION WHEN check_violation THEN NULL;
   END;
 
   BEGIN
