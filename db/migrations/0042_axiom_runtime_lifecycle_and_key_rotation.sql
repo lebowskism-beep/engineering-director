@@ -3,6 +3,15 @@ BEGIN;
 
 SET ROLE ed_axiom_mailbox_owner;
 
+ALTER TABLE axiom_private.runtime_keys
+  ADD COLUMN retired_at timestamptz;
+ALTER TABLE axiom_private.runtime_keys
+  ADD CONSTRAINT runtime_keys_retired_at_check
+  CHECK (status <> 'retired' OR retired_at IS NOT NULL);
+
+CREATE UNIQUE INDEX IF NOT EXISTS runtime_keys_runtime_fingerprint_unique
+  ON axiom_private.runtime_keys(runtime_id, fingerprint_sha256);
+
 ALTER TABLE axiom_private.operator_audit_events
   DROP CONSTRAINT operator_audit_events_event_type_check;
 CREATE UNIQUE INDEX IF NOT EXISTS runtime_keys_runtime_fingerprint_unique
@@ -454,7 +463,7 @@ BEGIN
   END IF;
 
   UPDATE axiom_private.runtime_keys AS rk
-  SET status = 'retired'
+  SET status = 'retired', retired_at = clock_timestamp()
   WHERE rk.runtime_id = p_runtime_id AND rk.key_id = p_key_id AND rk.status = 'active';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'The requested active Axiom runtime key was not found'
@@ -482,6 +491,7 @@ RETURNS TABLE (
   fingerprint_sha256 text,
   status text,
   created_at timestamptz,
+  retired_at timestamptz,
   revoked_at timestamptz
 )
 LANGUAGE plpgsql
@@ -504,7 +514,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT rk.key_id, rk.fingerprint_sha256, rk.status, rk.created_at, rk.revoked_at
+  SELECT rk.key_id, rk.fingerprint_sha256, rk.status, rk.created_at, rk.retired_at, rk.revoked_at
   FROM axiom_private.runtime_keys AS rk
   WHERE rk.runtime_id = p_runtime_id
   ORDER BY rk.created_at, rk.key_id;
