@@ -274,7 +274,7 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     /\b(summarize|summarise|compact|recap|translate|rewrite|format)\b/i.test(text) ? "summarize-compact" :
     /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" :
     /\b(what is|who is|when is|where is|why is|quick question|define briefly)\b/i.test(text) ? "conversation" :
-    /\b(build|create|develop|implement|code|program|refactor|scaffold|debug|fix|write code)\b/i.test(text) ? "implement" :
+    /\b(build|create|develop|implement|code|program|refactor|scaffold|debug|fix|write code)\b/i.test(text) ? "implement" : "conversation";
   const difficulty: TaskDifficulty = /\b(large|complex|systemic|cross.?cutting|high.?risk|multi.?step)\b/i.test(text)
     ? "hard" : /\b(trivial|typo|rename|format|one.?line)\b/i.test(text) ? "trivial" : "standard";
   const blastRadius: TaskBlastRadius = /\b(deploy|publish|delete|merge|charge|send|external|production|migrate)\b/i.test(text)
