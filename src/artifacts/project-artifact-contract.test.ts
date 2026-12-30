@@ -59,6 +59,17 @@ describe("project artifact manifest contract", () => {
     expect(validateProjectArtifactManifest(manifest()).storage.objectKey).toContain(digest);
   });
 
+  it("accepts explicit user-upload provenance without implying agent validation", () => {
+    const uploaded = manifest({
+      producingLane: "user-upload",
+      sourceCommit: null,
+      sourceSnapshotSha256: null,
+      validation: [],
+      acceptanceStatus: "pending",
+    });
+    expect(validateProjectArtifactManifest(uploaded).producingLane).toBe("user-upload");
+  });
+
   it("derives object keys only from validated scope, identity, version, and digest", () => {
     expect(createProjectArtifactObjectKey({ ...ids, version: 2, sha256: digest })).toBe(
       `tenants/${ids.tenantId}/workspaces/${ids.workspaceId}/artifacts/${ids.orchestrationId}/${ids.artifactId}/v2/${digest}.artifact`,
