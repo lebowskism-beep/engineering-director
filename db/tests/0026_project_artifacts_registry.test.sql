@@ -20,6 +20,17 @@ INSERT INTO app.project_artifacts(
  'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e2000000-0000-4000-8000-000000000002/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000004/v1/'||repeat('a',64)||'.artifact',
  'apprentice','[]'::jsonb,'artifact-registry-owner'
 );
+SET LOCAL ROLE ed_runtime;
+DO $scope$
+DECLARE visible_count integer;
+BEGIN
+ SELECT count(*) INTO visible_count FROM app.project_artifacts;
+ IF visible_count <> 0 THEN
+   RAISE EXCEPTION 'An unsigned runtime context unexpectedly read artifact rows';
+ END IF;
+END $scope$;
+RESET ROLE;
+SET LOCAL ROLE ed_table_owner;
 DO $verify$
 DECLARE row_count integer;
 BEGIN
