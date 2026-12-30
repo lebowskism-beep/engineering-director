@@ -1,9 +1,9 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { signAxiomRuntimeRequest } from "../../../../src/axiom/runtime-auth.js";
+import { signAxiomRuntimeRequest } from "../../../../../src/axiom/runtime-auth.js";
 
 const { mockQuery } = vi.hoisted(() => ({ mockQuery: vi.fn() }));
-vi.mock("../../../../src/db/transaction.js", () => ({
+vi.mock("../../../../../src/db/transaction.js", () => ({
   withAxiomDatabaseTransaction: vi.fn(async (work: (client: { query: typeof mockQuery }) => Promise<unknown>) =>
     work({ query: mockQuery })),
 }));
