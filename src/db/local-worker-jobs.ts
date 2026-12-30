@@ -1043,7 +1043,7 @@ export async function submitLocalWorkerJobResult(
     ],
   );
   if (taskUpdate.rowCount !== 1) {
-    throw new Error("The matching orchestration task could not be completed with its worker result.");
+    throw new Error("The orchestration task could not be released for acceptance review.");
   }
 
   await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, job.orchestrationId);
