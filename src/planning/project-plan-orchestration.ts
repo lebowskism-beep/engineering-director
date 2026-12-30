@@ -42,9 +42,11 @@ function requiredCapabilitiesForRole(role: SpecialistRole): TaskModelPolicy["req
 function resolveRole(phaseName: string, taskDescription: string): SpecialistRole {
   const task = taskDescription.toLowerCase();
   if (/independent review|review implementation|review diff/.test(task)) return "independent-reviewer";
-  if (/test|validate|verification|smoke/.test(task)) return "test-engineer";
   if (/security|threat|permission|authorization/.test(task)) return "security-engineer";
+  // Architecture discovery tasks often mention test commands as an inspection
+  // target. Resolve their primary purpose before the broader test-task matcher.
   if (/architecture|module boundaries|repository structure/.test(task)) return "architect";
+  if (/test|validate|verification|smoke/.test(task)) return "test-engineer";
   if (/inspect|research|identify/.test(task)) return "researcher";
   if (/release|deploy|delivery/.test(task)) return "release-engineer";
   if (/refactor/.test(task)) return "refactoring-specialist";
