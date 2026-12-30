@@ -122,7 +122,7 @@ describe("authenticated Nova chat handoff creation", () => {
             expect.objectContaining({
               kind: "task-summary",
               referenceId: "project-run:80000000-0000-4000-8000-000000000008",
-              content: "Recent project: Apprentice. Objective: Build the trusted project-to-product workflow.. Status: running.",
+              content: "Recent project: Apprentice. Objective: Build the trusted project-to-product workflow. Status: running.",
             }),
           ]),
         }),
