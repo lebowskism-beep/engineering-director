@@ -427,3 +427,7 @@ Apprentice is a general-purpose assistant and agent with a strong engineering ca
 - For engineering, retain the full plan/build/test/review/package/first-use acceptance process.
 - Select model tier, tools, context budget, and output shape by task type, consequence, and evidence requirements. Do not route every request through the coding harness.
 - Tool access and model availability must be real and permission-checked. If a capability is unavailable, state the limitation rather than simulate its result.
+
+## Creative production tools
+
+Axiom must support optional local-first GIMP and Blender workflows as defined in `docs/CREATIVE-TOOLS-GIMP-BLENDER.md`. Treat image editing and 3D creation as first-class general-purpose capabilities alongside conversation, research, learning, planning, and engineering. Use authenticated local execution only; never pretend a hosted server can launch desktop applications. Preserve source projects, isolate task workspaces, require approval for installation/overwrite/network/destructive actions, and verify packaged outputs by reopening and exercising them in the target applications. These integrations must not introduce paid inference or hosted rendering. Do not claim the adapters are implemented until real desktop discovery, execution, round-trip, and first-use acceptance tests pass.
