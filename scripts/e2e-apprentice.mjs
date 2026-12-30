@@ -206,7 +206,7 @@ try {
   await installAuthAndAppMocks(desktop, true);
   await desktop.goto(baseURL, { waitUntil: "networkidle" });
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
-  await desktop.getByRole("button", { name: "Settings" }).click();
+  await desktop.getByRole("button", { name: "Settings", exact: true }).click();
   const desktopProject = desktop.locator(".settings-project-row").first();
   await desktopProject.getByRole("button", { name: "Use project" }).click();
   await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
@@ -252,7 +252,7 @@ try {
   await check("desktop product identity and navigation", async () => {
     await desktop.getByRole("link", { name: "Axiom home" }).waitFor();
     await desktop.getByRole("button", { name: /New chat/ }).waitFor();
-    await desktop.getByRole("button", { name: "Settings" }).waitFor();
+    await desktop.getByRole("button", { name: "Settings", exact: true }).waitFor();
     await desktop.getByRole("button", { name: "Home" }).waitFor();
   });
 
@@ -297,7 +297,7 @@ try {
   });
 
   await check("settings navigation preserves the selected project", async () => {
-    await desktop.getByRole("button", { name: "Settings" }).click();
+    await desktop.getByRole("button", { name: "Settings", exact: true }).click();
     await desktop.locator(".settings-project-row").first().getByText("Current project").waitFor();
     await desktop.getByRole("button", { name: "Home" }).click();
     await desktop.locator("#chat").waitFor({ state: "visible" });
@@ -313,13 +313,13 @@ try {
   await installAuthAndAppMocks(mobile, true);
   await mobile.goto(baseURL, { waitUntil: "networkidle" });
   await mobile.locator(".app-sidebar").waitFor({ state: "visible" });
-  await mobile.getByRole("button", { name: "Settings" }).click();
+  await mobile.getByRole("button", { name: "Settings", exact: true }).click();
   await mobile.locator(".settings-project-row").first().getByRole("button", { name: "Use project" }).click();
   await mobile.getByRole("button", { name: "Home" }).click();
   await mobile.locator("#chat").waitFor({ state: "visible" });
 
   await check("mobile navigation and chat remain usable", async () => {
-    await mobile.getByRole("button", { name: "Settings" }).waitFor({ state: "visible" });
+    await mobile.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible" });
     await mobile.locator(".composer textarea").waitFor({ state: "visible" });
     const metrics = await mobile.evaluate(() => ({
       viewport: window.innerWidth,
