@@ -257,8 +257,8 @@ DECLARE
   new_grant_id uuid := gen_random_uuid();
   created_value timestamptz := clock_timestamp();
 BEGIN
-  v_actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
-  IF v_actor_subject IS NULL THEN
+  actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF actor_subject IS NULL THEN
     RAISE EXCEPTION 'Workspace owner/admin approval is required' USING ERRCODE = '42501';
   END IF;
   IF p_capabilities IS NULL
