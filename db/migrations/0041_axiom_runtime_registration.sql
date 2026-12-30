@@ -257,8 +257,8 @@ DECLARE
   new_grant_id uuid := gen_random_uuid();
   created_value timestamptz := clock_timestamp();
 BEGIN
-  actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
-  IF actor_subject IS NULL THEN
+  v_actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF v_actor_subject IS NULL THEN
     RAISE EXCEPTION 'Workspace owner/admin approval is required' USING ERRCODE = '42501';
   END IF;
   IF p_capabilities IS NULL
@@ -346,7 +346,7 @@ BEGIN
   );
 
   INSERT INTO axiom_private.operator_audit_events (
-    tenant_id, workspace_id, v_actor_subject, runtime_id, grant_id, event_type, details, created_at
+    tenant_id, workspace_id, actor_subject, runtime_id, grant_id, event_type, details, created_at
   ) VALUES (
     p_tenant_id, p_workspace_id, v_actor_subject, p_runtime_id, new_grant_id,
     'workspace_grant.created',
