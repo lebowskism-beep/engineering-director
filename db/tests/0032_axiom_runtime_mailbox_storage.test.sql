@@ -29,6 +29,12 @@ BEGIN
     RAISE EXCEPTION 'Axiom login/NOLOGIN role boundary is invalid';
   END IF;
 
+  IF (SELECT rolinherit FROM pg_roles WHERE oid = owner_oid)
+     OR (SELECT rolinherit FROM pg_roles WHERE oid = runtime_oid)
+     OR NOT (SELECT rolinherit FROM pg_roles WHERE oid = login_oid) THEN
+    RAISE EXCEPTION 'Axiom owner/runtime must be NOINHERIT and login must be INHERIT';
+  END IF;
+
   IF NOT pg_has_role('ed_axiom_login', 'ed_axiom_runtime', 'MEMBER')
      OR EXISTS (
        SELECT 1
@@ -60,6 +66,18 @@ BEGIN
       )
   ) THEN
     RAISE EXCEPTION 'Axiom mailbox owner inherited a privileged application role';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime')
+       OR granted_role.rolname = 'ed_axiom_mailbox_owner'
+       OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
+       OR (member_role.rolname = 'ed_axiom_login' AND granted_role.rolname <> 'ed_axiom_runtime')
+  ) THEN
+    RAISE EXCEPTION 'Axiom roles have unexpected direct or transitive memberships';
   END IF;
 END;
 $assert_axiom_roles$;
