@@ -31,7 +31,7 @@ describe("findWorkspaceAccess", () => {
     const [query, values] = client.query.mock.calls[0] as [string, unknown[]];
     expect(query).toContain("membership.status = 'active'");
     expect(query).toContain("tenant.status = 'active'");
-    expect(query).toContain("FOR SHARE OF workspace, membership, tenant");
+    expect(query).toContain("FOR SHARE OF workspace");
     expect(values).toEqual([tenantId, workspaceId, userSubject]);
   });
 
@@ -84,7 +84,7 @@ describe("listActiveWorkspaces", () => {
     const [query, values] = client.query.mock.calls[0] as [string, unknown[]];
     expect(query).toContain("workspace.status = 'active'");
     expect(query).toContain("ORDER BY workspace.created_at ASC, workspace.id ASC");
-    expect(query).toContain("FOR SHARE OF workspace, membership, tenant");
+    expect(query).toContain("FOR SHARE OF workspace");
     expect(values).toEqual([tenantId, userSubject]);
   });
 

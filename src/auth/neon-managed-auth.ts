@@ -18,13 +18,14 @@ import {
 } from "../db/tenant-memberships.js";
 import { createTenantForUser, TenantProvisioningError } from "../db/tenant-provisioning.js";
 import {
-  findWorkspaceAccess,
   listActiveWorkspaces,
   type ActiveWorkspaceAccess,
 } from "../db/workspaces.js";
-import { withDatabaseTransaction } from "../db/transaction.js";
+import { withDatabaseTransactionContext } from "../db/transaction.js";
+import { withAuthenticatedTenantTransaction } from "../db/tenant-transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../db/workspace-transaction.js";
 import { getUserModelPreference } from "../db/model-preferences.js";
-import { DEFAULT_AGENT_MODEL, type AgentModelId } from "../ai/model-catalog.js";
+import { isFreeAgentModel, type AgentModelId } from "../ai/model-catalog.js";
 
 const MAX_USER_SUBJECT_LENGTH = 255;
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -267,7 +268,7 @@ export interface NeonManagedAuthOptions {
     userSubject: string,
   ) => Promise<ActiveWorkspaceAccess[]>;
   /** Test seam for the user's reviewed AI Gateway model preference. */
-  resolveModelPreference?: (userSubject: string) => Promise<AgentModelId>;
+  resolveModelPreference?: (userSubject: string) => Promise<AgentModelId | null>;
 }
 
 class TenantSelectionRequiredError extends Error {}
@@ -276,7 +277,7 @@ class WorkspaceSelectionRequiredError extends Error {}
 async function resolveDefaultTenantMembership(
   userSubject: string,
 ): Promise<ActiveTenantMembership | null> {
-  return withDatabaseTransaction(async (client) => {
+  return withDatabaseTransactionContext({ kind: "bootstrap", userSubject }, async (client) => {
     const memberships = await listActiveTenantMemberships(client, userSubject);
     if (memberships.length > 1) return null;
     if (memberships.length === 1) return memberships[0]!;
@@ -404,8 +405,9 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       if (selectedTenantId) {
         membership = options.resolveMembership
           ? await options.resolveMembership(selectedTenantId, userSubject)
-          : await withDatabaseTransaction((client) =>
-              findActiveTenantMembership(client, selectedTenantId, userSubject),
+          : await withDatabaseTransactionContext(
+              { kind: "subject", userSubject },
+              (client) => findActiveTenantMembership(client, selectedTenantId, userSubject),
             );
       } else {
         membership = options.resolveDefaultMembership
@@ -453,13 +455,9 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
                 selectedWorkspaceId,
                 userSubject,
               )
-            : await withDatabaseTransaction((client) =>
-                findWorkspaceAccess(
-                  client,
-                  membership!.tenantId,
-                  selectedWorkspaceId,
-                  userSubject,
-                ),
+            : await withAuthenticatedWorkspaceTransaction(
+                { userSubject, tenantId: membership.tenantId, workspaceId: selectedWorkspaceId },
+                async (_client, access) => access,
               );
         } catch {
           throw new HttpError(503, {
@@ -478,8 +476,9 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         try {
           workspaces = options.resolveDefaultWorkspaces
             ? await options.resolveDefaultWorkspaces(membership.tenantId, userSubject)
-            : await withDatabaseTransaction((client) =>
-                listActiveWorkspaces(client, membership!.tenantId, userSubject),
+            : await withAuthenticatedTenantTransaction(
+                { userSubject, tenantId: membership.tenantId },
+                (client) => listActiveWorkspaces(client, membership!.tenantId, userSubject),
               );
         } catch {
           throw new HttpError(503, {
@@ -499,17 +498,18 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
       }
     }
 
-    let modelId: AgentModelId = DEFAULT_AGENT_MODEL;
+    let modelId: AgentModelId | undefined;
     try {
-      modelId = options.resolveModelPreference
+      const savedModelId = options.resolveModelPreference
         ? await options.resolveModelPreference(userSubject)
-        : await withDatabaseTransaction((client) =>
-            getUserModelPreference(client, userSubject),
+        : await withDatabaseTransactionContext(
+            { kind: "subject", userSubject },
+            (client) => getUserModelPreference(client, userSubject),
           );
+      // Legacy paid or unsupported preferences never become an implicit default.
+      if (isFreeAgentModel(savedModelId)) modelId = savedModelId;
     } catch {
-      // Model choice is optional. Keep authenticated sessions available on the
-      // reviewed default if the preference table or lookup is temporarily unavailable.
-      modelId = DEFAULT_AGENT_MODEL;
+      // Model choice is optional. Authentication remains available without a model preference.
     }
 
     return {
@@ -521,7 +521,7 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
-        modelId,
+        ...(modelId ? { modelId } : {}),
         ...(workspaceId ? { workspaceId } : {}),
       },
     };

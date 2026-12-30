@@ -1,18 +1,25 @@
 # Database migrations
 
-## Current state
+## Current state (2026-12-25)
 
-- Neon Postgres is connected to the Vercel project through the Marketplace Free plan.
-- The first application migration is `db/migrations/0001_application_foundation.sql`.
-- Migration `0012_durable_task_activity_events.sql` adds an append-only, tenant/workspace/orchestration/task-scoped activity ledger. Database triggers record task creation and committed status transitions in the same transaction as each task write. Events contain bounded status metadata, not task objectives, prompts, credentials, or model output. PostgreSQL integration coverage verifies creation, retry, lease transitions, and terminal outcomes. Migration 0012 is committed but has not been applied to Neon Preview.
-- Migration `0013_unverified_worker_actor_attribution.sql` replaces the activity trigger function so database-generated task events use `actor_kind = 'system'` and `actor_ref = NULL` until a task-scoped worker identity is independently authenticated and verified by the database. It deliberately does not infer a worker actor from the caller-supplied `lease_owner` label and does not rewrite historical append-only events. Migration 0013 is committed but has not been applied to Neon Preview.
-- The Platform CI workflow applies migrations 0001 through 0013, then runs the SQL and application integration checks against its disposable PostgreSQL 17 service. The successful run on commit `f44bba8d966ebfdbd2251ce8391fe9ca6e5c3995` (2026-12-24) verifies this migration sequence in CI only; it is not evidence that 0010 through 0013 have been applied to either Neon database.
-- The migration bundle 0001 through 0009 is applied to the intended isolated Vercel Preview branch `preview/feat/android-native-client-final` in `engineering-director-preview-isolated`. Read-only verification confirmed all nine migration IDs with SHA-256 checksums and 17 application tables; Neon Auth's managed schema remains present.
-- **Latest data-state correction (2026-12-24 05:30 UTC):** the isolated Preview branch is no longer empty. Read-only counts show 1 tenant, 1 active membership, 4 workspaces, 1 tenant-creation request, 4 workspace-creation requests, and 5 audit events. Agent sessions, approvals, operations, quota reservations, user preferences, workspace snapshots, Sprites processes, output chunks, output-usage rows, and termination-outbox rows are all zero. The provenance of the tenant/workspace/audit records was not established during this inspection. They were not modified or deleted. This supersedes the earlier statement that all 16 non-ledger application tables were empty.
-- Separate incident: the same bundle was initially applied to the default `main` branch of the legacy `neon-engineer` Neon project because a shared Preview/Production connection variable took precedence. The migration-time read-only verification found all 16 non-ledger application tables empty there. No rollback was attempted. The legacy connection variables were removed from Preview scope while preserving Production scope.
-- A request-scoped transaction adapter and Neon Managed Better Auth AuthFn are implemented, but neither has been exercised against the connected Neon database.
-- A guarded, checksum-aware migration runner is implemented. The initial 2026-12-24 execution selected the legacy shared `POSTGRES_URL_NON_POOLING` variable and migrated the legacy `neon-engineer` default branch. After removing that variable's Preview scope and adding a required exact hostname pin, a subsequent execution migrated the intended isolated Preview branch. Both databases have nine checksummed migration records. No rollback was attempted on the legacy branch because the migrations are additive and destructive reversal would be unsafe.
-- Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
+- The authorized Neon Preview target is project `still-sun-84911556`, branch `preview/feat/android-native-client-final` (`br-soft-lab-bo3vkdfp`), database `neondb`, PostgreSQL 17.12.
+- Migrations `0001` through `0014` are applied to that exact Preview branch. The migration ledger was verified through `0014_signed_tenant_rls_boundary`.
+- A recovery branch, `recovery/pre-0012-0014-2026-12-25` (`br-morning-violet-bog3wepn`), was created before migrations 0012–0014 and remains retained.
+- The Preview `app` schema contains 30 application tables. All 30 have RLS enabled and FORCE RLS, with 120 policies installed. All 30 tables and the `app` schema are owned by `ed_table_owner`.
+- `ed_runtime_login` is a non-superuser, NOBYPASSRLS login with no CREATEDB/CREATEROLE capability. It inherits only `ed_runtime` and has intended runtime grants across 29 application tables. It cannot access the signing-key schema or migration ledger.
+- `ed_worker_login` is a non-superuser, NOBYPASSRLS login with no CREATEDB/CREATEROLE capability. It inherits only `ed_worker_runtime` and can SELECT/UPDATE only `app.sprites_exec_termination_outbox` among application tables.
+- One active 32-byte database-context signing key is installed under key ID `preview-20261225-a`. A valid signed subject context was accepted by the runtime policy helper; an invalid signature was denied. Synthetic test fixtures were removed and verified absent.
+- Vercel Preview has five variables scoped to Git branch `feat/preview-tenant-db-boundary`: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `DATABASE_WORKER_URL`, `DATABASE_CONTEXT_ACTIVE_KEY_ID`, and `DATABASE_CONTEXT_SIGNING_KEYS`. Sensitive values were not read back. All three database URLs use the direct Neon endpoint because pooling is disabled.
+- The credentials and signing key are provisioned, but **no Vercel Preview deployment has been triggered**. Application startup, request-level authorization, worker execution, and post-deployment health checks have not been exercised with the deployed app.
+- Neon retains platform-managed `cloud_admin` ADMIN OPTION memberships from `engineering_director` to the two login roles, with `SET OPTION=false`. Neither application login can assume an administrative or owner role. The grantor is platform-managed and the available SQL identity cannot revoke these memberships.
+- Platform CI [run 51741655199](https://github.com/lebowskism-beep/engineering-director/actions/runs/51741655199) passed on application-code head `ab4639c1e6274fa752c058f9c7c7f9cd4d2bf773`, including migration, signed-context/forced-RLS, typecheck, unit, build, smoke, and durable workflow recovery checks. CI does not establish live Neon application acceptance.
+- Production has not been migrated, reconfigured, or deployed.
+
+### Historical migration incident
+
+On 2026-12-24, an earlier guarded migration invocation selected a shared legacy connection variable and applied the initial migration bundle to the default `main` branch of the legacy `neon-engineer` Neon project. No rollback was attempted because the migrations were additive and destructive reversal was unsafe. The legacy connection variables were removed from Preview scope while preserving Production scope. This incident is historical and is not the current Preview target described above.
+
+Neon Managed Better Auth owns the separate `neon_auth` schema. Application migrations must not modify provider-managed tables.
 
 ## Guarded migration command
 
@@ -66,7 +73,7 @@ The initial migration does not itself provide:
 
 - a transactional writer/lease implementation or fencing enforcement;
 - automatic idempotency reconciliation after interrupted external side effects;
-- row-level security or least-privilege runtime roles;
+- row-level security or least-privilege runtime roles in the initial migration set (0001–0011); migration `0014_signed_tenant_rls_boundary.sql` adds forced RLS and restricted runtime roles, verified on the authorized Preview branch. Production has not been migrated or accepted for this boundary;
 - append-only audit enforcement through database grants;
 - Live Neon Managed Better Auth token/JWKS verification or browser sign-in integration;
 - backup verification, migration rollback, or live Neon integration tests.

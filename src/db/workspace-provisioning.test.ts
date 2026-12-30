@@ -88,7 +88,7 @@ describe("tenant-scoped workspace provisioning", () => {
       created: true,
     });
     expect(query).toHaveBeenCalledTimes(6);
-    expect(query.mock.calls[0]?.[0]).toContain("FOR SHARE OF membership, tenant");
+    expect(query.mock.calls[0]?.[0]).not.toContain("FOR SHARE");
     expect(query.mock.calls[1]?.[0]).toContain("ON CONFLICT (tenant_id, user_subject, request_key) DO NOTHING");
     expect(query.mock.calls[1]?.[1]?.[3]).toBe(payloadHash);
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF r");

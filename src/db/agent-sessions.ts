@@ -66,7 +66,7 @@ function validateText(value: string, name: string, maxLength: number): void {
 /**
  * Registers an Eve session against one tenant-owned workspace.
  *
- * Call after Eve has created the session and inside withDatabaseTransaction().
+ * Call after Eve has created the session and inside the corresponding authenticated transaction.
  * Tenant, user, and principal identity must come from verified route auth;
  * the model must never supply them.
  */
@@ -106,7 +106,7 @@ export async function registerAgentSession(
      FROM app.workspaces
      WHERE tenant_id = $1::uuid
        AND id = $2::uuid
-     FOR SHARE`,
+`,
     [input.tenantId, input.workspaceId],
   );
   const workspace = workspaceResult.rows[0] as WorkspaceStatusRow | undefined;

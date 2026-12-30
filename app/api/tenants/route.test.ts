@@ -7,7 +7,7 @@ type MockDatabaseClient = {
 
 const mocks = vi.hoisted(() => {
   const client = {
-    query: vi.fn(async () => ({
+    query: vi.fn(async (..._args: unknown[]) => ({
       rows: [{
         tenantId: "10000000-0000-4000-8000-000000000001",
         name: "Engineering Team",
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
     client,
     authenticateNeonUser: vi.fn(),
     createTenantForUser: vi.fn(),
-    withDatabaseTransaction: vi.fn(async (work: (dbClient: MockDatabaseClient) => Promise<unknown>) => work(client)),
+    withDatabaseTransactionContext: vi.fn(async (_context: unknown, work: (dbClient: MockDatabaseClient) => Promise<unknown>) => work(client)),
   };
 });
 
@@ -39,7 +39,7 @@ vi.mock("../../../src/db/tenant-provisioning", () => ({
   },
 }));
 vi.mock("../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
 
 import { GET, POST } from "./route";
@@ -80,7 +80,7 @@ describe("tenant API", () => {
       rows: [{ tenantId, name: "Engineering Team", role: "owner" }],
       rowCount: 1,
     });
-    mocks.withDatabaseTransaction.mockImplementation(async (work) => work(mocks.client));
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context, work) => work(mocks.client));
   });
 
   it("lists only the authenticated user's active organizations", async () => {
@@ -91,10 +91,16 @@ describe("tenant API", () => {
       tenants: [{ tenantId, name: "Engineering Team", role: "owner" }],
     });
     expect(mocks.authenticateNeonUser).toHaveBeenCalledOnce();
+    expect(mocks.withDatabaseTransactionContext).toHaveBeenCalledWith(
+      { kind: "subject", userSubject },
+      expect.any(Function),
+    );
     expect(mocks.client.query).toHaveBeenCalledWith(
       expect.stringContaining("membership.user_subject = $1"),
       [userSubject],
     );
+    const tenantListQuery = String(mocks.client.query.mock.calls[0]?.[0]);
+    expect(tenantListQuery).not.toMatch(/\bFOR\s+(?:NO\s+KEY\s+)?UPDATE|\bFOR\s+SHARE\b/i);
     expect(mocks.createTenantForUser).not.toHaveBeenCalled();
   });
 
@@ -111,14 +117,14 @@ describe("tenant API", () => {
     }));
     expect(response.status).toBe(403);
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
   });
 
   it("rejects an originless organization write without bearer authentication", async () => {
     const response = await POST(request("POST", { includeOrigin: false }));
     expect(response.status).toBe(403);
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
   });
 
   it("allows a native first-tenant bootstrap with a bearer token and no browser Origin", async () => {

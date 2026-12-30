@@ -5,6 +5,7 @@ import {
   setDatabaseTransactionIdentityContext,
   createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
+  getDatabaseWorkerConnectionString,
   getDatabaseDirectConnectionString,
   type DatabaseTransactionClient,
 } from "./transaction.js";
@@ -36,6 +37,12 @@ describe("database connection configuration", () => {
     expect(getDatabaseConnectionString({ DATABASE_URL: connectionString })).toBe(connectionString);
   });
 
+  it("accepts only the dedicated worker connection variable", () => {
+    expect(getDatabaseWorkerConnectionString({ DATABASE_WORKER_URL: connectionString })).toBe(connectionString);
+    expect(() => getDatabaseWorkerConnectionString({})).toThrow("DATABASE_WORKER_URL is missing");
+    expect(() => getDatabaseWorkerConnectionString({ DATABASE_URL: connectionString })).toThrow("DATABASE_WORKER_URL is missing");
+  });
+
   it("rejects missing and malformed connection strings", () => {
     expect(() => getDatabaseConnectionString({})).toThrow("DATABASE_URL is missing");
     expect(() => getDatabaseConnectionString({ DATABASE_URL: "not-a-url" })).toThrow(
@@ -54,6 +61,17 @@ describe("createDatabaseTransactionRunner", () => {
 
   afterEach(() => {
     delete process.env.DATABASE_URL;
+  });
+
+  it("can bind a transaction runner to a dedicated worker database URL", async () => {
+    const { client, factory } = createHarness();
+    const workerRunner = createDatabaseTransactionRunner(
+      factory,
+      () => getDatabaseWorkerConnectionString({ DATABASE_WORKER_URL: connectionString }),
+    );
+    await expect(workerRunner(async () => "worker-result")).resolves.toBe("worker-result");
+    expect(factory).toHaveBeenCalledWith(connectionString);
+    expect(client.query).toHaveBeenCalledWith("BEGIN ISOLATION LEVEL SERIALIZABLE");
   });
 
   it("runs work in a bounded serializable transaction and closes the request pool", async () => {

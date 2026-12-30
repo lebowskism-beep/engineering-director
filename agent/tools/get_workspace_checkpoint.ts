@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import {
   getLatestCommittedWorkspaceSnapshot,
   WorkspaceSnapshotError,
@@ -20,8 +20,9 @@ export default defineTool({
     }
     const localState = getWorkspaceRevision(repositoryState.repository);
     try {
-      const latest = await withDatabaseTransaction((client) =>
-        getLatestCommittedWorkspaceSnapshot(client, {
+      const latest = await withAuthenticatedWorkspaceTransaction(
+        { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+        (client) => getLatestCommittedWorkspaceSnapshot(client, {
           tenantId: caller.tenantId,
           workspaceId: caller.workspaceId,
           userSubject: caller.userSubject,

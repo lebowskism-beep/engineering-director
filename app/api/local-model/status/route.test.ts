@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   findActiveTenantMembership: vi.fn(),
   isValidTenantId: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withDatabaseTransactionContext: vi.fn(),
   createVerifiedLocalAgentModelSelection: vi.fn(),
 }));
 
@@ -16,7 +16,7 @@ vi.mock("../../../../src/db/tenant-memberships", () => ({
   isValidTenantId: mocks.isValidTenantId,
 }));
 vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
 vi.mock("../../../../src/ai/local-model-provider", () => ({
   createVerifiedLocalAgentModelSelection: mocks.createVerifiedLocalAgentModelSelection,
@@ -46,7 +46,7 @@ describe("GET /api/local-model/status", () => {
     process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "local";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
     mocks.isValidTenantId.mockReturnValue(true);
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: unknown) => unknown) =>
       work({ query: vi.fn(), release: vi.fn() }),
     );
     mocks.findActiveTenantMembership.mockResolvedValue({
@@ -100,7 +100,7 @@ describe("GET /api/local-model/status", () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await GET(request());
     expect(response.status).toBe(401);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.createVerifiedLocalAgentModelSelection).not.toHaveBeenCalled();
   });
 

@@ -19,7 +19,7 @@ import { DELETE, GET, PATCH, POST, PUT } from "./route";
 
 const routeContext = {} as Parameters<typeof GET>[1];
 
-describe("Neon Managed Auth route cache policy", () => {
+describe("Neon Managed Auth route cache policy and diagnostics", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.getNeonAuth.mockReturnValue({ handler: () => mocks.handlers });
@@ -58,5 +58,35 @@ describe("Neon Managed Auth route cache policy", () => {
     expect(response.headers.get("set-cookie")).toContain("session=test");
     expect(await response.text()).toBe("auth response");
     expect(mocks.handlers[method]).toHaveBeenCalledOnce();
+  });
+
+  it("logs status and route metadata for provider errors without logging request secrets", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const privateEmail = "private@example.test";
+    const privatePassword = "never-log-this-password";
+    mocks.handlers.POST.mockResolvedValueOnce(new Response(
+      JSON.stringify({ code: "PROVIDER_UNAVAILABLE", message: "provider diagnostic detail" }),
+      { status: 503, headers: { "content-type": "application/json" } },
+    ));
+
+    const response = await POST(new Request("https://example.test/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: privateEmail, password: privatePassword }),
+    }), routeContext);
+
+    expect(response.status).toBe(503);
+    expect(warn).toHaveBeenCalledWith(
+      "[auth-route] auth provider returned non-success response",
+      {
+        method: "POST",
+        path: "/api/auth/sign-in/email",
+        status: 503,
+        providerCode: "PROVIDER_UNAVAILABLE",
+      },
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(privateEmail);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(privatePassword);
+    warn.mockRestore();
   });
 });

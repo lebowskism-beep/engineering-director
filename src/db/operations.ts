@@ -164,7 +164,7 @@ async function quarantineWorkspace(
 }
 
 /**
- * Claims a workspace writer slot. Call inside withDatabaseTransaction().
+ * Claims a workspace writer slot. Call inside the corresponding authenticated transaction.
  *
  * The workspace row is locked before idempotency/approval checks. A new
  * fencing token is allocated in the same transaction as the operation record.
@@ -534,7 +534,7 @@ async function lockOperationAndWorkspace(
 
 /**
  * Extends a live lease without changing its fencing token. Expired leases are
- * quarantined, never revived. Call inside withDatabaseTransaction().
+ * quarantined, never revived. Call inside the corresponding authenticated transaction.
  */
 export async function renewOperationLease(
   client: DatabaseTransactionClient,
@@ -605,7 +605,7 @@ export interface CompleteOperationInput extends OperationFenceInput {
 /**
  * Finalizes a claimed operation only while its lease and fencing token are
  * current. The operation, workspace release, quota finalization, and audit
- * event commit atomically. Call inside withDatabaseTransaction().
+ * event commit atomically. Call inside the corresponding authenticated transaction.
  */
 export async function completeOperation(
   client: DatabaseTransactionClient,

@@ -31,6 +31,13 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      s3mock:
+        image: adobe/s3mock:5.2.3
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_REGION: us-east-1
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: engineering-workspaces
+        ports:
+          - 9090:9090
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/engineering_director_test
     steps:
@@ -63,7 +70,9 @@ jobs:
         run: pnpm exec bootstrap
         env:
           WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
-      - name: Apply and verify application schema migrations 0001-0013
+      - name: Verify tenant migration with restricted non-superuser identity
+        run: bash scripts/test-restricted-tenant-migration.sh
+      - name: Apply and verify application schema migrations 0001-0015
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
@@ -80,6 +89,10 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_orchestration_task_leases.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_durable_task_activity_events.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0013_unverified_worker_actor_attribution.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0014_signed_tenant_rls_boundary.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0015_provider_quota_ledger.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0015_provider_quota_ledger.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0003_workspace_snapshots.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0004_sprites_exec_registry.test.sql
@@ -102,6 +115,18 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Wait for Adobe S3Mock
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error --fail http://127.0.0.1:9090/favicon.ico >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Adobe S3Mock did not become healthy."
+          exit 1
+      - name: Verify provider-neutral workspace storage against Adobe S3Mock
+        run: S3MOCK_INTEGRATION=1 S3MOCK_ENDPOINT=http://127.0.0.1:9090 pnpm exec vitest run src/storage/s3-compatible-object-storage.integration.test.ts
       - name: Install pinned OpenCode CLI for non-billable protocol smoke test
         run: npm install --global @opencode/cli@2.6.7
       - name: Verify OpenCode CLI against a local mock Qwen endpoint

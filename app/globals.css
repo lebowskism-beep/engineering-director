@@ -11,6 +11,7 @@
   --danger: #ff8f8f;
   --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: "DM Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+  --display: "Arial Narrow", "Roboto Condensed", "Aptos Narrow", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -31,19 +32,25 @@ a { color: inherit; text-decoration: none; }
 .eyebrow { color: var(--accent); font: 500 10px/1.4 var(--mono); letter-spacing: .15em; margin: 0 0 10px; }
 .brand-mark {
   align-items: center;
-  background: var(--accent);
+  background: transparent;
   border-radius: 12px;
   color: #15200f;
   display: inline-flex;
-  font: 500 14px var(--mono);
+  font: 900 16px/1 var(--display);
   height: 42px;
   justify-content: center;
-  letter-spacing: -.1em;
+  letter-spacing: -.06em;
   width: 42px;
 }
 .brand-mark.small { border-radius: 9px; font-size: 11px; height: 30px; width: 30px; }
 
 .auth-shell { align-items: center; display: flex; justify-content: center; min-height: 100vh; padding: 32px 18px; }
+/* Keep authentication fields reachable when a mobile on-screen keyboard reduces the visual viewport. */
+@media (max-width: 760px) {
+  .auth-shell { align-items: flex-start; min-height: 100dvh; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); }
+  .auth-card { margin: auto 0; }
+  .auth-card input { scroll-margin-block: 24px; }
+}
 .auth-card {
   background: linear-gradient(160deg, rgba(23, 30, 40, .98), rgba(15, 19, 26, .98));
   border: 1px solid var(--line);
@@ -164,6 +171,8 @@ input::placeholder, textarea::placeholder { color: #596574; }
 .chat-heading { align-items: center; background: #131a22; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; padding: 17px 20px; }
 .chat-heading h3 { font-size: 14px; margin: 0; }
 .chat-controls { align-items: center; display: flex; gap: 10px; }
+.chat-model-select { display: grid; gap: 4px; color: var(--muted); font-size: 9px; line-height: 1.2; }
+.chat-model-select select { min-width: 155px; max-width: 220px; padding: 7px 9px; font-size: 11px; }
 .status-pill { background: #25312a; border: 1px solid #49633c; border-radius: 99px; color: #bce79f; font: 10px var(--mono); padding: 5px 9px; }
 .status-pill.working { background: #28303a; border-color: #4c5d70; color: #c8d9ea; }
 .chat-history { display: flex; flex-direction: column; gap: 16px; max-height: 570px; min-height: 300px; overflow-y: auto; padding: 22px; }
@@ -203,6 +212,8 @@ input::placeholder, textarea::placeholder { color: #596574; }
   .workspace-selected { padding: 14px; }
   .chat-heading { align-items: flex-start; gap: 10px; }
   .chat-controls { align-items: flex-end; flex-direction: column-reverse; }
+  .chat-model-select { width: 100%; }
+  .chat-model-select select { width: 100%; max-width: none; }
   .chat-history { max-height: 55vh; padding: 14px; }
   .chat-message { max-width: 96%; }
   .composer-footer { align-items: flex-start; flex-direction: column; }
@@ -453,7 +464,8 @@ input::placeholder, textarea::placeholder { color: #9aa5ae; }
 }
 
 
-/* Both first-party and OAuth sign-in surfaces are fixed viewports, not scrolling documents. */
+/* Sign-in uses an internal scroll region so focused fields remain reachable when
+   mobile browsers overlay the virtual keyboard or expose a reduced viewport. */
 html:has(.auth-shell),
 body:has(.auth-shell),
 html:has(.oauth-page),
@@ -467,8 +479,10 @@ body:has(.oauth-page) {
   height: 100dvh;
   inset: 0;
   min-height: 0;
-  overflow: hidden;
-  overscroll-behavior: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 24px;
   padding:
     max(16px, env(safe-area-inset-top))
     max(18px, env(safe-area-inset-right))
@@ -479,9 +493,10 @@ body:has(.oauth-page) {
   z-index: 1;
 }
 .auth-card, .oauth-card {
-  flex: 0 1 auto;
-  max-height: 100%;
+  flex: 0 0 auto;
+  max-height: none;
   min-height: 0;
+  margin-block: auto;
 }
 .oauth-page {
   inset: 0;
@@ -1145,3 +1160,11 @@ input:focus, select:focus, textarea:focus, .oauth-form input:focus,
 .activity-event-meta { text-transform: capitalize; }
 .activity-more { font-size: 10px; margin-top: 10px; padding: 6px 8px; }
 .activity-refresh-note { margin: 10px 0 0; }
+
+.brand-mark { overflow: hidden; }
+.brand-symbol { display: block; height: 100%; object-fit: contain; width: 100%; }
+.brand-mark.small { overflow: hidden; }
+.wordmark > span:last-child { font-family: var(--display); font-size: 14px; font-weight: 900; letter-spacing: .045em; text-transform: uppercase; }
+.brand, .chat-heading h3 { font-family: var(--display); font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+
+.auth-card h1, .dashboard-heading h1, .chat-welcome h3 { font-family: var(--display); font-weight: 900; letter-spacing: -.025em; }

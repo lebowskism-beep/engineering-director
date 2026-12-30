@@ -49,7 +49,7 @@ export async function findWorkspaceAccess(
        AND membership.user_subject = $3
        AND membership.status = 'active'
        AND tenant.status = 'active'
-     FOR SHARE OF workspace, membership, tenant`,
+     FOR SHARE OF workspace`,
     [tenantId, workspaceId, userSubject],
   );
   const row = result.rows[0] as Record<string, unknown> | undefined;
@@ -109,7 +109,7 @@ export async function listActiveWorkspaces(
        AND tenant.status = 'active'
        AND workspace.status = 'active'
      ORDER BY workspace.created_at ASC, workspace.id ASC
-     FOR SHARE OF workspace, membership, tenant`,
+     FOR SHARE OF workspace`,
     [tenantId, userSubject],
   );
 

@@ -45,7 +45,7 @@ function validateObjectKey(objectKey: string): void {
   }
 }
 
-function validateConfig(config: NeonObjectStorageConfig): URL {
+function validateConfig(config: NeonObjectStorageConfig, allowLoopbackHttpForTests = false): URL {
   let endpoint: URL;
   try {
     endpoint = new URL(config.endpoint);
@@ -53,18 +53,27 @@ function validateConfig(config: NeonObjectStorageConfig): URL {
     throw new Error("Workspace object storage is not configured correctly.");
   }
 
+  // The explicit test-only switch permits a single loopback HTTP endpoint.
+  // It cannot be enabled through environment configuration or normal callers.
+  const isLoopbackTestEndpoint =
+    allowLoopbackHttpForTests &&
+    endpoint.protocol === "http:" &&
+    endpoint.hostname === "127.0.0.1" &&
+    endpoint.port === "9090";
   const regionMatch = STORAGE_HOST_PATTERN.exec(endpoint.hostname);
   if (
-    endpoint.protocol !== "https:" ||
+    (!isLoopbackTestEndpoint && endpoint.protocol !== "https:") ||
     endpoint.username ||
     endpoint.password ||
-    endpoint.port ||
+    (!isLoopbackTestEndpoint && endpoint.port) ||
     endpoint.search ||
     endpoint.hash ||
     endpoint.pathname !== "/" ||
-    !regionMatch ||
-    regionMatch[1] !== config.branchId ||
-    regionMatch[2] !== config.region ||
+    (!isLoopbackTestEndpoint && (!regionMatch ||
+      regionMatch[1] !== config.branchId ||
+      regionMatch[2] !== config.region)) ||
+    !config.branchId ||
+    !config.region ||
     !config.accessKeyId ||
     config.accessKeyId.length > 256 ||
     !config.secretAccessKey ||
@@ -223,9 +232,14 @@ async function createStorageHttpError(
 
 export function createNeonObjectStorage(
   config: NeonObjectStorageConfig,
-  options: { fetch?: FetchLike; now?: () => Date } = {},
+  options: {
+    fetch?: FetchLike;
+    now?: () => Date;
+    /** Allows only http://127.0.0.1:9090 for isolated S3Mock integration tests. */
+    allowLoopbackHttpForTests?: boolean;
+  } = {},
 ): NeonObjectStorage {
-  const endpoint = validateConfig(config);
+  const endpoint = validateConfig(config, options.allowLoopbackHttpForTests === true);
   const requestFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
 

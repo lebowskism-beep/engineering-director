@@ -4,16 +4,14 @@ import {
   RequestBodyTooLargeError,
 } from "../../../../src/security/read-bounded-request-text.js";
 import {
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-  type AgentModelId,
+  FREE_AGENT_MODELS,
+  isFreeAgentModel,
 } from "../../../../src/ai/model-catalog";
 import {
   getUserModelPreference,
   setUserModelPreference,
 } from "../../../../src/db/model-preferences";
-import { withDatabaseTransaction } from "../../../../src/db/transaction";
-import { hasActivePaidModelSubscription } from "../../../../src/ai/paid-model-entitlement";
+import { withDatabaseTransactionContext } from "../../../../src/db/transaction";
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -23,7 +21,7 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
 
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  if (!origin) return /^Bearer\s+\S+$/i.test(request.headers.get("authorization") ?? "");
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
@@ -54,10 +52,11 @@ export async function GET(request: Request): Promise<Response> {
   const auth = await identityOrResponse(request);
   if (auth.response) return auth.response;
   try {
-    const modelId = await withDatabaseTransaction((client) =>
-      getUserModelPreference(client, auth.identity.userSubject),
+    const modelId = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: auth.identity.userSubject },
+      (client) => getUserModelPreference(client, auth.identity.userSubject),
     );
-    return privateJson({ modelId, defaultModelId: DEFAULT_AGENT_MODEL, paidModelsEnabled: hasActivePaidModelSubscription() });
+    return privateJson({ modelId: isFreeAgentModel(modelId) ? modelId : null, models: FREE_AGENT_MODELS, billing: "free-only" });
   } catch {
     return privateJson({ error: "Your model preference could not be loaded." }, { status: 503 });
   }
@@ -86,19 +85,17 @@ export async function PUT(request: Request): Promise<Response> {
   const modelId = typeof body === "object" && body !== null && !Array.isArray(body)
     ? (body as Record<string, unknown>).modelId
     : undefined;
-  if (!isSupportedAgentModel(modelId)) {
+  if (!isFreeAgentModel(modelId)) {
     return privateJson({ error: "Choose a supported model." }, { status: 400 });
   }
 
-  if (!hasActivePaidModelSubscription()) {
-    return privateJson({ error: "Paid models are locked until an active subscription is verified." }, { status: 403 });
-  }
 
   try {
-    const saved = await withDatabaseTransaction((client) =>
-      setUserModelPreference(client, {
+    const saved = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: auth.identity.userSubject },
+      (client) => setUserModelPreference(client, {
         userSubject: auth.identity.userSubject,
-        modelId: modelId as AgentModelId,
+        modelId: modelId as string,
       }),
     );
     return privateJson({ modelId: saved });

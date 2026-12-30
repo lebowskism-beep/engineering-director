@@ -6,7 +6,7 @@ import {
   verifyNeonAccessToken,
   verifyNeonOAuthAccessToken,
 } from "./neon-managed-auth.js";
-import { DEFAULT_AGENT_MODEL } from "../ai/model-catalog.js";
+const TEST_MODEL_ID = "qwen/qwen3.8-27b" as const;
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const userSubject = "managed-auth-subject-a";
@@ -190,7 +190,7 @@ describe("Neon Managed Better Auth verification", () => {
       oauth: oauthConfig,
       resolveMembership,
       resolveDefaultWorkspaces: vi.fn(async () => []),
-      resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+      resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
     });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: {
@@ -214,7 +214,7 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveMembership,
       resolveDefaultWorkspaces: vi.fn(async () => []),
@@ -231,13 +231,13 @@ describe("Neon Managed Better Auth verification", () => {
       principalId: `${tenantId}:${userSubject}`,
       principalType: "user",
       subject: userSubject,
-      attributes: { tenantId, tenantRole: "owner", userSubject, modelId: DEFAULT_AGENT_MODEL },
+      attributes: { tenantId, tenantRole: "owner", userSubject, modelId: TEST_MODEL_ID },
     });
     expect(resolveMembership).toHaveBeenCalledWith(tenantId, userSubject);
   });
 
   it("attaches the user's allowlisted model preference to the verified Eve identity", async () => {
-    const resolveModelPreference = vi.fn(async () => "anthropic/claude-sonnet-5.5" as const);
+    const resolveModelPreference = vi.fn(async () => TEST_MODEL_ID);
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -256,12 +256,18 @@ describe("Neon Managed Better Auth verification", () => {
     });
 
     await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: "anthropic/claude-sonnet-5.5" },
+      attributes: { modelId: TEST_MODEL_ID },
     });
     expect(resolveModelPreference).toHaveBeenCalledWith(userSubject);
   });
 
-  it("falls back to the reviewed default when model preference storage is unavailable", async () => {
+  it("ignores legacy paid preferences without inventing a default model", async () => {
+    const auth = neonManagedAuth({ jwks, resolveMembership: vi.fn(async () => ({ tenantId, userSubject, role: "owner" as const })), resolveDefaultWorkspaces: vi.fn(async () => []), resolveModelPreference: vi.fn(async () => "openai/gpt-5.5" as never) });
+    const request = new Request("https://agent.example.test/eve/v1/session", { headers: { authorization: `Bearer ${validToken}`, "x-engineering-director-tenant": tenantId } });
+    await expect(auth(request)).resolves.not.toHaveProperty("attributes.modelId");
+  });
+
+  it("leaves model selection unset when preference storage is unavailable", async () => {
     const auth = neonManagedAuth({
       jwks,
       resolveMembership: vi.fn(async () => ({
@@ -281,14 +287,12 @@ describe("Neon Managed Better Auth verification", () => {
       },
     });
 
-    await expect(auth(request)).resolves.toMatchObject({
-      attributes: { modelId: DEFAULT_AGENT_MODEL },
-    });
+    await expect(auth(request)).resolves.not.toHaveProperty("attributes.modelId");
   });
 
   it("skips requests without a bearer token so trusted service auth can continue", async () => {
     const resolveMembership = vi.fn();
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveMembership });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks, resolveMembership });
     const request = new Request("https://agent.example.test/eve/v1/session");
 
     await expect(auth(request)).resolves.toBeNull();
@@ -301,7 +305,7 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveDefaultMembership,
       resolveDefaultWorkspaces: vi.fn(async () => []),
@@ -319,7 +323,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("requires tenant selection when the user belongs to multiple active tenants", async () => {
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveDefaultMembership: vi.fn(async () => null),
     });
@@ -331,7 +335,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("rejects invalid bearer tokens even when no tenant is selected", async () => {
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: { authorization: "Bearer invalid.token.value" },
     });
@@ -353,7 +357,7 @@ describe("Neon Managed Better Auth verification", () => {
       role: "owner" as const,
       status: "active" as const,
     }));
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveMembership, resolveWorkspace });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks, resolveMembership, resolveWorkspace });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: {
         authorization: `Bearer ${validToken}`,
@@ -364,7 +368,7 @@ describe("Neon Managed Better Auth verification", () => {
 
     await expect(auth(request)).resolves.toMatchObject({
       principalId: `${tenantId}:${userSubject}`,
-      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject, modelId: DEFAULT_AGENT_MODEL },
+      attributes: { tenantId, workspaceId, tenantRole: "owner", userSubject, modelId: TEST_MODEL_ID },
     });
     expect(resolveWorkspace).toHaveBeenCalledWith(tenantId, workspaceId, userSubject);
   });
@@ -383,7 +387,7 @@ describe("Neon Managed Better Auth verification", () => {
       role: "owner" as const,
       status: "active" as const,
     }]);
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveDefaultMembership, resolveDefaultWorkspaces });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks, resolveDefaultMembership, resolveDefaultWorkspaces });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: { authorization: `Bearer ${validToken}` },
     });
@@ -403,7 +407,7 @@ describe("Neon Managed Better Auth verification", () => {
       role: "owner" as const,
       status: "active" as const,
     });
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveDefaultMembership: vi.fn(async () => ({
         tenantId,
@@ -423,7 +427,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("leaves workspace scope unset when the tenant has no active workspaces", async () => {
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveDefaultMembership: vi.fn(async () => ({
         tenantId,
@@ -448,7 +452,7 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveDefaultMembership });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks, resolveDefaultMembership });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: {
         authorization: `Bearer ${validToken}`,
@@ -466,7 +470,7 @@ describe("Neon Managed Better Auth verification", () => {
       userSubject,
       role: "owner" as const,
     }));
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveMembership,
       resolveWorkspace: vi.fn(async () => ({
@@ -489,7 +493,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("rejects users without an active tenant membership", async () => {
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL), jwks, resolveMembership: vi.fn(async () => null) });
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID), jwks, resolveMembership: vi.fn(async () => null) });
     const request = new Request("https://agent.example.test/eve/v1/session", {
       headers: {
         authorization: `Bearer ${validToken}`,
@@ -501,7 +505,7 @@ describe("Neon Managed Better Auth verification", () => {
   });
 
   it("fails closed with a service error when membership storage is unavailable", async () => {
-    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => DEFAULT_AGENT_MODEL),
+    const auth = neonManagedAuth({ resolveModelPreference: vi.fn(async () => TEST_MODEL_ID),
       jwks,
       resolveMembership: vi.fn(async () => { throw new Error("database unavailable"); }),
     });

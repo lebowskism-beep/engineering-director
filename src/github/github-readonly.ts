@@ -1,9 +1,56 @@
+import { createHash } from "node:crypto";
 import { parseRepositoryTarget } from "../security/repository-target.js";
 
 const API_ROOT = "https://api.github.com";
 const MAX_RESPONSE_BYTES = 1_000_000;
 const MAX_FILE_BYTES = 100_000;
 const MAX_DIRECTORY_ENTRIES = 100;
+const MAX_CACHED_FILE_ENTRIES = 128;
+const MAX_CACHED_FILE_BYTES = 2 * 1024 * 1024;
+const FILE_CACHE_TTL_MS = 5 * 60_000;
+
+type CachedRepositoryFile = {
+  value: { repository: string; path: string; ref: string; sizeBytes: number; content: string };
+  expiresAt: number;
+};
+const immutableFileCache = new Map<string, CachedRepositoryFile>();
+let immutableFileCacheBytes = 0;
+
+function immutableFileCacheKey(repository: string, path: string, ref: string, token?: string, cacheScope?: string): string {
+  const credentialScope = createHash("sha256").update(token ?? "").update(String.fromCharCode(0)).update(cacheScope ?? "").digest("hex");
+  return [credentialScope, repository.toLowerCase(), ref.toLowerCase(), path].join(String.fromCharCode(0));
+}
+
+function getCachedImmutableFile(key: string): CachedRepositoryFile["value"] | null {
+  const cached = immutableFileCache.get(key);
+  if (!cached) return null;
+  if (cached.expiresAt <= Date.now()) {
+    immutableFileCache.delete(key);
+    immutableFileCacheBytes -= cached.value.sizeBytes;
+    return null;
+  }
+  immutableFileCache.delete(key);
+  immutableFileCache.set(key, cached);
+  return { ...cached.value };
+}
+
+function cacheImmutableFile(key: string, value: CachedRepositoryFile["value"]): void {
+  if (value.sizeBytes > MAX_CACHED_FILE_BYTES) return;
+  const previous = immutableFileCache.get(key);
+  if (previous) {
+    immutableFileCache.delete(key);
+    immutableFileCacheBytes -= previous.value.sizeBytes;
+  }
+  while (immutableFileCache.size >= MAX_CACHED_FILE_ENTRIES || immutableFileCacheBytes + value.sizeBytes > MAX_CACHED_FILE_BYTES) {
+    const oldestKey = immutableFileCache.keys().next().value as string | undefined;
+    if (!oldestKey) break;
+    const oldest = immutableFileCache.get(oldestKey);
+    immutableFileCache.delete(oldestKey);
+    if (oldest) immutableFileCacheBytes -= oldest.value.sizeBytes;
+  }
+  immutableFileCache.set(key, { value: { ...value }, expiresAt: Date.now() + FILE_CACHE_TTL_MS });
+  immutableFileCacheBytes += value.sizeBytes;
+}
 
 export type GitHubReadErrorCode =
   | "permission_denied"
@@ -21,6 +68,8 @@ export class GitHubReadError extends Error {
 
 export interface GitHubReadOptions {
   token?: string;
+  /** Isolates cached private source across authenticated workspaces and sessions. */
+  cacheScope?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -212,6 +261,73 @@ export async function listRepositoryFiles(
   };
 }
 
+
+export interface RepositoryFileBatchEntry {
+  path: string;
+  sizeBytes: number | null;
+  content?: string;
+  omittedReason?: "aggregate_budget_exceeded" | "file_over_100_kb";
+}
+
+export interface RepositoryFileBatch {
+  repository: string;
+  ref: string | null;
+  files: RepositoryFileBatchEntry[];
+  includedBytes: number;
+  estimatedTokens: number;
+  truncated: boolean;
+}
+
+const MAX_BATCH_FILES = 8;
+const MAX_BATCH_BYTES = 48 * 1024;
+
+/**
+ * Read a small, ordered set of relevant files in one tool call. The byte cap
+ * bounds model context, while the per-file reader retains its 100 KB safety
+ * limit. Oversized entries are reported rather than silently truncated.
+ */
+export async function readRepositoryFiles(
+  repository: string,
+  paths: string[],
+  ref?: string,
+  options: GitHubReadOptions = {},
+): Promise<RepositoryFileBatch> {
+  if (!Array.isArray(paths) || paths.length < 1 || paths.length > MAX_BATCH_FILES) {
+    throw new RangeError(`Batch reads require between 1 and ${MAX_BATCH_FILES} paths.`);
+  }
+  if (new Set(paths).size !== paths.length) {
+    throw new Error("Batch read paths must be unique.");
+  }
+  const target = parseRepositoryTarget(repository);
+  const normalizedRef = safeRef(ref);
+  const files: RepositoryFileBatchEntry[] = [];
+  let includedBytes = 0;
+  for (const path of paths) {
+    try {
+      const file = await readRepositoryFile(target.canonical, path, normalizedRef, options);
+      if (includedBytes + file.sizeBytes > MAX_BATCH_BYTES) {
+        files.push({ path: file.path, sizeBytes: file.sizeBytes, omittedReason: "aggregate_budget_exceeded" });
+        continue;
+      }
+      files.push({ path: file.path, sizeBytes: file.sizeBytes, content: file.content });
+      includedBytes += file.sizeBytes;
+    } catch (error) {
+      if (error instanceof Error && error.message === "File exceeds the 100 KB read limit.") {
+        files.push({ path, sizeBytes: null, omittedReason: "file_over_100_kb" });
+        continue;
+      }
+      throw error;
+    }
+  }
+  return {
+    repository: target.canonical,
+    ref: normalizedRef ?? null,
+    files,
+    includedBytes,
+    estimatedTokens: Math.ceil(includedBytes / 4),
+    truncated: files.some((file) => file.omittedReason !== undefined),
+  };
+}
 export async function readRepositoryFile(
   repository: string,
   path: string,
@@ -221,6 +337,14 @@ export async function readRepositoryFile(
   const target = parseRepositoryTarget(repository);
   const normalizedPath = safePath(path);
   const normalizedRef = safeRef(ref);
+  const immutableRef = normalizedRef && /^[a-f0-9]{40}$/i.test(normalizedRef) ? normalizedRef : null;
+  const cacheKey = immutableRef
+    ? immutableFileCacheKey(target.canonical, normalizedPath, immutableRef, optionalToken(options.token), options.cacheScope)
+    : null;
+  if (cacheKey) {
+    const cached = getCachedImmutableFile(cacheKey);
+    if (cached) return cached;
+  }
   const query = normalizedRef ? `?ref=${encodeURIComponent(normalizedRef)}` : "";
   const data = await getJson<Record<string, unknown>>(
     `${API_ROOT}/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repository)}/contents/${normalizedPath}${query}`,
@@ -243,11 +367,13 @@ export async function readRepositoryFile(
   } catch {
     throw new Error("File is not valid UTF-8 text and cannot be safely displayed.");
   }
-  return {
+  const result = {
     repository: target.canonical,
     path: typeof data.path === "string" ? data.path : path,
     ref: normalizedRef ?? null,
     sizeBytes: bytes.byteLength,
     content,
   };
+  if (cacheKey && immutableRef) cacheImmutableFile(cacheKey, { ...result, ref: immutableRef });
+  return result;
 }

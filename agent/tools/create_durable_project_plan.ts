@@ -2,7 +2,8 @@ import type { SessionContext } from "eve/context";
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
-import { withDatabaseTransaction } from "../../src/db/transaction.js";
+import type { DatabaseTransactionClient } from "../../src/db/transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { createDurableOrchestrationStore } from "../../src/orchestration/durable-orchestration-store.js";
 import { createProjectPlan } from "../../src/planning/project-plan.js";
 import {
@@ -132,7 +133,17 @@ async function persistReviewedPlan(input: {
   maxConcurrency: number;
 }) {
   "use step";
-  const store = createDurableOrchestrationStore(withDatabaseTransaction);
+  const withWorkspaceTransaction = <T>(
+    work: (client: DatabaseTransactionClient) => Promise<T>,
+  ) => withAuthenticatedWorkspaceTransaction(
+    {
+      userSubject: input.caller.userSubject,
+      tenantId: input.caller.tenantId,
+      workspaceId: input.caller.workspaceId,
+    },
+    (client) => work(client),
+  );
+  const store = createDurableOrchestrationStore(withWorkspaceTransaction);
   return persistProjectPlanAsOrchestration({
     plan: input.plan,
     tenantId: input.caller.tenantId,

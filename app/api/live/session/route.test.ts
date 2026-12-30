@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   findActiveTenantMembership: vi.fn(),
   isValidTenantId: vi.fn(),
-  withDatabaseTransaction: vi.fn(),
+  withDatabaseTransactionContext: vi.fn(),
   createLiveVoiceSession: vi.fn(),
   isValidLiveVoiceOffer: vi.fn(),
 }));
@@ -17,7 +17,7 @@ vi.mock("../../../../src/db/tenant-memberships", () => ({
   isValidTenantId: mocks.isValidTenantId,
 }));
 vi.mock("../../../../src/db/transaction", () => ({
-  withDatabaseTransaction: mocks.withDatabaseTransaction,
+  withDatabaseTransactionContext: mocks.withDatabaseTransactionContext,
 }));
 vi.mock("../../../../src/voice/live-session", () => ({
   createLiveVoiceSession: mocks.createLiveVoiceSession,
@@ -61,7 +61,7 @@ describe("POST /api/live/session", () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "user-subject-1" });
     mocks.isValidTenantId.mockReturnValue(true);
     mocks.isValidLiveVoiceOffer.mockImplementation((sdp: string) => sdp.startsWith("v=0\r\nm=audio "));
-    mocks.withDatabaseTransaction.mockImplementation(async (work: (client: unknown) => unknown) =>
+    mocks.withDatabaseTransactionContext.mockImplementation(async (_context: unknown, work: (client: unknown) => unknown) =>
       work({ query: vi.fn(), release: vi.fn() }),
     );
     mocks.findActiveTenantMembership.mockResolvedValue({
@@ -107,7 +107,7 @@ describe("POST /api/live/session", () => {
     mocks.authenticateNeonUser.mockResolvedValue(null);
     const response = await POST(request());
     expect(response.status).toBe(401);
-    expect(mocks.withDatabaseTransaction).not.toHaveBeenCalled();
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
     expect(mocks.createLiveVoiceSession).not.toHaveBeenCalled();
   });
 

@@ -25,8 +25,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    # Public values for the isolated Preview OAuth client. No client secret is used.
-    # Public Preview host is branch-bound; API routes still require Neon bearer authentication.
+    # Public values for the isolated Preview OAuth client and deployed Preview API.
+    # API routes still require Neon bearer authentication and enforce tenant/workspace access.
     # Voice stays out of the lean release APK unless explicitly enabled.
     env:
       EXPO_PUBLIC_NEON_AUTH_URL: "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
@@ -34,7 +34,7 @@ jobs:
       EXPO_PUBLIC_NEON_OAUTH_RESOURCE: "https://api.engineering-director.test"
       EXPO_PUBLIC_NEON_OAUTH_REDIRECT_URI: "https://engineering-director-oauth-preview-xgbj.onrender.com/oauth/callback"
       EXPO_PUBLIC_NEON_OAUTH_PAGE_ORIGIN: "https://engineering-director-oauth-preview-xgbj.onrender.com"
-      EXPO_PUBLIC_API_BASE_URL: ""
+      EXPO_PUBLIC_API_BASE_URL: "https://engineering-director-git-feat-preview-tenan-2c9cd3-kung-fu-drew.vercel.app"
       EXPO_PUBLIC_ENABLE_VOICE: "false"
     steps:
       - name: Checkout
@@ -84,6 +84,19 @@ jobs:
         working-directory: apps/android
         run: npx expo prebuild --platform android --no-install
 
+      - name: Verify generated AutoDev launcher icon fallbacks
+        working-directory: apps/android/android
+        run: |
+          for icon in ic_launcher ic_launcher_round; do
+            fallback="app/src/main/res/mipmap-anydpi/${icon}.xml"
+            adaptive="app/src/main/res/mipmap-anydpi-v26/${icon}.xml"
+            test -s "$fallback"
+            test -s "$adaptive"
+            grep -Fq 'fillColor="#9FE870"' "$fallback"
+            grep -Fq 'fillColor="#D2FFB7"' "$fallback"
+            grep -Fq '<adaptive-icon' "$adaptive"
+          done
+
       - name: Build debug APK
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
@@ -120,8 +133,10 @@ jobs:
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
-          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
-            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+          test -n "$EXPO_PUBLIC_API_BASE_URL"
+          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
+          if grep -aFq "https://engineering-director-kung-fu-drew.vercel.app" "$bundle"; then
+            echo "Preview APK must not embed the Production API endpoint."
             exit 1
           fi
 
@@ -168,8 +183,10 @@ jobs:
           test -s "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_OAUTH_CLIENT_ID" "$bundle"
           grep -aFq "$EXPO_PUBLIC_NEON_AUTH_URL" "$bundle"
-          if grep -aFq "https://engineering-director-preview.vercel.app" "$bundle"; then
-            echo "Lean sign-in Preview APK must not embed an unverified application API endpoint."
+          test -n "$EXPO_PUBLIC_API_BASE_URL"
+          grep -aFq "$EXPO_PUBLIC_API_BASE_URL" "$bundle"
+          if grep -aFq "https://engineering-director-kung-fu-drew.vercel.app" "$bundle"; then
+            echo "Preview APK must not embed the Production API endpoint."
             exit 1
           fi
 

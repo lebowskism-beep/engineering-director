@@ -33,9 +33,9 @@ export class WorkspaceAccessError extends Error {
 export type WorkspaceContextInstaller = typeof setDatabaseTransactionIdentityContext;
 
 /**
- * Runs a workspace operation with a signed subject context first, then promotes
- * the same transaction to a tenant/workspace context only after a live,
- * same-transaction active-membership and workspace check succeeds.
+ * Runs a workspace operation with a signed subject context first, resolves live
+ * membership, then promotes the same transaction to tenant/workspace scope.
+ * The database verifier checks and locks the active workspace before work runs.
  *
  * This is a propagation primitive, not a substitute for domain authorization:
  * callers must still enforce their required workspace role and operation rules.
@@ -65,6 +65,16 @@ export function createDatabaseWorkspaceTransactionRunner(
           scope.tenantId,
         );
         const tenantId = membership.tenantId;
+        // Promote before reading workspace rows. Under forced RLS, the
+        // database verifier validates the signed tenant/workspace claim and
+        // exposes only an active workspace to the lookup below.
+        await installIdentityContext(client, {
+          kind: "tenant",
+          userSubject: scope.userSubject,
+          tenantId,
+          workspaceId: scope.workspaceId,
+        });
+
         const access = await lookupWorkspaceAccess(
           client,
           tenantId,
@@ -75,12 +85,6 @@ export function createDatabaseWorkspaceTransactionRunner(
           throw new WorkspaceAccessError();
         }
 
-        await installIdentityContext(client, {
-          kind: "tenant",
-          userSubject: scope.userSubject,
-          tenantId,
-          workspaceId: scope.workspaceId,
-        });
         return work(client, access);
       },
       options,

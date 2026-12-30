@@ -75,6 +75,7 @@ describe("POST /api/vision/analyze", () => {
   const previousModelId = process.env.ED_LOCAL_MODEL_ID;
   const previousModelProvider = process.env.ED_LOCAL_MODEL_PROVIDER;
   const previousContextWindow = process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
+  const previousHostedVision = process.env.ED_OPEN_WEIGHT_VISION_ENABLED;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,6 +110,8 @@ describe("POST /api/vision/analyze", () => {
     else process.env.ED_LOCAL_MODEL_PROVIDER = previousModelProvider;
     if (previousContextWindow === undefined) delete process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS;
     else process.env.ED_LOCAL_MODEL_CONTEXT_WINDOW_TOKENS = previousContextWindow;
+    if (previousHostedVision === undefined) delete process.env.ED_OPEN_WEIGHT_VISION_ENABLED;
+    else process.env.ED_OPEN_WEIGHT_VISION_ENABLED = previousHostedVision;
   });
 
   it("rejects concurrent tenant vision work with a retry hint", async () => {
@@ -191,8 +194,8 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("reports incomplete local vision configuration as unavailable even when text uses OpenRouter", async () => {
-    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
+  it("reports incomplete local vision configuration as unavailable even when text uses Groq", async () => {
+    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "groq";
     delete process.env.ED_LOCAL_MODEL_PROVIDER;
     const response = await POST(request());
     expect(response.status).toBe(503);
@@ -202,8 +205,8 @@ describe("POST /api/vision/analyze", () => {
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
-  it("uses local vision when the text agent is routed through OpenRouter", async () => {
-    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "openrouter";
+  it("uses local vision when the text agent is routed through Groq", async () => {
+    process.env.ENGINEERING_DIRECT_MODEL_ROUTING = "groq";
     const response = await POST(request());
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -211,6 +214,14 @@ describe("POST /api/vision/analyze", () => {
     });
     expect(mocks.createLocalAgentModelSelection).toHaveBeenCalledOnce();
     expect(mocks.probeOllamaModel).toHaveBeenCalledOnce();
+    expect(mocks.generateText).toHaveBeenCalledOnce();
+  });
+
+  it("ignores the retired hosted-vision opt-in and remains local-only", async () => {
+    process.env.ED_OPEN_WEIGHT_VISION_ENABLED = "true";
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(mocks.createLocalAgentModelSelection).toHaveBeenCalledOnce();
     expect(mocks.generateText).toHaveBeenCalledOnce();
   });
 

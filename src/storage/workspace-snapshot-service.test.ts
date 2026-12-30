@@ -41,7 +41,7 @@ function fixture() {
   };
   const committed = { ...intent, status: "committed" as const };
   const client = { query: vi.fn(), release: vi.fn() } as unknown as DatabaseTransactionClient;
-  const withTransaction = vi.fn(async <T>(work: (db: DatabaseTransactionClient) => Promise<T>) => work(client));
+  const withTransaction = vi.fn(async <T>(_scope: { tenantId: string; workspaceId: string; userSubject: string }, work: (db: DatabaseTransactionClient) => Promise<T>) => work(client));
   const createIntent = vi.fn(async () => intent);
   const commit = vi.fn(async () => ({ snapshot: committed, isLatestCheckpoint: true }));
   const markNeedsReconciliation = vi.fn(async () => undefined);
@@ -106,7 +106,7 @@ describe("workspace snapshot storage saga", () => {
     };
     const dependencies: WorkspaceSnapshotServiceDependencies = {
       ...f.dependencies,
-      withTransaction: async (work) => work(dbClient as never),
+      withTransaction: async (_scope, work) => work(dbClient as never),
     };
     f.getArchive.mockResolvedValue({
       body: f.archive.body,
@@ -148,7 +148,7 @@ describe("workspace snapshot storage saga", () => {
     };
     const dependencies: WorkspaceSnapshotServiceDependencies = {
       ...missing.dependencies,
-      withTransaction: async (work) => work(dbClient as never),
+      withTransaction: async (_scope, work) => work(dbClient as never),
     };
     missing.getArchive.mockResolvedValue(null);
     await expect(loadLatestWorkspaceSnapshotForRestore({

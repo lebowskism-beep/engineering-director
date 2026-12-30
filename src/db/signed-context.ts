@@ -8,7 +8,9 @@ export type DatabaseIdentityContext =
       userSubject: string;
       tenantId: string;
       workspaceId?: string;
-    };
+      purpose?: "archive";
+    }
+;
 
 export interface SignedDatabaseContext {
   payload: string;
@@ -87,8 +89,11 @@ function readKeyring(env: Record<string, string | undefined>): {
 }
 
 function validateContext(context: DatabaseIdentityContext): void {
+  if (!context) {
+    throw new Error("Database identity context is invalid.");
+  }
+
   if (
-    !context ||
     (context.kind !== "subject" && context.kind !== "bootstrap" && context.kind !== "tenant") ||
     typeof context.userSubject !== "string" ||
     context.userSubject.length < 1 ||
@@ -103,7 +108,8 @@ function validateContext(context: DatabaseIdentityContext): void {
   if (
     !UUID_PATTERN.test(context.tenantId) ||
     (context.workspaceId !== undefined &&
-      !UUID_PATTERN.test(context.workspaceId))
+      !UUID_PATTERN.test(context.workspaceId)) ||
+    (context.purpose !== undefined && context.purpose !== "archive")
   ) {
     throw new Error("Database identity context is invalid.");
   }
@@ -134,6 +140,7 @@ export function signDatabaseIdentityContext(
     tenant: context.kind === "tenant" ? context.tenantId : null,
     workspace:
       context.kind === "tenant" ? context.workspaceId ?? null : null,
+    purpose: context.kind === "tenant" ? context.purpose ?? null : null,
     iat: String(nowSeconds),
     exp: String(nowSeconds + CONTEXT_LIFETIME_SECONDS),
     nonce: randomUUID(),

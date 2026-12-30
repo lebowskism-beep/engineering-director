@@ -7,19 +7,20 @@ import {
   type WorkspaceSnapshotRecord,
 } from "../db/workspace-snapshots.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
-import { withDatabaseTransaction } from "../db/transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../db/workspace-transaction.js";
 import {
   decodeWorkspaceSnapshotArchive,
   type WorkspaceSnapshotArchive,
   type DecodedWorkspaceSnapshot,
 } from "../sandbox/workspace-snapshot-archive.js";
 import {
-  createNeonObjectStorage,
-  getNeonObjectStorageConfig,
-} from "./neon-object-storage.js";
+  createS3CompatibleObjectStorage,
+  getS3CompatibleObjectStorageConfig,
+} from "./s3-compatible-object-storage.js";
 import type { WorkspaceObjectStorage } from "./workspace-object-storage.js";
 
 type TransactionRunner = <T>(
+  scope: { tenantId: string; workspaceId: string; userSubject: string },
   work: (client: DatabaseTransactionClient) => Promise<T>,
 ) => Promise<T>;
 
@@ -68,13 +69,13 @@ export interface PersistWorkspaceSnapshotResult {
 
 function createDefaultDependencies(): WorkspaceSnapshotServiceDependencies {
   return {
-    withTransaction: withDatabaseTransaction,
+    withTransaction: (scope, work) => withAuthenticatedWorkspaceTransaction(scope, work),
     repository: {
       createIntent: createWorkspaceSnapshotIntent,
       commit: commitWorkspaceSnapshot,
       markNeedsReconciliation: markWorkspaceSnapshotNeedsReconciliation,
     },
-    storage: createNeonObjectStorage(getNeonObjectStorageConfig()),
+    storage: createS3CompatibleObjectStorage(getS3CompatibleObjectStorageConfig()),
   };
 }
 
@@ -116,7 +117,9 @@ export async function persistWorkspaceSnapshot(
 
   let intent: WorkspaceSnapshotRecord;
   try {
-    intent = await activeDependencies.withTransaction((client) =>
+    intent = await activeDependencies.withTransaction(
+      { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
+      (client) =>
       activeDependencies.repository.createIntent(client, {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
@@ -185,7 +188,9 @@ export async function persistWorkspaceSnapshot(
       throw new Error("Workspace snapshot was cancelled before metadata commit.");
     }
     await input.renewLease();
-    const committed = await activeDependencies.withTransaction((client) =>
+    const committed = await activeDependencies.withTransaction(
+      { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
+      (client) =>
       activeDependencies.repository.commit(client, {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
@@ -207,8 +212,9 @@ export async function persistWorkspaceSnapshot(
     };
   } catch (error) {
     try {
-      await activeDependencies.withTransaction((client) =>
-        activeDependencies.repository.markNeedsReconciliation(client, {
+      await activeDependencies.withTransaction(
+        { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
+        (client) => activeDependencies.repository.markNeedsReconciliation(client, {
           tenantId: input.tenantId,
           workspaceId: input.workspaceId,
           userSubject: input.userSubject,
@@ -250,7 +256,9 @@ export async function loadLatestWorkspaceSnapshotForRestore(
     throw new Error("Workspace checkpoint retrieval was cancelled.");
   }
   const activeDependencies = dependencies ?? createDefaultDependencies();
-  const metadata = await activeDependencies.withTransaction((client) =>
+  const metadata = await activeDependencies.withTransaction(
+    { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
+    (client) =>
     getLatestCommittedWorkspaceSnapshot(client, {
       tenantId: input.tenantId,
       workspaceId: input.workspaceId,

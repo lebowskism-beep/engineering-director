@@ -83,7 +83,7 @@ function normalizeTenantName(value: string): string {
  *
  * This function accepts only an already-verified identity subject. The caller
  * must derive userSubject from the authenticated request, never from request
- * JSON or model tool arguments. Run it inside withDatabaseTransaction().
+ * JSON or model tool arguments. Run it inside the corresponding authenticated transaction.
  */
 export async function createTenantForUser(
   client: DatabaseTransactionClient,

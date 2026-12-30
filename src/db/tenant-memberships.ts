@@ -48,7 +48,7 @@ export async function findActiveTenantMembership(
        AND membership.status = 'active'
        AND tenant.status = 'active'
      LIMIT 1
-     FOR SHARE OF membership, tenant`,
+`,
     [tenantId, userSubject],
   );
 
@@ -103,7 +103,7 @@ export async function listActiveTenantMemberships(
        AND membership.status = 'active'
        AND tenant.status = 'active'
      ORDER BY membership.created_at ASC, membership.tenant_id ASC
-     FOR SHARE OF membership, tenant`,
+`,
     [userSubject],
   );
 

@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-} from "../ai/model-catalog.js";
+import { isFreeAgentModel } from "../ai/model-catalog.js";
 import {
   getUserModelPreference,
   setUserModelPreference,
@@ -18,33 +15,33 @@ function createClient(rows: unknown[] = []) {
 }
 
 describe("user model preferences", () => {
-  it("returns the reviewed default when no preference exists", async () => {
+  it("returns no model when no preference exists", async () => {
     const client = createClient();
-    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBe(DEFAULT_AGENT_MODEL);
+    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBeNull();
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining("FROM app.user_preferences"), ["user-123"]);
   });
 
   it("returns a stored supported model", async () => {
-    const client = createClient([{ modelId: "anthropic/claude-sonnet-5.5" }]);
-    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBe("anthropic/claude-sonnet-5.5");
+    const client = createClient([{ modelId: "qwen/qwen3.8-27b" }]);
+    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBe("qwen/qwen3.8-27b");
   });
 
-  it("fails closed when stored preference is not in the model allowlist", async () => {
+  it("ignores a stale or unsupported stored preference instead of substituting a default", async () => {
     const client = createClient([{ modelId: "provider/unreviewed-model" }]);
-    await expect(getUserModelPreference(client.asClient, "user-123")).rejects.toThrow("not supported");
+    await expect(getUserModelPreference(client.asClient, "user-123")).resolves.toBeNull();
   });
 
   it("upserts only allowlisted model IDs", async () => {
     const client = createClient();
     await expect(setUserModelPreference(client.asClient, {
       userSubject: "user-123",
-      modelId: "anthropic/claude-sonnet-5.5",
-    })).resolves.toBe("anthropic/claude-sonnet-5.5");
+      modelId: "qwen/qwen3.8-27b",
+    })).resolves.toBe("qwen/qwen3.8-27b");
     expect(client.query).toHaveBeenCalledWith(
       expect.stringContaining("ON CONFLICT (user_subject)"),
-      ["user-123", "anthropic/claude-sonnet-5.5"],
+      ["user-123", "qwen/qwen3.8-27b"],
     );
-    expect(isSupportedAgentModel("anthropic/claude-sonnet-5.5")).toBe(true);
+    expect(isFreeAgentModel("qwen/qwen3.8-27b")).toBe(true);
   });
 
   it("rejects an unsupported model before database access", async () => {

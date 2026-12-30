@@ -7,10 +7,11 @@ import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
 import {
-  AGENT_MODELS,
-  DEFAULT_AGENT_MODEL,
-  isSupportedAgentModel,
-  type AgentModelId,
+  FREE_AGENT_MODELS,
+  getAgentModelDisclosure,
+  getAgentModelLabel,
+  isFreeAgentModel,
+  type FreeAgentModelId,
 } from "../../src/ai/model-catalog";
 
 type Tenant = {
@@ -40,6 +41,16 @@ type ScreenshotDraft = {
   previewUrl: string;
   byteLength: number;
 };
+function getLatestModelStartedId(events: readonly SessionStreamEvent[]): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index] as unknown as { type?: unknown; data?: unknown };
+    if (event.type !== "model.started" || typeof event.data !== "object" || event.data === null) continue;
+    const modelId = (event.data as { modelId?: unknown }).modelId;
+    if (typeof modelId === "string" && modelId.length > 0) return modelId;
+  }
+  return undefined;
+}
+
 
 async function accessToken(): Promise<string> {
   const result = await authClient.token();
@@ -101,11 +112,11 @@ function AuthScreen() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark">ED</div>
-        <p className="eyebrow">ENGINEERING DIRECTOR</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
+        <p className="eyebrow">AUTODEV</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
         <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Engineering Director never stores your password.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -131,6 +142,9 @@ function AuthScreen() {
             {pending ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
           </button>
         </form>
+        {mode === "sign-in" && (
+          <p className="auth-footnote"><a href="/forgot-password">Forgot password?</a></p>
+        )}
         <p className="auth-footnote">Your projects stay isolated by account and workspace. Consequential actions require your approval.</p>
       </section>
     </main>
@@ -274,33 +288,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [showCreator, setShowCreator] = useState(false);
   const [showOrganizationCreator, setShowOrganizationCreator] = useState(false);
   const [error, setError] = useState("");
-  const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelId, setModelId] = useState<FreeAgentModelId | null>(null);
   const [modelSaving, setModelSaving] = useState(false);
-  const [paidModelsEnabled, setPaidModelsEnabled] = useState(false);
-  const [localModelStatus, setLocalModelStatus] = useState<"checking" | "ready" | "not-configured" | "unavailable">("checking");
   const [modelError, setModelError] = useState("");
 
   useEffect(() => {
-    if (!tenantId) return;
     let active = true;
-    setLocalModelStatus("checking");
-    apiRequest<{ mode: "off" | "local"; available: boolean }>("/api/local-model/status", {}, tenantId)
-      .then((result) => {
-        if (active) setLocalModelStatus(result.mode === "local" && result.available ? "ready" : "not-configured");
-      })
-      .catch(() => {
-        if (active) setLocalModelStatus("unavailable");
-      });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ modelId: string; paidModelsEnabled: boolean }>("/api/preferences/model")
+    apiRequest<{ modelId: string | null }>("/api/preferences/model")
       .then((result) => {
         if (!active) return;
-        setPaidModelsEnabled(result.paidModelsEnabled === true);
-        if (isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+        if (isFreeAgentModel(result.modelId)) setModelId(result.modelId);
       })
       .catch((reason) => {
         if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
@@ -309,13 +306,13 @@ function WorkspaceDashboard({ email }: { email: string }) {
   }, []);
 
   async function updateModelPreference(value: string) {
-    if (!isSupportedAgentModel(value) || modelSaving || !paidModelsEnabled) return;
+    if (!isFreeAgentModel(value) || modelSaving) return;
     const previous = modelId;
     setModelId(value);
     setModelSaving(true);
     setModelError("");
     try {
-      const result = await apiRequest<{ modelId: AgentModelId }>("/api/preferences/model", {
+      const result = await apiRequest<{ modelId: FreeAgentModelId }>("/api/preferences/model", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ modelId: value }),
@@ -418,16 +415,8 @@ function WorkspaceDashboard({ email }: { email: string }) {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="Engineering Director home"><span className="brand-mark small">ED</span><span>Engineering Director</span></a>
+        <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
         <div className="account-area">
-          <label className="model-select">
-            <span>Model for new sessions</span>
-            <select value={modelId} disabled={modelSaving || !paidModelsEnabled} onChange={(event) => void updateModelPreference(event.target.value)}>
-              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id} disabled={!paidModelsEnabled}>{model.label} · PAID · {paidModelsEnabled ? "ACTIVE" : "SUBSCRIPTION REQUIRED"}</option>)}
-            </select>
-            <small className="model-cost-note">{paidModelsEnabled ? "Paid model subscription is active." : "Paid models are locked. An active subscription must be verified before they can be selected."}</small>
-            <small className="model-cost-note" aria-live="polite">{localModelStatus === "checking" ? "Checking free local Ollama availability…" : localModelStatus === "ready" ? "Free local Ollama is ready on this server and will handle new sessions." : localModelStatus === "not-configured" ? "Free local Ollama is not configured on this server. Self-hosted setup is required." : "Free local Ollama could not be verified. Check server configuration and connectivity."}</small>
-          </label>
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
         </div>
@@ -484,7 +473,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
             <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
-            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
+            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
           </section>
         ) : (
           <section className="workspace-grid">
@@ -835,7 +824,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   );
 }
 
-function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange }: { tenantId: string; workspaceId: string; modelId: FreeAgentModelId | null; modelSaving: boolean; onModelChange: (value: string) => Promise<void> }) {
   const storageKey = `ed:chat:${tenantId}:${workspaceId}`;
   const [saved, setSaved] = useState<SavedChat | null>(null);
 
@@ -855,6 +844,9 @@ function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: s
     workspaceId={workspaceId}
     storageKey={storageKey}
     saved={saved}
+    modelId={modelId}
+    modelSaving={modelSaving}
+    onModelChange={onModelChange}
   />;
 }
 
@@ -863,11 +855,17 @@ function AgentConversation({
   workspaceId,
   storageKey,
   saved,
+  modelId,
+  modelSaving,
+  onModelChange,
 }: {
   tenantId: string;
   workspaceId: string;
   storageKey: string;
   saved: SavedChat;
+  modelId: FreeAgentModelId | null;
+  modelSaving: boolean;
+  onModelChange: (value: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
@@ -889,6 +887,9 @@ function AgentConversation({
     followAgents: true,
   });
   const busy = agent.status === "busy" || agent.status === "resuming" || visionPending;
+  const activeModelId = getLatestModelStartedId(agent.events);
+  const activeModelLabel = activeModelId ? getAgentModelLabel(activeModelId) : undefined;
+  const activeModelDisclosure = activeModelId ? getAgentModelDisclosure(activeModelId) : undefined;
   const prompts = openInteractions(agent.view).filter(
     (item) => item.request.kind !== "sign-in" && item.answer === undefined,
   );
@@ -1021,6 +1022,10 @@ function AgentConversation({
         <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
+          <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
+          <p className="muted model-quota" role="note">When pool routing is enabled, the server selects by task tier, verified free quota, tool support, and data policy. Every free-provider call requires a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
+          {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
+          {activeModelDisclosure && <p className="muted model-quota" role="note">{activeModelDisclosure}</p>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
@@ -1038,7 +1043,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "ENGINEERING DIRECTOR"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "AUTODEV"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
@@ -1102,7 +1107,7 @@ function AgentConversation({
 export function EngineeringDirectorApp() {
   const session = authClient.useSession();
   if (session.isPending) {
-    return <div className="center-state"><span className="brand-mark">ED</span><p>Connecting your account…</p></div>;
+    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
   }
   if (!session.data?.user) return <AuthScreen />;
   return <WorkspaceDashboard email={session.data.user.email} />;

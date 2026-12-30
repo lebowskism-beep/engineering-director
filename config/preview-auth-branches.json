@@ -1,0 +1,10 @@
+{
+  "feat/preview-tenant-db-boundary": {
+    "neonProjectId": "still-sun-84911556",
+    "neonBranchId": "br-soft-lab-bo3vkdfp",
+    "neonBranchName": "preview/feat/android-native-client-final",
+    "authBaseUrl": "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth",
+    "jwksUrl": "https://ep-dark-night-bopev3ad.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json",
+    "trustedOrigin": "https://engineering-director-git-feat-preview-tenan-2c9cd3-kung-fu-drew.vercel.app"
+  }
+}

@@ -47,23 +47,28 @@ describe("safe agent tool diagnostics", () => {
       name: "GitHubReadError",
       code,
     });
-    expect(classifyToolFailure("list_repository_files", error("permission_denied")))
+    expect(classifyToolFailure("inspect_repository", error("permission_denied")))
       .toBe("github_permission_denied");
-    expect(classifyToolFailure("list_repository_files", error("not_found")))
+    expect(classifyToolFailure("read_repository_file", error("not_found")))
       .toBe("github_not_found");
     expect(classifyToolFailure("list_repository_files", error("rate_limited")))
       .toBe("github_rate_limited");
-    expect(classifyToolFailure("list_repository_files", error("upstream_failure")))
+    expect(classifyToolFailure("inspect_repository", error("upstream_failure")))
       .toBe("github_upstream_failure");
-    expect(classifyToolFailure("list_repository_files", error("network_failure")))
+    expect(classifyToolFailure("read_repository_file", error("network_failure")))
       .toBe("github_network_failure");
   });
 
   it("uses generic categories for unknown failures", () => {
     expect(classifyToolFailure("register_current_session", new Error("secret")))
       .toBe("unexpected_failure");
-    expect(classifyToolFailure("list_repository_files", new TypeError("secret")))
+    expect(classifyToolFailure("read_repository_file", new TypeError("secret")))
       .toBe("github_network_failure");
+  });
+
+  it("classifies repository target validation failures without logging user input", () => {
+    expect(classifyToolFailure("validate_repository_target", new Error("private repository URL")))
+      .toBe("repository_target_invalid");
   });
 
   it("logs only the tool name and safe diagnostic code", () => {

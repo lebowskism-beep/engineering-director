@@ -3,7 +3,7 @@ import {
   findActiveTenantMembership,
   isValidTenantId,
 } from "../../../../src/db/tenant-memberships";
-import { withDatabaseTransaction } from "../../../../src/db/transaction";
+import { withDatabaseTransactionContext } from "../../../../src/db/transaction";
 import {
   createVerifiedLocalAgentModelSelection,
   isLocalModelRoutingEnabled,
@@ -58,8 +58,9 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
-    const membership = await withDatabaseTransaction((client) =>
-      findActiveTenantMembership(client, tenantId, identity.userSubject),
+    const membership = await withDatabaseTransactionContext(
+      { kind: "subject", userSubject: identity.userSubject },
+      (client) => findActiveTenantMembership(client, tenantId, identity.userSubject),
     );
     if (!membership) return errorResponse("You do not have access to the selected tenant.", 403);
   } catch {

@@ -64,7 +64,7 @@ function validateOpaqueIdentifier(
  * Creates a tenant-owned workspace from a validated GitHub repository.
  *
  * The user identity and tenant must come from the verified Eve session
- * context, never from model arguments. Run inside withDatabaseTransaction().
+ * context, never from model arguments. Run inside the corresponding authenticated transaction.
  */
 export async function createWorkspaceForUser(
   client: DatabaseTransactionClient,

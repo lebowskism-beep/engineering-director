@@ -3,6 +3,7 @@ import {
   inspectRepository,
   listRepositoryFiles,
   readRepositoryFile,
+  readRepositoryFiles,
   type GitHubReadOptions,
 } from "./github-readonly.js";
 
@@ -92,6 +93,76 @@ describe("read-only GitHub adapter", () => {
       options(mockFetch({ type: "file", encoding: "base64", content: Buffer.from(content).toString("base64"), path: "src/index.ts" })));
     expect(result.content).toBe(content);
     expect(result.sizeBytes).toBe(Buffer.byteLength(content));
+  });
+
+  it("caches repeated reads only for immutable commit refs and scopes cache by credential", async () => {
+    const content = "export const cached = true;\n";
+    const fetchImpl = mockFetch({
+      type: "file",
+      encoding: "base64",
+      path: "src/cached.ts",
+      content: Buffer.from(content).toString("base64"),
+    });
+    const commit = "abcdef0123456789abcdef0123456789abcdef01";
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, options(fetchImpl));
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, options(fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledOnce();
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", "main", options(fetchImpl));
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", "main", options(fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, { token: "different-read-token", fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+
+    await readRepositoryFile("acme/cache-app", "src/cached.ts", commit, {
+      ...options(fetchImpl),
+      cacheScope: "tenant-two/workspace-two/session-two",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+  it("reads a bounded ordered batch at one immutable ref and reports omitted files", async () => {
+    const contents = new Map([
+      ["src/first.ts", "a".repeat(30 * 1024)],
+      ["src/second.ts", "b".repeat(20 * 1024)],
+      ["src/third.ts", "ok"],
+    ]);
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      const path = decodeURIComponent(url.pathname.split("/contents/")[1] ?? "");
+      const content = contents.get(path);
+      if (content === undefined) return new Response("not found", { status: 404 });
+      return Response.json({
+        type: "file",
+        encoding: "base64",
+        path,
+        content: Buffer.from(content).toString("base64"),
+      });
+    });
+    const result = await readRepositoryFiles(
+      "acme/app",
+      ["src/first.ts", "src/second.ts", "src/third.ts"],
+      "0123456789abcdef0123456789abcdef01234567",
+      options(fetchImpl),
+    );
+    expect(result.ref).toBe("0123456789abcdef0123456789abcdef01234567");
+    expect(result.files[0]).toMatchObject({ path: "src/first.ts", content: "a".repeat(30 * 1024) });
+    expect(result.files[1]).toMatchObject({ path: "src/second.ts", omittedReason: "aggregate_budget_exceeded" });
+    expect(result.files[2]).toMatchObject({ path: "src/third.ts", content: "ok" });
+    expect(result.includedBytes).toBe(30 * 1024 + 2);
+    expect(result.estimatedTokens).toBe(Math.ceil(result.includedBytes / 4));
+    expect(result.truncated).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl.mock.calls.every(([url]) => String(url).includes("ref=0123456789abcdef0123456789abcdef01234567"))).toBe(true);
+  });
+
+  it("rejects duplicate paths and batches larger than eight before fetching", async () => {
+    const fetchImpl = mockFetch({});
+    await expect(readRepositoryFiles("acme/app", ["README.md", "README.md"], undefined, options(fetchImpl)))
+      .rejects.toThrow("unique");
+    await expect(readRepositoryFiles("acme/app", Array.from({ length: 9 }, (_, i) => `file-${i}.ts`), undefined, options(fetchImpl)))
+      .rejects.toThrow("between 1 and 8");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects files over the 100 KB limit", async () => {
