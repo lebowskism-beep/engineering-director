@@ -17,14 +17,19 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
-    const caller = requireWorkspaceCaller(ctx);
-    await withAuthenticatedWorkspaceTransaction(
-      { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
-      async (client) => {
-        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
-        await requireCallerWorkspaceRepository(ctx, target.repository);
-      },
-    );
+    const oauthClientId = ctx.session?.auth?.current?.attributes?.oauthClientId;
+    if (oauthClientId !== undefined) {
+      const caller = requireWorkspaceCaller(ctx);
+      await withAuthenticatedWorkspaceTransaction(
+        { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+        async (client) => {
+          await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
+          await requireCallerWorkspaceRepository(ctx, target.repository);
+        },
+      );
+    } else {
+      await requireCallerWorkspaceRepository(ctx, target.repository);
+    }
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: target.path });
     if (content === null) {

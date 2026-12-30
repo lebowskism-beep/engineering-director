@@ -140,6 +140,7 @@ describe("GET durable project run", () => {
 describe("POST durable project-run cancellation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.query.mockReset();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.cancelProjectRun.mockResolvedValue({ kind: "cancelled", cancelledTaskCount: 2 });
     mocks.createDurableOrchestrationStore.mockImplementation((runner: (work: (client: unknown) => Promise<unknown>) => Promise<unknown>) => ({
