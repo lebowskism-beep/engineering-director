@@ -82,7 +82,7 @@ interface ArtifactMetadata {
   mediaType: string;
   taskId?: string | null;
   /** Provenance is assigned by the authenticated server route, never by the caller. */
-  producingLane: "apprentice";
+  producingLane: "user-upload";
   validation: [];
   sourceCommit: null;
   sourceSnapshotSha256: null;
@@ -105,7 +105,7 @@ function parseMetadata(request: Request): ArtifactMetadata {
     artifactName: item.artifactName,
     filename: item.filename,
     mediaType: item.mediaType,
-    producingLane: "apprentice",
+    producingLane: "user-upload",
     validation: [],
     sourceCommit: null,
     sourceSnapshotSha256: null,
