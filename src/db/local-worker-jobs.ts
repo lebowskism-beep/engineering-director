@@ -33,6 +33,7 @@ async function lockLocalWorkerJobContext(
   const identityResult = await client.query(
     `SELECT orchestration_id::text AS "orchestrationId",
             task_id::text AS "taskId",
+            snapshot_id::text AS "snapshotId",
             execution_grant_id::text AS "executionGrantId"
      FROM app.local_worker_jobs
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
@@ -44,6 +45,8 @@ async function lockLocalWorkerJobContext(
     !UUID_PATTERN.test(identity.orchestrationId) ||
     typeof identity.taskId !== "string" ||
     !UUID_PATTERN.test(identity.taskId) ||
+    typeof identity.snapshotId !== "string" ||
+    !UUID_PATTERN.test(identity.snapshotId) ||
     typeof identity.executionGrantId !== "string" ||
     !UUID_PATTERN.test(identity.executionGrantId)
   ) return null;
