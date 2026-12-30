@@ -50,6 +50,30 @@ END;
 $role_preconditions$;
 
 GRANT ed_axiom_runtime TO ed_axiom_login;
+
+-- PostgreSQL grants the role creator ADMIN OPTION on newly created roles.
+-- Remove the migration identity's memberships so it cannot authenticate as,
+-- or inherit, any Axiom runtime/credential role after this migration.
+DO $creator_membership_cleanup$
+DECLARE creator_name text := current_user;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE roleid = 'ed_axiom_runtime'::regrole
+      AND member = (SELECT oid FROM pg_roles WHERE rolname = creator_name)
+  ) THEN
+    EXECUTE format('REVOKE ed_axiom_runtime FROM %I', creator_name);
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE roleid = 'ed_axiom_login'::regrole
+      AND member = (SELECT oid FROM pg_roles WHERE rolname = creator_name)
+  ) THEN
+    EXECUTE format('REVOKE ed_axiom_login FROM %I', creator_name);
+  END IF;
+END;
+$creator_membership_cleanup$;
+
 GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 
 CREATE SCHEMA IF NOT EXISTS axiom_private;
