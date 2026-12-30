@@ -16,7 +16,7 @@ interface LockedLocalWorkerJobContext {
   task: Record<string, unknown>;
   snapshot: Record<string, unknown>;
   grant: Record<string, unknown>;
-  worker: Record<string, unknown>;
+  worker: Record<string, unknown> | null;
   job: Record<string, unknown>;
 }
 
@@ -28,7 +28,7 @@ interface LockedLocalWorkerJobContext {
  */
 async function lockLocalWorkerJobContext(
   client: DatabaseTransactionClient,
-  input: { tenantId: string; workspaceId: string; jobId: string; workerId: string },
+  input: { tenantId: string; workspaceId: string; jobId: string; workerId?: string },
 ): Promise<LockedLocalWorkerJobContext | null> {
   const identityResult = await client.query(
     `SELECT orchestration_id::text AS "orchestrationId",
@@ -151,15 +151,18 @@ async function lockLocalWorkerJobContext(
   const grant = grantResult.rows[0] as Record<string, unknown> | undefined;
   if (!grant) return null;
 
-  const workerResult = await client.query(
-    `SELECT status, capabilities
-     FROM app.local_workers
-     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
-     FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.workerId],
-  );
-  const worker = workerResult.rows[0] as Record<string, unknown> | undefined;
-  if (!worker) return null;
+  let worker: Record<string, unknown> | null = null;
+  if (input.workerId) {
+    const workerResult = await client.query(
+      `SELECT status, capabilities
+       FROM app.local_workers
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       FOR UPDATE`,
+      [input.tenantId, input.workspaceId, input.workerId],
+    );
+    worker = workerResult.rows[0] as Record<string, unknown> | undefined ?? null;
+    if (!worker) return null;
+  }
 
   const jobResult = await client.query(
     `SELECT id::text AS "jobId",
