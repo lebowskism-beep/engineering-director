@@ -254,6 +254,43 @@ describe("durable Nova chat assignment store", () => {
     })).rejects.toMatchObject({ code: "expired" });
   });
 
+  it("treats an identical completed result retry as idempotent", async () => {
+    const claimToken = "completed-assignment-token";
+    const resultPayload = { outcome: "completed", assistantMessage: "The same durable result." };
+    const claimTokenSha256 = createHash("sha256").update(claimToken, "utf8").digest("hex");
+    const resultSha256 = createHash("sha256").update(JSON.stringify(resultPayload), "utf8").digest("hex");
+    const row = storedRow("completed", {
+      claimTokenSha256,
+      resultSha256,
+      resultPayload,
+    });
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    const result = await completeNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, oauthClientId, claimToken, resultPayload,
+    });
+    expect(result.created).toBe(false);
+    expect(result.assignment.status).toBe("completed");
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a replay that changes an already completed result", async () => {
+    const claimToken = "completed-assignment-token";
+    const originalResult = { outcome: "completed", assistantMessage: "Original result." };
+    const claimTokenSha256 = createHash("sha256").update(claimToken, "utf8").digest("hex");
+    const resultSha256 = createHash("sha256").update(JSON.stringify(originalResult), "utf8").digest("hex");
+    const row = storedRow("completed", {
+      claimTokenSha256,
+      resultSha256,
+      resultPayload: originalResult,
+    });
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    await expect(completeNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, oauthClientId, claimToken,
+      resultPayload: { outcome: "completed", assistantMessage: "Modified replay." },
+    })).rejects.toMatchObject({ code: "conflict" });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it("persists a validated result only while the claim lease is current", async () => {
     const requestPayload = contract();
     const response = "Use a small, independently tested implementation slice.";
