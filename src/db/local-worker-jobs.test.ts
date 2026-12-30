@@ -533,10 +533,12 @@ describe("local worker job enqueue", () => {
 
   function enqueueResponses(existingRows: unknown[] = []) {
     return [
+      { rows: [{ status: "active" }], rowCount: 1 },
       { rows: [{
         taskId,
         orchestrationId: "44000000-0000-4000-8000-000000000004",
         status: "ready",
+        executionTarget: "local_worker",
         objective: "Run the bounded Node.js test suite.",
         acceptanceCriteria: ["All tests pass."],
         idempotencyKey: "task-test-run-1",
@@ -557,7 +559,7 @@ describe("local worker job enqueue", () => {
     ];
   }
 
-  it("queues a task only against the exact committed current workspace snapshot", async () => {
+  it("queues only a local-worker task against the exact committed current snapshot", async () => {
     const { client, query } = clientWith([
       ...enqueueResponses(),
       { rows: [{ jobId: "66000000-0000-4000-8000-000000000006", status: "queued" }], rowCount: 1 },
@@ -566,22 +568,24 @@ describe("local worker job enqueue", () => {
     const queued = await enqueueLocalWorkerJob(client, input);
     expect(queued).toMatchObject({ kind: "queued", status: "queued" });
     expect(queued.jobId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(query).toHaveBeenCalledTimes(7);
-    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
-    expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE OF snapshot, workspace");
-    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
-    expect(query.mock.calls[3]?.[0]).toContain("granted_by_subject = $10");
-    expect(query.mock.calls[3]?.[1]?.[9]).toBe(actorSubject);
-    expect(query.mock.calls[5]?.[0]).toContain("execution_grant_actor_subject");
-    expect(query.mock.calls[5]?.[1]?.[7]).toBe(actorSubject);
-    expect(query.mock.calls[4]?.[0]).toContain("SET consumed_at = now()");
-    expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
-    expect(query.mock.calls[5]?.[1]?.[8]).toMatch(/^[0-9a-f]{64}$/);
-    expect(query.mock.calls[6]?.[0]).toContain("'worker.job_queued'");
-    expect(query.mock.calls[6]?.[1]?.[3]).toContain(executionGrantId);
+    expect(query).toHaveBeenCalledTimes(8);
+    expect(query.mock.calls[0]?.[0]).toContain("FROM app.workspaces");
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[1]?.[0]).toContain("FROM app.agent_tasks AS task");
+    expect(query.mock.calls[1]?.[0]).toContain("execution_target");
+    expect(query.mock.calls[1]?.[0]).toContain("FOR UPDATE OF task");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR SHARE OF snapshot, workspace");
+    expect(query.mock.calls[3]?.[0]).not.toContain("FOR UPDATE");
+    expect(query.mock.calls[4]?.[0]).toContain("granted_by_subject = $10");
+    expect(query.mock.calls[4]?.[1]?.[9]).toBe(actorSubject);
+    expect(query.mock.calls[5]?.[0]).toContain("SET consumed_at = now()");
+    expect(query.mock.calls[6]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
+    expect(query.mock.calls[6]?.[1]?.[7]).toBe(actorSubject);
+    expect(query.mock.calls[7]?.[0]).toContain("'worker.job_queued'");
+    expect(query.mock.calls[7]?.[1]?.[3]).toContain(executionGrantId);
   });
 
-  it("returns the existing task/snapshot job without creating duplicates", async () => {
+  it("returns an existing task/snapshot job without consuming the grant again", async () => {
     const existingJobId = "66000000-0000-4000-8000-000000000006";
     const { client, query } = clientWith(enqueueResponses([{ jobId: existingJobId, status: "leased" }]));
     await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
@@ -589,12 +593,24 @@ describe("local worker job enqueue", () => {
       jobId: existingJobId,
       status: "leased",
     });
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(4);
+  });
+
+  it("rejects provider-lane tasks before reading snapshots or grants", async () => {
+    const responses = enqueueResponses();
+    responses[1] = { rows: [{
+      taskId, orchestrationId: "44000000-0000-4000-8000-000000000004",
+      status: "ready", executionTarget: "provider", objective: "No",
+      acceptanceCriteria: [], idempotencyKey: "provider-task",
+    }], rowCount: 1 };
+    const { client, query } = clientWith(responses);
+    await expect(enqueueLocalWorkerJob(client, input)).rejects.toThrow(/task provenance is invalid/);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it("rejects a stale snapshot before attempting to queue work", async () => {
     const responses = enqueueResponses();
-    responses[1] = { rows: [{
+    responses[2] = { rows: [{
       snapshotId,
       status: "committed",
       workspaceRevision: "11",
@@ -605,9 +621,8 @@ describe("local worker job enqueue", () => {
       currentWorkspaceRevision: "12",
     }], rowCount: 1 };
     const { client, query } = clientWith(responses);
-    await expect(enqueueLocalWorkerJob(client, input))
-      .rejects.toThrow(/exact committed snapshot/);
-    expect(query).toHaveBeenCalledTimes(2);
+    await expect(enqueueLocalWorkerJob(client, input)).rejects.toThrow(/exact committed snapshot/);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("rejects malformed task identity before database access", async () => {
@@ -617,4 +632,3 @@ describe("local worker job enqueue", () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
-
