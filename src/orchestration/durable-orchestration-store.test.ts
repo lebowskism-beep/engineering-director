@@ -56,20 +56,34 @@ describe("durable orchestration store", () => {
     const harness = createHarness([
       access("member"),
       { rows: [{ status: "running" }], rowCount: 1 },
+      { rows: [{ status: "active" }], rowCount: 1 },
+      { rows: [{ id: "40000000-0000-4000-8000-000000000004" }], rowCount: 3 },
+      { rowCount: 0 }, // revoke unused task grants
+      { rows: [], rowCount: 0 }, // lock leased workers
+      { rows: [], rowCount: 0 }, // lock live worker jobs
+      { rows: [], rowCount: 0 }, // lock live worker attempts
       { rows: [{ set_config: "user" }], rowCount: 1 },
-      { rowCount: 3 },
-      { rowCount: 1 },
+      { rowCount: 0 }, // cancel worker attempts
+      { rowCount: 0 }, // cancel worker jobs
+      { rowCount: 3 }, // cancel orchestration tasks
+      { rowCount: 1 }, // mark orchestration cancelled
     ]);
     await expect(harness.store.cancelProjectRun({
       orchestrationId, tenantId, workspaceId, userSubject,
     })).resolves.toEqual({ kind: "cancelled", cancelledTaskCount: 3 });
     expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("status IN ('queued', 'ready', 'running', 'waiting-for-approval')");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("lease_token = NULL");
-    expect(harness.query.mock.calls[3]?.[0]).toContain("completed_at = now()");
-    expect(harness.query.mock.calls[4]?.[0]).toContain("status = 'cancelled'");
-    expect(harness.query.mock.calls[4]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FROM app.workspaces");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("FROM app.agent_tasks");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_execution_grants");
+    expect(harness.query.mock.calls[8]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(harness.query.mock.calls[9]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(harness.query.mock.calls[10]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(harness.query.mock.calls[11]?.[0]).toContain("status IN ('queued', 'ready', 'running', 'waiting-for-approval')");
+    expect(harness.query.mock.calls[11]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[11]?.[0]).toContain("completed_at = now()");
+    expect(harness.query.mock.calls[12]?.[0]).toContain("status = 'cancelled'");
+    expect(harness.query.mock.calls[12]?.[1]).toEqual([tenantId, workspaceId, orchestrationId]);
   });
 
   it("returns not found for a missing run and does not update tasks", async () => {
