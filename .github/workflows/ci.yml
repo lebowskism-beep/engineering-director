@@ -76,7 +76,7 @@ jobs:
           WORKFLOW_POSTGRES_URL: ${{ env.TEST_DATABASE_URL }}
       - name: Verify tenant migration with restricted non-superuser identity
         run: bash scripts/test-restricted-tenant-migration.sh
-      - name: Apply and verify application schema migrations 0001-0031
+      - name: Apply and verify application schema migrations 0001-0032
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
@@ -127,8 +127,6 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0030_durable_chat_conversations.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0031_nova_chat_assignments.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0031_nova_chat_assignments.test.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
