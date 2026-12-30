@@ -392,7 +392,26 @@ REVOKE ALL ON ALL TABLES IN SCHEMA axiom_private FROM PUBLIC, ed_axiom_runtime, 
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA axiom_private FROM PUBLIC, ed_axiom_runtime, ed_axiom_login;
 RESET ROLE;
 
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
+DO $revoke_axiom_owner_membership$
+DECLARE
+  grantor_name text;
+BEGIN
+  FOR grantor_name IN
+    SELECT DISTINCT grantor_role.rolname
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS member_role ON member_role.oid = membership.member
+    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    JOIN pg_roles AS grantor_role ON grantor_role.oid = membership.grantor
+    WHERE member_role.rolname = current_user
+      AND granted_role.rolname = 'ed_axiom_mailbox_owner'
+  LOOP
+    EXECUTE format(
+      'REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER GRANTED BY %I',
+      grantor_name
+    );
+  END LOOP;
+END;
+$revoke_axiom_owner_membership$;
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0032_axiom_runtime_mailbox_storage')
 ON CONFLICT (migration_id) DO NOTHING;
