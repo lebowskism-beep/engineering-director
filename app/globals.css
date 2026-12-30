@@ -854,3 +854,71 @@ body {
 @media (prefers-reduced-motion:reduce) {
   .home-hero-art,.home-capability-card,.starter-prompts button { transition:none !important; }
 }
+
+
+/* Axiom North Star: beginner-friendly information architecture and cohesive cosmic surfaces. */
+.settings-wrap { scroll-behavior:smooth; }
+.settings-heading { margin-bottom:18px; }
+.settings-heading h1 { color:#F4F7FF; }
+.settings-heading .muted { color:#AAB8D8; }
+.settings-tabs {
+  align-items:center; background:rgba(11,18,43,.72); border:1px solid rgba(125,145,210,.22);
+  border-radius:14px; display:flex; flex-wrap:wrap; gap:7px; margin:0 0 20px; padding:7px;
+  position:sticky; top:8px; z-index:5; backdrop-filter:blur(18px);
+}
+.settings-tabs a {
+  border-radius:10px; color:#B8C5E4; font-size:12px; font-weight:600; padding:10px 15px;
+  text-decoration:none; transition:background .16s ease,color .16s ease;
+}
+.settings-tabs a:hover,.settings-tabs a:focus-visible {
+  background:rgba(105,91,232,.22); color:#FFFFFF; outline:none;
+}
+.settings-section { background:linear-gradient(145deg,rgba(19,29,62,.94),rgba(10,17,40,.96)); border:1px solid rgba(118,139,207,.24); box-shadow:0 16px 42px rgba(0,0,0,.18); scroll-margin-top:82px; }
+.settings-section-heading h2 { color:#EDF2FF; }
+.settings-section-heading .muted,.settings-model-select,.settings-inline-select { color:#AAB8D8; }
+.settings-project-row { border-color:rgba(132,151,210,.16); }
+.settings-project-row strong { color:#E8EEFF; }
+.settings-project-row span { color:#9DAED4; }
+.settings-active-label { background:rgba(42,190,161,.15); color:#7DE7CB!important; }
+.settings-secondary-actions { border-color:rgba(132,151,210,.18); }
+.settings-model-select select,.settings-inline-select select {
+  background:rgba(8,15,38,.92); border:1px solid rgba(127,149,213,.32); color:#EAF0FF;
+}
+.settings-advanced { padding:0; overflow:hidden; }
+.settings-advanced details { padding:0; }
+.settings-advanced-summary {
+  align-items:center; cursor:pointer; display:flex; gap:16px; justify-content:space-between;
+  list-style:none; padding:20px 24px;
+}
+.settings-advanced-summary::-webkit-details-marker { display:none; }
+.settings-advanced-summary > span:first-child { display:grid; gap:5px; }
+.settings-advanced-summary strong { color:#EEF3FF; font-size:14px; }
+.settings-advanced-summary small { color:#AAB8D8; font-size:11px; line-height:1.5; }
+.settings-advanced-toggle {
+  border:1px solid rgba(133,147,218,.3); border-radius:999px; color:#C6BFFF;
+  font-size:11px; padding:7px 11px; white-space:nowrap;
+}
+.settings-advanced details[open] .settings-advanced-toggle { background:rgba(108,83,231,.2); }
+.settings-advanced-content { border-top:1px solid rgba(132,151,210,.18); padding:18px 24px 24px; }
+.app-sidebar { background:linear-gradient(180deg,rgba(5,10,29,.98),rgba(9,14,39,.96)); border-right:1px solid rgba(100,124,197,.22); }
+.sidebar-brand { color:#F0F4FF; }
+.sidebar-brand .brand-mark { background:transparent; }
+.sidebar-nav button { color:#AAB8D8; }
+.sidebar-nav button:hover { background:rgba(94,91,222,.18); color:#FFFFFF; }
+.sidebar-nav button.active { background:linear-gradient(105deg,rgba(105,54,225,.48),rgba(29,137,222,.22)); color:#FFFFFF; box-shadow:inset 0 0 0 1px rgba(144,133,255,.28),0 6px 22px rgba(70,49,180,.16); }
+.sidebar-bottom { color:#8FA2CB; }
+.topbar { background:rgba(5,10,29,.76); border-bottom:1px solid rgba(100,124,197,.18); }
+.topbar-context { color:#D7E2FF; }
+.topbar-divider { color:#6476A8; }
+.account-area { color:#B9C7E8; }
+.quiet-button { background:rgba(20,30,66,.72); border-color:rgba(124,143,204,.24); color:#C5D0EC; }
+.quiet-button:hover:not(:disabled) { background:rgba(90,79,192,.25); border-color:rgba(150,136,255,.42); color:#FFFFFF; }
+.settings-model-select .muted { color:#91A4CB; }
+.settings-project-row .button-row .quiet-button,.settings-project-row .danger-button { font-size:11px; }
+.settings-advanced summary:focus-visible { outline:2px solid #56D8FF; outline-offset:-3px; }
+@media (max-width:760px) {
+  .settings-tabs { top:4px; gap:3px; padding:5px; }
+  .settings-tabs a { flex:1 1 auto; font-size:11px; padding:9px 10px; text-align:center; }
+  .settings-advanced-summary { align-items:flex-start; flex-direction:column; padding:17px; }
+  .settings-advanced-content { padding:14px; }
+}
