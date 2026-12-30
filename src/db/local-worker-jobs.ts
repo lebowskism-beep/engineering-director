@@ -1414,6 +1414,7 @@ export async function cancelLocalWorkerJob(
     throw new Error("The worker job could not be cancelled.");
   }
 
+  await client.query("SELECT set_config('app.orchestration_actor_kind', 'user', true)");
   let taskChanged = false;
   if (
     task.status === "running" &&
