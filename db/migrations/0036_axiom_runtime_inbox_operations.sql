@@ -23,7 +23,8 @@ RETURNS TABLE (
   correlation_id uuid,
   payload_bytes bytea,
   payload_sha256 text,
-  expires_at timestamptz
+  expires_at timestamptz,
+  lease_expires_at timestamptz
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -36,6 +37,7 @@ DECLARE
   message_row record;
   token_value text;
   generation_value bigint;
+  lease_expiry_value timestamptz;
   inserted_nonce boolean := false;
 BEGIN
   IF p_runtime_id IS NULL
@@ -134,7 +136,8 @@ BEGIN
       ),
       completed_at = NULL
   WHERE delivery.delivery_id = message_row.delivery_id
-  RETURNING delivery.fencing_generation INTO generation_value;
+  RETURNING delivery.fencing_generation, delivery.lease_expires_at
+    INTO generation_value, lease_expiry_value;
 
   UPDATE axiom_private.messages AS message
   SET status = 'claimed', updated_at = clock_timestamp()
@@ -153,7 +156,8 @@ BEGIN
     message_row.correlation_id,
     message_row.payload_bytes,
     message_row.payload_sha256,
-    message_row.expires_at;
+    message_row.expires_at,
+    lease_expiry_value;
 END;
 $claim_next_for_axiom$;
 
