@@ -73,13 +73,15 @@ BEGIN
      OR has_table_privilege('ed_runtime', 'axiom_private.pairing_challenges', 'SELECT')
      OR has_table_privilege('ed_runtime', 'axiom_private.operator_audit_events', 'SELECT')
      OR NOT has_function_privilege('ed_runtime',
-       'axiom_private.register_runtime_with_pairing_challenge(uuid,text,text,text,text,text,bytea)', 'EXECUTE')
+       'axiom_private.register_runtime_with_pairing_challenge(uuid,uuid,uuid,text,text,text,text,text,bytea)', 'EXECUTE')
      OR has_function_privilege('ed_runtime',
        'app_private.verified_axiom_operator_subject(uuid,uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('ed_axiom_mailbox_owner',
+       'app_private.verified_axiom_operator_subject(uuid,uuid)', 'EXECUTE')
      OR has_function_privilege('ed_axiom_login',
-       'axiom_private.register_runtime_with_pairing_challenge(uuid,text,text,text,text,text,bytea)', 'EXECUTE')
+       'axiom_private.register_runtime_with_pairing_challenge(uuid,uuid,uuid,text,text,text,text,text,bytea)', 'EXECUTE')
      OR has_function_privilege('ed_nova_mailbox_login',
-       'axiom_private.register_runtime_with_pairing_challenge(uuid,text,text,text,text,text,bytea)', 'EXECUTE') THEN
+       'axiom_private.register_runtime_with_pairing_challenge(uuid,uuid,uuid,text,text,text,text,text,bytea)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Axiom operator registration function privileges exceed the narrow server-side boundary';
   END IF;
 END;
