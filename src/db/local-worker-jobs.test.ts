@@ -197,52 +197,74 @@ describe("local worker job claim", () => {
 
 describe("local worker job lease renewal", () => {
   const identity = {
-    workerId,
-    tenantId,
-    workspaceId,
-    jobId,
-    attemptId: "77000000-0000-4000-8000-000000000007",
+    workerId, tenantId, workspaceId, jobId,
+    attemptId: "99000000-0000-4000-8000-000000000009",
     fencingToken: "9",
   };
 
-  it("renews the matching active job and attempt under one fencing token", async () => {
+  it("renews job, task and attempt under one exact fencing tuple", async () => {
     const nextExpiry = 1_800_000_015_000;
     const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      ...parentContextRows(),
+      { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
       { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: taskId }], rowCount: 1 },
       { rows: [{ id: identity.attemptId }], rowCount: 1 },
     ]);
     await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
-      kind: "renewed",
-      leaseExpiresAt: nextExpiry,
+      kind: "renewed", leaseExpiresAt: nextExpiry,
     });
-    expect(query).toHaveBeenCalledTimes(4);
-    expect(query.mock.calls[1]?.[0]).toContain("attempt.fencing_token = $5::bigint");
-    expect(query.mock.calls[1]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
-    expect(query.mock.calls[2]?.[0]).toContain("UPDATE app.local_worker_jobs");
-    expect(query.mock.calls[3]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(query).toHaveBeenCalledTimes(13);
+    expect(query.mock.calls[0]?.[0]).toContain("SELECT orchestration_id");
+    expect(query.mock.calls[1]?.[0]).toContain("FROM app.agent_orchestrations");
+    expect(query.mock.calls[2]?.[0]).toContain("FROM app.workspaces");
+    expect(query.mock.calls[3]?.[0]).toContain("FROM app.agent_tasks AS task");
+    expect(query.mock.calls[5]?.[0]).toContain("FROM app.local_worker_execution_grants");
+    expect(query.mock.calls[6]?.[0]).toContain("FROM app.local_workers");
+    expect(query.mock.calls[7]?.[0]).toContain("taskLeaseMatches");
+    expect(query.mock.calls[8]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[9]?.[0]).toContain("lease_started_at");
+    expect(query.mock.calls[10]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[11]?.[0]).toContain("UPDATE app.agent_tasks");
+    expect(query.mock.calls[12]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
   });
 
   it("stops renewal at the immutable total-runtime ceiling", async () => {
     const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      ...parentContextRows(),
+      { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
       { rows: [{ currentLeaseExpiresAt: 1_800_000_060_000, nextLeaseExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
     ]);
     await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
-      kind: "runtime-limit",
-      leaseExpiresAt: 1_800_000_060_000,
+      kind: "runtime-limit", leaseExpiresAt: 1_800_000_060_000,
     });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(10);
   });
 
-  it("rejects a paused worker before inspecting or changing its lease", async () => {
-    const { client, query } = clientWith([{
-      rows: [{ status: "paused", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }],
-      rowCount: 1,
-    }]);
-    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({ kind: "stale" });
-    expect(query).toHaveBeenCalledOnce();
+  it("allows a paused worker to renew an already leased task but never claim new work", async () => {
+    const nextExpiry = 1_800_000_015_000;
+    const { client } = clientWith([
+      ...parentContextRows({ workerStatus: "paused" }),
+      { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: taskId }], rowCount: 1 },
+      { rows: [{ id: identity.attemptId }], rowCount: 1 },
+    ]);
+    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
+      kind: "renewed", leaseExpiresAt: nextExpiry,
+    });
+  });
+
+  it("rejects a revoked worker and a stale parent task lease", async () => {
+    const revoked = clientWith(parentContextRows({ workerStatus: "revoked" }));
+    await expect(renewLocalWorkerJobLease(revoked.client, identity)).resolves.toEqual({ kind: "stale" });
+    expect(revoked.query).toHaveBeenCalledTimes(8);
+
+    const staleTask = clientWith(parentContextRows({ task: { status: "cancelled" } }));
+    await expect(renewLocalWorkerJobLease(staleTask.client, identity)).resolves.toEqual({ kind: "stale" });
+    expect(staleTask.query).toHaveBeenCalledTimes(8);
   });
 
   it("rejects malformed fencing identity before database access", async () => {
@@ -252,18 +274,18 @@ describe("local worker job lease renewal", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("rolls back if the matching attempt cannot be renewed", async () => {
+  it("rolls back if the task or attempt cannot be renewed with the job", async () => {
     const { client } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      ...parentContextRows(),
+      { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
       { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: 1_800_000_015_000 }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [], rowCount: 0 },
     ]);
     await expect(renewLocalWorkerJobLease(client, identity))
-      .rejects.toThrow("matching worker attempt lease could not be renewed");
+      .rejects.toThrow("must renew together");
   });
 });
-
 
 describe("local worker job result submission", () => {
   const workerResult = {
