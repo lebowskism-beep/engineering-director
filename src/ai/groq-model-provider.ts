@@ -12,16 +12,16 @@ export interface GroqAgentModelEnvironment {
 export interface GroqAgentModelSelection {
   readonly model: ReturnType<ReturnType<typeof createOpenAICompatible>>;
   readonly modelContextWindowTokens: number;
-  readonly reasoningEffort: "low" | "medium" | "high";
+  readonly reasoningEffort: "none" | "low" | "medium" | "high";
 }
 
 export type GroqAgentTaskTier = "reasoning" | "workhorse" | "compact" | "small";
 
-function reasoningEffortFor(modelId: GroqAgentModelId, tier: GroqAgentTaskTier): "low" | "medium" | "high" {
+function reasoningEffortFor(modelId: GroqAgentModelId, tier: GroqAgentTaskTier): "none" | "low" | "medium" | "high" {
   if (tier === "reasoning") return "high";
   if (tier === "workhorse") return "medium";
-  // Qwen 3.8 accepts reasoning_effort=none, but GPT-OSS does not. Use low
-  // effort for compact tasks to keep a valid, bounded reasoning setting.
+  // Qwen 3.8 accepts reasoning_effort=none; GPT-OSS requires low/medium/high.
+  if (tier === "small" && modelId === "qwen/qwen3.8-27b") return "none";
   return "low";
 }
 
