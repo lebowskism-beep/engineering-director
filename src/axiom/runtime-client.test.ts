@@ -203,4 +203,14 @@ describe("AxiomRuntimeClient", () => {
     await expect(client.pollInbox(grantId)).rejects.toBeInstanceOf(AxiomRuntimeResponseTooLargeError);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects HTML proxy and login responses before JSON parsing", async () => {
+    const { client, fetch } = fixture();
+    fetch.mockImplementationOnce(async () => new Response("<html>sign in</html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    }));
+    await expect(client.pollInbox(grantId)).rejects.toThrow(/content type/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
