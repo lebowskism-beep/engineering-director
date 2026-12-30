@@ -54,25 +54,7 @@ GRANT ed_axiom_runtime TO ed_axiom_login;
 -- PostgreSQL grants the role creator ADMIN OPTION on newly created roles.
 -- Remove the migration identity's memberships so it cannot authenticate as,
 -- or inherit, any Axiom runtime/credential role after this migration.
-DO $creator_membership_cleanup$
-DECLARE creator_name text := current_user;
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members
-    WHERE roleid = 'ed_axiom_runtime'::regrole
-      AND member = (SELECT oid FROM pg_roles WHERE rolname = creator_name)
-  ) THEN
-    EXECUTE format('REVOKE ed_axiom_runtime FROM %I', creator_name);
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members
-    WHERE roleid = 'ed_axiom_login'::regrole
-      AND member = (SELECT oid FROM pg_roles WHERE rolname = creator_name)
-  ) THEN
-    EXECUTE format('REVOKE ed_axiom_login FROM %I', creator_name);
-  END IF;
-END;
-$creator_membership_cleanup$;
+
 
 GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 
@@ -113,8 +95,32 @@ CREATE TABLE axiom_private.pairing_challenges (
     length(approved_by_subject) BETWEEN 1 AND 255
     AND approved_by_subject !~ '[[:cntrl:]]'
   ),
-  key_id text NOT NULL CHECK (key_id ~ '^[A-Za-z0-9_-]{1,128}  runtime_id uuid NOT NULL REFERENCES axiom_private.runtime_registry(runtime_id) ON DELETE RESTRICT,
-  key_id text NOT NULL CHECK (key_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  key_id text NOT NULL CHECK (
+    length(key_id) BETWEEN 1 AND 128
+    AND key_id ~ '^[A-Za-z0-9_-]+$'
+  ),
+  challenge_bytes bytea NOT NULL CHECK (octet_length(challenge_bytes) = 32),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'consumed', 'expired', 'revoked')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
+  CHECK (
+    (status = 'consumed' AND consumed_at IS NOT NULL)
+    OR (status <> 'consumed' AND consumed_at IS NULL)
+  ),
+  UNIQUE (runtime_id, key_id, challenge_id)
+);
+CREATE INDEX pairing_challenges_pending_idx
+  ON axiom_private.pairing_challenges(runtime_id, expires_at)
+  WHERE status = 'pending';
+
+CREATE TABLE axiom_private.runtime_keys (
+  runtime_id uuid NOT NULL REFERENCES axiom_private.runtime_registry(runtime_id) ON DELETE RESTRICT,
+  key_id text NOT NULL CHECK (
+    length(key_id) BETWEEN 1 AND 128
+    AND key_id ~ '^[A-Za-z0-9_-]+$'
+  ),
   public_key_pem text NOT NULL CHECK (
     length(public_key_pem) BETWEEN 100 AND 512
     AND public_key_pem LIKE '-----BEGIN PUBLIC KEY-----%'
