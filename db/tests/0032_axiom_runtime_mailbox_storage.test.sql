@@ -6,6 +6,7 @@ DO $assert_axiom_roles$
 DECLARE login_oid oid;
 DECLARE runtime_oid oid;
 DECLARE owner_oid oid;
+DECLARE owner_member_count integer;
 BEGIN
   SELECT oid INTO login_oid FROM pg_roles WHERE rolname = 'ed_axiom_login';
   SELECT oid INTO runtime_oid FROM pg_roles WHERE rolname = 'ed_axiom_runtime';
@@ -66,6 +67,13 @@ BEGIN
       )
   ) THEN
     RAISE EXCEPTION 'Axiom mailbox owner inherited a privileged application role';
+  END IF;
+
+  SELECT count(*) INTO owner_member_count
+  FROM pg_auth_members
+  WHERE roleid = owner_oid;
+  IF owner_member_count <> 1 THEN
+    RAISE EXCEPTION 'Axiom owner role must have exactly one explicit migration membership';
   END IF;
 
   IF NOT EXISTS (
