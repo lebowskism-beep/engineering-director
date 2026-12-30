@@ -47,11 +47,13 @@ describe("Nova chat lane contract", () => {
   it("accepts a bounded free-only assignment", () => {
     expect(NovaChatAssignmentSchema.parse(assignment()).laneId).toBe("nova-chat");
   });
-  it("rejects paid billing, secret inclusion, unknown fields, and oversized context", () => {
+  it("rejects paid billing, secret inclusion, unknown fields, and invalid context byte budgets", () => {
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), billingPolicy: "paid" }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), contextPolicy: { ...assignment().contextPolicy, includeSecrets: true } }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), unexpected: true }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse(assignment({ contextPolicy: { ...assignment().contextPolicy, maxContextBytes: 1 } })).success).toBe(false);
+    expect(NovaChatAssignmentSchema.safeParse(assignment({ context: [], contextPolicy: { ...assignment().contextPolicy, maxContextBytes: 0 } })).success).toBe(false);
+    expect(NovaChatAssignmentSchema.safeParse(assignment({ context: [], contextPolicy: { ...assignment().contextPolicy, maxContextBytes: 2 } })).success).toBe(true);
   });
   it("rejects expired assignments immediately before dispatch", () => {
     const a = assignment();
