@@ -11,11 +11,11 @@ export default defineTool({
     path: z.string().min(1).max(500),
     ref: z.string().min(1).max(255).optional(),
   }),
-  execute({ repository, path, ref }, ctx) {
+  async execute({ repository, path, ref }, ctx) {
     try {
       const caller = requireWorkspaceCaller(ctx);
       const cacheScope = [caller.tenantId, caller.workspaceId, caller.userSubject, ctx.session.id].join(":");
-      return readRepositoryFile(repository, path, ref, { cacheScope });
+      return await readRepositoryFile(repository, path, ref, { cacheScope });
     } catch (error) {
       logSafeToolFailure("read_repository_file", classifyToolFailure("read_repository_file", error));
       throw error;
