@@ -7,7 +7,8 @@ import {
 const env = {
   NEON_AUTH_OAUTH_RESOURCE: "https://apprentice.example/api/mcp",
   NEON_AUTH_BASE_URL: "https://auth.example/neon/tenant",
-} as NodeJS.ProcessEnv;
+  NODE_ENV: "test",
+} satisfies NodeJS.ProcessEnv;
 
 describe("MCP protected-resource metadata", () => {
   it("publishes the exact MCP resource and its Neon authorization server", () => {
