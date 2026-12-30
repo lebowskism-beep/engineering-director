@@ -75,6 +75,9 @@ describe("per-step evidence-gated model routing", () => {
     ["Write a creative story with an original premise.", "creative"],
     ["Teach me how database indexes work.", "learning"],
     ["Create a roadmap with milestones and dependencies.", "planning"],
+    ["Tell me about the history of the printing press.", "conversation"],
+    ["What do you think about remote work?", "conversation"],
+    ["Build a small browser game.", "implement"],
   ] as const)("classifies general-purpose request %s as %s", (prompt, expected) => {
     expect(classifyTaskStep(prompt, "general-task-123").taskType).toBe(expected);
   });
