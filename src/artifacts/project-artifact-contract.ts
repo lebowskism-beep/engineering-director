@@ -58,7 +58,7 @@ export const ProjectArtifactManifestSchema = z.object({
   }).strict(),
   sourceCommit: SOURCE_REVISION.nullable(),
   sourceSnapshotSha256: SHA256.nullable(),
-  producingLane: z.enum(["apprentice", "nova-chat", "nova-coding", "specialist", "local-worker"]),
+  producingLane: z.enum(["apprentice", "nova-chat", "nova-coding", "specialist", "local-worker", "user-upload"]),
   validation: z.array(ArtifactValidationEvidenceSchema).max(100),
   acceptanceStatus: z.enum(["pending", "passed", "failed", "accepted_with_exception"]),
   acceptanceNote: z.string().min(1).max(2_000).nullable(),
