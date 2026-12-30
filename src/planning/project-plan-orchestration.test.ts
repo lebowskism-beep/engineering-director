@@ -69,6 +69,12 @@ describe("createProjectPlanOrchestrationInput", () => {
 
     expect(input.tasks.find((task) => task.objective.includes("Obtain independent review"))?.role)
       .toBe("independent-reviewer");
+    expect(input.tasks.find((task) => task.objective.includes("Implement"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Obtain independent review"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["text", "long-context"]));
     expect(input.tasks.every((task) =>
       task.modelPolicy.billingClass === "free-only" &&
       task.modelPolicy.privacyClass === "project-confidential",
