@@ -9,7 +9,6 @@ import {
   randomUUID,
 } from "node:crypto";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { localWorkerPublicKeyFingerprint } from "./local-worker-pairing.js";
 
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_PRIVATE_KEY_BYTES = 16 * 1024;
@@ -103,7 +102,7 @@ export async function createLocalWorkerKeyMaterial(input: {
     keyId,
     privateKeyPath,
     publicKeyPem,
-    publicKeyFingerprint: localWorkerPublicKeyFingerprint(publicKeyPem),
+    publicKeyFingerprint: createHash("sha256").update(publicKeyPem, "utf8").digest("hex"),
   };
 }
 
