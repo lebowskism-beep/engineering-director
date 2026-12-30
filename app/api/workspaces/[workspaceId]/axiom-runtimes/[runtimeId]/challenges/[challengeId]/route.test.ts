@@ -4,15 +4,15 @@ const { mockAuthenticate, mockWorkspaceTransaction, mockQuery } = vi.hoisted(() 
   mockAuthenticate: vi.fn(), mockWorkspaceTransaction: vi.fn(), mockQuery: vi.fn(),
 }));
 
-vi.mock("../../../../../../../../../src/axiom/operator-http.js", () => ({
+vi.mock("../../../../../../../../src/axiom/operator-http.js", () => ({
   authenticateAxiomOperator: mockAuthenticate,
   operatorDatabaseError: (_error: unknown, fallback: string) => Response.json({ error: fallback }, { status: 503 }),
   operatorPrivateJson: (body: unknown, init: ResponseInit = {}) => Response.json(body, init),
   operatorSameOriginOrNativeBearer: () => true,
   operatorTenantError: () => null,
 }));
-vi.mock("../../../../../../../../../src/db/workspace-transaction.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../../../../../../../src/db/workspace-transaction.js")>();
+vi.mock("../../../../../../../../src/db/workspace-transaction.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../../../../src/db/workspace-transaction.js")>();
   return { ...actual, withAuthenticatedWorkspaceTransaction: mockWorkspaceTransaction };
 });
 
