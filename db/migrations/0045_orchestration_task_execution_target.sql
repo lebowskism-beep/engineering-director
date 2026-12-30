@@ -22,6 +22,12 @@ CREATE INDEX agent_tasks_local_worker_ready_idx
   WHERE execution_target = 'local_worker'
     AND status IN ('queued', 'ready');
 
+-- A task/snapshot may have only one live local-worker job. A later
+-- explicitly retried task may create a new job after the previous one is terminal.
+CREATE UNIQUE INDEX local_worker_jobs_one_active_task_snapshot_idx
+  ON app.local_worker_jobs (tenant_id, workspace_id, task_id, snapshot_id, capability)
+  WHERE status IN ('queued', 'leased');
+
 -- Database-level defense: no caller may create a local-worker job for a
 -- provider-lane task, even if it bypasses the coordinator helper.
 CREATE OR REPLACE FUNCTION app.enforce_local_worker_job_execution_grant()
