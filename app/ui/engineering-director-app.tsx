@@ -563,7 +563,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
                       {(() => {
                         const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
                         return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
-                          ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                          ? <LocalWorkerManager tenantId={tenantId} workspaceId={workspaceId} />\n                          <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
                           : null;
                       })()}
                       <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
@@ -579,6 +579,103 @@ function WorkspaceDashboard({ email }: { email: string }) {
   );
 }
 
+
+
+type LocalWorkerView = {
+  workerId: string;
+  label: string;
+  keyId: string;
+  publicKeyFingerprint: string;
+  capabilities: string[];
+  status: "active" | "paused" | "revoked";
+  pairedAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+};
+
+function LocalWorkerManager({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [workers, setWorkers] = useState<LocalWorkerView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/workers`;
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ workers?: LocalWorkerView[] }>(endpoint, {}, tenantId);
+      if (!Array.isArray(result.workers)) throw new Error("The local-worker response was invalid.");
+      setWorkers(result.workers);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Paired workers could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [endpoint, tenantId]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function updateWorker(worker: LocalWorkerView, action: "pause" | "resume" | "revoke") {
+    if (action === "revoke" && !window.confirm(`Permanently revoke worker “${worker.label}”? This cannot be undone.`)) return;
+    setBusyId(worker.workerId);
+    setError("");
+    setMessage("");
+    try {
+      if (action === "revoke") {
+        await apiRequest(`${endpoint}/${encodeURIComponent(worker.workerId)}`, { method: "DELETE" }, tenantId);
+      } else {
+        await apiRequest(`${endpoint}/${encodeURIComponent(worker.workerId)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ status: action === "pause" ? "paused" : "active" }),
+        }, tenantId);
+      }
+      setMessage(action === "revoke" ? "Worker revoked. It can no longer authenticate." : action === "pause" ? "Worker paused. New jobs and lease renewals are blocked." : "Worker resumed.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The worker could not be updated.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="local-worker-manager" aria-labelledby="local-worker-manager-title">
+      <div className="section-title">
+        <div><p className="eyebrow">ZERO-COST LOCAL EXECUTION</p><h3 id="local-worker-manager-title">Paired local workers</h3></div>
+        <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
+      </div>
+      <p className="muted">Workers run on machines you control. Pairing and key setup use the local operator workflow; this panel only displays and controls workers already paired to this workspace. Pausing blocks new claims and renewals. Revocation is permanent.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="form-success" role="status">{message}</p>}
+      <div className="local-worker-list" aria-live="polite">
+        {loading ? <p className="muted activity-empty">Loading paired workers…</p> : workers.length === 0 ? (
+          <p className="muted activity-empty">No local workers are paired to this workspace.</p>
+        ) : workers.map((worker) => (
+          <article className="local-worker-row" key={worker.workerId}>
+            <div className="local-worker-copy">
+              <strong>{worker.label}</strong>
+              <span className={`local-worker-status local-worker-status-${worker.status}`}>{worker.status}</span>
+              <small>Key fingerprint · SHA-256 · {worker.publicKeyFingerprint.match(/.{1,4}/g)?.join(":") ?? worker.publicKeyFingerprint}</small>
+              <small>Capabilities · {worker.capabilities.join(" · ") || "none"}</small>
+              <small>Paired {activityTime(worker.pairedAt)} · Last seen {worker.lastSeenAt ? activityTime(worker.lastSeenAt) : "Never"}</small>
+            </div>
+            {worker.status !== "revoked" && (
+              <div className="local-worker-actions">
+                <button className="quiet-button" type="button" disabled={busyId === worker.workerId} onClick={() => void updateWorker(worker, worker.status === "active" ? "pause" : "resume")}>
+                  {busyId === worker.workerId ? "Updating…" : worker.status === "active" ? "Pause" : "Resume"}
+                </button>
+                <button className="danger-button" type="button" disabled={busyId === worker.workerId} onClick={() => void updateWorker(worker, "revoke")}>Revoke</button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control" | "nova.chat";
 type ExternalAgentGrantView = {
