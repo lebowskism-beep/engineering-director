@@ -372,6 +372,7 @@ export async function POST(
       },
       pairingChallenge: {
         challengeId: result.challengeId,
+        runtimeId: result.runtimeId,
         status: result.challengeStatus,
         tenantId: result.tenantId,
         workspaceId: result.workspaceId,
