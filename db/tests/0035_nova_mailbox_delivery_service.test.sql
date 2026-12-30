@@ -2,6 +2,23 @@
 -- Run after migrations 0032 through 0035 on a disposable database.
 BEGIN;
 
+DO $assert_nova_role_isolation$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_runtime' AND NOT rolcanlogin AND NOT rolinherit)
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_login' AND rolcanlogin AND rolinherit)
+     OR EXISTS (
+       SELECT 1 FROM pg_auth_members m
+       JOIN pg_roles member_role ON member_role.oid = m.member
+       JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+       WHERE member_role.rolname = 'ed_nova_mailbox_runtime'
+          OR (granted_role.rolname = 'ed_nova_mailbox_runtime' AND member_role.rolname <> 'ed_nova_mailbox_login')
+          OR (member_role.rolname = 'ed_nova_mailbox_login' AND granted_role.rolname <> 'ed_nova_mailbox_runtime')
+     ) THEN
+    RAISE EXCEPTION 'Nova mailbox roles have unexpected inheritance or memberships';
+  END IF;
+END;
+$assert_nova_role_isolation$;
+
 SET ROLE ed_axiom_mailbox_owner;
 DO $seed_nova_mailbox$
 DECLARE
