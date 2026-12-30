@@ -104,6 +104,16 @@ describe("createProjectPlan", () => {
     expect(plan.phases).toHaveLength(3);
   });
 
+  it("does not mistake game theory projects for video game production", () => {
+    const plan = createProjectPlan({
+      projectName: "Game Theory Dashboard",
+      objective: "Build an analytics dashboard for game theory research",
+      repository: "acme/game-theory",
+      constraints: [],
+    });
+    expect(plan.phases).toHaveLength(3);
+  });
+
   it("rejects a non-GitHub repository URL", () => {
     expect(() => createProjectPlan({
       projectName: "Example",
