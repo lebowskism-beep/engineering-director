@@ -69,7 +69,7 @@ BEGIN
     'e3000000-0000-4000-8000-000000000003',
     'release-package',1,'duplicate.zip','application/zip',128,
     repeat('b',64),
-    'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e3000000-0000-4000-8000-000000000003/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000005/v1/'||repeat('b',64)||'.artifact',
+    'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e2000000-0000-4000-8000-000000000002/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000005/v1/'||repeat('b',64)||'.artifact',
     'apprentice','artifact-registry-owner'
    );
    RAISE EXCEPTION 'Duplicate artifact version unexpectedly succeeded';
