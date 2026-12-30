@@ -9,12 +9,10 @@ import {
   AxiomSelfAssessmentRequestSchema,
   AxiomSelfAssessmentResponseSchema,
   type AxiomSelfAssessmentRequest,
-  type AxiomSelfAssessmentResponse,
 } from "./runtime-protocol.js";
 
 const UUID = z.string().uuid();
 const LEASE_TOKEN = z.string().length(72).regex(/^[0-9a-f-]{72}$/i);
-const SHA256 = z.string().regex(/^[0-9a-f]{64}$/);
 
 const SendResultSchema = z.object({
   accepted: z.literal(true),
@@ -23,6 +21,8 @@ const SendResultSchema = z.object({
   replayed: z.boolean(),
 }).strict();
 
+const timestampText = z.string().refine((value) => Number.isFinite(Date.parse(value)), "Expected a valid timestamp.");
+
 const DeliverySchema = z.object({
   deliveryId: UUID,
   messageId: UUID,
@@ -30,8 +30,8 @@ const DeliverySchema = z.object({
   correlationId: UUID,
   leaseToken: LEASE_TOKEN,
   fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  messageExpiresAt: z.string().datetime(),
-  leaseExpiresAt: z.string().datetime(),
+  messageExpiresAt: timestampText,
+  leaseExpiresAt: timestampText,
   response: AxiomSelfAssessmentResponseSchema,
 }).strict();
 
@@ -42,7 +42,7 @@ const PollResultSchema = z.object({
 
 const RenewResultSchema = z.object({
   renewed: z.literal(true),
-  leaseExpiresAt: z.string().datetime(),
+  leaseExpiresAt: timestampText,
 }).strict();
 
 const AckResultSchema = z.object({
