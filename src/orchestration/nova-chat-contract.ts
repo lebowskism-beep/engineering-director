@@ -41,8 +41,8 @@ export const NovaChatAssignmentSchema = z.object({
   if (Buffer.byteLength(JSON.stringify(assignment.context), "utf8") > assignment.contextPolicy.maxContextBytes) {
     context.addIssue({ code: "custom", path: ["context"], message: "Chat context exceeds its declared byte budget." });
   }
-  if (assignment.projectId === null && assignment.workspaceId !== null) {
-    context.addIssue({ code: "custom", path: ["workspaceId"], message: "A workspace cannot be attached without a project." });
+  if (assignment.projectId !== null && assignment.workspaceId === null) {
+    context.addIssue({ code: "custom", path: ["workspaceId"], message: "A project cannot be attached without a workspace." });
   }
 });
 
