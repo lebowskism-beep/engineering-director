@@ -34,6 +34,9 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const identity = await authenticateNeonUser(request);
     if (!identity) return Response.json({ error: "Sign in to use Nova handoff." }, { status: 401 });
+    if (identity.oauthClientId !== undefined) {
+      return Response.json({ error: "Only a first-party signed-in user can queue a Nova handoff." }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+    }
     const tenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
     const workspaceId = request.headers.get(WORKSPACE_HEADER)?.trim() ?? "";
     if (!UUID.test(tenantId) || !UUID.test(workspaceId)) {
