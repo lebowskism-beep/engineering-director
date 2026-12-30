@@ -99,6 +99,19 @@ RESET ROLE;
 COMMIT;
 SQL
 
+  context_key_probe="$(PGOPTIONS='-c role=ed_context_verifier' psql "$database_url" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*)::text || '|' ||
+       COALESCE(max(octet_length(signing_key))::text, '0') || '|' ||
+       COALESCE(max(encode(app_private.hmac(convert_to('axiom-probe', 'UTF8'), signing_key, 'sha256'), 'hex')), 'NULL')
+FROM app_keys.context_signing_keys
+WHERE key_id = 'ci-axiom-independent-login';
+SQL
+)"
+  if [[ ! "$context_key_probe" =~ ^1\|32\|[0-9a-f]{64}$ ]]; then
+    echo "Axiom independent-login context signing key probe failed: ${context_key_probe:-empty}" >&2
+    return 1
+  fi
+
   context_material="$(PGOPTIONS='-c role=ed_context_verifier' psql "$database_url" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
 WITH signing AS (
   SELECT signing_key
