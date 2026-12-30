@@ -92,6 +92,123 @@ Numerical tolerances must be defined per benchmark and domain, justified, and ve
 
 A failed or missing validation gate means the backend remains experimental or unavailable for that fidelity profile. Axiom must show the limitation and must not promote the result as validated.
 
+## High-fidelity domain simulation requirements
+
+The user's target is exceptionally high physical fidelity across environmental and mobility domains. A single general-purpose game-physics engine cannot satisfy this requirement. The Holodeck must orchestrate specialist numerical models, each with a defined domain of validity, authoritative inputs, measurable outputs, and validation suite.
+
+### Weather, atmosphere, and coupled environmental systems
+
+Weather must be modeled as a spatiotemporal numerical prediction problem, not as animated clouds, random rain particles, or a wind shader.
+
+Evaluate and benchmark:
+- **WRF (Weather Research and Forecasting):** regional atmospheric research and numerical weather prediction, including nested domains, configurable physical parameterizations, and data assimilation workflows.
+- **NOAA UFS Weather Model:** a coupled Earth-system modeling framework and atmospheric model used in NOAA's operational numerical weather prediction ecosystem. Assess supported public releases, build requirements, input data, and compute feasibility.
+- **WRF-Hydro and compatible hydrologic components:** watershed, soil moisture, streamflow, snowpack, groundwater, and inundation coupling where the use case requires it.
+- **Ocean and wave models:** evaluate specialist ocean circulation and spectral wave models when marine weather, storm surge, coastal processes, or vessel operations require them.
+
+Required physics include atmospheric dynamics, thermodynamics, moisture, cloud microphysics, radiation, turbulence and boundary-layer processes, surface exchange, precipitation, wind fields, and terrain/weather interactions at the selected scale. Model selection must consider grid spacing, time step, domain size, initial and boundary conditions, observation assimilation, forecast horizon, ensemble uncertainty, and verification against observations.
+
+Do not describe a local high-resolution run as an accurate forecast merely because it uses a small grid. Resolution does not compensate for poor initialization, missing observations, unsuitable parameterizations, or inadequate validation. Weather is chaotic; expose forecast spread and uncertainty, and distinguish historical hindcasts, idealized experiments, nowcasts, and forecasts.
+
+### Terrain, soil, ground, and geotechnical behavior
+
+The ground model must distinguish visual terrain from physical subsurface and surface behavior. Required capabilities include:
+- Terrain elevation, slope, roughness, land cover, drainage, and erosion inputs with source, resolution, date, and vertical datum.
+- Soil and rock layers, density, porosity, moisture, saturation, permeability, cohesion, friction angle, compaction, and temperature where supported by sourced data.
+- Contact mechanics, deformable terrain, sinkage, rutting, traction, granular flow, landslides, settlement, slope stability, and soil-water interaction as separate model capabilities.
+- Groundwater, infiltration, runoff, river routing, floodplain inundation, snow and ice processes where relevant.
+- Distinct collision meshes, render meshes, terrain grids, and geotechnical meshes with traceable transformations.
+
+Use dedicated geotechnical, hydrology, granular, and multiphysics solvers selected for the requested question. Project Chrono modules may be evaluated for vehicle-terrain interaction and granular/contact use cases, but they do not automatically replace geotechnical finite-element or hydrologic models. Any constitutive soil model must state calibration data, parameter ranges, drainage assumptions, strain-rate assumptions, and scale limitations.
+
+### Road vehicles and driving dynamics
+
+A driving model must cover more than rigid-body collisions. Evaluate specialist vehicle dynamics such as Project Chrono Vehicle and other credible validated options for:
+- Tire force and slip behavior, tire relaxation and combined slip where supported.
+- Suspension kinematics/compliance, springs, dampers, anti-roll systems, steering, chassis, mass distribution, and inertia.
+- Powertrain, transmission, differential, brakes, thermal limits, and energy consumption.
+- Road profile, banking, grade, friction variation, wet/icy/gravel surfaces, and tire-road contact.
+- Driver controls, stability systems, ABS/traction control, sensor models, and control-loop latency.
+- Vehicle-to-vehicle and vehicle-to-environment interactions.
+
+Validate against published reference maneuvers and measured datasets where licensing permits: steady-state cornering, step steer, sine-with-dwell, braking, acceleration, lane change, ride response, and tire characterization. Compare measurable outputs such as yaw rate, lateral acceleration, path error, wheel loads, slip angle, stopping distance, and energy use. State whether tires, road, driver, and control systems are empirical, reduced-order, or high-fidelity models.
+
+### Flight and aircraft dynamics
+
+Flight simulation requires a dedicated six-degree-of-freedom vehicle model and validated aerodynamic/control data. Evaluate JSBSim as an open flight dynamics model and compare its model interfaces and data assumptions with other specialist tools before admission.
+
+Required capabilities:
+- Six-degree-of-freedom rigid-body equations, mass properties, inertia, gravity model, and reference frames.
+- Aerodynamic coefficient tables or validated aerodynamic models across angle of attack, sideslip, Mach, Reynolds number, control deflection, and configuration where data exists.
+- Propulsion, engine response, fuel/mass depletion, atmosphere, wind, turbulence, icing and density-altitude effects as supported.
+- Flight controls, actuators, sensors, navigation, autopilot, control laws, latency and failure injection for simulation.
+- Ground handling, landing gear, runway conditions, crosswind, takeoff and landing behavior.
+- Aircraft-specific validation datasets and clearly documented gaps.
+
+Do not invent aerodynamic coefficients or imply aircraft-specific accuracy without traceable data. Generic aircraft templates are educational or exploratory until calibrated and independently checked. CFD-derived aerodynamic data must include mesh, turbulence model, boundary conditions, convergence, and comparison to experiment or trusted reference data.
+
+### Marine and watercraft dynamics
+
+Marine simulation should combine appropriate hydrodynamics and vessel dynamics rather than applying generic buoyancy alone. Evaluate specialist capabilities for:
+- Hydrostatics, displacement, center of buoyancy, stability and righting moments.
+- Six-degree-of-freedom vessel motion, added mass, damping, restoring forces and maneuvering.
+- Waves, spectra, currents, wind, shallow-water effects and wave-structure interaction.
+- Propeller, rudder, propulsion, cavitation approximations and resistance models as supported.
+- Flooding, sloshing, mooring, station keeping and offshore structures where validated solvers exist.
+
+Validate against model tests, published hull benchmarks, sea-keeping and maneuvering data. Identify scale effects and the limits of simplified wave and fluid coupling.
+
+### Civil, structural, and infrastructure simulation
+
+Provide distinct solver workflows for structural finite-element analysis, geotechnical engineering, hydrology/hydraulics, coastal processes, traffic and construction sequencing. Bridges, buildings, dams, roads, tunnels, retaining walls, foundations, drainage and utilities require domain-appropriate models, load cases, materials, boundary conditions, mesh quality checks, and code-specific review where applicable.
+
+BIM/CAD visualization does not establish engineering suitability. Preserve units, coordinate systems, element identities, material provenance, load combinations, solver settings, mesh convergence, residuals, and review status. Safety-critical or regulated design conclusions require qualified professional review and must not be represented as certified by Axiom.
+
+### Coupled simulation and shared environment state
+
+The simulation coordinator must support explicit, versioned coupling contracts where two or more solvers exchange state. Examples include:
+- Weather and terrain affecting vehicle traction, aircraft wind/turbulence, vessel wind/wave loading, and wildfire spread.
+- Rainfall, soil saturation, terrain, drainage networks, rivers and flood inundation.
+- Wind, waves, currents and vessel six-degree-of-freedom motion.
+- Aerodynamic loads, structural deformation, thermal state and control response where the coupling method is validated.
+
+Each coupling contract must define exchanged variables, units, coordinate frames, temporal synchronization, interpolation, conservation expectations, stability limits, and error propagation. A loose visual synchronization between simulations is not a physically coupled model.
+
+### Domain validation matrix
+
+For each supported domain, maintain a version-controlled validation matrix containing:
+1. Claimed operating envelope and explicit exclusions.
+2. Solver name, version, build, license and dependency provenance.
+3. Governing equations, numerical method, constitutive/parameterization choices, and assumptions.
+4. Input-data lineage, calibration sources, coordinate systems, units, and quality.
+5. Analytic cases, canonical benchmarks, experimental or observational comparisons.
+6. Mesh/grid and timestep convergence or sensitivity evidence.
+7. Quantified error metrics, uncertainty bounds, and acceptance tolerances justified for that domain.
+8. Repeatability, resource use, performance, and hardware profile.
+9. Independent review and unresolved discrepancies.
+10. Exact input/output digests and reproducible run manifest.
+
+Validation must be task-specific. Passing a free-fall test does not validate a flight model; passing a vehicle handling benchmark does not validate tire behavior on deformable soil; matching a weather visualization does not validate a forecast. Keep experimental, exploratory, high-fidelity, and validated status labels separate.
+
+### Axiom-assisted engineering workflow
+
+Axiom should be used as an engineering collaborator to accelerate Holodeck development as soon as its actual available runtime and permissions support each task. The development workflow should:
+- Ask Axiom to inspect the current repository and architecture before proposing work.
+- Decompose the physics program into bounded, dependency-aware tasks with explicit acceptance tests.
+- Delegate independent research, adapter scaffolding, schema design, test fixtures, documentation, benchmark harnesses, and code review to available specialist agents or workers.
+- Give each task a branch/worktree, narrow file scope, declared tools, resource ceiling, and no production credentials.
+- Require generated code to pass static checks, unit/integration tests, domain benchmark tests, security and license checks, and review by a separate agent or maintainer.
+- Record agent identity, model/tool versions, prompt/task digest, source citations, changed files, commit, test logs, benchmark results, and reviewer disposition.
+- Let Axiom critique and repair its own implementation within the existing bounded self-repair authorization when a defect is reported.
+- Never treat an agent's own assertion as independent validation. Solver results need external reference cases or independently computed checks.
+- Never give agents authority to purchase compute, invoke paid inference, expose secrets, deploy production, merge protected branches, or perform destructive/irreversible work without separate explicit approval.
+
+Until the Axiom worker-to-orchestration bridge and general-purpose coding worker are proven end-to-end, use only the bounded tasks the current runtime demonstrably supports. Do not claim self-directed engineering execution based solely on task plans or queued jobs.
+
+### Resource and accuracy trade-offs
+
+High-fidelity weather, CFD, finite-element, geotechnical, and coupled multiphysics workloads can exceed a consumer laptop's memory, VRAM, storage, and compute capacity. The platform must estimate resource requirements before execution, offer a local feasibility report, and queue or decline infeasible work. It may use a lower-fidelity model only when the user accepts that profile and the output is clearly labeled. It must never silently substitute a cheaper approximation for a requested validated simulation.
+
 ## Holodeck interaction model
 
 The user can ask Axiom to build or change a world in natural language, then inspect and manipulate it directly. Every editable object has a visual representation and, where applicable, a separate physical representation. The user can inspect mass, dimensions, material, collision shape, constraints, forces, velocity, acceleration, and simulation diagnostics.
