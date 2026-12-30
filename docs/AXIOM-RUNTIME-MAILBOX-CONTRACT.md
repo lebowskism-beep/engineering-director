@@ -206,3 +206,18 @@ Assertion wire format and canonical MAC input:
 The verifier must not trust a caller-supplied timestamp or assertion expiry without comparing it against database time. The API signature is evidence of a previously authenticated HTTP request, not permission to bypass current runtime/grant state. Revocation must block the next operation even if the assertion MAC and timestamp remain valid.
 
 Before migration implementation, add a PostgreSQL proof for canonical-byte agreement between the TypeScript signer and SQL verifier, tampered-field rejection, key rotation, expiry, live revocation, and concurrent assertion replay. If constant-time comparison cannot be provided and reviewed in the chosen SQL/extension environment, use a reviewed verifier implementation rather than silently weakening the requirement.
+
+
+## 14. MAC comparison: implementation claim and threat-model gate
+
+Do not claim that PostgreSQL bytea equality, PL/pgSQL, or a fixed-length loop is formally constant-time unless the exact implementation has been reviewed and measured under the deployed PostgreSQL/runtime/compiler combination.
+
+A fixed 32-iteration XOR/OR accumulator can avoid an obvious early-exit-on-first-difference implementation, but that alone is not a cryptographic constant-time proof. PostgreSQL execution, byte access, memory allocation, branch behavior, query planning, and system scheduling can introduce timing variation. The verifier must not label such a comparator "constant-time" without evidence.
+
+Migration 0032 has two acceptable paths:
+1. Use a reviewed constant-time comparison primitive available in the supported PostgreSQL build, with documented provenance and tests; or
+2. Explicitly document that SQL-side comparison is fixed-work but not formally constant-time, constrain the threat model and network observability, keep the Axiom DB login isolated behind the trusted API, rate-limit failures, avoid returning detailed verification errors, and obtain explicit security acceptance of the residual timing risk before enabling the mailbox.
+
+The second path is not equivalent to the first. If the threat model requires resistance to a database-side timing oracle and no reviewed primitive is available, fail closed and do not activate Axiom mailbox operations. Do not quietly downgrade the requirement.
+
+Test that invalid MACs of different mismatch positions all execute the same fixed iteration count, but treat that as a regression check, not proof of constant-time behavior. Keep assertion secrets inaccessible to the Axiom login and never expose raw verifier timings or differentiated failure causes to the runtime.
