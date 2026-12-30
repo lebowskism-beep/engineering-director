@@ -336,7 +336,7 @@ BEGIN
   BEGIN
     UPDATE axiom_private.operator_audit_events
     SET details = '{}'::jsonb
-    WHERE runtime_id = (SELECT runtime_id FROM registration_result);
+    WHERE actor_subject = 'axiom-registration-owner';
   EXCEPTION WHEN object_not_in_prerequisite_state THEN
     rejected := true;
   END;
