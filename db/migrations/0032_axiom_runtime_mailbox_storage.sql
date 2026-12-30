@@ -219,10 +219,7 @@ CREATE TABLE axiom_private.deliveries (
 
 CREATE TABLE axiom_private.request_nonces (
   runtime_id uuid NOT NULL,
-  key_id text NOT NULL CHECK (
-    length(key_id) BETWEEN 1 AND 128
-    AND key_id ~ '^[A-Za-z0-9_-]+$'
-  ),
+  key_id text NOT NULL CHECK (length(key_id) BETWEEN 1 AND 128),
   request_id uuid NOT NULL,
   nonce text NOT NULL CHECK (nonce ~ '^[A-Za-z0-9_-]{22,128}$'),
   route text NOT NULL CHECK (
