@@ -116,17 +116,35 @@ The PR #53 base adds `db/provision/axiom-mailbox-context-grants.sql`, a privileg
 
 The registration function passes its requested tenant/workspace IDs to this helper. Those values are not trusted merely because they are parameters: the helper requires exact equality with the server-signed database context and rejects wrong-scope requests.
 
-## Implemented registration slice (migration 0041)
+## Implemented operator API slice (migrations 0040–0041)
 
-Migration `0041_axiom_runtime_registration.sql` adds a SECURITY DEFINER operation owned by `ed_axiom_mailbox_owner` and callable by `ed_runtime` only:
-- `axiom_private.register_runtime_with_pairing_challenge(...)` requires the provisioned signed-context helper to verify the supplied tenant/workspace IDs and return the verified actor.
-- The function creates a pending runtime and a five-minute, single-use challenge bound to the verified actor, tenant, workspace, key ID and 32-byte challenge.
-- A scoped idempotency key serializes concurrent registration attempts. Replays return the original runtime/challenge; reusing the key with changed immutable registration fields returns a conflict.
-- Operator audit records capture runtime registration and challenge creation. The audit table is FORCE-RLS protected and append-only.
-- `ed_runtime` receives only schema USAGE and EXECUTE on the registration function. It has no direct Axiom table access. Axiom and Nova machine logins cannot execute the operator function.
+Migration `0040_axiom_operator_control_plane.sql` from the PR #53 base adds SECURITY DEFINER functions for:
+- Creating a pending runtime, public key and workspace-bound pairing challenge.
+- Retrieving the exact pending challenge under row locks.
+- Completing proof-of-possession pairing and activating the runtime/key.
+- Creating and revoking exact workspace grants.
+- Listing runtimes with their latest key and workspace-grant status.
 
-A human route now exists at `POST /api/workspaces/{workspaceId}/axiom-runtimes`. It requires Neon Managed Auth, rejects OAuth clients, requires same-origin for cookie-authenticated requests, validates a bounded strict body, resolves the signed workspace context, and checks owner/admin before calling the SQL function. It returns the public challenge only; no private key or database credential is involved. Idempotent retries return the persisted runtime and challenge status rather than assuming they remain pending.
+Migration `0041_axiom_runtime_registration.sql` adds:
+- `axiom_private.operator_create_pairing_challenge_idempotent(...)`, a narrow server-side wrapper around the base challenge-creation function.
+- A scoped idempotency table and advisory lock. Concurrent challenge creation for the same operator/workspace is serialized; replay returns the original challenge, and changed immutable request fields conflict.
+- An append-only trigger for operator audit events.
+- Revocation of direct `ed_runtime` execution on the lower-level non-idempotent challenge-creation function. The application role can call only the idempotent wrapper.
 
-SQL and route tests cover owner/admin authorization, member denial, cross-scope/forged/expired context, role privilege separation, idempotency replay/conflict, audit immutability, OAuth denial, CSRF/origin checks, schema validation and persisted lifecycle status.
+Human routes now include:
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes`: accepts a public Ed25519 SPKI key and bounded runtime metadata, validates/canonicalizes the key, computes its fingerprint, creates the pending runtime/key/challenge, and returns the public challenge.
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/pair`: retrieves the authoritative challenge under locks, verifies Ed25519 proof-of-possession against the stored public key and exact challenge scope, then consumes the challenge and activates the runtime in the same workspace transaction.
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants`: separately approves only `message.send` and/or `message.receive` for a bounded expiry.
+- `DELETE /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants/{grantId}`: revokes the exact grant and delegates lease/message fencing to the database function.
 
-Pairing proof submission/consumption, explicit grant approval/revocation, key rotation, runtime pause/revoke, read-only status, and actual independent-login proof for the `ed_runtime_login` operator surface remain outstanding. The operator control plane is not yet complete or operational.
+All these routes require Neon Managed Auth, reject OAuth clients, require same-origin for cookie-authenticated mutations, use the signed workspace transaction, and check owner/admin before calling the database. The database functions independently verify the signed scope and live owner/admin membership. No private key or database credential is returned.
+
+The SQL proofs cover role/function privilege separation, direct-table denial, owner/admin registration, member and wrong-scope/forged/expired-context denial, idempotency replay/conflict, audit immutability and pending challenge state. Route-level tests currently cover runtime registration and its Ed25519 key validation; pairing and grant route tests and an actual independent `ed_runtime_login` connection proof remain outstanding.
+
+Still not implemented:
+- Key rotation/retirement and runtime pause/revoke controls.
+- A status endpoint that includes pending/ungranted runtimes and operator audit history.
+- Real host key generation/pairing, a live Axiom process, and a restart-tested Axiom → Nova → Axiom round trip.
+- An independent PostgreSQL login proof that `ed_runtime_login` can call only the named operator functions and cannot access Axiom tables.
+
+The operator control plane is not complete or accepted until those items and the end-to-end round trip pass.
