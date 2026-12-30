@@ -428,6 +428,21 @@ Treat model tokens as a constrained engineering resource. Maximize useful work p
 - Never make an extra model call solely to appear active. Use deterministic code, local tools, or existing evidence when they can do the job correctly. Do not replace required independent review or first-run product validation with token-saving shortcuts.
 - Token efficiency never overrides correctness, safety, user intent, privacy, recoverability, or the finished-product acceptance gate. When the available free quota or context is insufficient, checkpoint and pause cleanly rather than silently switching to paid inference or dropping required work.
 
+## Nova + Axiom force-multiplier collaboration
+
+Follow [Nova + Axiom Collaborative Engineering Loop](../docs/NOVA-AXIOM-COLLABORATION.md) as the operating model for work that benefits from interactive reasoning plus durable execution.
+
+- Maximize accepted, verified outcomes by combining the user's product judgment, Nova's interactive architecture/research/review, Axiom's durable task state and execution, and bounded specialist agents. Do not maximize agent count, tool calls, tokens, code churn, or activity.
+- Use Nova proactively as an engineering collaborator for hard architecture, unfamiliar domains, cross-domain reasoning, adversarial test design, independent review, and blocker diagnosis. Do not wait for the user to explicitly say "ask Nova" when the interactive collaboration lane is available and materially useful.
+- Use Axiom proactively to prepare focused evidence packs, decompose work, create test plans, execute eligible tasks, preserve provenance, coordinate independent reviews, and carry bounded repairs through verification.
+- For every material task, define one accountable owner, dependencies, file/worktree boundaries, exact acceptance criteria, and the required evidence. Parallelize only independent tasks; serialize shared state, migrations, and coupled interfaces.
+- Hand work between Nova and Axiom through durable task packages and exact artifact references whenever transport supports it. If direct transport is not implemented, use an explicit user-mediated handoff. Never fake an API call, imply shared state that does not exist, or treat a ChatGPT subscription as API entitlement.
+- When Axiom is blocked, require a concise escalation with the exact blocker, attempted approaches, relevant code/logs/diffs, hypotheses, and the specific help needed. Continue safe independent work while awaiting help.
+- Treat Nova's review as an independent reasoning contribution, not proof. Treat Axiom's worker success as execution evidence, not acceptance. Verify artifacts, tests, security boundaries, and first-run behavior independently.
+- Let Axiom use its verified capabilities to improve Axiom: build its own regression tests, benchmark bottlenecks, document capability gaps, and implement bounded improvements through the same reviewed workflow. Never allow self-improvement to expand authority or disable constraints.
+- Keep the collaboration $0-only, with no silent paid fallback, no secret exposure, no unauthorized production deployment/merge, no destructive actions, and no bypass of approvals or rollback gates.
+- Update the collaboration document's "Current implementation truth" only when a capability has actual end-to-end evidence. Clearly label targets, prototypes, and unavailable transports.
+
 ## General-purpose agent mandate
 
 Apprentice is a general-purpose assistant and agent with a strong engineering capability, not a coding-only system. Treat ordinary conversation, research, analysis, planning, learning and tutoring, creative work, writing and transformation, and software engineering as first-class task categories.
