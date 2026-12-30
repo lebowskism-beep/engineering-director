@@ -29,21 +29,34 @@
   <symbol id="planet" viewBox="0 0 100 100"><circle cx="50" cy="50" r="28" fill="url(#planet)" stroke="#45DDFB" stroke-width="2"/><ellipse cx="50" cy="50" rx="48" ry="15" fill="none" stroke="url(#violet)" stroke-width="5" transform="rotate(-22 50 50)"/></symbol>
   <symbol id="ribbon" viewBox="0 0 100 100"><path d="M5 70C26 10 51 91 70 35S92 18 96 10" fill="none" stroke="url(#aqua)" stroke-width="11" stroke-linecap="round"/><path d="M4 85C28 26 51 100 73 51s22-19 24-25" fill="none" stroke="url(#ember)" stroke-width="5" stroke-linecap="round"/></symbol>
   <symbol id="hero" viewBox="0 0 1400 430">
-    <g class="aurora-ribbons" fill="none" stroke-linecap="round">
-      <path class="aurora aurora-one" d="M450 190C640 15 820 30 980 120S1240 220 1420 85" stroke="url(#aqua)" stroke-width="44" opacity=".14"/>
-      <path class="aurora aurora-two" d="M520 240C700 75 850 75 1030 160S1240 235 1440 130" stroke="url(#violet)" stroke-width="34" opacity=".13"/>
-      <path class="aurora aurora-three" d="M650 165C810 55 920 70 1080 115S1270 170 1400 95" stroke="url(#ember)" stroke-width="18" opacity=".1"/>
+    <defs>
+      <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#34446F" stop-opacity=".52"/><stop offset="1" stop-color="#172447" stop-opacity=".9"/></linearGradient>
+      <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#25375F" stop-opacity=".78"/><stop offset="1" stop-color="#101B3B"/></linearGradient>
+      <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#172747"/><stop offset="1" stop-color="#080E27"/></linearGradient>
+      <radialGradient id="planetSoft" cx="34%" cy="27%" r="75%"><stop stop-color="#8BC9D7" stop-opacity=".5"/><stop offset=".35" stop-color="#536FA9" stop-opacity=".38"/><stop offset=".78" stop-color="#302C68" stop-opacity=".32"/><stop offset="1" stop-color="#141A3D" stop-opacity=".08"/></radialGradient>
+      <linearGradient id="atmosphere" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#73D8DC" stop-opacity=".28"/><stop offset=".48" stop-color="#8B83E8" stop-opacity=".24"/><stop offset="1" stop-color="#E99BB8" stop-opacity=".14"/></linearGradient>
+      <filter id="softBlur" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="15"/></filter>
+      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    </defs>
+    <g class="aurora-ribbons" fill="none" stroke-linecap="round" filter="url(#softBlur)">
+      <path class="aurora aurora-one" d="M390 175C590 25 760 28 950 105S1230 195 1450 72" stroke="url(#aqua)" stroke-width="75" opacity=".17"/>
+      <path class="aurora aurora-two" d="M500 220C680 90 850 75 1030 140S1270 220 1460 120" stroke="url(#violet)" stroke-width="62" opacity=".14"/>
+      <path class="aurora aurora-three" d="M620 145C820 45 950 68 1110 100S1300 150 1450 88" stroke="url(#ember)" stroke-width="46" opacity=".09"/>
     </g>
-    <g class="hero-stars" fill="#DDFBFF">
-      <circle cx="760" cy="55" r="2"/><circle cx="930" cy="190" r="1.5"/><circle cx="1165" cy="38" r="2"/><circle cx="1310" cy="210" r="1.5"/>
+    <g class="hero-stars" fill="#DDFBFF" opacity=".65">
+      <circle cx="760" cy="55" r="1.5"/><circle cx="930" cy="190" r="1.2"/><circle cx="1165" cy="38" r="1.5"/><circle cx="1310" cy="210" r="1.2"/>
     </g>
-    <circle cx="1040" cy="125" r="150" fill="url(#planet)" opacity=".8"/>
-    <circle cx="1040" cy="125" r="155" fill="none" stroke="url(#aqua)" stroke-width="2" opacity=".5"/>
-    <ellipse cx="1040" cy="125" rx="230" ry="50" fill="none" stroke="url(#violet)" stroke-width="4" transform="rotate(-18 1040 125)" opacity=".8" filter="url(#glow)"/>
-    <path d="M0 360 150 285 240 315 390 205 500 315 650 230 800 330 960 180 1090 295 1200 215 1400 340V430H0Z" fill="#111A45"/>
-    <path d="m0 360 150-75 90 30 150-110 110 110 150-85 150 100 160-150 130 115 110-80 200 125" fill="none" stroke="url(#aqua)" stroke-width="3" opacity=".7"/>
-    <path d="M0 390 260 335 430 360 620 300 820 380 1020 290 1210 350 1400 310V430H0Z" fill="#080E2A" opacity=".9"/>
-    <path d="M700 55 820 0M850 90l90-30M1150 55l100-25M600 140l40-20M1270 145l50-30" stroke="#7F8CFF" stroke-width="2" opacity=".55"/>
-    <circle cx="720" cy="90" r="2" fill="#fff"/><circle cx="890" cy="35" r="2" fill="#fff"/><circle cx="1230" cy="190" r="2" fill="#fff"/><circle cx="560" cy="60" r="2" fill="#fff"/>
+    <g opacity=".8">
+      <circle cx="1050" cy="132" r="135" fill="url(#planetSoft)"/>
+      <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="11" opacity=".42" filter="url(#softBlur)" transform="rotate(-16 1050 132)"/>
+      <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="1.4" opacity=".5" transform="rotate(-16 1050 132)"/>
+    </g>
+    <g filter="url(#terrainSoft)">
+      <path d="M-30 355C95 310 128 276 220 300S330 273 425 212 540 286 630 274 740 228 820 267 930 303 1010 224 1110 250 1195 277 1310 236 1440 300V445H-30Z" fill="url(#ridgeFar)"/>
+      <path d="M-30 383C105 341 180 325 278 341S420 310 515 272 645 325 744 320 866 282 948 319 1050 335 1135 292 1295 320 1440 335V445H-30Z" fill="url(#ridgeMid)"/>
+      <path d="M-30 405C115 378 220 364 332 380S535 349 640 334 795 385 900 373 1080 340 1185 365 1330 355 1440 372V445H-30Z" fill="url(#ridgeNear)"/>
+    </g>
+    <path d="M-20 357C110 312 144 280 220 302S337 270 425 215 540 288 630 276 740 230 820 269 930 304 1010 226 1110 251 1195 279 1310 238 1440 302" fill="none" stroke="#A9C5D8" stroke-width="1.2" opacity=".13"/>
+    <path d="M0 405C240 368 395 392 610 354S970 398 1170 366 1320 374 1400 380" fill="none" stroke="#A7B7D9" stroke-width="22" opacity=".035" filter="url(#softBlur)"/>
   </symbol>
 </svg>
