@@ -56,6 +56,7 @@ describe("durable orchestration store", () => {
     const harness = createHarness([
       access("member"),
       { rows: [{ status: "running" }], rowCount: 1 },
+      { rows: [{ set_config: "user" }], rowCount: 1 },
       { rowCount: 3 },
       { rowCount: 1 },
     ]);
