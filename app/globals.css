@@ -760,6 +760,7 @@ body {
 .home-heading .eyebrow { color:#91C9DB; letter-spacing:.19em; margin-bottom:17px; text-shadow:0 1px 16px rgba(115,193,213,.22); }
 .home-heading h1 {
   background:linear-gradient(100deg,#F5F7FB 0%,#D7E1F1 48%,#B5A9E2 100%);
+  background-clip:text; -webkit-background-clip:text; color:transparent;
   font-size:clamp(38px,4.7vw,58px); font-weight:690; letter-spacing:-.055em;
   line-height:1.08; margin:0 auto 15px; max-width:760px; text-wrap:balance;
 }
@@ -774,6 +775,13 @@ body {
 .chat-panel::before { background:linear-gradient(90deg,rgba(101,207,220,.8),rgba(136,120,207,.8) 52%,rgba(218,137,164,.65)); height:1.5px; }
 .chat-heading { align-items:center; background:rgba(19,27,54,.56); border-bottom:1px solid rgba(137,150,190,.12); display:flex; justify-content:space-between; min-height:66px; padding:16px 25px; }
 .chat-heading .eyebrow { color:#A6A2D2; letter-spacing:.16em; }
+.chat-model-select { color:#9CA9C7; }
+.chat-model-select select {
+  background:rgba(9,15,35,.88); border:1px solid rgba(131,151,199,.27);
+  border-radius:9px; color:#DCE4F5; min-height:34px; padding:7px 10px;
+}
+.chat-model-select select:focus-visible { border-color:rgba(135,159,218,.65); outline:2px solid rgba(120,145,205,.2); outline-offset:2px; }
+.chat-model-select select:disabled { color:#8491AC; opacity:.82; }
 .chat-heading h3 { color:#E5EAF3; font-size:13px; font-weight:620; }
 .chat-history {
   background:radial-gradient(ellipse at 50% 4%,rgba(93,96,153,.095),transparent 64%),rgba(7,12,28,.23);
