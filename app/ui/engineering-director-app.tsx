@@ -1675,7 +1675,6 @@ function AgentConversation({
       });
       const payload = await response.json().catch(() => ({})) as { error?: string; status?: string };
       if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be queued.");
-      pendingHandoffRef.current = null;
       setDraft("");
       setNovaExpired(false);
       setNovaPending(true);
@@ -1690,7 +1689,9 @@ function AgentConversation({
     const lastMessage = durableMessages[durableMessages.length - 1];
     const assignmentId = typeof lastMessage?.provenance.assignmentId === "string"
       ? lastMessage.provenance.assignmentId
-      : "";
+      : pendingHandoffRef.current?.conversationId === durableConversationId
+        ? pendingHandoffRef.current.assignmentId
+        : "";
     if (!assignmentId || !durableConversationId || !novaPending || novaCancelling) return;
     setNovaCancelling(true);
     setDurableChatError("");
