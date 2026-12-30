@@ -15,7 +15,8 @@ export function operatorSameOriginOrNativeBearer(request: Request): boolean {
   const authorization = request.headers.get("authorization")?.trim() ?? "";
   if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  // Safe reads do not mutate state and browsers commonly omit Origin on same-origin GETs.
+  if (!origin) return request.method === "GET" || request.method === "HEAD";
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
@@ -62,7 +63,7 @@ export function operatorTenantError(error: unknown): Response | null {
 export function operatorDatabaseError(error: unknown, fallback: string): Response {
   const code = typeof error === "object" && error !== null && "code" in error
     ? String((error as { code?: unknown }).code) : "";
-  if (code === "42501") return operatorPrivateJson({ error: "An active workspace owner or admin is required." }, { status: 403 });
+  if (code === "42501") return operatorPrivateJson({ error: "The signed-in operator is not authorized for this Axiom runtime action." }, { status: 403 });
   if (code === "P0002") return operatorPrivateJson({ error: "The requested Axiom runtime resource was not found." }, { status: 404 });
   if (code === "22023") return operatorPrivateJson({ error: "The Axiom operator request is invalid." }, { status: 400 });
   if (code === "55000") return operatorPrivateJson({ error: "The Axiom runtime is not in a state that permits this operation." }, { status: 409 });
