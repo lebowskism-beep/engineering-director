@@ -398,13 +398,13 @@ try {
     const destination = museum.getByRole("search").getByLabel("Where would you like to go?");
     await destination.fill("take me to the aviation exhibit about aerobatics");
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
-    await museum.getByText("Navigated to the Aviation & Space wing arrival for Aerobatics & Precision Flight. This exhibit is planned and is not open yet.").waitFor();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Aviation & Space wing arrival for Aerobatics & Precision Flight. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
     await destination.fill("Let's go to the Fabergé egg exhibit");
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
-    await museum.getByText("Navigated to the Arts & Design wing arrival for The Fabergé Eggs. This exhibit is planned and is not open yet.").waitFor();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Arts & Design wing arrival for The Fabergé Eggs. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
     await destination.fill("Let's see the egyptology exhibit");
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
-    await museum.getByText("Navigated to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This exhibit is planned and is not open yet.").waitFor();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
 
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
