@@ -171,6 +171,17 @@ describe("project artifact API", () => {
     expect(mocks.uploadProjectArtifact).not.toHaveBeenCalled();
   });
 
+  it("records manual uploads as user-upload rather than claiming an agent lane", async () => {
+    const response = await POST(uploadRequest(new Uint8Array([0x50,0x4b,0x03,0x04])), context);
+    expect(response.status).toBe(201);
+    expect(mocks.uploadProjectArtifact).toHaveBeenCalledWith(expect.objectContaining({
+      producingLane: "user-upload",
+      validation: [],
+      sourceCommit: null,
+      sourceSnapshotSha256: null,
+    }));
+  });
+
   it("rejects caller-supplied provenance and validation claims", async () => {
     const response = await POST(uploadRequest(new Uint8Array([0x50,0x4b,0x03,0x04]), {
       artifactName: "android-build",
