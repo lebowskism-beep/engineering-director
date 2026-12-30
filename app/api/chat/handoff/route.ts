@@ -136,7 +136,7 @@ export async function POST(request: Request): Promise<Response> {
         for (const value of recentRuns.rows) {
           const run = value as { id?: unknown; projectName?: unknown; objective?: unknown; status?: unknown };
           if (typeof run.id !== "string" || typeof run.status !== "string") continue;
-          const projectName = typeof run.projectName === "string" ? run.projectName.slice(0, 160) : "Project";
+          const projectName = typeof run.projectName === "string" ? redactProjectContext(run.projectName).slice(0, 160) : "Project";
           const objective = typeof run.objective === "string" ? redactProjectContext(run.objective) : "Objective not recorded.";
           const summary = `Recent project: ${projectName}. Objective: ${objective} Status: ${run.status}.`;
           context.push({
