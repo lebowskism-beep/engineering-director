@@ -87,7 +87,8 @@ BEGIN
   IF NOT FOUND
      OR grant_row.status <> 'active'
      OR grant_row.expires_at <= clock_timestamp()
-     OR NOT ('message.send' = ANY(grant_row.capabilities)) THEN
+     OR NOT ('message.send' = ANY(grant_row.capabilities))
+     OR NOT ('message.receive' = ANY(grant_row.capabilities)) THEN
     RAISE EXCEPTION 'Axiom message-send grant is not active' USING ERRCODE = '42501';
   END IF;
 
