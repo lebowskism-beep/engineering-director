@@ -378,6 +378,38 @@ try {
     await desktop.locator("#chat").waitFor({ state: "visible" });
   });
 
+  const museum = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const museumErrors = [];
+  museum.on("pageerror", error => museumErrors.push(error.message));
+  await museum.goto(`${baseURL}/museum`, { waitUntil: "networkidle" });
+  await check("Universal Museum renders a live WebGL atrium and its visitor interface", async () => {
+    const canvas = museum.locator("canvas.museum-world");
+    await canvas.waitFor({ state: "visible" });
+    const renderer = await canvas.evaluate(element => {
+      const canvasElement = element as HTMLCanvasElement;
+      return { width: canvasElement.width, height: canvasElement.height, webgl: Boolean(canvasElement.getContext("webgl")) };
+    });
+    assert.ok(renderer.width > 0 && renderer.height > 0, `museum canvas has no drawing buffer: ${JSON.stringify(renderer)}`);
+    assert.equal(renderer.webgl, true, "museum must create a real WebGL context");
+    await museum.getByRole("navigation", { name: "Museum galleries" }).getByRole("button", { name: /Natural History/ }).click();
+    await museum.getByText("Explore the story of life on Earth.").waitFor();
+    await museum.getByRole("button", { name: /Guided Tours/ }).click();
+    await museum.getByText("Atrium Discovery Tour", { exact: true }).waitFor();
+    assert.deepEqual(museumErrors, [], "museum must not throw browser runtime errors");
+    await museum.screenshot({ path: "artifacts/axiom-museum-desktop.png", fullPage: true });
+  });
+
+  const museumMobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await museumMobile.goto(`${baseURL}/museum`, { waitUntil: "networkidle" });
+  await check("Universal Museum remains usable on a mobile viewport", async () => {
+    await museumMobile.locator("canvas.museum-world").waitFor({ state: "visible" });
+    await museumMobile.getByRole("navigation", { name: "Museum galleries" }).getByRole("button", { name: /Gems & Minerals/ }).click();
+    await museumMobile.getByText("Discover crystal structures, minerals and gemstones.").waitFor();
+    const dimensions = await museumMobile.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+    assert.ok(dimensions.document <= dimensions.viewport, `museum mobile horizontal overflow: ${JSON.stringify(dimensions)}`);
+    await museumMobile.screenshot({ path: "artifacts/axiom-museum-mobile.png", fullPage: true });
+  });
+
   await check("desktop screenshot evidence", async () => {
     await desktop.screenshot({ path: "artifacts/apprentice-desktop.png", fullPage: true });
     const width = await desktop.evaluate(() => document.documentElement.scrollWidth);
