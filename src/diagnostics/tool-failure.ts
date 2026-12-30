@@ -1,4 +1,4 @@
-export type DiagnosticToolName = "register_current_session" | "list_repository_files";
+export type DiagnosticToolName = "register_current_session" | "validate_repository_target" | "inspect_repository" | "list_repository_files" | "read_repository_file";
 
 export type SafeToolFailureCode =
   | "tenant_scope_invalid"
@@ -21,6 +21,7 @@ export type SafeToolFailureCode =
   | "github_upstream_failure"
   | "github_network_failure"
   | "github_response_failure"
+  | "repository_target_invalid"
   | "unexpected_failure";
 
 interface CodedFailure {
@@ -75,7 +76,16 @@ export function classifyToolFailure(
     }
   }
 
-  if (tool === "list_repository_files") {
+  if (tool === "validate_repository_target") {
+    return error instanceof Error ? "repository_target_invalid" : "unexpected_failure";
+  }
+
+  if (tool === "read_repository_file" && failure.name === "TenantCallerError") {
+    if (failure.code === "tenant_scope_invalid") return "tenant_scope_invalid";
+    if (failure.code === "workspace_scope_missing") return "workspace_scope_missing";
+  }
+
+  if (tool === "inspect_repository" || tool === "list_repository_files" || tool === "read_repository_file") {
     if (failure.name === "GitHubReadError") {
       if (failure.code === "permission_denied") return "github_permission_denied";
       if (failure.code === "not_found") return "github_not_found";
