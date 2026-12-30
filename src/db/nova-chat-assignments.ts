@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseTransactionClient } from "./transaction.js";
+import { NovaChatAssignmentSchema, validateNovaChatResult } from "../orchestration/nova-chat-contract.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -98,7 +99,14 @@ export async function createNovaChatAssignment(
   if (typeof input.requestPayload !== "object" || input.requestPayload === null || Array.isArray(input.requestPayload)) {
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
-  const payload = digest(input.requestPayload);
+  const assignmentContract = NovaChatAssignmentSchema.parse(input.requestPayload);
+  if (assignmentContract.tenantId !== input.tenantId || assignmentContract.workspaceId !== input.workspaceId ||
+      assignmentContract.conversationId !== input.conversationId || assignmentContract.turnId !== input.turnId ||
+      assignmentContract.idempotencyKey !== input.idempotencyKey || assignmentContract.laneId !== "nova-chat" ||
+      assignmentContract.billingPolicy !== "free-only") {
+    throw new NovaChatAssignmentStoreError("invalid_input");
+  }
+  const payload = digest(assignmentContract);
   const id = randomUUID();
   const inserted = await client.query(
     `INSERT INTO app.nova_chat_assignments (
@@ -130,7 +138,7 @@ export async function createNovaChatAssignment(
   if (existing.rowCount !== 1) throw new NovaChatAssignmentStoreError("conflict");
   const assignment = fromRow(existing.rows[0] as Record<string, unknown>);
   if (assignment.requestSha256 !== payload.sha256 || assignment.oauthClientId !== input.oauthClientId ||
-      assignment.turnId !== input.turnId || assignment.status !== "pending") {
+      assignment.turnId !== input.turnId) {
     throw new NovaChatAssignmentStoreError("conflict");
   }
   return { assignment, created: false };
@@ -209,19 +217,22 @@ export async function completeNovaChatAssignment(
     if (row.resultSha256 !== payload.sha256) throw new NovaChatAssignmentStoreError("conflict");
     return { assignment: fromRow(row), created: false };
   }
-  if (row.status !== "claimed" || row.claimTokenSha256 !== claimHash ||
-      typeof row.leaseExpiresAt !== "string" || Date.parse(row.leaseExpiresAt) <= Date.now() ||
-      Date.parse(row.expiresAt as string) <= Date.now()) {
+  if (row.status !== "claimed" || row.claimTokenSha256 !== claimHash) {
     throw new NovaChatAssignmentStoreError("lease_lost");
   }
+  const assignmentContract = NovaChatAssignmentSchema.parse(row.requestPayload);
+  const validatedResult = validateNovaChatResult(assignmentContract, input.resultPayload);
+  const validatedPayload = digest(validatedResult);
   const updated = await client.query(
     `UPDATE app.nova_chat_assignments
      SET status = 'completed', result_payload = $4::jsonb, result_sha256 = $5,
          completed_at = now(), updated_at = now()
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       AND status = 'claimed' AND claim_token_sha256 = $6
+       AND lease_expires_at > now() AND expires_at > now()
      RETURNING ${RETURNING}`,
-    [input.tenantId, input.workspaceId, input.assignmentId, payload.json, payload.sha256],
+    [input.tenantId, input.workspaceId, input.assignmentId, validatedPayload.json, validatedPayload.sha256, claimHash],
   );
-  if (updated.rowCount !== 1) throw new Error("Nova chat assignment completion did not persist.");
+  if (updated.rowCount !== 1) throw new NovaChatAssignmentStoreError("lease_lost");
   return { assignment: fromRow(updated.rows[0] as Record<string, unknown>), created: true };
 }
