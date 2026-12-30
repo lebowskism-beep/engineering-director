@@ -68,12 +68,42 @@ BEGIN
     RAISE EXCEPTION 'Axiom mailbox owner inherited a privileged application role';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname IN ('ed_migration_ci', 'postgres')
+      AND granted_role.rolname = 'ed_axiom_mailbox_owner'
+      AND m.admin_option
+      AND NOT m.inherit_option
+      AND m.set_option
+  ) THEN
+    RAISE EXCEPTION 'Axiom owner must have exactly the explicit SET-only migration membership';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname = 'ed_axiom_login'
+      AND granted_role.rolname = 'ed_axiom_runtime'
+      AND NOT m.admin_option
+      AND m.inherit_option
+      AND m.set_option
+  ) THEN
+    RAISE EXCEPTION 'Axiom login must inherit its runtime role without ADMIN OPTION';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_auth_members m
     JOIN pg_roles member_role ON member_role.oid = m.member
     JOIN pg_roles granted_role ON granted_role.oid = m.roleid
     WHERE member_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime')
-       OR granted_role.rolname = 'ed_axiom_mailbox_owner'
+       OR (granted_role.rolname = 'ed_axiom_mailbox_owner'
+           AND member_role.rolname NOT IN ('ed_migration_ci', 'postgres'))
+       OR granted_role.rolname = 'ed_axiom_login'
        OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
        OR (member_role.rolname = 'ed_axiom_login' AND granted_role.rolname <> 'ed_axiom_runtime')
   ) THEN
