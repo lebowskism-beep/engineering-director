@@ -263,3 +263,19 @@ Initial API route contract (names may follow repository conventions, but semanti
 - Nova application service: claim only Nova-directed messages, then create a separate correlated reply addressed to the exact originating runtime. It cannot use the Axiom runtime credential or choose arbitrary runtime/workspace destinations.
 
 Do not expose an operator endpoint that accepts arbitrary `runtime_id`, tenant, workspace, approver, capability or key status from the model/runtime. Resolve those values from verified human identity, consumed pairing challenge, registered key and explicit approval. All operator actions require audit events and idempotent request IDs.
+
+## 17. Implemented inbox slice and remaining acceptance
+
+The current draft branch now contains the following source implementation, subject to exact-head CI and review:
+
+- Migration 0036 adds claim_next_for_axiom and acknowledge_for_axiom. Both bind the operation to the authenticated runtime ID, active key, exact workspace grant and message.receive capability. Claim creates a bounded lease, stores only the SHA-256 lease-token digest, and increments a monotonic fencing generation. Acknowledgement requires the exact unexpired token and generation, then atomically marks the delivery acked and its message completed.
+- Migration 0037 adds renew_for_axiom, which renews only the exact live delivery lease, and permits the /renew route in the replay-nonce constraint. Exact retries of a committed renewal return the current expiry only while the same lease remains live.
+- Runtime HTTP routes exist for POST /api/axiom/v1/poll, /ack, and /renew. They use the same Ed25519 request authentication, bounded strict JSON parsing, dedicated DATABASE_AXIOM_URL, and restricted SQL function surface as /send.
+- Poll verifies the stored payload digest and strict self-assessment response schema before returning a lease to the runtime. Empty inboxes return an explicit empty result.
+- SQL and route tests cover inbox claim, acknowledgement, renewal, malformed bounds, exact acknowledgement/renewal retry, stale token rejection, payload digest verification and the function privilege boundary.
+
+Important poll retry behavior: a poll consumes its request ID and nonce in the same transaction as the claim. Because the database stores only a hash of the lease token, it does not persist the plaintext token for replay. If the poll response is lost after commit, retrying the same signed poll is rejected; after the bounded lease expires, the runtime must issue a fresh poll with new replay identifiers. Reclaim advances the fencing generation, so the lost attempt cannot later acknowledge the delivery. This is an intentional security-over-immediate-retry tradeoff and must be visible in the runtime client behavior.
+
+This slice does not yet implement an Axiom reject operation, message status endpoint, operator pairing/grant/revoke API, key rotation ceremony, tenant/workspace lifecycle triggers, or a live Axiom process. The Nova reply path can create a durable Axiom-directed delivery, but only an operator-paired and granted runtime can complete the round trip. No runtime has been provisioned or paired, no live mailbox database has been migrated, and no real Axiom response has been received.
+
+Do not describe the mailbox as operational until exact-head CI passes, lifecycle revocation and operator control-plane work is complete, and a real synthetic-workspace send -> Nova claim/complete -> Axiom poll/renew/ack test survives process restart and proves replay, revocation, cross-workspace denial and lease fencing.
