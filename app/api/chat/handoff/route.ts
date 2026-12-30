@@ -3,7 +3,7 @@ import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth.js"
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../src/db/workspace-transaction.js";
 import { listExternalAgentGrants } from "../../../../src/db/external-agent-grants.js";
 import { appendChatMessage } from "../../../../src/db/chat-conversations.js";
-import { createNovaChatAssignment, NovaChatAssignmentStoreError } from "../../../../src/db/nova-chat-assignments.js";
+import { cancelNovaChatAssignment, createNovaChatAssignment, NovaChatAssignmentStoreError } from "../../../../src/db/nova-chat-assignments.js";
 import { validateNovaChatAssignment } from "../../../../src/orchestration/nova-chat-contract.js";
 import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../src/security/read-bounded-request-text.js";
 
@@ -43,6 +43,8 @@ function sanitizeRepositoryUrl(value: string): string {
 
 function errorResponse(error: unknown): Response {
   const status = error instanceof RequestBodyTooLargeError ? 413
+    : error instanceof NovaChatAssignmentStoreError && error.code === "conflict" ? 409
+    : error instanceof NovaChatAssignmentStoreError && error.code === "expired" ? 410
     : error instanceof NovaChatAssignmentStoreError || (error instanceof Error && /expired|dispatch clock|invalid input/i.test(error.message)) ? 400
     : error instanceof WorkspaceAccessError ? 403
     : typeof error === "object" && error !== null && "status" in error &&
@@ -51,7 +53,8 @@ function errorResponse(error: unknown): Response {
   const message = status === 400 ? "The handoff request is invalid."
     : status === 401 ? "Sign in to use Nova handoff."
     : status === 403 ? "The selected workspace is unavailable."
-    : status === 409 ? "An active Nova chat permission is required for this workspace."
+    : status === 409 ? "This Nova handoff can no longer be cancelled."
+    : status === 410 ? "This Nova handoff has expired."
     : status === 413 ? "The handoff request is too large."
     : "Nova handoff is temporarily unavailable.";
   return Response.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -241,6 +244,62 @@ export async function POST(request: Request): Promise<Response> {
       transport: "interactive-handoff",
       billingPolicy: "free-only",
     }, { status: created.created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+
+export async function DELETE(request: Request): Promise<Response> {
+  try {
+    const identity = await authenticateNeonUser(request);
+    if (!identity) return Response.json({ error: "Sign in to use Nova handoff." }, { status: 401 });
+    if (identity.oauthClientId !== undefined) {
+      return Response.json({ error: "Only a first-party signed-in user can cancel a Nova handoff." }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+    }
+    const tenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
+    const workspaceId = request.headers.get(WORKSPACE_HEADER)?.trim() ?? "";
+    if (!UUID.test(tenantId) || !UUID.test(workspaceId)) {
+      return Response.json({ error: "Select an organization and workspace." }, { status: 409 });
+    }
+    const assignmentId = new URL(request.url).searchParams.get("assignmentId")?.trim() ?? "";
+    if (!UUID.test(assignmentId)) {
+      return Response.json({ error: "A valid assignmentId is required." }, { status: 400 });
+    }
+    const result = await withAuthenticatedWorkspaceTransaction(
+      { tenantId, workspaceId, userSubject: identity.userSubject },
+      async (client, access) => {
+        const cancellation = await cancelNovaChatAssignment(client, {
+          tenantId: access.tenantId,
+          workspaceId: access.workspaceId,
+          assignmentId,
+          userSubject: identity.userSubject,
+        });
+        if (cancellation.cancelled) {
+          await appendChatMessage(client, {
+            tenantId: access.tenantId,
+            workspaceId: access.workspaceId,
+            conversationId: cancellation.assignment.conversationId,
+            userSubject: identity.userSubject,
+            turnId: cancellation.assignment.turnId,
+            role: "assistant",
+            content: "You cancelled this Nova handoff.",
+            idempotencyKey: `nova-cancel:${assignmentId}`,
+            provenance: {
+              source: "nova-chat-handoff",
+              outcome: "cancelled",
+              assignmentId,
+            },
+          });
+        }
+        return cancellation;
+      },
+    );
+    return Response.json({
+      assignmentId: result.assignment.assignmentId,
+      status: result.assignment.status,
+      cancelled: result.cancelled,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return errorResponse(error);
   }
