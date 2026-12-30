@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticateNeonUser: vi.fn(),
+  withAuthenticatedWorkspaceTransaction: vi.fn(),
+  listExternalAgentGrants: vi.fn(),
+  appendChatMessage: vi.fn(),
+  createNovaChatAssignment: vi.fn(),
+}));
+
+vi.mock("../../../../src/auth/neon-managed-auth.js", () => ({
+  authenticateNeonUser: mocks.authenticateNeonUser,
+}));
+vi.mock("../../../../src/db/workspace-transaction.js", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+}));
+vi.mock("../../../../src/db/external-agent-grants.js", () => ({
+  listExternalAgentGrants: mocks.listExternalAgentGrants,
+}));
+vi.mock("../../../../src/db/chat-conversations.js", () => ({
+  appendChatMessage: mocks.appendChatMessage,
+}));
+vi.mock("../../../../src/db/nova-chat-assignments.js", () => ({
+  createNovaChatAssignment: mocks.createNovaChatAssignment,
+}));
+
+import { POST } from "./route.js";
+
+const tenantId = "10000000-0000-4000-8000-000000000001";
+const workspaceId = "20000000-0000-4000-8000-000000000002";
+const conversationId = "30000000-0000-4000-8000-000000000003";
+const turnId = "40000000-0000-4000-8000-000000000004";
+const assignmentId = "50000000-0000-4000-8000-000000000005";
+const correlationId = "60000000-0000-4000-8000-000000000006";
+const userSubject = "verified-user";
+
+function request(body: Record<string, unknown>) {
+  return new Request("https://apprentice.example/api/chat/handoff", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer verified-session",
+      "content-type": "application/json",
+      "x-engineering-director-tenant": tenantId,
+      "x-engineering-director-workspace": workspaceId,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function payload(overrides: Record<string, unknown> = {}) {
+  return {
+    assignmentId,
+    correlationId,
+    expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    conversationId,
+    turnId,
+    idempotencyKey: "nova-turn-1",
+    userMessage: "Help me plan the next implementation step.",
+    projectId: null,
+    context: [],
+    ...overrides,
+  };
+}
+
+describe("authenticated Nova chat handoff creation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.listExternalAgentGrants.mockResolvedValue([{
+      grantId: "70000000-0000-4000-8000-000000000007",
+      oauthClientId: "approved-chatgpt-client",
+      capabilities: ["nova.chat"],
+      expiresAt: Date.now() + 60_000,
+      revokedAt: null,
+    }]);
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
+      async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
+        work({ query: vi.fn() }, { tenantId, workspaceId, userSubject, role: "owner", status: "active" }),
+    );
+    mocks.appendChatMessage.mockResolvedValue({ created: true });
+    mocks.createNovaChatAssignment.mockResolvedValue({
+      created: true,
+      assignment: {
+        assignmentId,
+        status: "pending",
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      },
+    });
+  });
+
+  it("persists the user message and creates a free-only assignment atomically", async () => {
+    const response = await POST(request(payload()));
+    expect(response.status).toBe(201);
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId, workspaceId, conversationId, userSubject, turnId,
+        role: "user",
+        content: "Help me plan the next implementation step.",
+        idempotencyKey: "nova-user:nova-turn-1",
+      }),
+    );
+    expect(mocks.createNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId, workspaceId, conversationId, userSubject,
+        oauthClientId: "approved-chatgpt-client",
+        turnId, correlationId, idempotencyKey: "nova-turn-1",
+      }),
+    );
+    const body = await response.json() as Record<string, unknown>;
+    expect(body).toMatchObject({
+      assignmentId,
+      status: "pending",
+      transport: "interactive-handoff",
+      billingPolicy: "free-only",
+    });
+  });
+
+  it("requires an active user-approved nova.chat grant before writing a turn", async () => {
+    mocks.listExternalAgentGrants.mockResolvedValue([]);
+    const response = await POST(request(payload()));
+    expect(response.status).toBe(409);
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
+    expect(mocks.createNovaChatAssignment).not.toHaveBeenCalled();
+  });
+
+  it("rejects expired handoff assignments before opening a database transaction", async () => {
+    const response = await POST(request(payload({
+      expiresAt: "2020-01-01T00:00:00.000Z",
+    })));
+    expect(response.status).toBe(400);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown request fields rather than accepting client-supplied execution metadata", async () => {
+    const response = await POST(request(payload({ providerApiKey: "must-not-be-accepted" })));
+    expect(response.status).toBe(400);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+  });
+});
