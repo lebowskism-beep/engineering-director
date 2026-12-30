@@ -395,6 +395,17 @@ try {
     await museum.getByText("Explore the story of life on Earth.").waitFor();
     await museum.getByRole("button", { name: /Guided Tours/ }).click();
     await museum.getByText("Atrium Tour Preview", { exact: true }).waitFor();
+    const destination = museum.getByRole("search").getByLabel("Where would you like to go?");
+    await destination.fill("take me to the aviation exhibit about aerobatics");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Navigated to the Aviation & Space wing arrival for Aerobatics & Precision Flight. This exhibit is planned and is not open yet.").waitFor();
+    await destination.fill("Let's go to the Fabergé egg exhibit");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Navigated to the Arts & Design wing arrival for The Fabergé Eggs. This exhibit is planned and is not open yet.").waitFor();
+    await destination.fill("Let's see the egyptology exhibit");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Navigated to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This exhibit is planned and is not open yet.").waitFor();
+
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
     await directory.waitFor();
