@@ -68,7 +68,7 @@ const novaAssignment = {
   privacyClass: "project-confidential",
   userMessage: "Help plan the next step.",
   context: [],
-  contextPolicy: { includeSecrets: false, includeUnrelatedProjects: false, maxContextBytes: 0 },
+  contextPolicy: { includeSecrets: false, includeUnrelatedProjects: false, maxContextBytes: 64_000 },
   maxResponseChars: 8_000,
   expiresAt: "2026-12-30T23:59:00.000Z",
 };
