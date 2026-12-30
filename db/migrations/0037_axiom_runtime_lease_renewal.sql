@@ -1,7 +1,6 @@
 -- Add bounded, replay-safe renewal for Axiom inbox delivery leases.
 BEGIN;
 
-GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
 
 ALTER TABLE axiom_private.request_nonces
