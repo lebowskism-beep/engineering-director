@@ -1,4 +1,5 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
+import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../../src/auth/oauth-tool-scopes.js";
 import { WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
 import { ProjectArtifactRepositoryError } from "../../../../../../../src/db/project-artifacts.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
@@ -135,6 +136,9 @@ export async function GET(
 ): Promise<Response> {
   const auth = await authenticate(request);
   if ("response" in auth) return auth.response ?? privateJson({ error: "Authentication is required." }, 401);
+  if (auth.identity.oauthClientId && !auth.identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead)) {
+    return privateJson({ error: "The connected application has not been granted artifact-read permission." }, 403);
+  }
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) return privateJson({ error: "Valid workspace and project-run identifiers are required." }, 400);
   const tenantId = request.headers.get(TENANT_HEADER);
@@ -174,6 +178,9 @@ export async function POST(
 ): Promise<Response> {
   const auth = await authenticate(request);
   if ("response" in auth) return auth.response ?? privateJson({ error: "Authentication is required." }, 401);
+  if (auth.identity.oauthClientId) {
+    return privateJson({ error: "External OAuth clients cannot upload artifacts through this user-upload endpoint." }, 403);
+  }
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) return privateJson({ error: "Valid workspace and project-run identifiers are required." }, 400);
   const tenantId = request.headers.get(TENANT_HEADER);
