@@ -185,6 +185,20 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 .project-run-events li { align-items: baseline; border-bottom: 1px solid #edf0ea; display: flex; flex-wrap: wrap; gap: 5px 12px; justify-content: space-between; padding: 4px 0; }
 .project-run-events time { color: #8a968b; font: 10px/1.5 var(--mono); }
 .project-run-plan { background: #f6f8f4; border: 1px solid #e8eee5; border-radius: 8px; color: #59675c; font: 10px/1.55 var(--mono); max-height: 260px; overflow: auto; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.project-artifacts { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
+.project-artifacts h5 { color: #647665; font-size: 10px; letter-spacing: .06em; margin: 12px 0 8px; text-transform: uppercase; }
+.project-artifact-list { display: grid; gap: 9px; list-style: none; margin: 0; padding: 0; }
+.project-artifact-item { align-items: center; background: #fbfcf9; border: 1px solid #e8eee5; border-radius: 10px; display: flex; gap: 12px; justify-content: space-between; min-width: 0; padding: 10px; }
+.project-artifact-item > div { min-width: 0; overflow-wrap: anywhere; }
+.project-artifact-item strong { color: #304336; font-size: 12px; }
+.project-artifact-item p { margin: 4px 0 0; }
+.project-artifact-item code { overflow-wrap: anywhere; }
+.project-artifact-item button { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .project-artifact-item { align-items: stretch; flex-direction: column; }
+  .project-artifact-item button { width: 100%; }
+}
 .activity-empty { font-size: 11px; }
 .activity-list { display: grid; gap: 12px; list-style: none; margin: 10px 0; padding: 0; }
 .activity-event { display: grid; gap: 10px; grid-template-columns: 8px minmax(0, 1fr); }
