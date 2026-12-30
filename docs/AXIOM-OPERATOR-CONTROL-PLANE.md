@@ -1,6 +1,6 @@
 # Axiom operator pairing and workspace-grant control plane
 
-Status: design contract for Issue #54. This document is not an implementation claim.
+Status: partially implemented on PR #55. The routes, SQL functions, UI, CLI helpers, and disposable-PostgreSQL tests are implementation work, not acceptance evidence. Exact-head CI and first-run Axiom↔Nova runtime acceptance remain mandatory.
 
 ## Purpose
 
@@ -116,7 +116,7 @@ The PR #53 base adds `db/provision/axiom-mailbox-context-grants.sql`, a privileg
 
 The registration function passes its requested tenant/workspace IDs to this helper. Those values are not trusted merely because they are parameters: the helper requires exact equality with the server-signed database context and rejects wrong-scope requests.
 
-## Implemented operator API slice (migrations 0040–0041)
+## Implemented operator API slice (migrations 0040–0044)
 
 Migration `0040_axiom_operator_control_plane.sql` from the PR #53 base adds SECURITY DEFINER functions for:
 - Creating a pending runtime, public key and workspace-bound pairing challenge.
@@ -141,9 +141,27 @@ All these routes require Neon Managed Auth, reject OAuth clients, require same-o
 
 The SQL proofs cover role/function privilege separation, direct-table denial, owner/admin registration, member and wrong-scope/forged/expired-context denial, idempotency replay/conflict, audit immutability, pending challenge visibility, grant replay/conflict/revocation/replacement, and an independent `ed_runtime_login` connection invoking only the narrow operator API. Route-level tests cover registration, Ed25519 pairing proof, grant approval and grant revocation. Migration 0042 serializes grant creation/replay/revocation on the runtime row and returns an existing grant only when capabilities, expiry and approving subject match exactly.
 
-Still not implemented:
-- Key rotation/retirement and runtime pause/revoke controls.
-- Operator audit-history read endpoint (append-only audit records are written, but not yet exposed as a read API).
-- Real host key generation/pairing, a live Axiom process, and a restart-tested Axiom → Nova → Axiom round trip.
+## Additional lifecycle implementation (migrations 0042–0044)
 
-The operator control plane is not complete or accepted until those items and the end-to-end round trip pass.
+Migration 0042 adds explicit key and runtime lifecycle operations:
+- Key rotation creates a new operator-approved pairing challenge and requires proof-of-possession before the new key becomes active. The old key remains active during the overlap window until separately retired.
+- Key retirement is a distinct operator action and is recorded in the immutable audit trail.
+- Runtime pause revokes active workspace grants, revokes pending pairing challenges, cancels pending/claimed messages, cancels and fences pending/leased deliveries, clears lease material, and advances delivery fencing generations.
+- Runtime resume restores the runtime status only. It does not restore revoked workspace grants; an owner/admin must approve new grants.
+- Permanent runtime revocation revokes every key and active grant, cancels/fences outstanding messages and deliveries, and cannot be reversed.
+- Pause/revoke are scoped to the original pairing operator and reject global lifecycle actions while another workspace has an active grant or pending challenge. The other workspace's operator must revoke its own authority first.
+
+Migration 0043 makes workspace-grant creation idempotent under runtime-row serialization. Migration 0044 qualifies output-column-colliding DML references in the operator functions and includes the unpaired-runtime revocation guard needed to clean up a registration whose first challenge was never completed.
+
+The UI now includes an owner/admin Axiom Runtime Manager for registration, pairing, grant management, key rotation/retirement, pause/resume/revoke, and read-only runtime/key/grant status. The Linux/WSL2 operator CLI adds protected key generation and challenge signing by reusing the audited local-worker Ed25519 key-file primitive. It does not reuse worker identity or worker permissions.
+
+The lifecycle SQL suite exercises key overlap and retirement, message and delivery fencing on pause, no grant restoration on resume, reapproval, permanent revocation, and cleanup of an unpaired registration. Route tests cover the operator endpoints. These are test definitions; they become evidence only when the exact current head's CI completes successfully.
+
+Still not accepted:
+- Exact-head CI and browser E2E after the latest base synchronization and lifecycle fixes.
+- Actual owner-approved pairing on a real Linux/WSL2 host, using a locally generated protected key.
+- A live Axiom runtime identity and a restart-tested Axiom → Nova → Axiom message round trip.
+- Replay, expiry, cross-workspace, grant revocation, and late-ack/renewal rejection verified across the running services, not only isolated SQL and route tests.
+- Integration of the mailbox into Axiom's actual agent tool surface, so Axiom can request a self-assessment and respond with durable evidence.
+
+The control plane remains draft and unaccepted. No live Preview/production migration, deployment, merge, real runtime pairing, or paid service use is authorized by this work.
