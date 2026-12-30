@@ -1,4 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg"><style>
+.aurora-ribbons{animation:axiomSvgDrift 29s ease-in-out infinite;transform-origin:center}
+.aurora-one{animation:axiomSvgHue 37s ease-in-out infinite}
+.aurora-two{animation-delay:-13s}.aurora-three{animation-delay:-21s}
+.hero-stars circle{animation:axiomSvgGlint 13s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.hero-stars circle:nth-child(2){animation-delay:-4.2s}.hero-stars circle:nth-child(3){animation-delay:-8.1s}.hero-stars circle:nth-child(4){animation-delay:-10.3s}
+@keyframes axiomSvgDrift{0%,100%{opacity:.42;transform:translateX(-1%)}50%{opacity:.72;transform:translateX(1%)}}
+@keyframes axiomSvgHue{0%,100%{filter:hue-rotate(0deg) blur(1px)}50%{filter:hue-rotate(24deg) blur(2px)}}
+@keyframes axiomSvgGlint{0%,84%,100%{opacity:.25;transform:scale(.8)}90%{opacity:.9;transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.aurora-ribbons,.aurora-one,.hero-stars circle{animation:none!important}}
+</style>
   <defs>
     <linearGradient id="aqua" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#16E6FF"/><stop offset=".52" stop-color="#5378FF"/><stop offset="1" stop-color="#B84DFF"/></linearGradient>
     <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6C4BFF"/><stop offset=".55" stop-color="#D14BFF"/><stop offset="1" stop-color="#FF6B9D"/></linearGradient>
