@@ -91,6 +91,53 @@ describe("Axiom authenticated send endpoint", () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
+  it("rejects an invalid Ed25519 signature before mailbox mutation", async () => {
+    const request = signedRequest(message());
+    const headers = new Headers(request.headers);
+    headers.set("x-axiom-signature", "A".repeat(86));
+    const response = await POST(new Request(request.url, {
+      method: "POST",
+      headers,
+      body: await request.text(),
+    }));
+    expect(response.status).toBe(401);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
+  });
+
+  it("rejects an expired signature timestamp", async () => {
+    const payload = message();
+    const body = Buffer.from(JSON.stringify(payload), "utf8");
+    const identity = {
+      runtimeId,
+      keyId,
+      requestId: randomUUID(),
+      timestamp: Date.now() - 10 * 60 * 1000,
+      nonce: randomBytes(32).toString("base64url"),
+      method: "POST" as const,
+      path: "/api/axiom/v1/send",
+      body,
+    };
+    const signed = signAxiomRuntimeRequest(identity, privateKey);
+    const response = await POST(new Request("https://engineering-director.test/api/axiom/v1/send", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-axiom-runtime-id": signed.runtimeId,
+        "x-axiom-key-id": signed.keyId,
+        "x-axiom-request-id": signed.requestId,
+        "x-axiom-timestamp": String(signed.timestamp),
+        "x-axiom-nonce": signed.nonce,
+        "x-axiom-body-sha256": signed.bodySha256,
+        "x-axiom-signature": signed.signature,
+      },
+      body,
+    }));
+    expect(response.status).toBe(401);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
+  });
+
   it("rejects inactive runtime keys and does not invoke send", async () => {
     mockQuery.mockResolvedValueOnce({
       rows: [{ runtimeStatus: "active", keyStatus: "revoked", publicKeyPem }],
