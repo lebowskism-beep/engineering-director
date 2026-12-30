@@ -89,6 +89,8 @@ RETURNS TABLE (
   approved_by_subject text,
   challenge_bytes bytea,
   expires_at timestamptz,
+  runtime_status text,
+  challenge_status text,
   replayed boolean
 )
 LANGUAGE plpgsql
@@ -176,6 +178,8 @@ BEGIN
            challenge.approved_by_subject,
            challenge.challenge_bytes,
            challenge.expires_at,
+           runtime.status,
+           challenge.status,
            true
     FROM axiom_private.runtime_registry AS runtime
     INNER JOIN axiom_private.pairing_challenges AS challenge
@@ -233,7 +237,7 @@ BEGIN
 
   RETURN QUERY
   SELECT runtime_value, challenge_value, tenant_value, workspace_value,
-         subject_value, p_challenge_bytes, challenge_expiry, false;
+         subject_value, p_challenge_bytes, challenge_expiry, 'pending', 'pending', false;
 END;
 $register_runtime_with_pairing_challenge$;
 
