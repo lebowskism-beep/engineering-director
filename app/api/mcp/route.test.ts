@@ -348,6 +348,33 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(JSON.stringify(body)).toContain("provider-reported");
   });
 
+  it("persists a readable assistant status when Nova returns a non-completed outcome", async () => {
+    const blockedResult = {
+      ...novaResult,
+      outcome: "blocked",
+      assistantMessage: "",
+      limitations: ["User approval is required before this action can continue."],
+    };
+    mocks.completeNovaChatAssignment.mockResolvedValue({
+      assignment: { requestPayload: novaAssignment, status: "completed" },
+      created: true,
+    });
+    const { response } = await callTool("submit_nova_chat_result", {
+      assignmentId,
+      claimToken: "x".repeat(43),
+      result: blockedResult,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        role: "assistant",
+        content: "Nova handoff blocked: User approval is required before this action can continue.",
+        provenance: expect.objectContaining({ outcome: "blocked" }),
+      }),
+    );
+  });
+
   it("returns the protected-resource discovery pointer in the bearer challenge", async () => {
     const response = await POST(request(rpc("tools/list"), { authorization: "" }));
     expect(response.status).toBe(401);
