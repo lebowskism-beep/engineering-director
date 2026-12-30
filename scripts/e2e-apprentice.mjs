@@ -50,7 +50,7 @@ async function installAuthAndAppMocks(page, signedIn) {
     const messages = chatMessages.filter((message) => message.conversationId === conversationId);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages }) });
   });
-  await page.route("**/api/chat/handoff", async (route) => {
+  await page.route("**/api/chat/handoff**", async (route) => {
     if (route.request().method() === "DELETE") {
       const assignmentId = new URL(route.request().url()).searchParams.get("assignmentId");
       const pendingMessage = [...chatMessages].reverse().find((message) =>
