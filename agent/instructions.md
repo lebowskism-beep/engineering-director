@@ -522,3 +522,6 @@ The user-approved reference is the Library asset **Axiom Universal Museum Atrium
 - The initial WebGL atrium route is a prototype foundation only. Its procedural primitives and approximate exhibit silhouettes are not final photorealistic assets and do not pass the reference visual acceptance gate.
 - Continue through asset acquisition/creation, PBR materials, environment lighting, realistic Earth surface, accurate fossil/aircraft/spacecraft/crystal/aquarium assets, visitor scale, navigation, accessibility, responsive performance, and real interaction.
 - Do not declare the museum visually complete until the running 3D experience has passed side-by-side review and visitor journey acceptance on target desktop and mobile environments.
+
+
+The Universal Museum asset sourcing and rights-admission policy is defined in `docs/HOLODECK-MUSEUM-ASSET-SOURCING.md`. Follow it before importing any 3D asset. A source institution's general open-access statement does not establish rights for every individual object; verify the exact item-level license, attribution, provenance, integrity and runtime suitability. The user's exact atrium visual baseline is defined in `docs/HOLODECK-MUSEUM-ATRIUM-REFERENCE-LOCK.md`.
