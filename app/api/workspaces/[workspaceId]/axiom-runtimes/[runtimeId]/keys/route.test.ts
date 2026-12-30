@@ -38,6 +38,7 @@ describe("Axiom runtime key status route", () => {
       fingerprintSha256: "a".repeat(64),
       status: "active",
       createdAt: new Date().toISOString(),
+      retiredAt: null,
       revokedAt: null,
     }] });
     mockWorkspaceTransaction.mockReset().mockImplementation(async (_scope, work) =>
