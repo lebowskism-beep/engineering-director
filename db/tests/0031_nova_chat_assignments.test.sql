@@ -59,6 +59,7 @@ BEGIN
       AND pg_get_constraintdef(oid) LIKE '%assignmentId%'
       AND pg_get_constraintdef(oid) LIKE '%conversationId%'
       AND pg_get_constraintdef(oid) LIKE '%correlationId%'
+      AND pg_get_constraintdef(oid) LIKE '%COALESCE%'
   ) THEN
     RAISE EXCEPTION 'Nova assignment payload identity must match its durable row identity';
   END IF;
