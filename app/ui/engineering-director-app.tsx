@@ -1363,6 +1363,15 @@ function AgentConversation({
   const [durableChatError, setDurableChatError] = useState("");
   const [novaPending, setNovaPending] = useState(false);
   const [novaSending, setNovaSending] = useState(false);
+  const pendingHandoffRef = useRef<{
+    assignmentId: string;
+    correlationId: string;
+    expiresAt: string;
+    conversationId: string;
+    turnId: string;
+    idempotencyKey: string;
+    userMessage: string;
+  } | null>(null);
   const chatHistoryRef = useRef<HTMLDivElement | null>(null);
   const followChatRef = useRef(true);
   const agent = useEveAgent({
@@ -1610,7 +1619,21 @@ function AgentConversation({
     setDurableChatError("");
     try {
       const token = await accessToken();
-      const turnId = crypto.randomUUID();
+      let pending = pendingHandoffRef.current;
+      if (!pending || pending.userMessage !== message || pending.conversationId !== durableConversationId ||
+          Date.parse(pending.expiresAt) <= Date.now()) {
+        const turnId = crypto.randomUUID();
+        pending = {
+          assignmentId: crypto.randomUUID(),
+          correlationId: crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          conversationId: durableConversationId,
+          turnId,
+          idempotencyKey: `nova:${turnId}`,
+          userMessage: message,
+        };
+        pendingHandoffRef.current = pending;
+      }
       const response = await fetch("/api/chat/handoff", {
         method: "POST",
         headers: {
@@ -1620,20 +1643,11 @@ function AgentConversation({
           "x-engineering-director-workspace": workspaceId,
         },
         cache: "no-store",
-        body: JSON.stringify({
-          assignmentId: crypto.randomUUID(),
-          correlationId: crypto.randomUUID(),
-          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
-          conversationId: durableConversationId,
-          turnId,
-          idempotencyKey: `nova:${turnId}`,
-          userMessage: message,
-          projectId: null,
-          context: [],
-        }),
+        body: JSON.stringify({ ...pending, projectId: null, context: [] }),
       });
       const payload = await response.json().catch(() => ({})) as { error?: string; status?: string };
       if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be queued.");
+      pendingHandoffRef.current = null;
       setDraft("");
       setNovaPending(true);
     } catch (reason) {
