@@ -12,6 +12,7 @@ VALUES ('14000000-0000-4000-8000-000000000041', 'Axiom registration test');
 INSERT INTO app.tenant_memberships(tenant_id, user_subject, role, status)
 VALUES
   ('14000000-0000-4000-8000-000000000041', 'axiom-registration-owner', 'owner', 'active'),
+  ('14000000-0000-4000-8000-000000000041', 'axiom-registration-admin', 'admin', 'active'),
   ('14000000-0000-4000-8000-000000000041', 'axiom-registration-member', 'member', 'active');
 INSERT INTO app.workspaces(id, tenant_id, created_by_subject, repository_url)
 VALUES (
@@ -260,4 +261,111 @@ END;
 $assert_member_denied$;
 RESET ROLE;
 
+-- Active admins receive the same narrow operator capability as owners.
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-admin');
+RESET ROLE;
+SET ROLE ed_runtime;
+CREATE TEMP TABLE admin_registration AS
+SELECT *
+FROM axiom_private.register_runtime_with_pairing_challenge(
+  '14000000-0000-4000-8000-000000000041',
+  '24000000-0000-4000-8000-000000000041',
+  '34000000-0000-4000-8000-000000000043',
+  'CI Axiom Admin Runtime',
+  NULL, NULL, NULL,
+  'admin-key',
+  decode(repeat('89', 32), 'hex')
+);
+RESET ROLE;
+DO $assert_admin_registration$
+BEGIN
+  IF (SELECT approved_by_subject FROM admin_registration) <> 'axiom-registration-admin'
+     OR (SELECT runtime_status FROM admin_registration) <> 'pending' THEN
+    RAISE EXCEPTION 'Active workspace admin could not register an Axiom runtime';
+  END IF;
+END;
+$assert_admin_registration$;
+
+-- Caller-supplied scope cannot override the signed workspace context.
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-owner');
+RESET ROLE;
+SET ROLE ed_runtime;
+DO $assert_wrong_workspace_denied$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000099',
+      '34000000-0000-4000-8000-000000000044',
+      'Wrong Workspace Runtime',
+      NULL, NULL, NULL,
+      'wrong-scope-key',
+      decode(repeat('9a', 32), 'hex')
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom registration accepted caller-supplied workspace outside the signed context';
+  END IF;
+END;
+$assert_wrong_workspace_denied$;
+RESET ROLE;
+
+-- Expired and forged signed contexts fail closed inside the database function.
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-owner', -1, false);
+RESET ROLE;
+SET ROLE ed_runtime;
+DO $assert_expired_context_denied$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000041',
+      '34000000-0000-4000-8000-000000000045',
+      'Expired Context Runtime',
+      NULL, NULL, NULL,
+      'expired-context-key',
+      decode(repeat('ab', 32), 'hex')
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom registration accepted an expired signed context';
+  END IF;
+END;
+$assert_expired_context_denied$;
+RESET ROLE;
+
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-owner', 180, true);
+RESET ROLE;
+SET ROLE ed_runtime;
+DO $assert_forged_context_denied$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000041',
+      '34000000-0000-4000-8000-000000000046',
+      'Forged Context Runtime',
+      NULL, NULL, NULL,
+      'forged-context-key',
+      decode(repeat('bc', 32), 'hex')
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom registration accepted a forged signed context';
+  END IF;
+END;
+$assert_forged_context_denied$;
 ROLLBACK;
