@@ -402,10 +402,100 @@ export function createDurableOrchestrationStore(
           return { kind: "already-terminal", status: current.status };
         }
 
+        // Canonical cancellation lock order mirrors worker claim/renew/result:
+        // orchestration -> workspace -> task -> grant -> worker -> job -> attempt.
+        await client.query(
+          `SELECT id FROM app.workspaces
+           WHERE tenant_id = $1::uuid AND id = $2::uuid
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId],
+        );
+        await client.query(
+          `SELECT id FROM app.agent_tasks
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+           ORDER BY id
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        await client.query(
+          `UPDATE app.local_worker_execution_grants
+           SET revoked_at = now()
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND consumed_at IS NULL AND revoked_at IS NULL`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        await client.query(
+          `SELECT worker.id
+           FROM app.local_workers AS worker
+           INNER JOIN app.local_worker_jobs AS job
+             ON job.tenant_id = worker.tenant_id
+            AND job.workspace_id = worker.workspace_id
+            AND job.lease_worker_id = worker.id
+           WHERE job.tenant_id = $1::uuid
+             AND job.workspace_id = $2::uuid
+             AND job.orchestration_id = $3::uuid
+             AND job.status = 'leased'
+           ORDER BY worker.id
+           FOR UPDATE OF worker`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        await client.query(
+          `SELECT id FROM app.local_worker_jobs
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND status IN ('queued', 'leased')
+           ORDER BY id
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        await client.query(
+          `SELECT attempt.id
+           FROM app.local_worker_job_attempts AS attempt
+           INNER JOIN app.local_worker_jobs AS job
+             ON job.tenant_id = attempt.tenant_id
+            AND job.workspace_id = attempt.workspace_id
+            AND job.id = attempt.job_id
+           WHERE job.tenant_id = $1::uuid
+             AND job.workspace_id = $2::uuid
+             AND job.orchestration_id = $3::uuid
+             AND attempt.status = 'leased'
+           ORDER BY attempt.id
+           FOR UPDATE OF attempt`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+
         // The database trigger records a user actor only when this transaction
         // also carries a matching, verified signed workspace identity.
         await client.query(
           "SELECT set_config('app.orchestration_actor_kind', 'user', true)",
+        );
+        const cancelledAttempts = await client.query(
+          `UPDATE app.local_worker_job_attempts AS attempt
+           SET status = 'cancelled', completed_at = now()
+           FROM app.local_worker_jobs AS job
+           WHERE job.tenant_id = $1::uuid
+             AND job.workspace_id = $2::uuid
+             AND job.orchestration_id = $3::uuid
+             AND job.id = attempt.job_id
+             AND attempt.tenant_id = job.tenant_id
+             AND attempt.workspace_id = job.workspace_id
+             AND attempt.status = 'leased'`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const cancelledJobs = await client.query(
+          `UPDATE app.local_worker_jobs
+           SET status = 'cancelled',
+               lease_worker_id = NULL,
+               lease_expires_at = NULL,
+               completed_at = now(),
+               error_code = 'orchestration_cancelled'
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND status IN ('queued', 'leased')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
         );
         const cancelled = await client.query(
           `UPDATE app.agent_tasks
