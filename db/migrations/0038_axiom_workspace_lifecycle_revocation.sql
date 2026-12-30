@@ -164,7 +164,6 @@ GRANT EXECUTE ON FUNCTION axiom_private.revoke_axiom_grants_after_tenant_update(
 GRANT EXECUTE ON FUNCTION axiom_private.revoke_axiom_grants_after_tenant_delete() TO ed_table_owner;
 
 RESET ROLE;
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
 
 -- Only the application table owner can attach these narrowly scoped triggers.
 SET ROLE ed_table_owner;
