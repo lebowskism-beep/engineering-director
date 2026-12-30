@@ -54,10 +54,10 @@ BEGIN
   IF convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload THEN
     RAISE EXCEPTION 'payload bytes and parsed payload disagree' USING ERRCODE = '22023';
   END IF;
-  IF p_payload->>'protocolVersion' <> '1'
-     OR p_payload->>'messageType' <> 'self_assessment_request'
-     OR p_payload->>'correlationId' <> p_correlation_id::text
-     OR p_payload->>'idempotencyKey' <> p_idempotency_key::text THEN
+  IF p_payload->>'protocolVersion' IS DISTINCT FROM '1'
+     OR p_payload->>'messageType' IS DISTINCT FROM 'self_assessment_request'
+     OR p_payload->>'correlationId' IS DISTINCT FROM p_correlation_id::text
+     OR p_payload->>'idempotencyKey' IS DISTINCT FROM p_idempotency_key::text THEN
     RAISE EXCEPTION 'payload protocol fields do not match request' USING ERRCODE = '22023';
   END IF;
 
@@ -111,6 +111,7 @@ BEGIN
        OR nonce_row.nonce <> p_nonce
        OR nonce_row.route <> '/api/axiom/v1/send'
        OR nonce_row.body_sha256 <> p_body_sha256
+       OR nonce_row.expires_at <= clock_timestamp()
        OR nonce_row.message_id IS NULL THEN
       RAISE EXCEPTION 'Axiom request replay or identifier collision' USING ERRCODE = '23505';
     END IF;
