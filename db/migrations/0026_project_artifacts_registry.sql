@@ -77,7 +77,14 @@ CREATE POLICY ed_runtime_project_artifacts_read ON app.project_artifacts
   USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 CREATE POLICY ed_runtime_project_artifacts_insert ON app.project_artifacts
   FOR INSERT TO ed_runtime
-  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id));
+  WITH CHECK (
+    app_private.context_allows_workspace(tenant_id, workspace_id)
+    AND app_private.context_allows_subject(created_by_subject)
+    AND acceptance_status = 'pending'
+    AND acceptance_note IS NULL
+    AND accepted_by_subject IS NULL
+    AND accepted_at IS NULL
+  );
 
 CREATE OR REPLACE FUNCTION app.reject_project_artifact_mutation()
 RETURNS trigger
