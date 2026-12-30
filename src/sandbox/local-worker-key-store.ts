@@ -28,8 +28,8 @@ export interface LocalWorkerKeyMaterial {
 function requireSupportedPlatform(): void {
   // Node's mode bits do not provide a reliable Windows ACL guarantee.
   // Fail closed until a Windows ACL-specific implementation is available.
-  if (process.platform === "win32" || typeof fsConstants.O_NOFOLLOW !== "number") {
-    throw new Error("Secure local worker key storage currently requires a POSIX host with O_NOFOLLOW support.");
+  if (process.platform !== "linux" || typeof fsConstants.O_NOFOLLOW !== "number") {
+    throw new Error("Secure local worker key storage currently requires Linux with O_NOFOLLOW support (including WSL2).");
   }
 }
 
