@@ -41,7 +41,8 @@ describe("dispatchLocalWorkerOrchestrationTask", () => {
       }],
       [{ count: 0 }],
       [{ id: taskId }],
-    ], [1, 1, 1, 1, 1]);
+      [{ id: orchestrationId }],
+    ], [1, 1, 1, 1, 1, 1]);
 
     await expect(dispatchLocalWorkerOrchestrationTask(client, input())).resolves.toEqual({
       kind: "queued",
@@ -60,6 +61,7 @@ describe("dispatchLocalWorkerOrchestrationTask", () => {
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF task");
     expect(query.mock.calls[3]?.[0]).toContain("status IN ('running', 'ready')");
     expect(query.mock.calls[4]?.[0]).toContain("SET status = 'ready'");
+    expect(query.mock.calls[5]?.[0]).toContain("SET status = 'running'");
     expect(mockEnqueue).toHaveBeenCalledWith(client, expect.objectContaining({
       tenantId, workspaceId, taskId, snapshotId, executionGrantId: grantId, actorSubject,
     }));
