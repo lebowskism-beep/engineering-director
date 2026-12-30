@@ -19,6 +19,14 @@
   <symbol id="planet" viewBox="0 0 100 100"><circle cx="50" cy="50" r="28" fill="url(#planet)" stroke="#45DDFB" stroke-width="2"/><ellipse cx="50" cy="50" rx="48" ry="15" fill="none" stroke="url(#violet)" stroke-width="5" transform="rotate(-22 50 50)"/></symbol>
   <symbol id="ribbon" viewBox="0 0 100 100"><path d="M5 70C26 10 51 91 70 35S92 18 96 10" fill="none" stroke="url(#aqua)" stroke-width="11" stroke-linecap="round"/><path d="M4 85C28 26 51 100 73 51s22-19 24-25" fill="none" stroke="url(#ember)" stroke-width="5" stroke-linecap="round"/></symbol>
   <symbol id="hero" viewBox="0 0 1400 430">
+    <g class="aurora-ribbons" fill="none" stroke-linecap="round">
+      <path class="aurora aurora-one" d="M450 190C640 15 820 30 980 120S1240 220 1420 85" stroke="url(#aqua)" stroke-width="44" opacity=".14"/>
+      <path class="aurora aurora-two" d="M520 240C700 75 850 75 1030 160S1240 235 1440 130" stroke="url(#violet)" stroke-width="34" opacity=".13"/>
+      <path class="aurora aurora-three" d="M650 165C810 55 920 70 1080 115S1270 170 1400 95" stroke="url(#ember)" stroke-width="18" opacity=".1"/>
+    </g>
+    <g class="hero-stars" fill="#DDFBFF">
+      <circle cx="760" cy="55" r="2"/><circle cx="930" cy="190" r="1.5"/><circle cx="1165" cy="38" r="2"/><circle cx="1310" cy="210" r="1.5"/>
+    </g>
     <circle cx="1040" cy="125" r="150" fill="url(#planet)" opacity=".8"/>
     <circle cx="1040" cy="125" r="155" fill="none" stroke="url(#aqua)" stroke-width="2" opacity=".5"/>
     <ellipse cx="1040" cy="125" rx="230" ry="50" fill="none" stroke="url(#violet)" stroke-width="4" transform="rotate(-18 1040 125)" opacity=".8" filter="url(#glow)"/>
