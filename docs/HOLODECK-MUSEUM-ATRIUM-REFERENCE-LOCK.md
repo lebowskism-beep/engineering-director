@@ -5,7 +5,7 @@
 
 ## Composition and architectural identity
 
-Reproduce the reference's broad cinematic lobby view: a grand glass-and-steel atrium, curved multi-level galleries and balcony walkways, a dramatic starfield/space ceiling, a glossy reflective floor, and a central circular plaza. The suspended illuminated Earth and its orbital rings are the dominant focal point. Keep the camera height, horizon, object scale, and visual balance aligned to the reference.
+Preserve the reference's recognizable cinematic identity and signature exhibits, but deliberately improve its spatial composition: a grand glass-and-steel atrium, soaring volume, generous clear floor area, long sightlines, separated curved gallery wings, and a central circular plaza. The suspended illuminated Earth and orbital rings remain the dominant focal point. The reference's crowded arrangement is not binding. Use more negative space, larger distances between exhibits, less visual overlap, fewer simultaneous foreground objects, and clearly readable entrances to each wing. Match its camera spirit, material palette and visual identity while making the actual building feel more spacious and architecturally credible.
 
 ## Signature exhibits that must remain recognizable
 
@@ -37,3 +37,13 @@ Preserve the reference's placement and hierarchy: AXIOM / UNIVERSAL MUSEUM brand
 ## Current state
 
 The initial /museum route uses a custom WebGL renderer and procedural geometry to establish a live 3D atrium foundation with pointer-look and zoom. It is intentionally an early prototype. It does not yet reproduce the reference's photorealistic fidelity, visitor characters, detailed Earth textures, realistic dinosaur, aircraft, shuttle, crystal, aquarium, or complete guided-tour functionality. Those are explicit remaining acceptance items, not completed features.
+
+
+## Spaciousness and wing architecture (user refinement, supersedes crowded reference density)
+
+- Keep the approved reference's signature identity, suspended Earth, dinosaur, aircraft, shuttle, fossil, crystals, aquarium and gallery diversity. Do not reproduce the crowded placement literally.
+- The central atrium is a calm orientation hall with large clear circulation zones. Move large exhibits onto dedicated islands or into their own galleries, leaving deliberate negative space around the Earth and dinosaur centerpiece.
+- Every major wing must have a distinct, realistic architectural threshold visible from the atrium: a legible portal, full-height opening or vestibule, proper ceiling transition, floor/material change, gallery-specific lighting, signage, and a glimpse into a richly designed interior. A floating label or glowing rectangle is not an entrance.
+- Wings must feel like actual museum buildings connected to a coherent campus, not small themed doorways attached to a single room.
+- Design for layered discovery: visitors can see hints of galleries from the atrium without seeing every exhibit at once.
+- Keep interface overlays sparse. Wayfinding should not obscure the architecture or major sightlines; provide collapsible navigation and context panels.
