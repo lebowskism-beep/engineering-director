@@ -11,6 +11,9 @@ import {
   RequestBodyTooLargeError,
 } from "../../../../../src/security/read-bounded-request-text.js";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const ROUTE_PATH = "/api/axiom/v1/send";
 const HEADER = {
   runtimeId: "x-axiom-runtime-id",
