@@ -12,7 +12,8 @@ BEGIN
     'operator_complete_pairing_challenge',
     'operator_create_workspace_grant',
     'operator_revoke_workspace_grant',
-    'operator_list_workspace_runtimes'
+    'operator_list_workspace_runtimes',
+    'operator_list_workspace_runtime_status'
   ] LOOP
     SELECT format('%I.%I', namespace.nspname, procedure.proname)
     INTO function_signature
