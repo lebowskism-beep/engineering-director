@@ -75,6 +75,8 @@ apply_boundary_and_rls_proof() {
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/migrations/0014_signed_tenant_rls_boundary.sql
+  psql "${TEST_DATABASE_URL%/*}/$database" -X -v ON_ERROR_STOP=1 \
+    -f db/provision/axiom-mailbox-context-grants.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/migrations/0015_provider_quota_ledger.sql
