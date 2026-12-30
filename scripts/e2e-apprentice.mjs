@@ -132,9 +132,10 @@ async function installAuthAndAppMocks(page, signedIn) {
     });
   });
   const externalAgentGrants = [];
+  const localWorkers = [{ workerId: "55000000-0000-4000-8000-000000000006", label: "WSL2 test worker", keyId: "e2e-key-01", publicKeyFingerprint: "0123456789abcdef".repeat(4), capabilities: ["node_builtin_tests"], status: "active", pairedAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null }];
   await page.route("**/api/workspaces**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.endsWith("/external-agent-grants")) {
+    if (pathname.endsWith("/workers") && route.request().method() === "GET") {\n      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ workers: localWorkers }) });\n      return;\n    }\n    if (pathname.includes("/workers/") && route.request().method() === "PATCH") {\n      const worker = localWorkers.find((item) => pathname.endsWith(item.workerId));\n      if (worker) worker.status = route.request().postDataJSON().status;\n      await route.fulfill({ status: worker ? 200 : 404, contentType: "application/json", body: JSON.stringify(worker ? { workerId: worker.workerId, status: worker.status } : { error: "Not found" }) });\n      return;\n    }\n    if (pathname.includes("/workers/") && route.request().method() === "DELETE") {\n      const worker = localWorkers.find((item) => pathname.endsWith(item.workerId));\n      if (worker) { worker.status = "revoked"; worker.revokedAt = new Date().toISOString(); }\n      await route.fulfill({ status: worker ? 200 : 404, contentType: "application/json", body: JSON.stringify(worker ? { workerId: worker.workerId, status: "revoked" } : { error: "Not found" }) });\n      return;\n    }\n    if (pathname.endsWith("/external-agent-grants")) {
       if (route.request().method() === "GET") {
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: externalAgentGrants }) });
         return;
@@ -264,9 +265,7 @@ try {
   // Connected-agent controls are intentionally disclosure-gated under
   // Advanced tools & activity. Open the disclosure before asserting visibility.
   await desktop.locator(".settings-advanced > details > summary").click();
-  await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
-
-  await check("workspace-scoped external-agent grant and revocation", async () => {
+  await desktop.locator(".external-agent-access").waitFor({ state: "visible" });\n  await desktop.locator(".local-worker-manager").waitFor({ state: "visible" });\n\n  await check("local worker status controls and permanent revocation", async () => {\n    const panel = desktop.locator(".local-worker-manager");\n    const worker = panel.locator(".local-worker-row").first();\n    await worker.getByText("WSL2 test worker").waitFor();\n    await worker.getByText(/SHA-256/).waitFor();\n    await worker.getByRole("button", { name: "Pause" }).click();\n    await worker.getByText("paused", { exact: true }).waitFor();\n    await worker.getByRole("button", { name: "Resume" }).click();\n    await worker.getByText("active", { exact: true }).waitFor();\n    desktop.once("dialog", (dialog) => dialog.accept());\n    await worker.getByRole("button", { name: "Revoke" }).click();\n    await worker.getByText("revoked", { exact: true }).waitFor();\n    assert.equal(await worker.getByRole("button", { name: "Revoke" }).count(), 0);\n  });\n\n  await check("workspace-scoped external-agent grant and revocation", async () => {
     const panel = desktop.locator(".external-agent-access");
     await panel.waitFor({ state: "visible" });
     await panel.getByLabel("Approved OAuth client ID").fill("approved-client-e2e");
