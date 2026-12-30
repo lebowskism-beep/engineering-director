@@ -24,6 +24,7 @@ vi.mock("../../../../../../../src/db/project-artifacts.js", () => ({
 }));
 
 import { GET, POST } from "./route.js";
+import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../../src/auth/oauth-tool-scopes.js";
 
 const tenantId = "11000000-0000-4000-8000-000000000001";
 const workspaceId = "33000000-0000-4000-8000-000000000003";
@@ -101,6 +102,34 @@ describe("project artifact API", () => {
     expect(mocks.listProjectRunArtifacts).toHaveBeenCalledWith({
       tenantId, workspaceId, orchestrationId, userSubject,
     });
+  });
+
+  it("requires artifact-read scope for external OAuth clients", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({
+      userSubject,
+      oauthClientId: "approved-nova-client",
+      oauthScopes: ["openid"],
+    });
+    expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(403);
+    expect(mocks.listProjectRunArtifacts).not.toHaveBeenCalled();
+
+    mocks.authenticateNeonUser.mockResolvedValue({
+      userSubject,
+      oauthClientId: "approved-nova-client",
+      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead],
+    });
+    expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(200);
+  });
+
+  it("does not expose the manual upload endpoint to external OAuth clients", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({
+      userSubject,
+      oauthClientId: "approved-nova-client",
+      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead],
+    });
+    const response = await POST(uploadRequest(new Uint8Array([1, 2, 3, 4])), context);
+    expect(response.status).toBe(403);
+    expect(mocks.uploadProjectArtifact).not.toHaveBeenCalled();
   });
 
   it("uploads bounded binary bytes with server-side metadata and returns the manifest", async () => {
