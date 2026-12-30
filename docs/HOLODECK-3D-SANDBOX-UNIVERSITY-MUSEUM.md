@@ -701,3 +701,94 @@ The automatic maintenance system is not considered operational until tests demon
 - End-to-end refresh is demonstrated with a real authorized source and exact evidence in the declared deployment environment.
 
 Until these gates pass, describe the museum as having a continuous-freshness design or partial implementation, never as automatically current.
+
+## 20. World-class digital universal museum product standard
+
+### 20.1 Institutional ambition
+
+Axiom Universal Museum is intended to be a world-class digital museum and public learning institution, not merely a website, article library, 3D asset viewer, game, or collection of disconnected demonstrations. Its quality bar combines the scholarship, collection stewardship, interpretation, accessibility, and public trust expected of leading museums and universities with capabilities unique to a digital-first institution.
+
+The product must be able to serve a curious first-time visitor, a child exploring with family, a classroom, an independent adult learner, a university student, an educator, a specialist, and a researcher. It must be welcoming without being simplistic, visually extraordinary without sacrificing evidence, and technically ambitious without misrepresenting its capabilities.
+
+### 20.2 Digital-first experiences unavailable in a physical museum
+
+Use the digital medium to enable experiences that physical galleries cannot readily provide:
+- Move seamlessly between scales, from a complete ecosystem or spacecraft to a specimen's microscopic structure, a crystal unit cell, a cell, or an atomic-scale scientific model.
+- Explore locations, environments, historical periods, planetary surfaces, and inaccessible or fragile objects through evidence-grounded reconstructions.
+- Reveal interiors, cross-sections, layers, hidden mechanisms, geological strata, anatomy, and engineering systems without damaging physical objects.
+- Compare objects, locations, time periods, scientific models, and datasets side-by-side.
+- Run interactive experiments, alter variables, observe outcomes, repeat trials, inspect measurements, and export results.
+- Travel through time using dated evidence and reconstructions that clearly distinguish documented facts from inference.
+- Connect one object or question to multiple disciplines, exhibits, source records, experiments, and deeper learning paths.
+- Offer guided tours, self-directed discovery, classrooms, live curator/educator sessions where actually supported, and accessible asynchronous experiences.
+
+### 20.3 Collection and curatorial excellence
+
+- Treat every exhibit as a curated, maintained knowledge object with an accountable subject domain, editorial owner or review process, evidence record, rights record, version, and update history.
+- Prioritize authentic artifacts, specimens, primary records, original research, authoritative datasets, and high-quality digitizations. Clearly label reproductions, replicas, casts, synthetic specimens, reconstructions, simulations, and artistic interpretations.
+- Provide rich object records: title, identity/classification, creator or origin when known, date/period, material, dimensions/scale, provenance, collection/institution, catalog identifier, rights, source references, condition or digitization notes where appropriate, and uncertainty.
+- Preserve multiple scholarly interpretations and cultural perspectives where appropriate. Explain disagreement and evidence rather than flattening it into a false single narrative.
+- Respect Indigenous peoples, source communities, cultural protocols, repatriation, sacred or restricted knowledge, sensitive archaeological/ecological locations, and privacy.
+- Provide curatorial essays and interpretation at multiple depths, with claims linked to sources. Avoid unsupported superlatives, invented provenance, fabricated quotations, and unattributed reconstructions.
+
+### 20.4 Exceptional visual and interaction quality
+
+- Establish a coherent visual identity and design system across the institution, while allowing each gallery to express its subject through appropriate spatial architecture, lighting, sound, materials, typography, and interaction.
+- Use photogrammetry, structured-light/LiDAR scans, CT-derived models, real scientific imagery, authoritative geospatial data, CAD/BIM, and scientifically constrained reconstruction where appropriate and rights-cleared.
+- Present high-quality, physically based materials, detailed geometry, calibrated scale, convincing lighting, readable labels, smooth navigation, stable frame pacing, and consistent asset quality.
+- Make the interface feel like a carefully designed cultural institution, not a dashboard full of cards. Avoid clutter, gratuitous animations, fake controls, decorative holograms, and visual effects that obscure information.
+- Support high-quality desktop experiences and responsive mobile/tablet experiences. Scale rendering and interaction to the actual device rather than presenting a broken miniature of the desktop interface.
+- Provide clear navigation, global search, subject taxonomy, filters, collections, maps, timelines, related exhibits, saved visits, bookmarks, and recently viewed content.
+- Every interactive control must perform its stated function, communicate its state, and provide accessible alternatives.
+
+### 20.5 Learning and interpretation
+
+- Provide progressive paths from welcoming introduction to discovery, explanation, investigation, advanced study, and research-level material.
+- Keep scientific and historical truth consistent across age and expertise levels; adapt the explanation, not the underlying facts.
+- Make exploration inquiry-led: invite observation, questions, prediction, experimentation, comparison, reflection, and further reading.
+- Provide high-quality diagrams, glossaries, timelines, maps, guided tours, contextual annotations, captions, transcripts, audio description, and multilingual-ready content.
+- Never make hover, color, audio, precise gestures, or motion the only way to access important information.
+- Avoid manipulative engagement loops, punitive learning mechanics, or collecting unnecessary visitor data, especially from children.
+
+### 20.6 Research-grade trust and transparency
+
+- Important factual claims must be traceable to reliable sources, with citations at the point of use.
+- Distinguish primary evidence, scholarly interpretation, consensus, active debate, hypothesis, model output, and artistic presentation.
+- For simulations and experiments, disclose equations/model family, input data, initial and boundary conditions, units, coordinate frames, resolution, solver/version, assumptions, uncertainty, validation evidence, and limitations appropriate to the claim.
+- Preserve provenance and immutable version history for collection assets, data, exhibits, and corrections.
+- Provide downloadable or exportable data and models only where rights and formats permit; retain attribution and metadata.
+- Do not claim peer review, expert endorsement, scientific validation, institutional partnership, or live data integration unless independently verified.
+
+### 20.7 Performance, reliability, and resilience
+
+- Establish measurable performance budgets for initial load, navigation, search, exhibit launch, interaction latency, frame pacing, memory, GPU/CPU use, storage, and bandwidth across declared target devices.
+- Stream large 3D scenes and datasets progressively with level of detail, texture residency, caching, graceful fallback, and explicit download controls.
+- Provide useful low-bandwidth and reduced-capability experiences without misrepresenting missing content as available.
+- Ensure search, collection records, saved visits, citations, and learning progress degrade gracefully during source or network outages.
+- Monitor broken links, failed assets, data freshness, accessibility regressions, performance regressions, and service health.
+- Protect visitor privacy and security; minimize collection, define retention, provide clear controls, and never use children's data for advertising or profiling.
+
+### 20.8 Institutional governance and continuous improvement
+
+- Establish domain-specific editorial and scientific review responsibilities, with clear ownership and escalation for contested or sensitive topics.
+- Maintain an exhibit lifecycle: proposed, researched, rights-cleared, curated, built, reviewed, accessibility-tested, published, monitored, revised, archived, or withdrawn.
+- Accept new exhibits and capabilities only when evidence, rights, accessibility, performance, security, and quality gates are met.
+- Gather privacy-respecting visitor feedback and usability evidence. Use it to improve navigation, clarity, accessibility, and learning outcomes, not to optimize manipulative engagement.
+- Publish correction policies, content update history, source disclosures, and known limitations.
+- Treat quality assurance as continuous work, not a one-time launch checklist.
+
+### 20.9 World-class acceptance gates
+
+The Universal Museum must not be described as world-class merely because its specification is ambitious. Acceptance requires demonstrated evidence across:
+- Curatorial quality, source integrity, object provenance, rights and attribution.
+- Scientific/historical accuracy and transparent treatment of uncertainty.
+- Visual quality and coherent art direction across representative galleries and device classes.
+- Excellent search, discovery, navigation, exhibit usability, and cross-disciplinary connections.
+- Meaningful learning outcomes for beginner, child, adult, advanced, and specialist audiences.
+- Accessibility audits and testing with relevant assistive technologies and input methods.
+- Real interactive 3D exhibits and reproducible experiments, not static mockups or nonfunctional controls.
+- Performance, reliability, privacy, security, and resilience under realistic usage.
+- Operational automatic freshness pipeline with visible update records and tested correction/rollback.
+- First-run end-to-end acceptance in declared target environments, with artifact hashes, test evidence, known limitations, and independent review.
+
+A missing or unverified gate must remain explicitly incomplete. The ambition is world-class; the claim must be earned through demonstrated quality.
