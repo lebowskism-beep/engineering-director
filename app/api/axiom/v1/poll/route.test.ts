@@ -112,6 +112,8 @@ describe("Axiom authenticated inbox poll endpoint", () => {
       grantId, protocolVersion: 1, messageType: "poll_request", leaseSeconds: 301,
     }));
     expect(response.status).toBe(400);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
+    expect(mockQuery.mock.calls.some(([sql]) => String(sql).includes("claim_next_for_axiom"))).toBe(false);
   });
 });
