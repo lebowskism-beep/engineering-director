@@ -71,11 +71,11 @@ export function parseProviderRemaining(value: string | null): number | undefined
 }
 
 function countImageInputs(value: unknown): number {
-  if (Array.isArray(value)) return value.reduce((total, item) => total + countImageInputs(item), 0);
+  if (Array.isArray(value)) return value.reduce<number>((total, item) => total + countImageInputs(item), 0);
   if (typeof value !== "object" || value === null) return 0;
   const record = value as Record<string, unknown>;
   if (record.type === "image" || record.type === "input_image" || record.type === "image_url" || "image_url" in record) return 1;
-  return Object.values(record).reduce((total, item) => total + countImageInputs(item), 0);
+  return Object.values(record).reduce<number>((total, item) => total + countImageInputs(item), 0);
 }
 
 export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): typeof globalThis.fetch {
