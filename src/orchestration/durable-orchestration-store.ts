@@ -471,7 +471,7 @@ export function createDurableOrchestrationStore(
         await client.query(
           "SELECT set_config('app.orchestration_actor_kind', 'user', true)",
         );
-        const cancelledAttempts = await client.query(
+        await client.query(
           `UPDATE app.local_worker_job_attempts AS attempt
            SET status = 'cancelled', completed_at = now()
            FROM app.local_worker_jobs AS job
@@ -484,7 +484,7 @@ export function createDurableOrchestrationStore(
              AND attempt.status = 'leased'`,
           [input.tenantId, input.workspaceId, input.orchestrationId],
         );
-        const cancelledJobs = await client.query(
+        await client.query(
           `UPDATE app.local_worker_jobs
            SET status = 'cancelled',
                lease_worker_id = NULL,
