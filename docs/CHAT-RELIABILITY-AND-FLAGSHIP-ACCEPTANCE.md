@@ -1,4 +1,4 @@
-# Apprentice chat: latency, reliability, and flagship-grade agent experience
+# Axiom chat: latency, reliability, and general-purpose agent experience
 
 **Status:** engineering acceptance specification, not a claim that these targets are already met.  
 **Branch:** `feat/chat-latency-reliability`  
