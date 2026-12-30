@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
+  cancelNovaChatAssignment,
   claimNovaChatAssignment,
   completeNovaChatAssignment,
   createNovaChatAssignment,
@@ -202,6 +203,55 @@ describe("durable Nova chat assignment store", () => {
       claimToken, resultPayload,
     })).rejects.toMatchObject({ code: "lease_lost" });
     expect(query.mock.calls[1]?.[0]).toContain("lease_expires_at > now()");
+  });
+
+  it("cancels a pending or claimed assignment and invalidates its lease", async () => {
+    const pending = storedRow("claimed", {
+      claimTokenSha256: createHash("sha256").update("active-token").digest("hex"),
+      leaseExpiresAt: "2026-12-30T23:58:00.000Z",
+      claimedAt: "2026-12-30T12:00:00.000Z",
+    });
+    const cancelled = storedRow("cancelled", {
+      claimTokenSha256: null,
+      leaseExpiresAt: null,
+    });
+    const { client, query } = dbClient([
+      { rows: [pending], rowCount: 1 },
+      { rows: [cancelled], rowCount: 1 },
+    ]);
+    const result = await cancelNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, userSubject,
+    });
+    expect(result.cancelled).toBe(true);
+    expect(result.assignment.status).toBe("cancelled");
+    expect(query.mock.calls[0]?.[0]).toContain("created_by_subject = $4");
+    expect(query.mock.calls[1]?.[0]).toContain("claim_token_sha256 = NULL");
+    expect(query.mock.calls[1]?.[0]).toContain("lease_expires_at = NULL");
+  });
+
+  it("treats repeated cancellation of an already cancelled assignment as idempotent", async () => {
+    const row = storedRow("cancelled", { claimTokenSha256: null, leaseExpiresAt: null });
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    const result = await cancelNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, userSubject,
+    });
+    expect(result.cancelled).toBe(false);
+    expect(result.assignment.status).toBe("cancelled");
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cancel completed or expired assignments", async () => {
+    const completed = storedRow("completed");
+    const completedClient = dbClient([{ rows: [completed], rowCount: 1 }]);
+    await expect(cancelNovaChatAssignment(completedClient.client, {
+      tenantId, workspaceId, assignmentId, userSubject,
+    })).rejects.toMatchObject({ code: "conflict" });
+
+    const expired = storedRow("pending", { expiresAt: "2020-01-01T00:00:00.000Z" });
+    const expiredClient = dbClient([{ rows: [expired], rowCount: 1 }]);
+    await expect(cancelNovaChatAssignment(expiredClient.client, {
+      tenantId, workspaceId, assignmentId, userSubject,
+    })).rejects.toMatchObject({ code: "expired" });
   });
 
   it("persists a validated result only while the claim lease is current", async () => {
