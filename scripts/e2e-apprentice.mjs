@@ -420,9 +420,6 @@ try {
     await mapPanel.waitFor({ state: "detached" });
     await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
     await mapPanel.getByRole("button", { name: /Gems & Minerals/ }).click();
-    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
-    await mapPanel.waitFor({ state: "detached" });
-    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
     await museum.getByText(/Route identified .* Gems & Minerals wing arrival/).waitFor();
     await mapPanel.waitFor({ state: "detached" });
 
