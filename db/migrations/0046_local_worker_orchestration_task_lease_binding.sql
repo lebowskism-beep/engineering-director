@@ -54,8 +54,8 @@ BEGIN
   END IF;
 
   IF NEW.status = 'queued' AND
-     (NEW.task_lease_token IS NOT NULL OR NEW.task_attempt_number IS NOT NULL) THEN
-    RAISE EXCEPTION 'a queued local-worker job cannot retain an active task lease fence'
+     ((NEW.task_lease_token IS NULL) <> (NEW.task_attempt_number IS NULL)) THEN
+    RAISE EXCEPTION 'a queued local-worker job must retain both task fence fields or neither'
       USING ERRCODE = '23514';
   END IF;
 
