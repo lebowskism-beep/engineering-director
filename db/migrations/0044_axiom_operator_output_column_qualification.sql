@@ -232,7 +232,7 @@ BEGIN
       AND original_pairing.tenant_id = p_tenant_id
       AND original_pairing.workspace_id = p_workspace_id
       AND original_pairing.approved_by_subject = actor_subject
-      AND original_pairing.status = 'consumed'
+      AND original_pairing.status IN ('pending', 'consumed', 'expired')
   ) THEN
     RAISE EXCEPTION 'Only the original pairing operator can pause this Axiom runtime'
       USING ERRCODE = '42501';
