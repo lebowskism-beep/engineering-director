@@ -156,68 +156,24 @@ This mailbox does not implement source authoring, local worker dispatch, orchest
 Until every gate passes, this document is a design contract only.
 
 
-## 11. API-to-database identity assertion
-
-The dedicated PostgreSQL login authenticates the API service, not the Axiom process. Consequently, SQL functions must not treat an arbitrary `runtime_id` function argument as cryptographic proof of the HTTP caller.
-
-After verifying Axiom's Ed25519 request, the API creates a short-lived assertion using a separate server-only API-to-database signing key. The assertion is bound to:
-- Axiom runtime ID and registered key ID;
-- the exact active tenant/workspace grant and capability;
-- operation name and API audience;
-- request ID and consumed nonce;
-- SHA-256 digest of the exact operation payload;
-- issue/expiry times and a unique assertion ID.
-
-The database function verifies this assertion using a dedicated verifier/key-owner boundary, then rechecks live runtime, key, grant, expiry and revocation state in the same transaction as the mutation. A caller cannot change the operation, workspace, recipient, message body or payload digest after signing. Assertion replay is rejected or made idempotent by a unique assertion/request key.
-
-The assertion signer is held only by the trusted API service. It is not the Axiom Ed25519 private key, not the existing human database-context signing key, and not available to Axiom or model context. The Axiom database login cannot read the verifier key table. Do not add a generic runtime identity branch to the existing human `verified_context()` path.
-
-## 12. Migration and test authority boundaries
+## 11. Migration and test authority boundaries
 
 There are three distinct identities and tests:
 - Migration identity: provisions schema, roles and function ownership under the explicitly supported migration policy.
-- Axiom database login: a separate real PostgreSQL login used by the API, limited to mailbox function execution.
+- Axiom database login: a separate real PostgreSQL login used only by the trusted API, limited to mailbox-function execution.
 - HTTP Axiom runtime identity: Ed25519 key-bound runtime authenticated by the API; it never connects to PostgreSQL.
 
 The current CI has two different migration behaviors: the primary schema job applies the full chain using the PostgreSQL service superuser, while the restricted migration script exercises a narrower subset under `ed_migration_ci` and skips 0030/0031. Future work must not blur those proofs. The actual-login test must open a new connection with the Axiom password and assert both `session_user` and `current_user`; `SET ROLE ed_axiom_login` from another account is not equivalent.
 
+## 12. API trust boundary and residual risk
 
-## 13. Concrete API-to-database assertion profile
+The API service is part of the trusted computing base. PostgreSQL authenticates that service through the dedicated `ed_axiom_login` credential; PostgreSQL does not independently authenticate the Axiom HTTP signature. The API must verify the Ed25519 request, consume its replay identifiers, resolve the exact runtime/key/workspace grant, and pass only server-resolved identity and capability values to the SQL API.
 
-Migration 0014 already installs `pgcrypto` in `app_private` and exposes `app_private.hmac(bytea, bytea, text)` only to `ed_context_verifier`. Migration 0032 should reuse this established PostgreSQL primitive, but create a separate Axiom key and verifier boundary. Do not reuse the human context key table, verifier function, GUC namespace, or role memberships.
+Axiom never receives `DATABASE_AXIOM_URL`, a PostgreSQL password, a database signing key, or direct database network access. Model-generated payload fields and arbitrary HTTP headers cannot select tenant, workspace, runtime, recipient authority, or capabilities.
 
-Recommended Axiom-specific separation:
-- `axiom_keys` owned by `ed_axiom_key_owner`, containing versioned HMAC keys and status metadata.
-- `axiom_private` owned by the narrow verifier/function boundary, containing fixed SECURITY DEFINER functions and private replay state.
-- `ed_axiom_assertion_verifier` is NOLOGIN and receives SELECT only on the Axiom key table plus EXECUTE on `app_private.hmac(bytea, bytea, text)`.
-- `ed_axiom_mailbox_owner` is NOLOGIN and owns only mailbox tables/functions. It must not inherit the assertion verifier or key-owner role. Where function composition is needed, make the verifier a narrowly callable function with a fixed result contract; do not grant broad role membership.
-- `ed_axiom_runtime` and `ed_axiom_login` receive only EXECUTE on the public mailbox API functions. Neither can read keys, replay records, runtime registry internals, or arbitrary mailbox tables.
+Mailbox functions re-check live runtime, key and grant state under row locks in the same transaction as each state-changing operation. Request nonce consumption and the associated send/claim/ack operation must be atomic, with unique request/idempotency constraints and exact payload-digest matching on retries. If the API process crashes before commit, neither replay consumption nor the operation commits. If commit succeeds but the HTTP response is lost, an exact retry returns the prior idempotent result and cannot create a second effect.
 
-Assertion wire format and canonical MAC input:
-1. Use a versioned, strict JSON schema at the API boundary; reject unknown fields and duplicate JSON keys before canonicalization.
-2. Build MAC input as UTF-8 fields joined by LF in this exact order, with UUIDs lowercase canonical, timestamps decimal base-10 integers, SHA-256 digests lowercase hex, and no optional/empty fields:
-   `axiom-db-assertion-v1`, audience, assertion UUID, runtime UUID, runtime key ID, grant UUID, tenant UUID, workspace UUID, capability, operation, request UUID, nonce SHA-256, payload SHA-256, issued-at milliseconds, expires-at milliseconds.
-3. The API computes HMAC-SHA-256 over those exact bytes using the active API-to-DB key. It sends key ID, the exact fields, and a 32-byte MAC encoded as unpadded base64url. The MAC key is separate from Axiom Ed25519 keys and the human context signing keys.
-4. PostgreSQL reconstructs the same canonical bytes from validated scalar arguments and calls the Axiom verifier. Compare MAC bytes using a constant-time comparison implementation; do not use ordinary SQL bytea equality as the security comparison.
-5. Enforce a short maximum assertion lifetime (60 seconds initially), require issued-at not materially in the future, and use database time for expiry. The verifier resolves key ID to an active key under a row lock and checks key validity.
-6. In the same transaction as each mailbox mutation, re-check runtime, runtime key, exact tenant/workspace grant, capability, status, and revocation/expiry. Consume assertion UUID, request UUID and nonce digest under unique constraints in that transaction. A duplicate may return the prior result only when operation and payload digest match exactly; otherwise reject.
-7. Use a separate key-provisioning/rotation procedure. The API secret is server-only; it never appears in Axiom configuration, SQL results, pairing responses, model context, logs, diagnostics, or CI artifacts. CI uses a random ephemeral key and masks it.
+This design intentionally trusts the API service to bind the verified HTTP principal to SQL arguments. A compromised API process or stolen `DATABASE_AXIOM_URL` can impersonate any runtime within the mailbox function allowlist, subject to live grants. Control this risk through API isolation, secret protection, least-privilege SQL functions, rotation, audit and revocation. Do not add a generic runtime identity branch to the existing human `verified_context()` path.
 
-The verifier must not trust a caller-supplied timestamp or assertion expiry without comparing it against database time. The API signature is evidence of a previously authenticated HTTP request, not permission to bypass current runtime/grant state. Revocation must block the next operation even if the assertion MAC and timestamp remain valid.
+There is no API-to-database HMAC assertion, second HMAC keyring, or Axiom-specific HMAC verifier in this first slice. Such a protocol would add key lifecycle and canonicalization complexity without removing the API from the trust boundary. If a future architecture requires PostgreSQL to independently verify an assertion from a component outside that trust boundary, design it as a separate versioned protocol with a reviewed verifier and explicit threat model.
 
-Before migration implementation, add a PostgreSQL proof for canonical-byte agreement between the TypeScript signer and SQL verifier, tampered-field rejection, key rotation, expiry, live revocation, and concurrent assertion replay. If constant-time comparison cannot be provided and reviewed in the chosen SQL/extension environment, use a reviewed verifier implementation rather than silently weakening the requirement.
-
-
-## 14. MAC comparison: implementation claim and threat-model gate
-
-Do not claim that PostgreSQL bytea equality, PL/pgSQL, or a fixed-length loop is formally constant-time unless the exact implementation has been reviewed and measured under the deployed PostgreSQL/runtime/compiler combination.
-
-A fixed 32-iteration XOR/OR accumulator can avoid an obvious early-exit-on-first-difference implementation, but that alone is not a cryptographic constant-time proof. PostgreSQL execution, byte access, memory allocation, branch behavior, query planning, and system scheduling can introduce timing variation. The verifier must not label such a comparator "constant-time" without evidence.
-
-Migration 0032 has two acceptable paths:
-1. Use a reviewed constant-time comparison primitive available in the supported PostgreSQL build, with documented provenance and tests; or
-2. Explicitly document that SQL-side comparison is fixed-work but not formally constant-time, constrain the threat model and network observability, keep the Axiom DB login isolated behind the trusted API, rate-limit failures, avoid returning detailed verification errors, and obtain explicit security acceptance of the residual timing risk before enabling the mailbox.
-
-The second path is not equivalent to the first. If the threat model requires resistance to a database-side timing oracle and no reviewed primitive is available, fail closed and do not activate Axiom mailbox operations. Do not quietly downgrade the requirement.
-
-Test that invalid MACs of different mismatch positions all execute the same fixed iteration count, but treat that as a regression check, not proof of constant-time behavior. Keep assertion secrets inaccessible to the Axiom login and never expose raw verifier timings or differentiated failure causes to the runtime.
