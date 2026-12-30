@@ -349,6 +349,7 @@ CREATE TRIGGER deliveries_recipient_guard
   BEFORE INSERT OR UPDATE OF message_id, recipient_kind, recipient_runtime_id, grant_id
   ON axiom_private.deliveries
   FOR EACH ROW EXECUTE FUNCTION axiom_private.enforce_delivery_recipient();
+REVOKE ALL ON FUNCTION axiom_private.enforce_delivery_recipient() FROM PUBLIC, ed_axiom_runtime, ed_axiom_login;
 
 CREATE TABLE axiom_private.request_nonces (
   runtime_id uuid NOT NULL,
