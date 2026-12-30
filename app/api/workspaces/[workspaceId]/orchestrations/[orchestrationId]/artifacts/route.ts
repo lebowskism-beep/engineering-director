@@ -6,6 +6,7 @@ import { MAX_PROJECT_ARTIFACT_BYTES } from "../../../../../../../src/artifacts/p
 import {
   listProjectRunArtifacts,
   loadProjectArtifact,
+  ProjectArtifactForbiddenError,
   ProjectArtifactNotFoundError,
   ProjectArtifactStorageError,
   uploadProjectArtifact,
@@ -79,11 +80,7 @@ interface ArtifactMetadata {
   artifactName: string;
   filename: string;
   mediaType: string;
-  producingLane: "apprentice" | "nova-chat" | "nova-coding" | "specialist" | "local-worker";
-  validation: unknown[];
   taskId?: string | null;
-  sourceCommit?: string | null;
-  sourceSnapshotSha256?: string | null;
 }
 
 function parseMetadata(request: Request): ArtifactMetadata {
@@ -92,26 +89,22 @@ function parseMetadata(request: Request): ArtifactMetadata {
   const value: unknown = JSON.parse(raw);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("metadata_invalid");
   const item = value as Record<string, unknown>;
-  const allowed = new Set(["artifactName","filename","mediaType","producingLane","validation","taskId","sourceCommit","sourceSnapshotSha256"]);
+  const allowed = new Set(["artifactName","filename","mediaType","taskId"]);
   if (Object.keys(item).some((key) => !allowed.has(key)) ||
       typeof item.artifactName !== "string" || typeof item.filename !== "string" ||
       typeof item.mediaType !== "string" ||
-      !["apprentice","nova-chat","nova-coding","specialist","local-worker"].includes(String(item.producingLane)) ||
-      (item.validation !== undefined && !Array.isArray(item.validation)) ||
-      (item.taskId !== undefined && item.taskId !== null && typeof item.taskId !== "string") ||
-      (item.sourceCommit !== undefined && item.sourceCommit !== null && typeof item.sourceCommit !== "string") ||
-      (item.sourceSnapshotSha256 !== undefined && item.sourceSnapshotSha256 !== null && typeof item.sourceSnapshotSha256 !== "string")) {
+      (item.taskId !== undefined && item.taskId !== null && typeof item.taskId !== "string")) {
     throw new Error("metadata_invalid");
   }
   return {
     artifactName: item.artifactName,
     filename: item.filename,
     mediaType: item.mediaType,
-    producingLane: item.producingLane as ArtifactMetadata["producingLane"],
-    validation: (item.validation as unknown[] | undefined) ?? [],
+    producingLane: "apprentice",
+    validation: [],
+    sourceCommit: null,
+    sourceSnapshotSha256: null,
     ...(item.taskId !== undefined ? { taskId: item.taskId as string | null } : {}),
-    ...(item.sourceCommit !== undefined ? { sourceCommit: item.sourceCommit as string | null } : {}),
-    ...(item.sourceSnapshotSha256 !== undefined ? { sourceSnapshotSha256: item.sourceSnapshotSha256 as string | null } : {}),
   };
 }
 
@@ -121,6 +114,7 @@ function mapFailure(error: unknown): Response {
     const status = error.code === "tenant_selection_required" ? 409 : error.code === "invalid_tenant" ? 400 : 403;
     return privateJson({ error: error.message, code: error.code }, status);
   }
+  if (error instanceof ProjectArtifactForbiddenError) return privateJson({ error: error.message }, 403);
   if (error instanceof ProjectArtifactNotFoundError) return privateJson({ error: error.message }, 404);
   if (error instanceof ProjectArtifactRepositoryError) {
     const status = error.code === "project_run_not_found" || error.code === "artifact_not_found" ? 404 : 400;

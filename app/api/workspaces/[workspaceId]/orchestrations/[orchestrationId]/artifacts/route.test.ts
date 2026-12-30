@@ -72,8 +72,6 @@ function uploadRequest(body: Uint8Array, metadata: unknown = {
   artifactName: "android-build",
   filename: "app.apk",
   mediaType: "application/vnd.android.package-archive",
-  producingLane: "apprentice",
-  validation: [],
 }) {
   return request(`${origin}/api/workspaces/${workspaceId}/orchestrations/${orchestrationId}/artifacts`, {
     method: "POST",
@@ -165,7 +163,6 @@ describe("project artifact API", () => {
           artifactName: "large",
           filename: "large.bin",
           mediaType: "application/octet-stream",
-          producingLane: "apprentice",
         }),
       },
       body: "x",

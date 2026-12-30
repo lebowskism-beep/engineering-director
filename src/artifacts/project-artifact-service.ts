@@ -41,6 +41,13 @@ export interface UploadProjectArtifactInput extends Omit<CreateProjectArtifactUp
   signal?: AbortSignal;
 }
 
+export class ProjectArtifactForbiddenError extends Error {
+  constructor() {
+    super("An active workspace member with write access is required.");
+    this.name = "ProjectArtifactForbiddenError";
+  }
+}
+
 export class ProjectArtifactNotFoundError extends Error {
   constructor() {
     super("The requested artifact was not found.");
@@ -83,7 +90,7 @@ function createDefaultDependencies(): ProjectArtifactServiceDependencies {
     withTransaction: (scope, work) =>
       withAuthenticatedWorkspaceTransaction(scope, (client, access) => {
         if (access.role === "viewer") {
-          throw new Error("An active workspace member with write access is required.");
+          throw new ProjectArtifactForbiddenError();
         }
         return work(client);
       }),
