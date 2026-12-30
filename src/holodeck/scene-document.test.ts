@@ -89,6 +89,30 @@ describe("Holodeck scene document", () => {
     expect(HolodeckSceneDocumentSchema.safeParse(selfParent).success).toBe(false);
   });
 
+  it("rejects cyclic parent hierarchies", () => {
+    const base = validEntity();
+    const childId = "33333333-3333-4333-8333-333333333333";
+    const root = { ...base, parentId: childId };
+    const child = { ...base, id: childId, name: "Child", parentId: entityId };
+    const scene = { ...validScene(), entities: [root, child] };
+    expect(HolodeckSceneDocumentSchema.safeParse(scene).success).toBe(false);
+  });
+
+  it("requires convex-hull colliders to reference an asset in the same scene", () => {
+    const base = validEntity();
+    const scene = {
+      ...validScene(),
+      entities: [{
+        ...base,
+        physics: {
+          ...base.physics,
+          collider: { kind: "convex-hull", assetSha256: "a".repeat(64) },
+        },
+      }],
+    };
+    expect(HolodeckSceneDocumentSchema.safeParse(scene).success).toBe(false);
+  });
+
   it("rejects non-normalized rotations and non-positive scales", () => {
     const base = validEntity();
     const badRotation = {
