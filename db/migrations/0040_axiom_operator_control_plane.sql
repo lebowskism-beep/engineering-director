@@ -359,7 +359,6 @@ AS $function$
 DECLARE
   actor_subject text;
   runtime_status text;
-  active_key_count integer;
   new_grant_id uuid := gen_random_uuid();
   created_value timestamptz := clock_timestamp();
 BEGIN
@@ -388,10 +387,13 @@ BEGIN
       USING ERRCODE = '55000';
   END IF;
 
-  SELECT count(*) INTO active_key_count
+  PERFORM 1
   FROM axiom_private.runtime_keys AS rk
-  WHERE rk.runtime_id = p_runtime_id AND rk.status = 'active';
-  IF active_key_count = 0 THEN
+  WHERE rk.runtime_id = p_runtime_id AND rk.status = 'active'
+  ORDER BY rk.key_id
+  LIMIT 1
+  FOR SHARE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Axiom runtime has no active public key' USING ERRCODE = '55000';
   END IF;
 
