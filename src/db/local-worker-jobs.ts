@@ -406,10 +406,13 @@ export async function claimLocalWorkerJob(
   if (job.status !== "queued") return { kind: "no-job" };
   if (
     job.capability !== "node_builtin_tests" ||
-    job.available !== true ||
-    Number(job.attemptCount) >= Number(job.maxAttempts)
+    job.available !== true
   ) {
-    await fenceQueuedLocalWorkerJob(client, context, input, "worker_job_attempt_limit_or_capability");
+    await fenceQueuedLocalWorkerJob(client, context, input, "worker_job_provenance_invalid");
+    return { kind: "no-job" };
+  }
+  if (Number(job.attemptCount) >= Number(job.maxAttempts)) {
+    await fenceQueuedLocalWorkerJob(client, context, input, "worker_job_attempt_limit");
     return { kind: "no-job" };
   }
 
