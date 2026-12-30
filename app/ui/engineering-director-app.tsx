@@ -1817,7 +1817,7 @@ function AgentConversation({
           </label>
           <div className="chat-history-list" role="list">
             {durableConversations.filter((item) => item.status === "active" && item.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).map((conversation) => (
-              <button className={conversation.id === durableConversationId ? "chat-history-item selected" : "chat-history-item"} type="button" role="listitem" key={conversation.id} disabled={novaSending || novaCancelling} onClick={() => { selectDurableConversation(conversation.id); setHistoryOpen(false); }}>
+              <button className={conversation.id === durableConversationId ? "chat-history-item selected" : "chat-history-item"} type="button" role="listitem" data-conversation-id={conversation.id} key={conversation.id} disabled={novaSending || novaCancelling} onClick={() => { selectDurableConversation(conversation.id); setHistoryOpen(false); }}>
                 <span className="chat-history-item-icon" aria-hidden="true">✧</span>
                 <span className="chat-history-item-copy"><strong>{conversation.title || "New conversation"}</strong><small>{new Date(conversation.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small></span>
                 {conversation.id === durableConversationId && <span className="chat-history-current">Open</span>}
