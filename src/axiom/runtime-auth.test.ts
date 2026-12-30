@@ -80,7 +80,7 @@ describe("Axiom runtime request authentication", () => {
     expect(verifyAxiomRuntimeRequest({
       ...signed,
       body: input.body,
-    }, { publicKey: pair.publicKey, now, maxClockSkewMs: 60_000 })).toBe(false);
+    }, { publicKey: pair.publicKey, now, maxClockSkewMs: 500 })).toBe(false);
   });
 
   it.each([
