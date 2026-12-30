@@ -252,6 +252,66 @@ export type ClaimLocalWorkerJobResult =
  * The worker row is locked before the queue row so pause/revoke and claim
  * serialize. SKIP LOCKED prevents two workers from claiming the same job.
  */
+async function fenceQueuedLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  context: LockedLocalWorkerJobContext,
+  input: { tenantId: string; workspaceId: string },
+  errorCode: string,
+): Promise<void> {
+  const { orchestration, task, job } = context;
+  await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = 'cancelled',
+         lease_worker_id = NULL,
+         lease_expires_at = NULL,
+         completed_at = now(),
+         error_code = $4
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'queued'`,
+    [input.tenantId, input.workspaceId, job.jobId, errorCode],
+  );
+
+  if (task.status === "running") {
+    await client.query(
+      `UPDATE app.agent_tasks
+       SET status = 'timed-out',
+           error_code = $5,
+           lease_owner = NULL,
+           lease_token = NULL,
+           lease_expires_at = NULL,
+           completed_at = now(),
+           updated_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+         AND id = $4::uuid
+         AND status = 'running'`,
+      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, errorCode],
+    );
+  } else if (task.status === "ready") {
+    await client.query(
+      `UPDATE app.agent_tasks
+       SET status = 'queued',
+           error_code = $5,
+           updated_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+         AND id = $4::uuid
+         AND status = 'ready'`,
+      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, errorCode],
+    );
+  }
+  await refreshOrchestrationStatus(
+    client,
+    input.tenantId,
+    input.workspaceId,
+    String(orchestration.id ?? job.orchestrationId),
+  );
+}
+
 export async function claimLocalWorkerJob(
   client: DatabaseTransactionClient,
   input: { workerId: string; tenantId: string; workspaceId: string },
