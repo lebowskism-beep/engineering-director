@@ -203,8 +203,10 @@ SELECT * FROM axiom_private.operator_complete_pairing_challenge(
   '24000000-0000-4000-8000-000000000042',
   (SELECT challenge_id FROM rotation_challenge)
 );
+GRANT SELECT ON rotation_lookup TO ed_axiom_mailbox_owner;
 RESET ROLE;
 
+SET ROLE ed_axiom_mailbox_owner;
 DO $assert_key_rotation$
 BEGIN
   IF (SELECT count(*) FROM rotation_lookup) <> 1
@@ -219,6 +221,7 @@ BEGIN
   END IF;
 END;
 $assert_key_rotation$;
+RESET ROLE;
 
 SET ROLE ed_context_verifier;
 SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
@@ -248,8 +251,10 @@ SELECT * FROM axiom_private.operator_pause_runtime(
   '24000000-0000-4000-8000-000000000042',
   (SELECT runtime_id FROM lifecycle_registration)
 );
+GRANT SELECT ON pending_rotation TO ed_axiom_mailbox_owner;
 RESET ROLE;
 
+SET ROLE ed_axiom_mailbox_owner;
 DO $assert_pause_fencing$
 BEGIN
   IF (SELECT status FROM axiom_private.runtime_registry
@@ -276,6 +281,7 @@ BEGIN
   END IF;
 END;
 $assert_pause_fencing$;
+RESET ROLE;
 
 SET ROLE ed_context_verifier;
 SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
@@ -288,6 +294,7 @@ SELECT * FROM axiom_private.operator_resume_runtime(
 );
 RESET ROLE;
 
+SET ROLE ed_axiom_mailbox_owner;
 DO $assert_resume_requires_reapproval$
 BEGIN
   IF (SELECT status FROM axiom_private.runtime_registry
@@ -299,6 +306,7 @@ BEGIN
   END IF;
 END;
 $assert_resume_requires_reapproval$;
+RESET ROLE;
 
 SET ROLE ed_context_verifier;
 SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
@@ -320,6 +328,7 @@ SELECT * FROM axiom_private.operator_revoke_runtime(
 );
 RESET ROLE;
 
+SET ROLE ed_axiom_mailbox_owner;
 DO $assert_runtime_revocation$
 BEGIN
   IF (SELECT status FROM axiom_private.runtime_registry
@@ -344,6 +353,7 @@ BEGIN
   END IF;
 END;
 $assert_runtime_revocation$;
+RESET ROLE;
 
 SET ROLE ed_context_verifier;
 SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
