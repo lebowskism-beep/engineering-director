@@ -548,91 +548,113 @@ export type RenewLocalWorkerJobLeaseResult =
  */
 export async function renewLocalWorkerJobLease(
   client: DatabaseTransactionClient,
-  input: {
-    workerId: string;
-    tenantId: string;
-    workspaceId: string;
-    jobId: string;
-    attemptId: string;
-    fencingToken: string;
-  },
+  input: { workerId: string; tenantId: string; workspaceId: string; jobId: string; attemptId: string; fencingToken: string },
 ): Promise<RenewLocalWorkerJobLeaseResult> {
   if (
     !UUID_PATTERN.test(input.workerId) ||
     !UUID_PATTERN.test(input.jobId) ||
     !UUID_PATTERN.test(input.attemptId) ||
+    !/^\\d{1,20}$/.test(input.fencingToken) ||
+    BigInt(input.fencingToken) < 1n ||
     !isValidTenantId(input.tenantId) ||
-    !isValidTenantId(input.workspaceId) ||
-    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
+    !isValidTenantId(input.workspaceId)
   ) {
     throw new Error("Worker lease renewal identity is invalid.");
   }
 
-  const workerResult = await client.query(
-    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
-     FROM app.local_workers AS worker
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = worker.tenant_id
-      AND workspace.id = worker.workspace_id
-     WHERE worker.tenant_id = $1::uuid
-       AND worker.workspace_id = $2::uuid
-       AND worker.id = $3::uuid
-     FOR UPDATE OF worker, workspace`,
-    [input.tenantId, input.workspaceId, input.workerId],
-  );
-  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
+  const context = await lockLocalWorkerJobContext(client, input);
+  if (!context) return { kind: "stale" };
+  const { orchestration, workspace, task, snapshot, grant, worker, job } = context;
   if (
-    worker?.status !== "active" ||
-    worker.workspaceStatus !== "active" ||
+    !["queued", "running"].includes(String(orchestration.status)) ||
+    workspace.status !== "active" ||
+    task.status !== "running" ||
+    task.executionTarget !== "local_worker" ||
+    task.leaseOwner !== input.workerId ||
+    job.status !== "leased" ||
+    job.leaseWorkerId !== input.workerId ||
+    job.fencingToken !== input.fencingToken ||
+    job.taskLeaseMatches !== true ||
+    job.leaseLive !== true ||
+    grant.consumedAt === null ||
+    grant.consumedAt === undefined ||
+    grant.revokedAt !== null ||
+    grant.grantId !== job.executionGrantId ||
+    grant.snapshotId !== job.snapshotId ||
+    grant.snapshotSha256 !== job.snapshotSha256 ||
+    Number(grant.workspaceRevision) !== Number(job.workspaceRevision) ||
+    grant.capability !== job.capability ||
+    grant.taskDigest !== job.taskDigest ||
+    grant.grantedBySubject !== job.executionGrantActorSubject ||
+    snapshot.status !== "committed" ||
+    snapshot.snapshotId !== job.snapshotId ||
+    snapshot.snapshotSha256 !== job.snapshotSha256 ||
+    Number(snapshot.workspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.currentWorkspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.snapshotBytes) !== Number(job.snapshotBytes) ||
+    Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
+    snapshot.repositoryCommit !== job.repositoryCommit ||
+    Number(workspace.revision) !== Number(job.workspaceRevision) ||
+    !["active", "paused"].includes(String(worker.status)) ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
-  ) {
-    return { kind: "stale" };
-  }
+  ) return { kind: "stale" };
 
-  const selected = await client.query(
-    `SELECT
-       floor(extract(epoch FROM job.lease_expires_at) * 1000)::bigint AS "currentLeaseExpiresAt",
-       floor(extract(epoch FROM LEAST(
-         now() + interval '15 seconds',
-         job.lease_started_at + (job.max_runtime_ms * interval '1 millisecond')
-       )) * 1000)::bigint AS "nextLeaseExpiresAt"
-     FROM app.local_worker_jobs AS job
-     INNER JOIN app.local_worker_job_attempts AS attempt
-       ON attempt.tenant_id = job.tenant_id
-      AND attempt.workspace_id = job.workspace_id
-      AND attempt.job_id = job.id
-     WHERE job.tenant_id = $1::uuid
-       AND job.workspace_id = $2::uuid
-       AND job.id = $3::uuid
-       AND job.status = 'leased'
-       AND job.lease_worker_id = $4::uuid
-       AND job.fencing_token = $5::bigint
-       AND job.lease_expires_at > now()
-       AND attempt.id = $6::uuid
-       AND attempt.worker_id = $4::uuid
-       AND attempt.fencing_token = $5::bigint
-       AND attempt.status = 'leased'
-       AND attempt.lease_expires_at = job.lease_expires_at
-     FOR UPDATE OF job, attempt`,
-    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
+  const attemptResult = await client.query(
+    `SELECT id::text AS "attemptId",
+            status,
+            lease_expires_at AS "leaseExpiresAt"
+     FROM app.local_worker_job_attempts
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND id = $4::uuid
+       AND worker_id = $5::uuid
+       AND fencing_token = $6::bigint
+       AND status = 'leased'
+       AND lease_expires_at = $7::timestamptz
+     FOR UPDATE`,
+    [
+      input.tenantId, input.workspaceId, input.jobId, input.attemptId,
+      input.workerId, input.fencingToken, job.leaseExpiresAt,
+    ],
   );
-  const lease = selected.rows[0] as { currentLeaseExpiresAt?: unknown; nextLeaseExpiresAt?: unknown } | undefined;
-  if (!lease) return { kind: "stale" };
+  if (attemptResult.rowCount !== 1) return { kind: "stale" };
 
-  const currentExpiry = Number(lease.currentLeaseExpiresAt);
-  const nextExpiry = Number(lease.nextLeaseExpiresAt);
-  if (
-    !Number.isSafeInteger(currentExpiry) || currentExpiry <= 0 ||
-    !Number.isSafeInteger(nextExpiry) || nextExpiry <= 0
-  ) {
-    throw new Error("Worker lease renewal returned invalid timestamps.");
+  const nextExpiryResult = await client.query(
+    `SELECT
+       floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "currentLeaseExpiresAt",
+       floor(extract(epoch FROM LEAST(
+         now() + ($4::integer * interval '1 millisecond'),
+         lease_started_at + (max_runtime_ms * interval '1 millisecond')
+       )) * 1000)::bigint AS "nextLeaseExpiresAt"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $5::uuid
+       AND fencing_token = $6::bigint
+       AND task_lease_token = $7::uuid`,
+    [
+      input.tenantId, input.workspaceId, input.jobId, HEARTBEAT_INTERVAL_MS,
+      input.workerId, input.fencingToken, job.taskLeaseToken,
+    ],
+  );
+  const expiry = nextExpiryResult.rows[0] as {
+    currentLeaseExpiresAt?: unknown;
+    nextLeaseExpiresAt?: unknown;
+  } | undefined;
+  const currentExpiry = Number(expiry?.currentLeaseExpiresAt);
+  const nextExpiry = Number(expiry?.nextLeaseExpiresAt);
+  if (!Number.isSafeInteger(currentExpiry) || !Number.isSafeInteger(nextExpiry)) {
+    throw new Error("Worker lease renewal returned invalid expiry values.");
   }
   if (nextExpiry <= currentExpiry) {
     return { kind: "runtime-limit", leaseExpiresAt: currentExpiry };
   }
 
-  const updatedJob = await client.query(
+  const jobUpdated = await client.query(
     `UPDATE app.local_worker_jobs
      SET lease_expires_at = to_timestamp($7::numeric / 1000)
      WHERE tenant_id = $1::uuid
@@ -641,42 +663,54 @@ export async function renewLocalWorkerJobLease(
        AND status = 'leased'
        AND lease_worker_id = $4::uuid
        AND fencing_token = $5::bigint
-       AND lease_expires_at > now()
+       AND task_lease_token = $6::uuid
      RETURNING id`,
-    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+    [
+      input.tenantId, input.workspaceId, input.jobId, input.workerId,
+      input.fencingToken, job.taskLeaseToken, nextExpiry,
+    ],
   );
-  if (updatedJob.rowCount !== 1) return { kind: "stale" };
-
-  const updatedAttempt = await client.query(
+  const taskUpdated = await client.query(
+    `UPDATE app.agent_tasks
+     SET lease_expires_at = to_timestamp($8::numeric / 1000),
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND orchestration_id = $3::uuid
+       AND id = $4::uuid
+       AND status = 'running'
+       AND lease_owner = $5
+       AND lease_token = $6::uuid
+       AND attempt_count = $7
+     RETURNING id`,
+    [
+      input.tenantId, input.workspaceId, job.orchestrationId, job.taskId,
+      input.workerId, job.taskLeaseToken, job.taskAttemptNumber, nextExpiry,
+    ],
+  );
+  const attemptUpdated = await client.query(
     `UPDATE app.local_worker_job_attempts
      SET lease_expires_at = to_timestamp($7::numeric / 1000)
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND job_id = $3::uuid
-       AND worker_id = $4::uuid
-       AND fencing_token = $5::bigint
-       AND id = $6::uuid
+       AND id = $4::uuid
+       AND worker_id = $5::uuid
+       AND fencing_token = $6::bigint
        AND status = 'leased'
      RETURNING id`,
-    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+    [
+      input.tenantId, input.workspaceId, input.jobId, input.attemptId,
+      input.workerId, input.fencingToken, nextExpiry,
+    ],
   );
-  if (updatedAttempt.rowCount !== 1) {
-    throw new Error("The matching worker attempt lease could not be renewed.");
+  if (jobUpdated.rowCount !== 1 || taskUpdated.rowCount !== 1 || attemptUpdated.rowCount !== 1) {
+    throw new Error("The worker job, task lease and attempt lease must renew together.");
   }
-
   return { kind: "renewed", leaseExpiresAt: nextExpiry };
 }
 
 
-export type SubmitLocalWorkerJobResult =
-  | { kind: "accepted"; resultId: string }
-  | { kind: "stale" };
-
-/**
- * Appends a result only for the currently leased attempt and fencing token.
- * Result insertion, attempt completion and job completion share one DB
- * transaction; immutable evidence is written before either terminal state.
- */
 export async function submitLocalWorkerJobResult(
   client: DatabaseTransactionClient,
   input: {
