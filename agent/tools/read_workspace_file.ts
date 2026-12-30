@@ -1,5 +1,8 @@
 import { defineTool } from "eve/tools";
 import { requireCallerWorkspaceRepository } from "../lib/workspace-operation.js";
+import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { z } from "zod";
 import {
   MAX_WORKSPACE_FILE_BYTES,
@@ -14,7 +17,14 @@ export default defineTool({
   }),
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
-    await requireCallerWorkspaceRepository(ctx, target.repository);
+    const caller = requireWorkspaceCaller(ctx);
+    await withAuthenticatedWorkspaceTransaction(
+      { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
+      async (client) => {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
+        await requireCallerWorkspaceRepository(ctx, target.repository);
+      },
+    );
     const sandbox = await ctx.getSandbox();
     const content = await sandbox.readTextFile({ path: target.path });
     if (content === null) {
