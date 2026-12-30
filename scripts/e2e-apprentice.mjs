@@ -398,6 +398,13 @@ try {
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
     await directory.waitFor();
+    const museumShell = museum.locator(".museum-shell");
+    await directory.getByRole("button", { name: "Larger text" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-large-text/);
+    await directory.getByRole("button", { name: "High contrast" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-high-contrast/);
+    await directory.getByRole("button", { name: "Reduce motion" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-reduced-motion/);
     await directory.getByRole("button", { name: /Human History & Archaeology/ }).click();
     await museum.getByText("Human History & Archaeology collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
     assert.equal(await directory.count(), 0, "selecting a gallery should close the text-first directory");
