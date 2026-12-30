@@ -171,6 +171,19 @@ describe("project artifact API", () => {
     expect(mocks.uploadProjectArtifact).not.toHaveBeenCalled();
   });
 
+  it("rejects caller-supplied provenance and validation claims", async () => {
+    const response = await POST(uploadRequest(new Uint8Array([0x50,0x4b,0x03,0x04]), {
+      artifactName: "android-build",
+      filename: "app.apk",
+      mediaType: "application/vnd.android.package-archive",
+      producingLane: "nova-coding",
+      validation: [{ checkId: "tests", status: "passed" }],
+      sourceCommit: "a".repeat(40),
+    }), context);
+    expect(response.status).toBe(400);
+    expect(mocks.uploadProjectArtifact).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed metadata and unsupported transport content types", async () => {
     const malformed = await POST(uploadRequest(new Uint8Array([1]), "{"), context);
     expect(malformed.status).toBe(400);
