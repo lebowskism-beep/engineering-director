@@ -12,16 +12,8 @@ export interface StoredWorkspaceArtifact {
   etag: string | null;
 }
 
-/** Provider-neutral contract for immutable workspace checkpoint and artifact objects. */
+/** Provider-neutral contract for immutable workspace checkpoint objects. */
 export interface WorkspaceObjectStorage {
-  putArtifact(input: {
-    objectKey: string;
-    body: Buffer;
-    sha256: string;
-    contentType: string;
-    signal?: AbortSignal;
-  }): Promise<void>;
-  getArtifact(objectKey: string, signal?: AbortSignal): Promise<StoredWorkspaceArtifact | null>;
   putArchive(input: {
     objectKey: string;
     body: Buffer;
@@ -34,4 +26,16 @@ export interface WorkspaceObjectStorage {
     signal?: AbortSignal,
   ): Promise<{ contentLength: number; etag: string | null } | null>;
   deleteArchive(objectKey: string, signal?: AbortSignal): Promise<void>;
+}
+
+/** Separate binary artifact contract. Snapshot-only consumers need not implement it. */
+export interface WorkspaceArtifactObjectStorage {
+  putArtifact(input: {
+    objectKey: string;
+    body: Buffer;
+    sha256: string;
+    contentType: string;
+    signal?: AbortSignal;
+  }): Promise<void>;
+  getArtifact(objectKey: string, signal?: AbortSignal): Promise<StoredWorkspaceArtifact | null>;
 }

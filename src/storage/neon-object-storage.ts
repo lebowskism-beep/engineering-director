@@ -2,6 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import type { WorkspaceObjectStorage, StoredWorkspaceArchive } from "./workspace-object-storage.js";
 export type { StoredWorkspaceArchive } from "./workspace-object-storage.js";
 export type NeonObjectStorage = WorkspaceObjectStorage;
+export type NeonArtifactObjectStorage = WorkspaceObjectStorage & import("./workspace-object-storage.js").WorkspaceArtifactObjectStorage;
 
 const BUCKET = "engineering-workspaces";
 const MAX_ARCHIVE_BYTES = 25_000_000;
@@ -252,7 +253,7 @@ export function createNeonObjectStorage(
     /** Allows only http://127.0.0.1:9090 for isolated S3Mock integration tests. */
     allowLoopbackHttpForTests?: boolean;
   } = {},
-): NeonObjectStorage {
+): NeonArtifactObjectStorage {
   const endpoint = validateConfig(config, options.allowLoopbackHttpForTests === true);
   const requestFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());

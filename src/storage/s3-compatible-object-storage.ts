@@ -2,6 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import type { WorkspaceObjectStorage, StoredWorkspaceArchive } from "./workspace-object-storage.js";
 export type { StoredWorkspaceArchive } from "./workspace-object-storage.js";
 export type S3CompatibleObjectStorage = WorkspaceObjectStorage;
+export type S3CompatibleArtifactObjectStorage = WorkspaceObjectStorage & import("./workspace-object-storage.js").WorkspaceArtifactObjectStorage;
 
 const MAX_ARCHIVE_BYTES = 25_000_000;
 const OBJECT_KEY_PATTERN =
@@ -221,7 +222,7 @@ export function createS3CompatibleObjectStorage(
     /** Allows only http://127.0.0.1:9090 for isolated S3Mock integration tests. */
     allowLoopbackHttpForTests?: boolean;
   } = {},
-): S3CompatibleObjectStorage {
+): S3CompatibleArtifactObjectStorage {
   const endpoint = validateConfig(config, options.allowLoopbackHttpForTests === true);
   const requestFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
