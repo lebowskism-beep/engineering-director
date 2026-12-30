@@ -27,11 +27,11 @@ Before dispatch, the route must:
 
 Initial tools are read-only: list the authenticated user's durable project runs, read task activity, and list project artifacts. Project and task IDs are resolved inside the authenticated workspace boundary. Artifact reads use the existing same-transaction `artifact.read` authorization check.
 
-No MCP write, cancel, publish, deployment, or approval tool is included in the first release. Those require separate capability design, explicit human approval gates, and independent regression tests.
+The only MCP write tools are the narrowly scoped Nova assignment claim/result operations described below. No project write, cancel, publish, deployment, or approval tool is exposed by this lane.
 
 ## Acceptance requirements
 
-- SDK-level initialize, ping, tools/list, and tools/call tests.
+- SDK-level initialize, ping, tools/list, and tools/call tests, including pending assignment discovery and the Nova result path.
 - Missing, malformed, expired, wrong-audience, and unapproved-client bearer-token tests.
 - Cross-tenant and cross-workspace denial tests.
 - Capability-specific denial tests, including `task.read` versus `project.read`.
@@ -40,6 +40,18 @@ No MCP write, cancel, publish, deployment, or approval tool is included in the f
 - No session affinity or cross-request in-memory identity assumptions.
 - Exact-head TypeScript, unit, database migration/RLS, and desktop/mobile E2E CI pass.
 
+
+## Nova chat handoff
+
+The authenticated MCP endpoint also exposes a narrow, user-approved conversation handoff lane:
+
+- `list_pending_nova_chat_assignments` discovers unexpired turns created by the authenticated user for the exact OAuth client and workspace.
+- `claim_nova_chat_assignment` atomically acquires a short lease and returns a one-time claim token. Only its SHA-256 digest is stored.
+- `submit_nova_chat_result` requires the same OAuth client and current lease, validates the assignment/turn identity, expiry, context references, response size, and free-only provider provenance, then writes the assistant message to the durable transcript in the same transaction.
+
+Every operation requires the explicit `nova.chat` capability, which a workspace owner or admin grants to an approved OAuth client. Grants are time-bounded and revocable; the grant is checked again for every tool call. The browser can create a user turn and assignment but cannot submit assistant messages. A browser retry uses the same assignment and idempotency identifiers.
+
+This lane is an interactive transport only. Apprentice does not call ChatGPT, invoke a hosted model, or fall back to paid inference. A real round trip requires the user to configure and authorize an MCP OAuth client for the deployment. Until that connection is present, the UI accurately shows the turn as waiting.
 
 ## Lockfile bootstrap result
 
