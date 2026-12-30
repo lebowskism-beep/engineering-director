@@ -383,18 +383,24 @@ export async function claimLocalWorkerJob(
   if (
     !["queued", "running"].includes(String(orchestration.status)) ||
     workspace.status !== "active"
-  ) return { kind: "no-job" };
+  ) {
+    await fenceQueuedLocalWorkerJob(client, context, input, "worker_parent_scope_inactive");
+    return { kind: "no-job" };
+  }
   if (
     worker.status !== "active" ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
   ) return { kind: "worker-inactive" };
+  if (job.status !== "queued") return { kind: "no-job" };
   if (
-    job.status !== "queued" ||
     job.capability !== "node_builtin_tests" ||
     job.available !== true ||
     Number(job.attemptCount) >= Number(job.maxAttempts)
-  ) return { kind: "no-job" };
+  ) {
+    await fenceQueuedLocalWorkerJob(client, context, input, "worker_job_attempt_limit_or_capability");
+    return { kind: "no-job" };
+  }
 
   if (
     task.executionTarget !== "local_worker" ||
@@ -417,8 +423,12 @@ export async function claimLocalWorkerJob(
     Number(snapshot.currentWorkspaceRevision) !== Number(job.workspaceRevision) ||
     Number(snapshot.snapshotBytes) !== Number(job.snapshotBytes) ||
     Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
+    snapshot.repositoryCommit !== job.repositoryCommit ||
     Number(workspace.revision) !== Number(job.workspaceRevision)
-  ) return { kind: "no-job" };
+  ) {
+    await fenceQueuedLocalWorkerJob(client, context, input, "worker_job_provenance_invalid");
+    return { kind: "no-job" };
+  }
 
   const taskAttemptCount = Number(task.attemptCount);
   const taskMaxAttempts = Number(task.maxAttempts);
@@ -426,7 +436,10 @@ export async function claimLocalWorkerJob(
     !Number.isSafeInteger(taskAttemptCount) || taskAttemptCount < 0 ||
     !Number.isSafeInteger(taskMaxAttempts) || taskMaxAttempts < 1 ||
     taskAttemptCount >= taskMaxAttempts
-  ) return { kind: "no-job" };
+  ) {
+    await fenceQueuedLocalWorkerJob(client, context, input, "orchestration_task_attempt_limit");
+    return { kind: "no-job" };
+  }
 
   if (task.status === "running") {
     if (
@@ -434,7 +447,10 @@ export async function claimLocalWorkerJob(
       typeof task.leaseToken !== "string" ||
       task.leaseToken !== job.taskLeaseToken ||
       Number(job.taskAttemptNumber) !== taskAttemptCount
-    ) return { kind: "no-job" };
+    ) {
+      await fenceQueuedLocalWorkerJob(client, context, input, "orchestration_task_lease_fence_stale");
+      return { kind: "no-job" };
+    }
 
     const reset = await client.query(
       `UPDATE app.agent_tasks
@@ -454,7 +470,10 @@ export async function claimLocalWorkerJob(
        RETURNING id`,
       [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, task.leaseToken],
     );
-    if (reset.rowCount !== 1) return { kind: "no-job" };
+    if (reset.rowCount !== 1) {
+      await fenceQueuedLocalWorkerJob(client, context, input, "orchestration_task_lease_recovery_failed");
+      return { kind: "no-job" };
+    }
   } else if (task.status === "ready") {
     if (
       task.leaseOwner !== null ||
@@ -462,8 +481,12 @@ export async function claimLocalWorkerJob(
       task.leaseExpiresAt !== null ||
       (job.taskLeaseToken !== null && Number(job.taskAttemptNumber) !== taskAttemptCount) ||
       (job.taskLeaseToken === null && job.taskAttemptNumber !== null)
-    ) return { kind: "no-job" };
+    ) {
+      await fenceQueuedLocalWorkerJob(client, context, input, "orchestration_task_not_ready");
+      return { kind: "no-job" };
+    }
   } else {
+    await fenceQueuedLocalWorkerJob(client, context, input, "orchestration_task_not_ready");
     return { kind: "no-job" };
   }
 
