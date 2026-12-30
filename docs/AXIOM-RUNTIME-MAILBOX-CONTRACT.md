@@ -1,0 +1,154 @@
+# Axiom Runtime Mailbox: Implementation Contract
+
+Status: design contract, not implemented behavior.
+
+Target baseline: `engineering-director` commit `704ff3ba32da77a49d82e597f22baef96c391ea8` (migrations 0001-0031).
+
+## 1. Scope and trust boundaries
+
+This workstream provides a durable, authenticated communication channel between an independently running Axiom runtime and Nova. It does not grant Axiom repository, shell, task-dispatch, worker-management, publication, merge, deployment, production, or destructive authority.
+
+The operator remains the authority for runtime registration, workspace binding, capability grants, revocation, and any later execution authorization.
+
+Axiom is an HTTP machine client. It must not receive a PostgreSQL URL, application OAuth token, Neon credential, database context-signing key, or Vercel deployment secret.
+
+Trust flow:
+
+1. Operator pairs an Axiom runtime public key and approves an exact runtime/workspace messaging grant.
+2. Axiom signs a canonical, domain-separated HTTPS request using its private Ed25519 key.
+3. The API verifies the registered runtime/key, signature, timestamp, nonce/request ID, exact workspace grant, status and limits.
+4. The API uses a dedicated server-side `DATABASE_AXIOM_URL` login. That login can execute only narrowly scoped mailbox functions.
+5. Database functions independently enforce the live runtime/workspace grant and message constraints. They do not trust caller-supplied tenant/workspace identity without resolving it against the registered runtime grant.
+6. The API returns bounded message IDs and delivery state. It never returns database credentials or internal signing material.
+
+## 2. Separate database principal, not a new human context
+
+Do not add an Axiom branch to the existing `verified_context()` function used by `ed_runtime`. Migration 0014's human context model and broad runtime DML grants are intentionally separate from machine identity. A new context kind on that shared path risks widening every application call site using `ed_runtime`.
+
+Create a dedicated role pair:
+
+- `ed_axiom_mailbox_owner`: NOLOGIN, non-superuser, no createdb/createrole, no BYPASSRLS. Owns only Axiom mailbox tables and narrowly scoped functions.
+- `ed_axiom_runtime`: NOLOGIN, non-superuser, no createdb/createrole, no BYPASSRLS. Receives EXECUTE only on approved mailbox functions. No direct table privileges.
+- `ed_axiom_login`: LOGIN, non-superuser, no createdb/createrole, no BYPASSRLS. Inherits only `ed_axiom_runtime`. Must not be a member of `ed_runtime`, `ed_worker_runtime`, any owner/verifier/key-owner role, or a privileged migration role.
+
+The migration role may provision the role pair using the repository's existing role-creation pattern. Runtime secrets are provisioned out of band. The login password is never stored in source control, migration SQL, logs, diagnostics, pairing payloads, or Axiom's host environment.
+
+The dedicated login must not have USAGE/CREATE on privileged schemas or direct SELECT/INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER on application, key, workspace, task, worker, OAuth, or audit tables. It must not be able to SET ROLE into any other role.
+
+## 3. Data model
+
+Use a dedicated schema such as `axiom_private`, inaccessible to PUBLIC and ordinary application roles. Keep all rows tenant/workspace-bound and use restrictive constraints, foreign keys, and indexes.
+
+Required conceptual records:
+
+- Runtime registry: stable runtime UUID, status, created/approved/revoked timestamps, non-secret display label, version/capability metadata, last-seen timestamp.
+- Runtime keys: runtime UUID, key ID/generation, Ed25519 public key, status, created/retired/revoked timestamps. Private keys never enter the database.
+- Workspace grants: runtime UUID, tenant UUID, workspace UUID, capability limited initially to `mailbox.send`, `mailbox.receive`, `mailbox.ack`; status, approver subject, expiry and revocation metadata.
+- Messages: immutable sender/recipient runtime or Nova endpoint, tenant/workspace, message UUID, correlation UUID, bounded schema-versioned JSON payload, created/expiry timestamps, idempotency key and payload digest.
+- Deliveries: message UUID, recipient, state, lease owner/token/expiry, attempt count, delivered/acknowledged timestamps, fencing generation.
+- Request nonces: runtime/key ID, nonce, request ID, request timestamp and expiry, unique constraints that make replay prevention atomic.
+
+Do not retrofit `app.nova_chat_assignments`: its mandatory human creator, OAuth client and conversation foreign keys encode a different direction and authority model.
+
+Nova responses are distinct messages linked by correlation ID. A delivery acknowledgement is not a response or task completion.
+
+## 4. Database function boundary
+
+The Axiom login receives EXECUTE on a short allowlist of functions only. Suggested API surface:
+
+- `axiom_private.lookup_runtime_key(runtime_id, key_id)`: public-key lookup for API authentication, returning only active public key metadata.
+- `axiom_private.consume_request_nonce(runtime_id, key_id, nonce, request_id, request_time)`: atomically reject duplicate, expired or out-of-window requests.
+- `axiom_private.send_message(...)`: validate live runtime status, active exact workspace grant, capability, payload size/schema version, expiry, idempotency and destination; insert message and delivery atomically.
+- `axiom_private.claim_messages(runtime_id, workspace_id, limit, lease_duration)`: claim only messages addressed to that exact runtime and workspace using row locking / SKIP LOCKED, with a fresh fencing token.
+- `axiom_private.ack_message(runtime_id, message_id, lease_token, outcome)`: acknowledge only the current live lease and exact recipient.
+- `axiom_private.get_message_status(runtime_id, message_id)`: reveal only records the runtime is authorized to inspect.
+
+All SECURITY DEFINER functions must:
+- Be owned by the non-login mailbox owner.
+- Pin `search_path` to trusted schemas (prefer fully qualified names).
+- Revoke EXECUTE from PUBLIC and all unrelated roles.
+- Validate every argument, state transition, payload bound and target.
+- Re-check active registry/key/grant state on every operation.
+- Use database time for expiry and lease checks.
+- Use fixed SQL, not dynamic SQL built from caller input.
+- Be idempotent/fenced where retries are possible.
+- Never call general application functions that rely on human `verified_context()`.
+- Never expose key material, unrelated rows, or arbitrary SQL capability.
+
+Prefer no direct RLS table grants to the Axiom login. If FORCE RLS is enabled on mailbox tables, the function owner must have only the necessary policies/privileges; prove function behavior under the actual owner and actual login. SECURITY DEFINER is not a substitute for a privilege audit.
+
+## 5. HTTP identity and canonical request signing
+
+Create a separate Axiom runtime authentication module and route namespace. Reuse reviewed Ed25519/canonicalization ideas from local-worker authentication, but use a distinct domain separator such as `axiom-runtime-request-v1`; do not reuse local-worker identity tables, grants, route permissions or role.
+
+Signed envelope must bind:
+- runtime ID and key ID;
+- unique request ID and nonce;
+- timestamp;
+- HTTP method and canonical route path;
+- SHA-256 digest of the exact raw request body;
+- protocol version and audience.
+
+Reject unknown fields, non-canonical paths, duplicate headers, oversized bodies, stale timestamps, invalid signatures, unknown/retired keys, paused/revoked runtime, revoked/expired workspace grant, and replayed nonce/request ID. Consume replay state atomically before the operation. Tenant/workspace are resolved from the registered grant; model-supplied fields and arbitrary headers cannot select another workspace.
+
+A key rotation creates a new key ID/generation and explicitly retires the old key. Runtime revocation invalidates all active grants and delivery leases. A signed request within its timestamp window must still fail after revocation.
+
+## 6. Database connection and deployment configuration
+
+- Add optional server-only `DATABASE_AXIOM_URL`; absence disables Axiom mailbox endpoints and fails closed.
+- No fallback to `DATABASE_URL` or `DATABASE_WORKER_URL`.
+- API preflight must establish `current_user = session_user = ed_axiom_login` and reject privileged/inherited roles. Diagnostics report only pass/fail and role name, never URL or password.
+- The Axiom host receives only API endpoint, runtime ID, key ID, and its own Ed25519 private key.
+- The API deployment alone holds `DATABASE_AXIOM_URL` in its secret store.
+- Do not modify generic Preview or Production environment variables. Add an explicitly branch-scoped isolated Preview binding only after the database target and schema lineage are verified and deployment is approved.
+- Do not provision a live Neon role or branch as part of an unapproved code change. First prove migrations in ephemeral PostgreSQL 17 CI.
+
+## 7. CI and security proof
+
+Add migration `0032_axiom_runtime_mailbox` and a migration-specific SQL proof. Extend the existing restricted migration harness, but do not mistake its migration identity for the Axiom login.
+
+Required separate-login test:
+1. Apply all migrations through 0032 using the non-superuser migration CI identity.
+2. Generate a random CI-only Axiom login password in the workflow; mask it and never echo it.
+3. Provision the login credential only in the ephemeral PostgreSQL service.
+4. Open a new PostgreSQL connection authenticated as `ed_axiom_login`; assert `session_user = current_user = 'ed_axiom_login'`.
+5. Prove it cannot read/write ordinary app tables, workspaces, agent tasks, local workers, external-agent grants, OAuth data, signing keys, arbitrary audit rows, or migration metadata.
+6. Prove it cannot SET ROLE to `ed_runtime`, `ed_worker_runtime`, any owner/verifier role, or superuser; cannot create schema/table/function; cannot create role/database; cannot bypass RLS.
+7. Prove only the approved mailbox functions are executable.
+8. Prove valid send/claim/ack works for an active exact grant.
+9. Prove cross-tenant/workspace, revoked/expired grant, paused/revoked runtime, retired key, expired lease, stale fencing token, duplicate idempotency key, duplicate nonce/request ID and oversized/invalid payload fail closed.
+10. Prove concurrent duplicate nonce consumption and concurrent message claims produce exactly one winner.
+11. Prove revocation blocks the next DB function call and invalidates outstanding delivery leases.
+12. Prove restart/reconnect preserves pending messages and allows safe lease recovery without duplicate completion.
+
+Existing SQL tests using `SET ROLE` remain useful for catalog/RLS checks, but they do not replace the separate authenticated login connection test.
+
+## 8. API and runtime acceptance
+
+A synthetic test workspace and synthetic messages only:
+
+- Pair runtime with proof of possession; no user key generation without explicit operator action.
+- Operator grants one runtime exactly one workspace and messaging-only capabilities.
+- Axiom sends a bounded self-assessment request to Nova.
+- Nova response is delivered to the same runtime with matching correlation ID.
+- Kill/restart Axiom between send, receive and acknowledgement; pending delivery resumes.
+- Replay, forged identity, altered body/path/method, cross-workspace access, oversized payload, expired/retired key, revoked grant and stale lease are rejected.
+- Message transport cannot call repository, shell, task dispatch, worker, publish, merge, deploy or production operations.
+- Verify all inference/execution paths remain $0-only; no metered fallback.
+- Record exact commit, migration, CI run, runtime version, message IDs, correlation IDs and test evidence.
+
+## 9. Explicit non-goals
+
+This mailbox does not implement source authoring, local worker dispatch, orchestration task completion, Nova conversation transcript mutation, repository access, tool execution or autonomous production changes. Those remain separate approval-gated workstreams (#49, #50, #51). The mailbox is transport only.
+
+## 10. Rollout gates
+
+1. Review DDL and SECURITY DEFINER ownership/privileges.
+2. Pass ephemeral PostgreSQL 17 migration and actual-login tests.
+3. Review API authentication and replay/rate/payload controls.
+4. Pass process restart, revocation, concurrency and cross-workspace tests.
+5. Confirm $0-only routing and no secret leakage.
+6. Obtain explicit approval before Neon role/branch provisioning or Preview deployment.
+7. Complete a real Axiom-to-Nova round trip before claiming the integration operational.
+
+Until every gate passes, this document is a design contract only.
