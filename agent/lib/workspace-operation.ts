@@ -62,6 +62,13 @@ export async function beginWorkspaceOperation(
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
+  if (kind === "write_workspace_file" || kind === "stage_repository_file") {
+    const requestedRepository = typeof payload === "object" && payload !== null &&
+      "repository" in payload && typeof payload.repository === "string"
+      ? payload.repository : null;
+    if (!requestedRepository) throw new Error("A repository-bound workspace mutation is required.");
+    await requireCallerWorkspaceRepository(ctx, requestedRepository);
+  }
   let selfRepairGrant: SelfRepairGrant | null = null;
   let selfRepairTargetPath: string | null = null;
   if (kind === "write_workspace_file" || kind === "stage_repository_file") {
