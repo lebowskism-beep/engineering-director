@@ -1781,8 +1781,10 @@ function AgentConversation({
 
   useEffect(() => {
     const handleNewSession = () => {
-      if (!busy) void startNewSession();
-      else setFocusComposerAfterNewSession(true);
+      // A new durable conversation is independent of the current Eve turn.
+      // newSession() detaches this UI from the prior server session; it must
+      // not be suppressed merely because the prior session is busy/resuming.
+      void startNewSession();
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
     const openHistory = () => {
