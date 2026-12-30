@@ -1,0 +1,625 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { openInteractions } from "eve/events";
+import { useEveAgent } from "eve/react";
+import type { ClientSessionState, SessionStreamEvent } from "eve/client";
+import { authClient } from "../../lib/auth/client";
+import {
+  AGENT_MODELS,
+  DEFAULT_AGENT_MODEL,
+  isSupportedAgentModel,
+  type AgentModelId,
+} from "../../src/ai/model-catalog";
+
+type Tenant = {
+  tenantId: string;
+  name: string;
+  role: "owner" | "admin" | "member" | "viewer";
+};
+
+type Workspace = {
+  tenantId: string;
+  workspaceId: string;
+  repositoryUrl: string;
+  status: "active";
+  role: string;
+};
+
+type SavedChat = {
+  session?: ClientSessionState;
+  events?: readonly SessionStreamEvent[];
+};
+
+async function accessToken(): Promise<string> {
+  const result = await authClient.token();
+  if (result.error || !result.data?.token) {
+    throw new Error("Your sign-in has expired. Sign in again.");
+  }
+  return result.data.token;
+}
+
+async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  tenantId?: string,
+): Promise<T> {
+  const token = await accessToken();
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${token}`);
+  if (tenantId) headers.set("x-engineering-director-tenant", tenantId);
+  const response = await fetch(path, { ...init, headers, cache: "no-store" });
+  const payload = await response.json().catch(() => ({})) as T & { error?: string; code?: string };
+  if (!response.ok) {
+    throw new Error(payload.error ?? "The request could not be completed.");
+  }
+  return payload;
+}
+
+function AuthScreen() {
+  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setPending(true);
+    try {
+      const result = mode === "sign-up"
+        ? await authClient.signUp.email({ email, password, name: name.trim() || email.split("@")[0] || "Developer" })
+        : await authClient.signIn.email({ email, password });
+      if (result.error) {
+        setError(result.error.message || "Authentication failed.");
+      } else if (mode === "sign-up") {
+        setMessage("Your account has been created. If email verification is enabled, check your inbox before signing in.");
+        setMode("sign-in");
+        setPassword("");
+      }
+    } catch {
+      setError("Sign-in is temporarily unavailable. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <main className="auth-shell">
+      <section className="auth-card">
+        <div className="brand-mark">ED</div>
+        <p className="eyebrow">ENGINEERING DIRECTOR</p>
+        <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
+        <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
+        <div className="auth-tabs" role="tablist" aria-label="Account access">
+          <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
+          <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
+        </div>
+        <form onSubmit={submit} className="stack-form">
+          {mode === "sign-up" && (
+            <label>
+              Name
+              <input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="Your name" />
+            </label>
+          )}
+          <label>
+            Email
+            <input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} placeholder="you@example.com" />
+          </label>
+          <label>
+            Password
+            <input required type="password" autoComplete={mode === "sign-in" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={128} placeholder="At least 8 characters" />
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {message && <p className="form-success" role="status">{message}</p>}
+          <button className="primary-button full-width" disabled={pending} type="submit">
+            {pending ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
+          </button>
+        </form>
+        <p className="auth-footnote">Your projects stay isolated by account and workspace. Consequential actions require your approval.</p>
+      </section>
+    </main>
+  );
+}
+
+function WorkspaceCreator({
+  tenantId,
+  onCreated,
+  onCancel,
+}: {
+  tenantId: string;
+  onCreated: (workspace: Workspace) => void;
+  onCancel?: () => void;
+}) {
+  const [repository, setRepository] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [requestKey, setRequestKey] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    const stableRequestKey = requestKey || crypto.randomUUID();
+    setRequestKey(stableRequestKey);
+    try {
+      const result = await apiRequest<{ workspace: Workspace }>(
+        "/api/workspaces",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": stableRequestKey,
+          },
+          body: JSON.stringify({ repository }),
+        },
+        tenantId,
+      );
+      setRequestKey("");
+      onCreated(result.workspace);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Workspace creation failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="workspace-create" onSubmit={submit}>
+      <div>
+        <p className="eyebrow">NEW PROJECT</p>
+        <h2>Connect a GitHub repository</h2>
+        <p className="muted">Start with a repository you own or have permission to work on. Creating a workspace does not grant GitHub write access.</p>
+      </div>
+      <label>
+        Repository URL or owner/repository
+        <input required value={repository} onChange={(event) => { setRepository(event.target.value); setRequestKey(""); }} maxLength={2048} placeholder="https://github.com/owner/repository" />
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="button-row">
+        <button className="primary-button" type="submit" disabled={pending}>{pending ? "Creating…" : "Create workspace"}</button>
+        {onCancel && <button className="quiet-button" type="button" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+function OrganizationCreator({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (tenants: Tenant[], selectedTenantId: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [requestKey, setRequestKey] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    const stableRequestKey = requestKey || crypto.randomUUID();
+    setRequestKey(stableRequestKey);
+    try {
+      const result = await apiRequest<{ tenants: Tenant[]; createdTenantId: string }>(
+        "/api/tenants",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": stableRequestKey,
+          },
+          body: JSON.stringify({ name }),
+        },
+      );
+      onCreated(result.tenants, result.createdTenantId);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Organization creation failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="workspace-create organization-create" onSubmit={submit}>
+      <div>
+        <p className="eyebrow">NEW ORGANIZATION</p>
+        <h2>Create an organization</h2>
+        <p className="muted">Create a separate space for a team, client, or project group. You will be its owner.</p>
+      </div>
+      <label>
+        Organization name
+        <input
+          required
+          value={name}
+          onChange={(event) => { setName(event.target.value); setRequestKey(""); }}
+          minLength={1}
+          maxLength={160}
+          placeholder="Acme Engineering"
+        />
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="button-row">
+        <button className="primary-button" type="submit" disabled={pending}>{pending ? "Creating…" : "Create organization"}</button>
+        <button className="quiet-button" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function WorkspaceDashboard({ email }: { email: string }) {
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [tenantId, setTenantId] = useState("");
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadingWorkspaces, setLoadingWorkspaces] = useState(false);
+  const [showCreator, setShowCreator] = useState(false);
+  const [showOrganizationCreator, setShowOrganizationCreator] = useState(false);
+  const [error, setError] = useState("");
+  const [modelId, setModelId] = useState<AgentModelId>(DEFAULT_AGENT_MODEL);
+  const [modelSaving, setModelSaving] = useState(false);
+  const [modelError, setModelError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ modelId: string }>("/api/preferences/model")
+      .then((result) => {
+        if (active && isSupportedAgentModel(result.modelId)) setModelId(result.modelId);
+      })
+      .catch((reason) => {
+        if (active) setModelError(reason instanceof Error ? reason.message : "Model preference could not be loaded.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function updateModelPreference(value: string) {
+    if (!isSupportedAgentModel(value) || modelSaving) return;
+    const previous = modelId;
+    setModelId(value);
+    setModelSaving(true);
+    setModelError("");
+    try {
+      const result = await apiRequest<{ modelId: AgentModelId }>("/api/preferences/model", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ modelId: value }),
+      });
+      setModelId(result.modelId);
+    } catch (reason) {
+      setModelId(previous);
+      setModelError(reason instanceof Error ? reason.message : "Model preference could not be saved.");
+    } finally {
+      setModelSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        let result = await apiRequest<{ tenants: Tenant[] }>("/api/tenants");
+        if (result.tenants.length === 0) {
+          result = await apiRequest<{ tenants: Tenant[] }>("/api/tenants", { method: "POST" });
+        }
+        if (!active) return;
+        setTenants(result.tenants);
+        const savedTenant = window.localStorage.getItem("ed:selected-tenant");
+        const nextTenant = result.tenants.some((tenant) => tenant.tenantId === savedTenant)
+          ? savedTenant!
+          : result.tenants[0]?.tenantId ?? "";
+        setTenantId(nextTenant);
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Your organizations could not be loaded.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    window.localStorage.setItem("ed:selected-tenant", tenantId);
+    let active = true;
+    setLoadingWorkspaces(true);
+    setWorkspaceId("");
+    setError("");
+    apiRequest<{ workspaces: Workspace[] }>("/api/workspaces", {}, tenantId)
+      .then((result) => {
+        if (!active) return;
+        setWorkspaces(result.workspaces);
+        const saved = window.localStorage.getItem(`ed:selected-workspace:${tenantId}`);
+        const selected = result.workspaces.some((item) => item.workspaceId === saved)
+          ? saved!
+          : result.workspaces.length === 1 ? result.workspaces[0]!.workspaceId : "";
+        setWorkspaceId(selected);
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Workspaces could not be loaded.");
+      })
+      .finally(() => { if (active) setLoadingWorkspaces(false); });
+    return () => { active = false; };
+  }, [tenantId]);
+
+  const selectedTenant = useMemo(
+    () => tenants.find((tenant) => tenant.tenantId === tenantId),
+    [tenants, tenantId],
+  );
+
+  function selectWorkspace(id: string) {
+    setWorkspaceId(id);
+    if (tenantId) window.localStorage.setItem(`ed:selected-workspace:${tenantId}`, id);
+  }
+
+  async function signOut() {
+    await authClient.signOut();
+    window.localStorage.removeItem("ed:selected-tenant");
+  }
+
+  if (loading) return <div className="center-state">Preparing your workspace…</div>;
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <a className="wordmark" href="/" aria-label="Engineering Director home"><span className="brand-mark small">ED</span><span>Engineering Director</span></a>
+        <div className="account-area">
+          <label className="model-select">
+            <span>Model for new sessions</span>
+            <select value={modelId} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+              {AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+            </select>
+          </label>
+          <span className="account-email">{email}</span>
+          <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </header>
+      <section className="dashboard-wrap">
+        {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
+        <div className="dashboard-heading">
+          <div>
+            <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
+            <h1>What are we building?</h1>
+            <p className="muted">Connect a repository, choose a workspace, and give your engineering agent a task.</p>
+          </div>
+          <div className="heading-actions">
+            {tenants.length > 1 && (
+              <label className="tenant-select">
+                Organization
+                <select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+                  {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name} · {tenant.role}</option>)}
+                </select>
+              </label>
+            )}
+            <button className="quiet-button" type="button" onClick={() => setShowOrganizationCreator((value) => !value)}>
+              New organization
+            </button>
+          </div>
+        </div>
+        {showOrganizationCreator && (
+          <OrganizationCreator
+            onCreated={(nextTenants, createdTenantId) => {
+              setTenants(nextTenants);
+              setTenantId(createdTenantId);
+              setWorkspaceId("");
+              setWorkspaces([]);
+              setShowOrganizationCreator(false);
+              setShowCreator(false);
+            }}
+            onCancel={() => setShowOrganizationCreator(false)}
+          />
+        )}
+        {error && <p className="form-error banner-error" role="alert">{error}</p>}
+        {workspaceId ? (
+          <section className="workspace-selected">
+            <div className="workspace-selected-head">
+              <div>
+                <p className="eyebrow">ACTIVE WORKSPACE</p>
+                <h2>{workspaces.find((item) => item.workspaceId === workspaceId)?.repositoryUrl.replace("https://github.com/", "") ?? "Project workspace"}</h2>
+                <p className="muted">Your agent session is scoped to this repository and organization.</p>
+              </div>
+              <div className="button-row">
+                <button className="quiet-button" type="button" onClick={() => setWorkspaceId("")}>Switch workspace</button>
+                <button className="quiet-button" type="button" onClick={() => setShowCreator(true)}>Add repository</button>
+              </div>
+            </div>
+            {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
+          </section>
+        ) : (
+          <section className="workspace-grid">
+            <div className="workspace-list">
+              <div className="section-title">
+                <div><p className="eyebrow">PROJECT WORKSPACES</p><h2>{selectedTenant?.name ?? "Your organization"}</h2></div>
+                {workspaces.length > 0 && <button className="primary-button compact" type="button" onClick={() => setShowCreator((value) => !value)}>Add repository</button>}
+              </div>
+              {loadingWorkspaces ? <p className="muted">Loading workspaces…</p> : workspaces.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-icon">⌘</div>
+                  <h3>Your first project starts here.</h3>
+                  <p className="muted">Connect a GitHub repository to give your agent a codebase to understand and improve.</p>
+                  <button className="primary-button" type="button" onClick={() => setShowCreator(true)}>Connect repository</button>
+                </div>
+              ) : (
+                <div className="workspace-items">
+                  {workspaces.map((workspace) => (
+                    <button className="workspace-item" key={workspace.workspaceId} type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
+                      <span className="repo-icon">⌘</span>
+                      <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
+                      <span className="item-arrow">→</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            </div>
+            <aside className="capability-panel">
+              <p className="eyebrow">BUILT FOR REAL WORK</p>
+              <div className="capability"><span>01</span><div><strong>Understand</strong><p>Inspect the repository and map the architecture before changing code.</p></div></div>
+              <div className="capability"><span>02</span><div><strong>Plan</strong><p>Break work into reviewable steps with clear acceptance criteria.</p></div></div>
+              <div className="capability"><span>03</span><div><strong>Build & verify</strong><p>Make isolated changes, run tests, and show you the evidence.</p></div></div>
+              <div className="capability"><span>04</span><div><strong>You stay in control</strong><p>Approvals gate consequential actions. Nothing deploys itself.</p></div></div>
+            </aside>
+          </section>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const storageKey = `ed:chat:${tenantId}:${workspaceId}`;
+  const [saved, setSaved] = useState<SavedChat | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      setSaved(raw ? JSON.parse(raw) as SavedChat : {});
+    } catch {
+      setSaved({});
+    }
+  }, [storageKey]);
+
+  if (saved === null) return <div className="chat-loading">Opening your engineering session…</div>;
+  return <AgentConversation
+    key={storageKey}
+    tenantId={tenantId}
+    workspaceId={workspaceId}
+    storageKey={storageKey}
+    saved={saved}
+  />;
+}
+
+function AgentConversation({
+  tenantId,
+  workspaceId,
+  storageKey,
+  saved,
+}: {
+  tenantId: string;
+  workspaceId: string;
+  storageKey: string;
+  saved: SavedChat;
+}) {
+  const [draft, setDraft] = useState("");
+  const [sendError, setSendError] = useState("");
+  const agent = useEveAgent({
+    auth: {
+      bearer: async () => await accessToken(),
+    },
+    headers: async () => ({
+      "x-engineering-director-tenant": tenantId,
+      "x-engineering-director-workspace": workspaceId,
+    }),
+    initialEvents: saved.events ?? [],
+    initialSession: saved.session,
+    resume: saved.session !== undefined,
+    followAgents: true,
+  });
+  const busy = agent.status === "busy" || agent.status === "resuming";
+  const prompts = openInteractions(agent.view).filter(
+    (item) => item.request.kind !== "sign-in" && item.answer === undefined,
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({ events: agent.events, session: agent.session }),
+      );
+    } catch {
+      setSendError("This conversation is too large to save in this browser. It will remain available on the server.");
+    }
+  }, [agent.events, agent.session, storageKey]);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = draft.trim();
+    if (!message || busy) return;
+    setDraft("");
+    setSendError("");
+    try {
+      await agent.send(message);
+    } catch (reason) {
+      setSendError(reason instanceof Error ? reason.message : "The message could not be sent.");
+    }
+  }
+
+  async function startNewSession() {
+    await agent.newSession();
+    window.localStorage.removeItem(storageKey);
+  }
+
+  return (
+    <section className="chat-panel">
+      <div className="chat-heading">
+        <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
+        <div className="chat-controls">
+          <span className={busy ? "status-pill working" : "status-pill"}>{agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
+          <button className="quiet-button" type="button" onClick={() => void startNewSession()}>New session</button>
+        </div>
+      </div>
+      <div className="chat-history" aria-live="polite">
+        {agent.messages.length === 0 ? (
+          <div className="chat-welcome">
+            <span className="welcome-orb">ED</span>
+            <h3>Your engineering partner is ready.</h3>
+            <p>Start with a goal. The agent will inspect the repository, explain what it finds, and propose a plan before making changes.</p>
+            <div className="starter-prompts">
+              <button type="button" onClick={() => setDraft("Inspect this repository and explain its architecture, current state, and biggest risks.")}>Understand this codebase</button>
+              <button type="button" onClick={() => setDraft("Review this project for bugs, security risks, and missing tests. Do not change files yet.")}>Review for problems</button>
+              <button type="button" onClick={() => setDraft("Help me plan the next feature. First inspect the codebase and ask me only for essential decisions.")}>Plan a new feature</button>
+            </div>
+          </div>
+        ) : agent.messages.map((message) => (
+          <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
+            <div className="message-role">{message.role === "user" ? "YOU" : "ENGINEERING DIRECTOR"}</div>
+            {message.parts.map((part, index) => part.type === "text"
+              ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
+              : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
+          </article>
+        ))}
+        {prompts.map(({ interactionId, request }) => (
+          <div className="approval-card" key={interactionId}>
+            <p className="eyebrow">{request.kind === "approval" ? "YOUR APPROVAL IS REQUIRED" : "INPUT NEEDED"}</p>
+            <p>{request.prompt}</p>
+            <div className="button-row">
+              {request.options?.map((option) => (
+                <button className={option.id.toLowerCase().includes("approve") || option.id.toLowerCase().includes("allow") ? "primary-button compact" : "quiet-button"} key={option.id} type="button" disabled={agent.status === "resuming"} onClick={() => void agent.respond([{ interactionId, optionId: option.id }])}>{option.label}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        {agent.error && <p className="form-error" role="alert">{agent.error.message}</p>}
+        <div id="chat-bottom" />
+      </div>
+      {sendError && <p className="form-error chat-error" role="alert">{sendError}</p>}
+      <form className="composer" onSubmit={send}>
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Describe what you want to build, fix, or understand…" disabled={busy} />
+        <div className="composer-footer">
+          <span className="muted">The agent will explain its plan and ask before consequential actions.</span>
+          <div className="button-row">
+            {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
+            <button className="primary-button" type="submit" disabled={busy || !draft.trim()}>Send message ↗</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+export function EngineeringDirectorApp() {
+  const session = authClient.useSession();
+  if (session.isPending) {
+    return <div className="center-state"><span className="brand-mark">ED</span><p>Connecting your account…</p></div>;
+  }
+  if (!session.data?.user) return <AuthScreen />;
+  return <WorkspaceDashboard email={session.data.user.email} />;
+}
