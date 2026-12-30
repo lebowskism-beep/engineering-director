@@ -52,7 +52,7 @@ SQL
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
-        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0030_durable_chat_conversations.sql" || "$(basename "$migration")" == "0031_nova_chat_assignments.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" || "$(basename "$migration")" == "0028_project_artifact_user_upload_lane.sql" || "$(basename "$migration")" == "0029_external_agent_grants.sql" || "$(basename "$migration")" == "0032_axiom_runtime_mailbox_storage.sql" || "$(basename "$migration")" == "0033_axiom_mailbox_send_operation.sql" ]] && continue
+        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0030_durable_chat_conversations.sql" || "$(basename "$migration")" == "0031_nova_chat_assignments.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" || "$(basename "$migration")" == "0028_project_artifact_user_upload_lane.sql" || "$(basename "$migration")" == "0029_external_agent_grants.sql" || "$(basename "$migration")" == "0032_axiom_runtime_mailbox_storage.sql" || "$(basename "$migration")" == "0033_axiom_mailbox_send_operation.sql" || "$(basename "$migration")" == "0034_axiom_runtime_key_lookup.sql" ]] && continue
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     '
@@ -169,6 +169,12 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
 # switches to ed_axiom_runtime for all send/replay assertions.
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0033_axiom_mailbox_send_operation.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0034_axiom_runtime_key_lookup.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0034_axiom_runtime_key_lookup.test.sql
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
