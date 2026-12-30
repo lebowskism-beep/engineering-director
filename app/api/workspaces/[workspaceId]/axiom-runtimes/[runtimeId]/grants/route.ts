@@ -162,7 +162,7 @@ export async function POST(
       ? String((error as { code?: unknown }).code) : "";
     if (code === "42501") return privateJson({ error: "An active workspace owner or admin is required." }, { status: 403 });
     if (code === "22023") return privateJson({ error: "The Axiom workspace grant request is invalid." }, { status: 400 });
-    if (code === "55000") return privateJson({ error: "The Axiom runtime must be paired and active before a grant can be issued." }, { status: 409 });
+    if (code === "55000") return privateJson({ error: "The runtime must be paired and active, and an existing grant must be revoked before changing its capabilities or expiry." }, { status: 409 });
     if (code === "P0002") return privateJson({ error: "The Axiom runtime was not found." }, { status: 404 });
     return privateJson({ error: "The Axiom workspace grant could not be created." }, { status: 503 });
   }
