@@ -66,12 +66,6 @@ CREATE POLICY ed_runtime_chat_conversations_insert ON app.chat_conversations
   WITH CHECK (
     app_private.context_allows_workspace(tenant_id, workspace_id)
     AND app_private.context_allows_subject(created_by_subject)
-    AND EXISTS (
-      SELECT 1 FROM app.workspaces AS workspace
-      WHERE workspace.tenant_id = chat_conversations.tenant_id
-        AND workspace.id = chat_conversations.workspace_id
-        AND workspace.created_by_subject = chat_conversations.created_by_subject
-    )
   );
 CREATE POLICY ed_runtime_chat_messages_read ON app.chat_messages
   FOR SELECT TO ed_runtime
