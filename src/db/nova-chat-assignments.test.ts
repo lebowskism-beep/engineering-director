@@ -4,6 +4,7 @@ import {
   claimNovaChatAssignment,
   completeNovaChatAssignment,
   createNovaChatAssignment,
+  listPendingNovaChatAssignments,
   NovaChatAssignmentStoreError,
 } from "./nova-chat-assignments.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
@@ -103,6 +104,19 @@ describe("durable Nova chat assignment store", () => {
       requestPayload: { ...contract(), conversationId: "30000000-0000-4000-8000-000000000099" },
     })).rejects.toBeInstanceOf(NovaChatAssignmentStoreError);
     expect(query).not.toHaveBeenCalled();
+  });
+
+
+  it("lists only the current user's unexpired assignments for the exact OAuth client", async () => {
+    const row = storedRow("pending");
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    const assignments = await listPendingNovaChatAssignments(client, {
+      tenantId, workspaceId, userSubject, oauthClientId, limit: 5,
+    });
+    expect(assignments).toHaveLength(1);
+    expect(query.mock.calls[0]?.[0]).toContain("created_by_subject = $3");
+    expect(query.mock.calls[0]?.[0]).toContain("oauth_client_id = $4");
+    expect(query.mock.calls[0]?.[0]).toContain("expires_at > now()");
   });
 
   it("atomically claims an assignment and returns a one-time claim token", async () => {
