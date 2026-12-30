@@ -44,6 +44,13 @@ describe("local worker pairing challenge issuance", () => {
       work({ query: mocks.query }, mocks.membership));
   });
 
+  it("rejects external OAuth clients before issuing a worker pairing challenge", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject: "owner-subject", oauthClientId: "external-client" });
+    const response = await POST(request({ label: "Desktop", publicKeyPem: publicKeyPem() }), params);
+    expect(response.status).toBe(403);
+    expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
+  });
+
   it("persists a short-lived actor/workspace/key-bound challenge", async () => {
     const response = await POST(request({ label: "Desktop", publicKeyPem: publicKeyPem() }), params);
     expect(response.status).toBe(201);

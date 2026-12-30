@@ -86,6 +86,13 @@ describe("workspace paired-worker registry API", () => {
     );
   });
 
+  it("rejects external OAuth clients before listing local workers", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "external-client" });
+    const response = await GET(makeRequest("GET"), params);
+    expect(response.status).toBe(403);
+    expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
+  });
+
   it("lists workspace workers without exposing public keys", async () => {
     const response = await GET(makeRequest("GET"), params);
     expect(response.status).toBe(200);

@@ -86,6 +86,13 @@ describe("workspace API cache policy", () => {
     });
   });
 
+  it("rejects external OAuth clients from workspace listing and creation", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "external-client" });
+    const response = await GET(request("GET"));
+    expect(response.status).toBe(403);
+    expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
+  });
+
   it("marks authenticated workspace listings private and non-cacheable", async () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);

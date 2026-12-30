@@ -54,6 +54,13 @@ describe("workspace local worker job enqueue API", () => {
     );
   });
 
+  it("rejects external OAuth clients before accessing local worker queues", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "external-client" });
+    const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
+    expect(response.status).toBe(403);
+    expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
+  });
+
   it("queues only a task and snapshot under owner authority", async () => {
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(201);
