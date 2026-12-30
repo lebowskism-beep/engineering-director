@@ -69,6 +69,7 @@ describe("per-step evidence-gated model routing", () => {
 
   it.each([
     ["Hi, let us chat about the weekend.", "conversation"],
+    ["What is an event loop?", "conversation"],
     ["Research this topic and provide sources.", "research"],
     ["Analyze the trade-offs and compare options.", "analysis"],
     ["Write a creative story with an original premise.", "creative"],
