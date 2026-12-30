@@ -230,12 +230,14 @@ describe("durable orchestration store", () => {
       planVersion: "plan-v1",
       tasks: [task("40000000-0000-4000-8000-000000000004"), task(
         "50000000-0000-4000-8000-000000000005",
-        { dependencies: ["40000000-0000-4000-8000-000000000004"] },
+        { dependencies: ["40000000-0000-4000-8000-000000000004"], executionTarget: "local_worker" },
       )],
     })).resolves.toEqual({ orchestrationId, created: true, status: "queued" });
     expect(harness.query).toHaveBeenCalledTimes(5);
     expect(harness.query.mock.calls[1]?.[0]).toContain("INSERT INTO app.agent_orchestrations");
     expect(harness.query.mock.calls[2]?.[0]).toContain("INSERT INTO app.agent_tasks");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("execution_target");
+    expect(harness.query.mock.calls[3]?.[1]?.[13]).toBe("local_worker");
     expect(harness.query.mock.calls[4]?.[0]).toContain("INSERT INTO app.agent_task_dependencies");
   });
 
@@ -554,6 +556,7 @@ describe("durable orchestration store", () => {
     expect(harness.query.mock.calls[2]?.[0]).toContain("error_code = 'dependency_failed'");
     expect(harness.query.mock.calls[2]?.[0]).toContain("prerequisite.attempt_count >= prerequisite.max_attempts");
     expect(harness.query.mock.calls[4]?.[0]).toContain("NOT EXISTS");
+    expect(harness.query.mock.calls[4]?.[0]).toContain("task.execution_target = 'provider'");
     expect(harness.query.mock.calls[4]?.[0]).toContain("SKIP LOCKED");
     expect(harness.query.mock.calls[4]?.[0]).toContain("SET status = 'ready'");
     expect(harness.query.mock.calls[5]?.[0]).toContain("SET status = 'running'");

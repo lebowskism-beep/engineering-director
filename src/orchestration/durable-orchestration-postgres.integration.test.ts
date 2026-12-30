@@ -285,6 +285,70 @@ integration("durable orchestration PostgreSQL integration", () => {
 
   });
 
+  it("keeps local-worker tasks queued when the generic provider scheduler claims work", async () => {
+    const runId = randomUUID();
+    const providerTaskId = randomUUID();
+    const localTaskId = randomUUID();
+    const makeTask = (id: string, executionTarget: "provider" | "local_worker"): OrchestrationTask => ({
+      id,
+      orchestrationId: runId,
+      tenantId,
+      projectId: workspaceId,
+      role: "test-engineer",
+      objective: `Execute the ${executionTarget} lane acceptance task`,
+      acceptanceCriteria: ["The selected executor matches the persisted execution target"],
+      dependencies: [],
+      status: "queued",
+      attemptCount: 0,
+      maxAttempts: 2,
+      retryable: true,
+      idempotencyKey: `execution-lane-${id}`,
+      modelPolicy: {
+        requiredCapabilities: ["text"],
+        billingClass: "free-only",
+        privacyClass: "project-confidential",
+      },
+      executionTarget,
+    });
+
+    await store.create({
+      id: runId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      maxConcurrency: 2,
+      planVersion: "execution-target-provider-isolation-v1",
+      tasks: [
+        makeTask(providerTaskId, "provider"),
+        makeTask(localTaskId, "local_worker"),
+      ],
+    });
+
+    const claimed = await store.claimReadyTasks({
+      orchestrationId: runId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      workerId: "generic-provider-scheduler",
+      limit: 2,
+    });
+    expect(claimed.map((task) => task.id)).toEqual([providerTaskId]);
+    expect(claimed[0]?.executionTarget).toBe("provider");
+
+    const persisted = await pool.query(
+      `SELECT id::text AS id, status, execution_target AS "executionTarget"
+       FROM app.agent_tasks
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+       ORDER BY id`,
+      [tenantId, workspaceId, runId],
+    );
+    const local = persisted.rows.find((row) => row.id === localTaskId);
+    const provider = persisted.rows.find((row) => row.id === providerTaskId);
+    expect(provider).toMatchObject({ status: "running", executionTarget: "provider" });
+    expect(local).toMatchObject({ status: "queued", executionTarget: "local_worker" });
+  });
+
   it("serializes expired-lease recovery and cancellation without task/orchestration lock inversion", async () => {
     const raceOrchestrationId = randomUUID();
     const raceTaskId = randomUUID();

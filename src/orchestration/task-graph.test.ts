@@ -68,6 +68,17 @@ describe("dependency-aware task orchestration", () => {
     ] })).toContain("cross_scope_dependency:b:a");
   });
 
+  it("keeps local-worker tasks out of the generic provider ready selector", () => {
+    const graph: TaskGraph = { tasks: [
+      task("provider"),
+      task("local", { executionTarget: "local_worker" }),
+    ] };
+    expect(selectReadyTasks(graph, 2).map((item) => item.id)).toEqual(["provider"]);
+    expect(validateTaskGraph({
+      tasks: [task("invalid", { executionTarget: "remote-shell" as never })],
+    })).toContain("invalid_execution_target:invalid");
+  });
+
   it("makes only dependency-satisfied tasks ready within the concurrency limit", () => {
     const graph: TaskGraph = { tasks: [
       task("root-1"),
