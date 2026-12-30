@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { APPRENTICE_OAUTH_TOOL_SCOPES, requireOAuthToolScopesIfExternalClient } from "../../src/auth/oauth-tool-scopes.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { listProjectArtifacts } from "../../src/db/project-artifacts.js";
 import { resolveAgentModelRoutingMode } from "../lib/direct-models.js";
@@ -20,6 +21,7 @@ export default defineTool({
       };
     }
     const caller = requireWorkspaceCaller(ctx);
+    requireOAuthToolScopesIfExternalClient(ctx, APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead);
     const artifacts = await withAuthenticatedWorkspaceTransaction(
       {
         userSubject: caller.userSubject,

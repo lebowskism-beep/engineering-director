@@ -5,10 +5,12 @@ const mocks = vi.hoisted(() => ({
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   listProjectArtifacts: vi.fn(),
   resolveAgentModelRoutingMode: vi.fn(),
+  requireOAuthToolScopesIfExternalClient: vi.fn(),
 }));
 
 vi.mock("eve/tools", () => ({ defineTool: (definition: unknown) => definition }));
 vi.mock("../../src/auth/tenant-caller.js", () => ({ requireWorkspaceCaller: mocks.requireWorkspaceCaller }));
+vi.mock("../../src/auth/oauth-tool-scopes.js", () => ({ APPRENTICE_OAUTH_TOOL_SCOPES: { artifactRead: "apprentice:artifact.read" }, requireOAuthToolScopesIfExternalClient: mocks.requireOAuthToolScopesIfExternalClient }));
 vi.mock("../../src/db/workspace-transaction.js", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
 }));
@@ -57,6 +59,7 @@ describe("list_project_artifacts", () => {
     vi.clearAllMocks();
     mocks.resolveAgentModelRoutingMode.mockReturnValue("local");
     mocks.requireWorkspaceCaller.mockReturnValue(caller);
+    mocks.requireOAuthToolScopesIfExternalClient.mockReturnValue(null);
     mocks.listProjectArtifacts.mockResolvedValue([artifact]);
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
       async (_scope: unknown, work: (client: unknown) => unknown) => work({ query: vi.fn() }),
@@ -65,7 +68,7 @@ describe("list_project_artifacts", () => {
 
   it("returns finalized artifact evidence from only the authenticated workspace", async () => {
     const result = await definition.execute({ orchestrationId, limit: 12 }, {});
-    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({
+    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:artifact.read");\n    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({
       userSubject: caller.userSubject,
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
@@ -85,7 +88,7 @@ describe("list_project_artifacts", () => {
     expect(JSON.stringify(result)).not.toContain("private-object-key");
   });
 
-  it("refuses confidential artifact metadata on hosted or unknown model routes", async () => {
+  it("blocks an external OAuth client without artifact-read permission", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ orchestrationId, limit: 12 }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();\n  });\n\n  it("refuses confidential artifact metadata on hosted or unknown model routes", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ orchestrationId, limit: 12 }, {});
     expect(result).toMatchObject({ available: false, reason: "project_confidential_requires_local_route" });

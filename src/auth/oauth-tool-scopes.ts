@@ -60,3 +60,17 @@ export function requireOAuthToolScopes(
 
   return { clientId, scopes: [...scopes] };
 }
+
+/**
+ * Apply OAuth scopes when a verified OAuth client is present, while keeping
+ * first-party browser/session authentication on its existing authorization path.
+ * The identity fields are populated only by authenticateNeonUser after JWT verification.
+ */
+export function requireOAuthToolScopesIfExternalClient(
+  ctx: SessionContext,
+  required: ApprenticeOAuthToolScope | readonly ApprenticeOAuthToolScope[],
+): OAuthToolPrincipal | null {
+  const attributes = ctx.session.auth.current?.attributes;
+  if (attributes?.oauthClientId === undefined) return null;
+  return requireOAuthToolScopes(ctx, required);
+}

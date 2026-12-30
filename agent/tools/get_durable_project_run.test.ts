@@ -6,10 +6,12 @@ const mocks = vi.hoisted(() => ({
   createDurableOrchestrationStore: vi.fn(),
   getProjectRun: vi.fn(),
   resolveAgentModelRoutingMode: vi.fn(),
+  requireOAuthToolScopesIfExternalClient: vi.fn(),
 }));
 
 vi.mock("eve/tools", () => ({ defineTool: (definition: unknown) => definition }));
 vi.mock("../../src/auth/tenant-caller.js", () => ({ requireWorkspaceCaller: mocks.requireWorkspaceCaller }));
+vi.mock("../../src/auth/oauth-tool-scopes.js", () => ({ APPRENTICE_OAUTH_TOOL_SCOPES: { projectRead: "apprentice:project.read" }, requireOAuthToolScopesIfExternalClient: mocks.requireOAuthToolScopesIfExternalClient }));
 vi.mock("../../src/db/workspace-transaction.js", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
 }));
@@ -57,6 +59,7 @@ describe("get_durable_project_run", () => {
     vi.clearAllMocks();
     mocks.resolveAgentModelRoutingMode.mockReturnValue("local");
     mocks.requireWorkspaceCaller.mockReturnValue(caller);
+    mocks.requireOAuthToolScopesIfExternalClient.mockReturnValue(null);
     mocks.getProjectRun.mockResolvedValue(record);
     mocks.createDurableOrchestrationStore.mockReturnValue({ getProjectRun: mocks.getProjectRun });
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
@@ -66,7 +69,7 @@ describe("get_durable_project_run", () => {
 
   it("reads the exact project run using only authenticated tenant and workspace scope", async () => {
     const result = await definition.execute({ orchestrationId }, { session: { id: "eve-session-123" } });
-    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:project.read");\n    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
       {
         userSubject: caller.userSubject,
         tenantId: caller.tenantId,
@@ -94,7 +97,7 @@ describe("get_durable_project_run", () => {
   });
 
 
-  it("does not disclose project-confidential records through a hosted or unknown model route", async () => {
+  it("blocks an external OAuth client without project-read permission", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ orchestrationId }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.getProjectRun).not.toHaveBeenCalled();\n  });\n\n  it("does not disclose project-confidential records through a hosted or unknown model route", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ orchestrationId }, { session: { id: "eve-session-123" } });
     expect(result).toMatchObject({

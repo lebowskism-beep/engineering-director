@@ -6,10 +6,12 @@ const mocks = vi.hoisted(() => ({
   createDurableOrchestrationStore: vi.fn(),
   listProjectRuns: vi.fn(),
   resolveAgentModelRoutingMode: vi.fn(),
+  requireOAuthToolScopesIfExternalClient: vi.fn(),
 }));
 
 vi.mock("eve/tools", () => ({ defineTool: (definition: unknown) => definition }));
 vi.mock("../../src/auth/tenant-caller.js", () => ({ requireWorkspaceCaller: mocks.requireWorkspaceCaller }));
+vi.mock("../../src/auth/oauth-tool-scopes.js", () => ({ APPRENTICE_OAUTH_TOOL_SCOPES: { projectRead: "apprentice:project.read" }, requireOAuthToolScopesIfExternalClient: mocks.requireOAuthToolScopesIfExternalClient }));
 vi.mock("../../src/db/workspace-transaction.js", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
 }));
@@ -47,6 +49,7 @@ describe("list_durable_project_runs", () => {
     vi.clearAllMocks();
     mocks.resolveAgentModelRoutingMode.mockReturnValue("local");
     mocks.requireWorkspaceCaller.mockReturnValue(caller);
+    mocks.requireOAuthToolScopesIfExternalClient.mockReturnValue(null);
     mocks.listProjectRuns.mockResolvedValue(projects);
     mocks.createDurableOrchestrationStore.mockReturnValue({ listProjectRuns: mocks.listProjectRuns });
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
@@ -56,6 +59,7 @@ describe("list_durable_project_runs", () => {
 
   it("lists summaries using only the authenticated workspace scope", async () => {
     const result = await definition.execute({ limit: 10 }, { session: { id: "eve-session-123" } });
+    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:project.read");
     expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({
       userSubject: caller.userSubject,
       tenantId: caller.tenantId,
@@ -75,7 +79,7 @@ describe("list_durable_project_runs", () => {
     });
   });
 
-  it("does not read project-confidential data through hosted or unknown routes", async () => {
+  it("blocks an external OAuth client whose project-read scope is insufficient", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ limit: 10 }, { session: { id: "eve-session-123", auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.listProjectRuns).not.toHaveBeenCalled();\n  });\n\n  it("does not read project-confidential data through hosted or unknown routes", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ limit: 10 }, { session: { id: "eve-session-123" } });
     expect(result).toMatchObject({
