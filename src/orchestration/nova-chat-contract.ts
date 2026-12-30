@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 const UUID = z.string().uuid();
@@ -31,6 +32,12 @@ export const NovaChatAssignmentSchema = z.object({
   maxResponseChars: z.number().int().min(1_000).max(24_000),
   expiresAt: z.string().datetime({ offset: true }),
 }).strict().superRefine((assignment, context) => {
+  for (const [index, item] of assignment.context.entries()) {
+    const actual = createHash("sha256").update(item.content, "utf8").digest("hex");
+    if (actual !== item.sha256) {
+      context.addIssue({ code: "custom", path: ["context", index, "sha256"], message: "Chat context digest does not match its content." });
+    }
+  }
   if (Buffer.byteLength(JSON.stringify(assignment.context), "utf8") > assignment.contextPolicy.maxContextBytes) {
     context.addIssue({ code: "custom", path: ["context"], message: "Chat context exceeds its declared byte budget." });
   }
@@ -60,6 +67,12 @@ export const NovaChatResultSchema = z.object({
   limitations: z.array(z.string().min(1).max(1_000)).max(30),
   completedAt: z.string().datetime({ offset: true }),
 }).strict().superRefine((result, context) => {
+  const expectedTransport = result.provenance.provider === "chatgpt-interactive"
+    ? "interactive-handoff"
+    : "direct-free-provider";
+  if (result.provenance.transport !== expectedTransport) {
+    context.addIssue({ code: "custom", path: ["provenance", "transport"], message: "Provider provenance does not match its transport mode." });
+  }
   if (result.outcome === "completed" && result.assistantMessage.length === 0) {
     context.addIssue({ code: "custom", path: ["assistantMessage"], message: "Completed turns require an assistant response." });
   }
