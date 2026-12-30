@@ -33,18 +33,18 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
   const body = Buffer.from(bodyText, "utf8");
-  const authentication = await authenticateAxiomRuntimeHttpRequest(request, body, ROUTE_PATH);
-  if (!authentication.ok) {
-    if (authentication.reason === "invalid_target") return privateJson({ error: "The request target is invalid." }, { status: 404 });
-    if (authentication.reason === "unavailable") return privateJson({ error: "Axiom authentication is temporarily unavailable." }, { status: 503 });
-    return privateJson({ error: "Axiom runtime authentication failed." }, { status: 401 });
-  }
-
   let message;
   try {
     message = parseAxiomAckRequest(body);
   } catch {
     return privateJson({ error: "The Axiom acknowledgement does not match protocol version 1." }, { status: 400 });
+  }
+
+  const authentication = await authenticateAxiomRuntimeHttpRequest(request, body, ROUTE_PATH);
+  if (!authentication.ok) {
+    if (authentication.reason === "invalid_target") return privateJson({ error: "The request target is invalid." }, { status: 404 });
+    if (authentication.reason === "unavailable") return privateJson({ error: "Axiom authentication is temporarily unavailable." }, { status: 503 });
+    return privateJson({ error: "Axiom runtime authentication failed." }, { status: 401 });
   }
 
   try {
