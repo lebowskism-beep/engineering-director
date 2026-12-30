@@ -1,57 +1,20 @@
 -- Isolated Axiom machine identity and durable mailbox storage.
--- Axiom receives no direct table access and no human application identity.
+-- Roles are provisioned separately by db/provision/axiom-mailbox-roles.sql
+-- under a privileged role administrator. This migration validates that exact
+-- role graph; it never creates machine roles or grants the migration identity
+-- any runtime authority.
 BEGIN;
-
-DO $role_create$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_mailbox_owner') THEN
-    CREATE ROLE ed_axiom_mailbox_owner NOLOGIN NOINHERIT
-      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_runtime') THEN
-    CREATE ROLE ed_axiom_runtime NOLOGIN NOINHERIT
-      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_login') THEN
-    CREATE ROLE ed_axiom_login LOGIN INHERIT
-      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-  END IF;
-END;
-$role_create$;
-
--- Establish the intended LOGIN -> runtime edge while the creator still has
--- the temporary ADMIN OPTION supplied during role provisioning.
-GRANT ed_axiom_runtime TO ed_axiom_login;
-
--- Remove temporary creator memberships regardless of the role that granted them.
--- CREATEROLE can receive ADMIN OPTION edges whose recorded grantor is the
--- cluster administrator, so a default REVOKE by CURRENT_USER is insufficient.
-DO $revoke_creator_memberships$
-DECLARE
-  membership_edge record;
-BEGIN
-  FOR membership_edge IN
-    SELECT DISTINCT granted_role.rolname AS role_name, grantor_role.rolname AS grantor_name
-    FROM pg_auth_members AS membership
-    JOIN pg_roles AS member_role ON member_role.oid = membership.member
-    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
-    JOIN pg_roles AS grantor_role ON grantor_role.oid = membership.grantor
-    WHERE member_role.rolname = current_user
-      AND granted_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime', 'ed_axiom_login')
-  LOOP
-    EXECUTE format(
-      'REVOKE %I FROM CURRENT_USER GRANTED BY %I',
-      membership_edge.role_name,
-      membership_edge.grantor_name
-    );
-  END LOOP;
-END;
-$revoke_creator_memberships$;
 
 DO $role_preconditions$
 DECLARE
   unexpected_memberships text;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_mailbox_owner')
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_runtime')
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_login') THEN
+    RAISE EXCEPTION 'Axiom mailbox roles must be provisioned before migration 0032';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime', 'ed_axiom_login')
@@ -59,53 +22,66 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Axiom roles must not have elevated PostgreSQL attributes';
   END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime')
-      AND rolcanlogin
+      AND (rolcanlogin OR rolinherit)
   ) OR NOT EXISTS (
-    SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_login' AND rolcanlogin
-  ) THEN
-    RAISE EXCEPTION 'Axiom owner/runtime roles must be NOLOGIN and Axiom login must be LOGIN';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members m
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-    WHERE member_role.rolname = 'ed_axiom_login'
-      AND granted_role.rolname <> 'ed_axiom_runtime'
-  ) THEN
-    RAISE EXCEPTION 'Axiom login has unexpected PostgreSQL role memberships';
-  END IF;
-  IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE (rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime') AND rolinherit)
-       OR (rolname = 'ed_axiom_login' AND NOT rolinherit)
+    WHERE rolname = 'ed_axiom_login' AND rolcanlogin AND rolinherit
   ) THEN
-    RAISE EXCEPTION 'Axiom mailbox owner/runtime must be NOINHERIT and login must be INHERIT';
+    RAISE EXCEPTION 'Axiom owner/runtime must be NOLOGIN NOINHERIT and login must be LOGIN INHERIT';
   END IF;
+
+  IF NOT pg_has_role(current_user, 'ed_axiom_mailbox_owner', 'MEMBER')
+     OR NOT EXISTS (
+       SELECT 1
+       FROM pg_auth_members AS membership
+       JOIN pg_roles AS member_role ON member_role.oid = membership.member
+       JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+       WHERE member_role.rolname = current_user
+         AND granted_role.rolname = 'ed_axiom_mailbox_owner'
+         AND membership.admin_option
+         AND NOT membership.inherit_option
+         AND membership.set_option
+     ) THEN
+    RAISE EXCEPTION 'Migration identity requires explicit SET-only ADMIN membership in ed_axiom_mailbox_owner';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS member_role ON member_role.oid = membership.member
+    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    WHERE member_role.rolname = 'ed_axiom_login'
+      AND granted_role.rolname = 'ed_axiom_runtime'
+      AND NOT membership.admin_option
+      AND membership.inherit_option
+      AND membership.set_option
+  ) THEN
+    RAISE EXCEPTION 'Axiom login must inherit only its dedicated runtime role';
+  END IF;
+
   SELECT string_agg(
-    member_role.rolname || ' -> ' || granted_role.rolname ||
-    ' (grantor=' || grantor_role.rolname || ', admin=' || m.admin_option::text || ')',
+    member_role.rolname || ' -> ' || granted_role.rolname,
     ', ' ORDER BY member_role.rolname, granted_role.rolname
   )
   INTO unexpected_memberships
-  FROM pg_auth_members m
-  JOIN pg_roles member_role ON member_role.oid = m.member
-  JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-  JOIN pg_roles grantor_role ON grantor_role.oid = m.grantor
-  WHERE member_role.rolname = 'ed_axiom_mailbox_owner'
-     OR granted_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_login')
-     OR member_role.rolname = 'ed_axiom_runtime'
+  FROM pg_auth_members AS membership
+  JOIN pg_roles AS member_role ON member_role.oid = membership.member
+  JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+  WHERE member_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime', 'ed_axiom_login')
+     OR (granted_role.rolname = 'ed_axiom_mailbox_owner' AND member_role.rolname <> current_user)
+     OR granted_role.rolname = 'ed_axiom_login'
      OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
      OR (member_role.rolname = 'ed_axiom_login' AND granted_role.rolname <> 'ed_axiom_runtime');
+
   IF unexpected_memberships IS NOT NULL THEN
-    RAISE EXCEPTION 'Axiom mailbox roles have unexpected direct or transitive role memberships: %', unexpected_memberships;
+    RAISE EXCEPTION 'Axiom mailbox roles have unexpected direct or transitive memberships: %', unexpected_memberships;
   END IF;
 END;
 $role_preconditions$;
-
-GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 
 CREATE SCHEMA axiom_private AUTHORIZATION ed_axiom_mailbox_owner;
 REVOKE ALL ON SCHEMA axiom_private FROM PUBLIC;
