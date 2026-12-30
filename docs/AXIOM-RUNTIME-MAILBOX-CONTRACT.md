@@ -73,6 +73,8 @@ All SECURITY DEFINER functions must:
 - Use fixed SQL, not dynamic SQL built from caller input.
 - Be idempotent/fenced where retries are possible.
 - Never call general application functions that rely on human `verified_context()`.
+- Verify a short-lived API-to-database assertion with a distinct domain/audience and dedicated key owner. Do not reuse the human database-context HMAC keyring or widen `verified_context()`.
+- Bind the assertion to the exact operation and payload digest; reject caller changes between HTTP verification and SQL execution. Re-check current grant/revocation state in the same transaction as the mailbox mutation.
 - Never expose key material, unrelated rows, or arbitrary SQL capability.
 
 Prefer no direct RLS table grants to the Axiom login. If FORCE RLS is enabled on mailbox tables, the function owner must have only the necessary policies/privileges; prove function behavior under the actual owner and actual login. SECURITY DEFINER is not a substitute for a privilege audit.
@@ -105,10 +107,10 @@ A key rotation creates a new key ID/generation and explicitly retires the old ke
 
 ## 7. CI and security proof
 
-Add migration `0032_axiom_runtime_mailbox` and a migration-specific SQL proof. Extend the existing restricted migration harness, but do not mistake its migration identity for the Axiom login.
+Add migration `0032_axiom_runtime_mailbox` and a migration-specific SQL proof. The existing main CI migration step applies migrations 0001-0031 using the PostgreSQL service superuser. Separately, `scripts/test-restricted-tenant-migration.sh` creates a real `ed_migration_ci` login but deliberately excludes migrations 0030 and 0031 from its restricted migration sequence. Do not assume that script currently proves the complete 0001-0031 migration chain under its restricted identity. Before extending it to 0032, decide and test the supported migration authority/ownership model; do not silently claim that its existing run validates all migrations. The Axiom login test is a third, distinct authenticated connection.
 
 Required separate-login test:
-1. Apply all migrations through 0032 using the non-superuser migration CI identity.
+1. Apply the supported full migration chain through 0032 in ephemeral PostgreSQL. If 0032 is tested under `ed_migration_ci`, first prove its role-creation and ownership prerequisites in a dedicated migration test; otherwise clearly separate the existing privileged full-chain CI path from the restricted migration-authority proof.
 2. Generate a random CI-only Axiom login password in the workflow; mask it and never echo it.
 3. Provision the login credential only in the ephemeral PostgreSQL service.
 4. Open a new PostgreSQL connection authenticated as `ed_axiom_login`; assert `session_user = current_user = 'ed_axiom_login'`.
@@ -152,3 +154,29 @@ This mailbox does not implement source authoring, local worker dispatch, orchest
 7. Complete a real Axiom-to-Nova round trip before claiming the integration operational.
 
 Until every gate passes, this document is a design contract only.
+
+
+## 11. API-to-database identity assertion
+
+The dedicated PostgreSQL login authenticates the API service, not the Axiom process. Consequently, SQL functions must not treat an arbitrary `runtime_id` function argument as cryptographic proof of the HTTP caller.
+
+After verifying Axiom's Ed25519 request, the API creates a short-lived assertion using a separate server-only API-to-database signing key. The assertion is bound to:
+- Axiom runtime ID and registered key ID;
+- the exact active tenant/workspace grant and capability;
+- operation name and API audience;
+- request ID and consumed nonce;
+- SHA-256 digest of the exact operation payload;
+- issue/expiry times and a unique assertion ID.
+
+The database function verifies this assertion using a dedicated verifier/key-owner boundary, then rechecks live runtime, key, grant, expiry and revocation state in the same transaction as the mutation. A caller cannot change the operation, workspace, recipient, message body or payload digest after signing. Assertion replay is rejected or made idempotent by a unique assertion/request key.
+
+The assertion signer is held only by the trusted API service. It is not the Axiom Ed25519 private key, not the existing human database-context signing key, and not available to Axiom or model context. The Axiom database login cannot read the verifier key table. Do not add a generic runtime identity branch to the existing human `verified_context()` path.
+
+## 12. Migration and test authority boundaries
+
+There are three distinct identities and tests:
+- Migration identity: provisions schema, roles and function ownership under the explicitly supported migration policy.
+- Axiom database login: a separate real PostgreSQL login used by the API, limited to mailbox function execution.
+- HTTP Axiom runtime identity: Ed25519 key-bound runtime authenticated by the API; it never connects to PostgreSQL.
+
+The current CI has two different migration behaviors: the primary schema job applies the full chain using the PostgreSQL service superuser, while the restricted migration script exercises a narrower subset under `ed_migration_ci` and skips 0030/0031. Future work must not blur those proofs. The actual-login test must open a new connection with the Axiom password and assert both `session_user` and `current_user`; `SET ROLE ed_axiom_login` from another account is not equivalent.
