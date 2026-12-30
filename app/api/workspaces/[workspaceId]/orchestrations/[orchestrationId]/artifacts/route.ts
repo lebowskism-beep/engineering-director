@@ -1,7 +1,6 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
 import { ExternalAgentGrantRequiredError } from "../../../../../../../src/auth/external-agent-grants.js";
 import { hasActiveExternalAgentGrant } from "../../../../../../../src/db/external-agent-grants.js";
-import { withAuthenticatedWorkspaceTransaction } from "../../../../../../../src/db/workspace-transaction.js";
 import { WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
 import { ProjectArtifactRepositoryError } from "../../../../../../../src/db/project-artifacts.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
