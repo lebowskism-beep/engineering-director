@@ -538,3 +538,8 @@ Accessibility is foundational. Provide equivalent essential access without paid 
 ## Universal Museum collection data and governance
 
 Use `docs/HOLODECK-MUSEUM-COLLECTION-ARCHITECTURE.md` as the collection model and publication contract. Stable IDs, item-level provenance, claim-level evidence, asset-specific rights, cultural consent, conservation history, accessible equivalents, translations and explicit lifecycle states are mandatory design requirements. The TypeScript collection taxonomy is discovery/navigation scaffolding only; its entries are planned, not published galleries. Never infer content availability from a taxonomy entry. Published records and exhibits must pass curatorial, rights, cultural stewardship, accessibility, technical and source review gates. Preserve correction, withdrawal, version history and auditability.
+
+
+## Natural-language Universal Museum wayfinding
+
+Follow `docs/HOLODECK-MUSEUM-NATURAL-LANGUAGE-WAYFINDING.md`. Visitors must be able to request a named exhibit or place in ordinary language and be routed to its stable spatial destination. Resolve aliases, spelling variants and follow-up context. Use the same resolver for typed and voice transcripts. Check that the exhibit is published, the destination anchor exists and an accessible route is available before claiming arrival. Ask for clarification only when necessary. Never claim a planned exhibit was visited: disclose planned/preview status and offer the nearest real open destination. The current aerobatics, Fabergé and Egyptology records are planned waypoints, not finished exhibits.
