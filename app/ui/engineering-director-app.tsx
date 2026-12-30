@@ -1660,16 +1660,40 @@ function AgentConversation({
   const startNewSession = useCallback(async () => {
     try {
       await agent.newSession();
+      const token = await accessToken();
+      const created = await fetch("/api/chat/conversations", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-engineering-director-tenant": tenantId,
+          "x-engineering-director-workspace": workspaceId,
+        },
+        cache: "no-store",
+        body: JSON.stringify({}),
+      });
+      const payload = await created.json().catch(() => ({})) as {
+        conversation?: { id?: unknown };
+        error?: string;
+      };
+      if (!created.ok || typeof payload.conversation?.id !== "string") {
+        throw new Error(payload.error ?? "A new durable conversation could not be created.");
+      }
+      setDurableConversationId(payload.conversation.id);
+      setDurableMessages([]);
+      setNovaPending(false);
+      pendingHandoffRef.current = null;
       window.localStorage.removeItem(storageKey);
       setDraft("");
       setScreenshots([]);
       setSendError("");
+      setDurableChatError("");
     } catch {
       setSendError("A new conversation could not be started.");
     } finally {
       setFocusComposerAfterNewSession(true);
     }
-  }, [agent, storageKey]);
+  }, [agent, storageKey, tenantId, workspaceId]);
 
   useEffect(() => {
     if (!focusComposerAfterNewSession) return;
