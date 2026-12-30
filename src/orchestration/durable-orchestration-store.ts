@@ -311,6 +311,29 @@ async function requireWorkspaceWriteAccess(
   }
 }
 
+/**
+ * Canonical orchestration mutation lock order: orchestration row before any
+ * task row. Cancellation and scheduler claims already follow this order.
+ * Recovery, retry and task completion must do the same before refreshing the
+ * orchestration aggregate, otherwise task-first paths can deadlock with
+ * orchestration-first paths.
+ */
+async function lockOrchestrationForMutation(
+  client: DatabaseTransactionClient,
+  tenantId: string,
+  workspaceId: string,
+  orchestrationId: string,
+): Promise<boolean> {
+  const result = await client.query(
+    `SELECT id
+     FROM app.agent_orchestrations
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [tenantId, workspaceId, orchestrationId],
+  );
+  return result.rows.length === 1;
+}
+
 async function refreshOrchestrationStatus(
   client: DatabaseTransactionClient,
   tenantId: string,
@@ -1052,6 +1075,9 @@ export function createDurableOrchestrationStore(
       if (input.nextStatus === "running" || input.nextStatus === "ready") return null;
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (!(await lockOrchestrationForMutation(
+          client, input.tenantId, input.workspaceId, input.orchestrationId,
+        ))) return null;
         const selected = await client.query(
           `${TASK_SELECT}
            WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
@@ -1107,6 +1133,9 @@ export function createDurableOrchestrationStore(
       }
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (!(await lockOrchestrationForMutation(
+          client, input.tenantId, input.workspaceId, input.orchestrationId,
+        ))) return null;
         const selected = await client.query(
           `${TASK_SELECT}
            WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
@@ -1142,6 +1171,9 @@ export function createDurableOrchestrationStore(
       }
       return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (!(await lockOrchestrationForMutation(
+          client, input.tenantId, input.workspaceId, input.orchestrationId,
+        ))) return [];
         const recovered = await client.query(
           `WITH expired AS (
              SELECT id
