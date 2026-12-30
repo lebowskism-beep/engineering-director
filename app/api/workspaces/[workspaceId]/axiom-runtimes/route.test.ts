@@ -19,7 +19,7 @@ vi.mock("../../../../../src/db/workspace-transaction.js", async (importOriginal)
   };
 });
 
-import { POST } from "./route.js";
+import { GET, POST } from "./route.js";
 
 const tenantId = "14000000-0000-4000-8000-000000000041";
 const workspaceId = "24000000-0000-4000-8000-000000000041";
@@ -53,6 +53,13 @@ function validBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function listRequest(): Request {
+  return new Request(`https://engineering-director.test/api/workspaces/${workspaceId}/axiom-runtimes`, {
+    method: "GET",
+    headers: { authorization: "Bearer test-token" },
+  });
+}
+
 describe("Axiom operator runtime registration route", () => {
   beforeEach(() => {
     mockAuthenticate.mockReset().mockResolvedValue({ userSubject: "verified-owner" });
@@ -74,6 +81,42 @@ describe("Axiom operator runtime registration route", () => {
     mockWorkspaceTransaction.mockReset().mockImplementation(async (_scope, work) =>
       work({ query: mockQuery }, { tenantId, workspaceId, userSubject: "verified-owner", role: "owner", status: "active" }),
     );
+  });
+
+  it("lists pending runtimes even before a workspace grant exists", async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{
+      runtimeId,
+      displayLabel: "Development Axiom",
+      runtimeVersion: "0.1.0",
+      environment: "wsl2",
+      instanceId: "operator-host",
+      runtimeStatus: "pending",
+      lastSeenAt: null,
+      keyId: "axiom-key-1",
+      fingerprintSha256,
+      keyStatus: "pending",
+      challengeId,
+      approvedBySubject: "verified-owner",
+      challengeStatus: "pending",
+      challengeExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+      grantId: null,
+      capabilities: null,
+      grantStatus: null,
+      grantExpiresAt: null,
+    }] });
+    const response = await GET(listRequest(), { params: Promise.resolve({ workspaceId }) });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      runtimes: [{
+        runtimeId,
+        runtimeStatus: "pending",
+        keyStatus: "pending",
+        challengeStatus: "pending",
+        grantId: null,
+        grantStatus: null,
+      }],
+    });
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("operator_list_workspace_runtime_status");
   });
 
   it("registers a pending runtime and returns only its public pairing challenge", async () => {
