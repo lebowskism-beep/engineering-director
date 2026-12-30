@@ -186,8 +186,11 @@ async function installAuthAndAppMocks(page, signedIn) {
     contentType: "application/json",
     body: JSON.stringify({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false }),
   }));
+  // Return a deterministic no-inference response for Eve session lifecycle
+  // calls. A 503 here prevents the UI from creating a fresh durable chat before
+  // it reaches the conversation API, which this E2E suite is meant to exercise.
   await page.route("**/eve/**", route => route.fulfill({
-    status: 503, contentType: "application/json", body: JSON.stringify({ error: "E2E agent transport intentionally stubbed" }),
+    status: 200, contentType: "application/json", body: JSON.stringify({}),
   }));
 }
 
