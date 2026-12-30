@@ -77,6 +77,16 @@ export function getDatabaseAxiomConnectionString(
   return validateDatabaseUrl(env.DATABASE_AXIOM_URL, "DATABASE_AXIOM_URL");
 }
 
+/**
+ * Dedicated database login for the Nova mailbox service. It cannot fall back
+ * to the human application, worker, or Axiom runtime database credentials.
+ */
+export function getDatabaseNovaMailboxConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return validateDatabaseUrl(env.DATABASE_NOVA_MAILBOX_URL, "DATABASE_NOVA_MAILBOX_URL");
+}
+
 /** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
 export function getDatabaseDirectConnectionString(
   env: Record<string, string | undefined> = process.env,
@@ -242,6 +252,13 @@ export const withWorkerDatabaseTransaction = createDatabaseTransactionRunner(
 export const withAxiomDatabaseTransaction = createDatabaseTransactionRunner(
   createPool,
   getDatabaseAxiomConnectionString,
+  "READ COMMITTED",
+);
+
+/** Runs only Nova mailbox service functions as ed_nova_mailbox_login. */
+export const withNovaMailboxDatabaseTransaction = createDatabaseTransactionRunner(
+  createPool,
+  getDatabaseNovaMailboxConnectionString,
   "READ COMMITTED",
 );
 
