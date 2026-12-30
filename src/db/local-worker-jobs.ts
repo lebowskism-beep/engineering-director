@@ -184,6 +184,19 @@ async function lockLocalWorkerJobContext(
             task_attempt_number AS "taskAttemptNumber",
             available_at AS "availableAt",
             (available_at <= now()) AS "available",
+            (lease_expires_at > now()) AS "leaseLive",
+            EXISTS (
+              SELECT 1 FROM app.agent_tasks AS task_fence
+              WHERE task_fence.tenant_id = app.local_worker_jobs.tenant_id
+                AND task_fence.workspace_id = app.local_worker_jobs.workspace_id
+                AND task_fence.orchestration_id = app.local_worker_jobs.orchestration_id
+                AND task_fence.id = app.local_worker_jobs.task_id
+                AND task_fence.status = 'running'
+                AND task_fence.lease_owner = app.local_worker_jobs.lease_worker_id::text
+                AND task_fence.lease_token = app.local_worker_jobs.task_lease_token
+                AND task_fence.attempt_count = app.local_worker_jobs.task_attempt_number
+                AND task_fence.lease_expires_at = app.local_worker_jobs.lease_expires_at
+            ) AS "taskLeaseMatches",
             repository_commit AS "repositoryCommit",
             snapshot_bytes AS "snapshotBytes",
             snapshot_files AS "snapshotFiles"
