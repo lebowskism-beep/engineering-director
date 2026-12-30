@@ -134,17 +134,16 @@ Migration `0041_axiom_runtime_registration.sql` adds:
 Human routes now include:
 - `POST /api/workspaces/{workspaceId}/axiom-runtimes`: accepts a public Ed25519 SPKI key and bounded runtime metadata, validates/canonicalizes the key, computes its fingerprint, creates the pending runtime/key/challenge, and returns the public challenge.
 - `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/pair`: retrieves the authoritative challenge under locks, verifies Ed25519 proof-of-possession against the stored public key and exact challenge scope, then consumes the challenge and activates the runtime in the same workspace transaction.
-- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants`: separately approves only `message.send` and/or `message.receive` for a bounded expiry.
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants`: separately approves only `message.send` and/or `message.receive` for a bounded expiry. Repeating the exact active grant request returns the existing grant without a second audit event; changing capabilities or expiry requires revocation first.
 - `DELETE /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants/{grantId}`: revokes the exact grant and delegates lease/message fencing to the database function.
 
 All these routes require Neon Managed Auth, reject OAuth clients, require same-origin for cookie-authenticated mutations, use the signed workspace transaction, and check owner/admin before calling the database. The database functions independently verify the signed scope and live owner/admin membership. No private key or database credential is returned.
 
-The SQL proofs cover role/function privilege separation, direct-table denial, owner/admin registration, member and wrong-scope/forged/expired-context denial, idempotency replay/conflict, audit immutability and pending challenge state. Route-level tests currently cover runtime registration and its Ed25519 key validation; pairing and grant route tests and an actual independent `ed_runtime_login` connection proof remain outstanding.
+The SQL proofs cover role/function privilege separation, direct-table denial, owner/admin registration, member and wrong-scope/forged/expired-context denial, idempotency replay/conflict, audit immutability, pending challenge visibility, grant replay/conflict/revocation/replacement, and an independent `ed_runtime_login` connection invoking only the narrow operator API. Route-level tests cover registration, Ed25519 pairing proof, grant approval and grant revocation. Migration 0042 serializes grant creation/replay/revocation on the runtime row and returns an existing grant only when capabilities, expiry and approving subject match exactly.
 
 Still not implemented:
 - Key rotation/retirement and runtime pause/revoke controls.
-- A status endpoint that includes pending/ungranted runtimes and operator audit history.
+- Operator audit-history read endpoint (append-only audit records are written, but not yet exposed as a read API).
 - Real host key generation/pairing, a live Axiom process, and a restart-tested Axiom → Nova → Axiom round trip.
-- An independent PostgreSQL login proof that `ed_runtime_login` can call only the named operator functions and cannot access Axiom tables.
 
 The operator control plane is not complete or accepted until those items and the end-to-end round trip pass.
