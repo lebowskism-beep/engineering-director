@@ -87,6 +87,15 @@ BEGIN
   EXECUTE 'GRANT ed_axiom_runtime TO ed_axiom_login WITH INHERIT TRUE, SET TRUE';
   EXECUTE 'GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login WITH INHERIT TRUE, SET TRUE';
 
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'axiom_private') THEN
+    EXECUTE 'CREATE SCHEMA axiom_private AUTHORIZATION ed_axiom_mailbox_owner';
+  ELSIF (
+    SELECT nspowner <> (SELECT oid FROM pg_roles WHERE rolname = 'ed_axiom_mailbox_owner')
+    FROM pg_namespace WHERE nspname = 'axiom_private'
+  ) THEN
+    RAISE EXCEPTION 'Existing axiom_private schema is not owned by ed_axiom_mailbox_owner';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1
     FROM pg_auth_members AS membership
