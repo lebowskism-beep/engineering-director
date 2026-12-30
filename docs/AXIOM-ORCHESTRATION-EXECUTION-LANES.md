@@ -36,7 +36,7 @@ Both lanes share the same orchestration `max_concurrency` budget. Once a lane-sp
 
 The enqueue helper now locks workspace before task, validates the task lane, and uses a non-locking existing-job lookup before grant locking. A concurrent duplicate that waits on a consumed grant rechecks for the already committed job instead of creating a second job. Migration 0045 also strengthens the database trigger so direct job insertion for a provider-lane task is rejected.
 
-Grant creation now follows the same orchestration -> workspace -> task order and only issues a grant for a local-worker task. A partial unique index permits only one queued/leased job per task, snapshot and capability. Replaying the same grant returns its existing job; a different grant cannot create a parallel active job. A new job is permitted only after the previous job is terminal and the orchestration task has been explicitly returned to `queued`.
+Grant creation now follows the same orchestration -> workspace -> task order and only issues a grant for a local-worker task. A partial unique index permits only one queued/leased job per orchestration task, regardless of snapshot or capability. Replaying the same grant returns its existing job; a different grant or snapshot cannot create a parallel active job. A new job is permitted only after the previous job is terminal and the orchestration task has been explicitly returned to `queued`.
 
 The task remains `ready` after dispatch. This reserves concurrency, but it is not yet a running task lease. The worker claim transaction must atomically transition it to `running`, bind the worker job/attempt fencing tuple to the task lease, and reject stale/cancelled/suspended parent state before any execution is delivered.
 
