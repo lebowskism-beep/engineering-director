@@ -34,15 +34,15 @@
       <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#34446F" stop-opacity=".52"/><stop offset="1" stop-color="#172447" stop-opacity=".9"/></linearGradient>
       <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#25375F" stop-opacity=".78"/><stop offset="1" stop-color="#101B3B"/></linearGradient>
       <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#172747"/><stop offset="1" stop-color="#080E27"/></linearGradient>
-      <radialGradient id="planetSoft" cx="34%" cy="27%" r="75%"><stop stop-color="#8BC9D7" stop-opacity=".5"/><stop offset=".35" stop-color="#536FA9" stop-opacity=".38"/><stop offset=".78" stop-color="#302C68" stop-opacity=".32"/><stop offset="1" stop-color="#141A3D" stop-opacity=".08"/></radialGradient>
+      <radialGradient id="planetSoft" cx="32%" cy="24%" r="78%"><stop stop-color="#C9F7FF" stop-opacity=".96"/><stop offset=".22" stop-color="#5DBBFF" stop-opacity=".88"/><stop offset=".48" stop-color="#465DCA" stop-opacity=".82"/><stop offset=".78" stop-color="#30205F" stop-opacity=".78"/><stop offset="1" stop-color="#141A3D" stop-opacity=".22"/></radialGradient>
       <linearGradient id="atmosphere" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#73D8DC" stop-opacity=".28"/><stop offset=".48" stop-color="#8B83E8" stop-opacity=".24"/><stop offset="1" stop-color="#E99BB8" stop-opacity=".14"/></linearGradient>
       <filter id="softBlur" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="15"/></filter>
-      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="2.8"/></filter>
+      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="1.1"/></filter>
     </defs>
     <g class="aurora-ribbons" fill="none" stroke-linecap="round" filter="url(#softBlur)">
-      <path class="aurora aurora-one" d="M390 175C590 25 760 28 950 105S1230 195 1450 72" stroke="url(#aqua)" stroke-width="75" opacity=".17"/>
-      <path class="aurora aurora-two" d="M500 220C680 90 850 75 1030 140S1270 220 1460 120" stroke="url(#violet)" stroke-width="62" opacity=".14"/>
-      <path class="aurora aurora-three" d="M620 145C820 45 950 68 1110 100S1300 150 1450 88" stroke="url(#ember)" stroke-width="46" opacity=".09"/>
+      <path class="aurora aurora-one" d="M390 175C590 25 760 28 950 105S1230 195 1450 72" stroke="url(#aqua)" stroke-width="96" opacity=".34"/>
+      <path class="aurora aurora-two" d="M500 220C680 90 850 75 1030 140S1270 220 1460 120" stroke="url(#violet)" stroke-width="78" opacity=".28"/>
+      <path class="aurora aurora-three" d="M620 145C820 45 950 68 1110 100S1300 150 1450 88" stroke="url(#ember)" stroke-width="58" opacity=".22"/>
     </g>
     <g class="hero-stars" fill="#DDFBFF" opacity=".65">
       <circle cx="760" cy="55" r="1.5"/><circle cx="930" cy="190" r="1.2"/><circle cx="1165" cy="38" r="1.5"/><circle cx="1310" cy="210" r="1.2"/>
@@ -51,6 +51,12 @@
       <circle cx="1050" cy="132" r="135" fill="url(#planetSoft)"/>
       <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="11" opacity=".42" filter="url(#softBlur)" transform="rotate(-16 1050 132)"/>
       <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="1.4" opacity=".5" transform="rotate(-16 1050 132)"/>
+    </g>
+<g class="axiom-sky-mark" opacity=".96">
+      <ellipse cx="1132" cy="162" rx="285" ry="61" fill="none" stroke="url(#violet)" stroke-width="4" transform="rotate(-17 1132 162)" opacity=".92"/>
+      <path d="M1032 275 1135 22 1272 275 1206 275 1135 133 1081 275Z" fill="#111B45" fill-opacity=".68" stroke="url(#aqua)" stroke-width="5" stroke-linejoin="round" filter="url(#glow)"/>
+      <path d="m1135 133 71 142h-71l-54 0Z" fill="url(#violet)" fill-opacity=".38"/>
+      <path d="M1135 22 1272 275" stroke="#FFB2A4" stroke-width="2" opacity=".72"/>
     </g>
     <g filter="url(#terrainSoft)">
       <path d="M-30 355C95 310 128 276 220 300S330 273 425 212 540 286 630 274 740 228 820 267 930 303 1010 224 1110 250 1195 277 1310 236 1440 300V445H-30Z" fill="url(#ridgeFar)"/>
