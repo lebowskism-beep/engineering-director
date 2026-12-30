@@ -1,6 +1,6 @@
 # Axiom orchestration execution lanes
 
-Status: partially implemented across stacked draft PRs. Migration 0045 and scheduler isolation are implemented; a transaction-scoped dispatch coordinator is now present. Worker claim/renew/result binding and end-to-end execution proof remain outstanding.
+Status: partially implemented across stacked draft PRs. Migration 0045 and scheduler isolation are implemented; the local coordinator, task-bound worker leases, atomic evidence handoff, and cancellation fencing are implemented in draft work and remain subject to exact-head CI and PostgreSQL acceptance.
 
 ## Contract
 
@@ -18,14 +18,15 @@ Both lanes share the same orchestration `max_concurrency` budget. Once a lane-sp
 ## Compatibility and security
 
 - Migration 0045 adds a non-null checked column with default `provider`, preserving all existing task behavior.
-- A partial index supports dependency-ready local-worker task discovery.
+- A partial unique index permits only one queued/leased worker job per orchestration task, regardless of snapshot or capability.
 - The pure ready-task selector and durable generic SQL scheduler both exclude local-worker tasks.
 - The target is validated in the task graph and included in the project-run request fingerprint so idempotency cannot silently change execution lanes.
-- The local-worker capability remains limited to `node_builtin_tests`; this field does not imply source-authoring or arbitrary shell authority.
+- The local-worker capability remains limited to `node_builtin_tests`; it does not imply source-authoring or arbitrary shell authority.
+- A new execution grant is refused while a task already has an active worker job.
 
-## Transactional dispatch slice
+## Transactional dispatch
 
-`dispatchLocalWorkerOrchestrationTask` now reserves a local-worker task under one caller-owned transaction:
+`dispatchLocalWorkerOrchestrationTask` reserves a local-worker task under one caller-owned transaction:
 
 1. Lock the orchestration row and verify it remains dispatchable.
 2. Lock the workspace row and require active status.
@@ -34,14 +35,31 @@ Both lanes share the same orchestration `max_concurrency` budget. Once a lane-sp
 5. Move a queued task to `ready` to reserve its slot.
 6. Consume the exact task/snapshot/capability execution grant and enqueue the fixed local-worker job in the same transaction.
 
-The enqueue helper now locks workspace before task, validates the task lane, and uses a non-locking existing-job lookup before grant locking. A concurrent duplicate that waits on a consumed grant rechecks for the already committed job instead of creating a second job. Migration 0045 also strengthens the database trigger so direct job insertion for a provider-lane task is rejected.
+The enqueue helper validates the task lane and immutable snapshot. A concurrent duplicate that waits on a consumed grant rechecks for the already committed job instead of creating a second job. Direct job insertion for a provider-lane task is rejected by the database trigger.
 
-Grant creation now follows the same orchestration -> workspace -> task order and only issues a grant for a local-worker task. A partial unique index permits only one queued/leased job per orchestration task, regardless of snapshot or capability. Replaying the same grant returns its existing job; a different grant or snapshot cannot create a parallel active job. A new job is permitted only after the previous job is terminal and the orchestration task has been explicitly returned to `queued`.
+## Task-bound worker lease bridge
 
-The task remains `ready` after dispatch. This reserves concurrency, but it is not yet a running task lease. The worker claim transaction must atomically transition it to `running`, bind the worker job/attempt fencing tuple to the task lease, and reject stale/cancelled/suspended parent state before any execution is delivered.
+The worker claim, renewal, snapshot transfer, result, cancellation, and project-run cancellation paths now use the canonical parent lock order:
+
+`orchestration -> workspace -> task -> snapshot -> grant -> worker -> job -> attempt`.
+
+- Claim locks and revalidates the exact parent orchestration, active workspace, dependency-ready local-worker task, committed current snapshot, consumed unexpired grant, registered worker, and queued job. It atomically creates the worker lease and the matching task lease with the same fencing token, attempt number, and millisecond-aligned expiry.
+- Renewal extends the worker job, orchestration task, and attempt leases together or none of them. Paused workers may finish an existing lease but cannot claim new work. Revoked workers cannot renew or submit results.
+- Snapshot transfer requires the exact live task/job/attempt fencing tuple and rechecks the committed snapshot.
+- Cancellation locks the same parent chain and invalidates the task, job, and attempt together. Project-run cancellation also revokes unused grants and cancels every queued/leased worker job and active attempt in the orchestration.
+- Expired worker jobs retain their previous task fence while queued for reclaim. A subsequent claim must match the expired task lease before it can replace the fence. A terminal, cancelled, suspended, revoked, expired-grant, or mismatched parent cannot be claimed.
+
+## Evidence is not acceptance
+
+A worker result is immutable evidence tied to the exact job attempt, fencing token, capability, and snapshot digest. A `passed` result proves only that the fixed `node_builtin_tests` capability passed on that snapshot. It does **not** prove that the complete orchestration task is done.
+
+Result submission atomically finalizes the worker job and attempt, stores the immutable result, clears the worker lease, and leaves the orchestration task in `running` with `local_worker_evidence_pending_acceptance`. Axiom must inspect the evidence against the full task brief and all acceptance criteria. A separate, fenced acceptance operation must then decide whether to mark the task succeeded, failed, or retryable. Worker capability output alone must never satisfy unrelated acceptance criteria.
 
 ## Still required
 
-The next slice must implement a transaction-scoped local coordinator with a single canonical lock order. It must lock orchestration and workspace state, select a dependency-ready local-worker task, validate the exact committed snapshot and unused task-specific grant, consume that grant and insert the worker job while the task is still queued, then assign the task lease and bind the task fencing tuple to the job before commit. The generic provider scheduler and local coordinator must share concurrency accounting and have a race test proving exactly one path can claim a task.
-
-The worker claim, renewal, result, cancellation, suspension, revocation and recovery paths must then validate and mutate both the worker job and orchestration task atomically. Until that bridge exists, the two queues remain separate and this lane marker alone is not evidence of local-worker orchestration.
+- Exact-head CI, restricted-migrator verification, and browser E2E must pass for the final draft head.
+- Add the separate Axiom acceptance/evidence-review operation. It must consume the exact immutable result and task brief, record its decision and rationale, and transition the task under a fresh task-state fence. It must not infer success from a test runner status alone.
+- Add real PostgreSQL concurrent-connection tests for claim versus cancellation, renewal versus suspension/revocation, result versus cancellation, and expired-lease recovery. Unit mocks and migration proofs are not substitutes.
+- Pair a real Linux/WSL2 worker only after explicit operator approval, then prove a complete queue -> claim -> snapshot -> isolated execution -> renew -> result -> Axiom acceptance flow against a dedicated non-production workspace.
+- Axiom still needs a real source-authoring capability and first-run end-to-end product acceptance. `node_builtin_tests` is only a fixed test capability, not a source-editing or arbitrary-build agent.
+- No real worker pairing, user-machine key generation, production migration, deployment, merge, or Axiom runtime round trip is authorized or claimed by this work.
