@@ -485,10 +485,15 @@ function WorkspaceDashboard({ email }: { email: string }) {
           ) : (
             <div className="settings-content">
               <div className="settings-heading">
-                <div><p className="eyebrow">PREFERENCES & WORKSPACES</p><h1>Settings</h1><p className="muted">Manage your projects, model preference, organization, and connected tools.</p></div>
+                <div><p className="eyebrow">YOUR AXIOM WORKSPACE</p><h1>Settings</h1><p className="muted">Everything is here when you need it. Start with the basics, explore advanced controls anytime.</p></div>
               </div>
+              <nav className="settings-tabs" aria-label="Settings sections">
+                <a href="#settings-model">Basics</a>
+                <a href="#settings-projects">Projects</a>
+                <a href="#settings-tools">Tools & activity</a>
+              </nav>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
-              <section className="settings-section">
+              <section className="settings-section" id="settings-model">
                 <div className="settings-section-heading"><div><h2>AI model</h2><p className="muted">Choose your preferred free model. Axiom will not fall back to paid inference.</p></div></div>
                 <label className="settings-model-select">Preferred model
                   <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
@@ -526,15 +531,22 @@ function WorkspaceDashboard({ email }: { email: string }) {
                 {showOrganizationCreator && <OrganizationCreator onCreated={(nextTenants, createdTenantId) => { setTenants(nextTenants); setTenantId(createdTenantId); setWorkspaceId(""); setWorkspaces([]); setShowOrganizationCreator(false); setShowCreator(false); }} onCancel={() => setShowOrganizationCreator(false)} />}
               </section>
               {workspaceId && (
-                <section className="settings-section">
-                  <div className="settings-section-heading"><div><h2>Connected tools & activity</h2><p className="muted">Manage external agent access and inspect project execution.</p></div></div>
-                  {(() => {
-                    const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
-                    return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
-                      ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
-                      : null;
-                  })()}
-                  <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
+                <section className="settings-section settings-advanced" id="settings-tools">
+                  <details>
+                    <summary className="settings-advanced-summary">
+                      <span><strong>Advanced tools & activity</strong><small>Connected agents, permissions, execution history, and project operations.</small></span>
+                      <span className="settings-advanced-toggle">Show details</span>
+                    </summary>
+                    <div className="settings-advanced-content">
+                      {(() => {
+                        const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
+                        return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
+                          ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                          : null;
+                      })()}
+                      <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
+                    </div>
+                  </details>
                 </section>
               )}
             </div>
@@ -1773,7 +1785,7 @@ function AgentConversation({
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Conversation history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
+          <label className="chat-model-select"><span>Chat history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
           {activeModelId && <span className="status-pill">Using {activeModelLabel ?? activeModelId}</span>}
           {activeModelDisclosure && <span className="chat-model-description">{activeModelDisclosure}</span>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
