@@ -95,6 +95,7 @@ FROM axiom_private.register_runtime_with_pairing_challenge(
   'registration-key-1',
   decode(repeat('12', 32), 'hex')
 );
+RESET ROLE;
 DO $assert_registration_created$
 DECLARE
   result_row record;
@@ -138,6 +139,7 @@ $assert_registration_created$;
 
 -- Repeating the same scoped idempotency key returns the original runtime and
 -- challenge even if the application generated a fresh random challenge buffer.
+SET ROLE ed_runtime;
 CREATE TEMP TABLE registration_replay AS
 SELECT *
 FROM axiom_private.register_runtime_with_pairing_challenge(
@@ -149,6 +151,7 @@ FROM axiom_private.register_runtime_with_pairing_challenge(
   'registration-key-1',
   decode(repeat('34', 32), 'hex')
 );
+RESET ROLE;
 DO $assert_registration_replay$
 BEGIN
   IF (SELECT count(*) FROM registration_replay) <> 1
@@ -163,6 +166,7 @@ END;
 $assert_registration_replay$;
 
 -- Reusing the same key with different immutable fields is a conflict.
+SET ROLE ed_runtime;
 DO $assert_idempotency_conflict$
 DECLARE rejected boolean := false;
 BEGIN
