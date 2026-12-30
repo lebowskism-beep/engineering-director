@@ -8,6 +8,7 @@ import {
 } from "./runtime-protocol.js";
 
 const request: AxiomSelfAssessmentRequest = {
+  grantId: "30000000-0000-4000-8000-000000000003",
   protocolVersion: 1,
   messageType: "self_assessment_request",
   correlationId: "10000000-0000-4000-8000-000000000001",
@@ -58,7 +59,8 @@ describe("Axiom self-assessment message protocol", () => {
 
   it("rejects duplicate JSON keys, including escaped-equivalent keys", () => {
     const duplicate = Buffer.from(
-      '{"protocolVersion":1,"messageType":"self_assessment_request",' +
+      '{"grantId":"30000000-0000-4000-8000-000000000003",' +
+      '"protocolVersion":1,"messageType":"self_assessment_request",' +
       '"correlationId":"10000000-0000-4000-8000-000000000001",' +
       '"idempotencyKey":"20000000-0000-4000-8000-000000000002",' +
       '"prompt":"first","pro\\u006dpt":"second","runtimeVersion":"0.1.0",' +
