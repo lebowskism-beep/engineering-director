@@ -149,6 +149,7 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_control_plane.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0041_axiom_runtime_registration.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0042_axiom_workspace_grant_idempotency.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0043_axiom_operator_output_column_qualification.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
           node scripts/test-axiom-lifecycle-concurrency.mjs
