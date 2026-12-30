@@ -50,7 +50,8 @@ export async function POST(request: Request): Promise<Response> {
   ) {
     return privateJson({ error: "The request target is invalid." }, { status: 404 });
   }
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+  const contentType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") {
     return privateJson({ error: "A JSON request is required." }, { status: 415 });
   }
 
