@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { axiomRuntimePublicKeyFingerprint } from "../../../../../src/axiom/runtime-pairing.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockAuthenticate, mockWorkspaceTransaction, mockQuery } = vi.hoisted(() => ({
@@ -25,6 +26,8 @@ const workspaceId = "24000000-0000-4000-8000-000000000041";
 const idempotencyKey = "34000000-0000-4000-8000-000000000041";
 const runtimeId = "44000000-0000-4000-8000-000000000041";
 const challengeId = "54000000-0000-4000-8000-000000000041";
+const publicKeyPem = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
+const fingerprintSha256 = axiomRuntimePublicKeyFingerprint(publicKeyPem);
 
 function request(body: unknown, options: { bearer?: boolean; origin?: string } = {}): Request {
   const headers = new Headers({ "content-type": "application/json" });
@@ -45,6 +48,7 @@ function validBody(overrides: Record<string, unknown> = {}) {
     environment: "wsl2",
     instanceId: "operator-host",
     keyId: "axiom-key-1",
+    publicKeyPem,
     ...overrides,
   };
 }
@@ -58,7 +62,11 @@ describe("Axiom operator runtime registration route", () => {
         approvedBySubject: "verified-owner",
         challengeBytes: Buffer.from("challenge-bytes-32-characters!!".padEnd(32, "!")).subarray(0, 32),
         expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        keyId: "axiom-key-1",
+        publicKeyPem,
+        fingerprintSha256,
         runtimeStatus: "pending",
+        keyStatus: "pending",
         challengeStatus: "pending",
         replayed: false,
       }],
@@ -87,14 +95,14 @@ describe("Axiom operator runtime registration route", () => {
       expect.any(Function),
     );
     expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("register_runtime_with_pairing_challenge");
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("operator_create_pairing_challenge_idempotent");
     const params = mockQuery.mock.calls[0]?.[1] as unknown[];
-    expect(params.slice(0, 8)).toEqual([
-      tenantId, workspaceId, idempotencyKey,
-      "Development Axiom", "0.1.0", "wsl2", "operator-host", "axiom-key-1",
+    expect(params.slice(0, 7)).toEqual([
+      tenantId, workspaceId, idempotencyKey, "axiom-key-1",
+      "Development Axiom", publicKeyPem, fingerprintSha256,
     ]);
-    expect(params[8]).toBeInstanceOf(Uint8Array);
-    expect((params[8] as Uint8Array).byteLength).toBe(32);
+    expect(params[7]).toBeInstanceOf(Uint8Array);
+    expect((params[7] as Uint8Array).byteLength).toBe(32);
     expect(JSON.stringify(payload)).not.toContain("privateKey");
   });
 
@@ -107,7 +115,11 @@ describe("Axiom operator runtime registration route", () => {
       approvedBySubject: "verified-admin",
       challengeBytes: Buffer.alloc(32, 7),
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      keyId: "axiom-key-1",
+      publicKeyPem,
+      fingerprintSha256,
       runtimeStatus: "pending",
+      keyStatus: "pending",
       challengeStatus: "pending",
       replayed: false,
     }] });
@@ -157,7 +169,11 @@ describe("Axiom operator runtime registration route", () => {
       approvedBySubject: "verified-owner",
       challengeBytes: Buffer.alloc(32, 3),
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      keyId: "axiom-key-1",
+      publicKeyPem,
+      fingerprintSha256,
       runtimeStatus: "active",
+      keyStatus: "active",
       challengeStatus: "consumed",
       replayed: true,
     }] });
@@ -165,9 +181,19 @@ describe("Axiom operator runtime registration route", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       replayed: true,
-      runtime: { runtimeId, status: "active" },
+      runtime: { runtimeId, status: "active", keyStatus: "active", fingerprintSha256 },
       pairingChallenge: { status: "consumed" },
     });
+  });
+
+  it("rejects non-Ed25519 public keys before database mutation", async () => {
+    const rsaPublicKeyPem = generateKeyPairSync("rsa", { modulusLength: 2048 })
+      .publicKey.export({ type: "spki", format: "pem" }).toString();
+    const response = await POST(request(validBody({ publicKeyPem: rsaPublicKeyPem })), {
+      params: Promise.resolve({ workspaceId }),
+    });
+    expect(response.status).toBe(400);
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 
   it("maps a database authorization denial to forbidden", async () => {
