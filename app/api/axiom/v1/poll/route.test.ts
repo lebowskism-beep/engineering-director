@@ -66,7 +66,8 @@ describe("Axiom authenticated inbox poll endpoint", () => {
         deliveryId: randomUUID(), messageId: randomUUID(), leaseToken: "a".repeat(72),
         fencingGeneration: "2", grantId, correlationId, payloadBytes,
         payloadSha256: createHash("sha256").update(payloadBytes).digest("hex"),
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        messageExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       }] };
     });
   });
@@ -78,7 +79,7 @@ describe("Axiom authenticated inbox poll endpoint", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       accepted: true,
-      delivery: { grantId, correlationId, fencingGeneration: 2, response: responsePayload },
+      delivery: { grantId, correlationId, fencingGeneration: 2, leaseExpiresAt: expect.any(String), response: responsePayload },
     });
     expect(String(mockQuery.mock.calls[1]?.[0])).toContain("claim_next_for_axiom");
   });
@@ -97,7 +98,8 @@ describe("Axiom authenticated inbox poll endpoint", () => {
       .mockResolvedValueOnce({ rows: [{
         deliveryId: randomUUID(), messageId: randomUUID(), leaseToken: "a".repeat(72),
         fencingGeneration: "1", grantId, correlationId, payloadBytes, payloadSha256: "0".repeat(64),
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        messageExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       }] });
     const response = await POST(signedRequest({
       grantId, protocolVersion: 1, messageType: "poll_request", leaseSeconds: 60,
