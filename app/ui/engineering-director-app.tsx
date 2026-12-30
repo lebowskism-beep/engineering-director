@@ -436,12 +436,8 @@ function WorkspaceDashboard({ email }: { email: string }) {
     <main className="app-shell">
       <aside className="app-sidebar" aria-label="Primary navigation">
         <a className="sidebar-brand" href="/" aria-label="Axiom home">
-          <span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span>
-          <span>Axiom</span>
+          <span className="brand-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#axiom-mark" /></svg></span><span>Axiom</span>
         </a>
-        <button className="sidebar-new-chat" type="button" disabled={!workspaceId || activeView !== "home"} onClick={() => window.dispatchEvent(new Event("apprentice:new-session"))}>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat
-        </button>
         <nav className="sidebar-nav" aria-label="Primary sections">
           <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
@@ -450,9 +446,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" /></svg> Settings
           </button>
         </nav>
-        <div className="sidebar-bottom">
-          <span className="sidebar-status-dot" aria-hidden="true" />
-          <span>{workspaceId ? "Workspace connected" : "No project connected"}</span>
+        <div className="sidebar-actions">
+          <button className="sidebar-new-chat" type="button" disabled={!workspaceId || activeView !== "home"} onClick={() => window.dispatchEvent(new Event("apprentice:new-session"))}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat</button>
+          <div className="sidebar-bottom"><span className="sidebar-status-dot" aria-hidden="true" /><span>{workspaceId ? "Workspace connected" : "No project connected"}</span></div>
         </div>
       </aside>
       <div className="app-main">
@@ -467,6 +463,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           {error && <p className="form-error banner-error" role="alert">{error}</p>}
           {activeView === "home" ? (
             <div className="home-workspace">
+              <svg className="home-hero-art" viewBox="0 0 1400 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="/axiom-visuals.svg#hero" /></svg>
               <div className="home-heading">
                 <p className="eyebrow">YOUR SPACE TO THINK, CREATE & BUILD</p>
                 <h1>What would you like to work on?</h1>
@@ -491,6 +488,12 @@ function WorkspaceDashboard({ email }: { email: string }) {
                   <button className="primary-button" type="button" onClick={() => setActiveView("settings")}>Open settings</button>
                 </div>
               )}
+              <div className="home-capability-grid" aria-label="Things you can do with Axiom">
+                <div className="home-capability-card capability-cyan"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#brain" /></svg></span><span><strong>Research & learn</strong><small>Explore ideas and get clarity</small></span></div>
+                <div className="home-capability-card capability-ember"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#brush" /></svg></span><span><strong>Create & design</strong><small>Make visuals and experiences</small></span></div>
+                <div className="home-capability-card capability-violet"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#cube" /></svg></span><span><strong>Build & develop</strong><small>Turn plans into working products</small></span></div>
+                <div className="home-capability-card capability-blue"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#chart" /></svg></span><span><strong>Analyze & plan</strong><small>Find patterns and next steps</small></span></div>
+              </div>
             </div>
           ) : (
             <div className="settings-content">
