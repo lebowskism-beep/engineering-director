@@ -79,6 +79,10 @@ describe("createProjectPlanOrchestrationInput", () => {
       .toEqual(expect.arrayContaining(["text"]));
     expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
       .not.toContain("long-context");
+    expect(input.tasks.find((task) => task.objective.includes("Identify architecture"))?.role)
+      .toBe("architect");
+    expect(input.tasks.find((task) => task.objective.includes("Identify architecture"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["text", "long-context"]));
     expect(input.tasks.every((task) =>
       task.modelPolicy.billingClass === "free-only" &&
       task.modelPolicy.privacyClass === "project-confidential",
