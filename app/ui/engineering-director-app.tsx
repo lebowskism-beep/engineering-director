@@ -554,7 +554,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
 }
 
 
-type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control";
+type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control" | "nova.chat";
 type ExternalAgentGrantView = {
   grantId: string;
   oauthClientId: string;
@@ -568,6 +568,7 @@ const EXTERNAL_AGENT_CAPABILITY_OPTIONS: { value: ExternalAgentCapability; label
   { value: "artifact.read", label: "Deliverables", description: "List and download project artifacts." },
   { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Apprentice review." },
   { value: "project.control", label: "Project controls", description: "Request project control actions such as cancellation." },
+  { value: "nova.chat", label: "Nova conversation handoff", description: "Let this approved ChatGPT client claim assigned chat turns and submit replies into your durable transcript. Free-only, expires automatically, and can be revoked." },
 ];
 
 function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
