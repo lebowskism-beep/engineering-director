@@ -75,7 +75,7 @@ describe("Axiom runtime pairing proof", () => {
   });
 
   it("rejects malformed challenge identity and control characters", () => {
-    const input = challenge({ approvedBySubject: "subject\\nforged" });
+    const input = challenge({ approvedBySubject: "subject\nforged" });
     expect(() => signAxiomRuntimePairingChallenge(input, pair.privateKey))
       .toThrow(/challenge is invalid/);
   });
