@@ -23,9 +23,11 @@ CREATE DATABASE engineering_director_restricted_existing OWNER ed_migration_ci;
 
 SQL
 
-psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
-  -v migration_role=ed_migration_ci \
-  -f db/provision/axiom-mailbox-roles.sql
+for database in engineering_director_restricted_fresh engineering_director_restricted_existing; do
+  psql "${TEST_DATABASE_URL%/*}/$database" -X -v ON_ERROR_STOP=1 \
+    -v migration_role=ed_migration_ci \
+    -f db/provision/axiom-mailbox-roles.sql
+done
 
 apply_pre_boundary_migrations() {
   local database="$1"
