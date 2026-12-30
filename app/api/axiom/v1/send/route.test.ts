@@ -100,6 +100,19 @@ describe("Axiom authenticated send endpoint", () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects JSONP and other non-JSON media types", async () => {
+    const request = signedRequest(message());
+    const headers = new Headers(request.headers);
+    headers.set("content-type", "application/jsonp");
+    const response = await POST(new Request(request.url, {
+      method: "POST",
+      headers,
+      body: await request.text(),
+    }));
+    expect(response.status).toBe(415);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
   it("rejects query-string variants of the signed route", async () => {
     const request = signedRequest(message());
     const changed = new Request("https://engineering-director.test/api/axiom/v1/send?scope=other", {
