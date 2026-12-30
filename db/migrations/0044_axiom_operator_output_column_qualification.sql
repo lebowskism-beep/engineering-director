@@ -184,6 +184,8 @@ BEGIN
   SET status = 'cancelled',
       lease_token_sha256 = NULL,
       lease_expires_at = NULL,
+      claimed_at = NULL,
+      fencing_generation = fencing_generation + 1,
       completed_at = now_value
   WHERE delivery.grant_id = p_grant_id
     AND delivery.status IN ('pending', 'leased');
@@ -302,7 +304,8 @@ BEGIN
 
   UPDATE axiom_private.deliveries AS delivery
   SET status = 'cancelled', lease_token_sha256 = NULL,
-      lease_expires_at = NULL, completed_at = now_value
+      lease_expires_at = NULL, claimed_at = NULL,
+      fencing_generation = fencing_generation + 1, completed_at = now_value
   WHERE delivery.status IN ('pending', 'leased')
     AND delivery.message_id IN (
       SELECT message.message_id
@@ -432,7 +435,8 @@ BEGIN
 
   UPDATE axiom_private.deliveries AS delivery
   SET status = 'cancelled', lease_token_sha256 = NULL,
-      lease_expires_at = NULL, completed_at = now_value
+      lease_expires_at = NULL, claimed_at = NULL,
+      fencing_generation = fencing_generation + 1, completed_at = now_value
   WHERE delivery.status IN ('pending', 'leased')
     AND delivery.message_id IN (
       SELECT message.message_id
