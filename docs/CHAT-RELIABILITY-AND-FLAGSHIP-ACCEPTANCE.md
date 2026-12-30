@@ -100,6 +100,20 @@ A capable harness cannot make a weaker underlying model equal to a flagship mode
 - Provider error after partial output.
 - Cross-tenant and cross-workspace access denial.
 
+### General-purpose assistant suite
+
+Treat Apprentice as a general-purpose agent, not a coding-only harness. The versioned suite must independently cover:
+
+- ordinary conversation and multi-turn continuity without unnecessary tool calls;
+- factual research with source quality, citations, uncertainty and freshness checks;
+- analytical reasoning with explicit assumptions, counterarguments and defensible conclusions;
+- planning with dependency ordering, feasibility, milestones and measurable acceptance criteria;
+- learning and tutoring with conceptual accuracy, useful examples and adaptation to the learner's question;
+- creative generation and writing transformations that satisfy detailed briefs and constraints;
+- engineering tasks, evaluated separately for implementation correctness, debugging, tests, security and finished artifacts.
+
+For every category, score task success, instruction adherence, factual or functional correctness, unnecessary tool-call rate, latency, token/quota cost, retry rate and human intervention. Include mixed-intent prompts to verify that classification selects the right workflow and does not let an incidental keyword override the user's actual goal. General-purpose benchmark results must not be inferred from coding scores.
+
 ### Agent capability suite
 Maintain a versioned task set covering repository Q&A, architecture analysis, multi-file feature implementation, bug diagnosis and repair, test creation and failure repair, security review, web research, browser implementation and E2E, game/software packaging and first-launch testing, vision-assisted tasks where a verified local/free vision model is configured, and long-running tasks with interruption and resume.
 
