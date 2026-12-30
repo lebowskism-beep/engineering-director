@@ -972,3 +972,70 @@ body {
   .chat-history-drawer-heading { align-items:flex-start; }
   .chat-history-list { max-height:220px; }
 }
+
+
+/* Celestial events: rare idle shooting stars, escalating into a meteor shower while Axiom works. */
+.hero-celestial-events {
+  height:clamp(250px,34vw,430px);
+  inset:-45px 0 auto;
+  overflow:hidden;
+  pointer-events:none;
+  position:absolute;
+  z-index:0;
+  mask-image:linear-gradient(to bottom,#000 0%,#000 62%,transparent 100%);
+}
+.hero-meteor {
+  background:linear-gradient(90deg,transparent 0%,rgba(107,190,255,.08) 35%,rgba(190,224,255,.9) 88%,#fff 100%);
+  border-radius:999px;
+  filter:drop-shadow(0 0 5px rgba(117,194,255,.9)) drop-shadow(0 0 13px rgba(116,111,255,.55));
+  height:2px;
+  opacity:0;
+  position:absolute;
+  transform:rotate(-31deg);
+  transform-origin:right center;
+  width:150px;
+}
+.hero-meteor::after {
+  background:#fff;
+  border-radius:50%;
+  box-shadow:0 0 7px 2px rgba(190,226,255,.9),0 0 16px 4px rgba(113,161,255,.6);
+  content:"";
+  height:4px;
+  position:absolute;
+  right:0;
+  top:-1px;
+  width:4px;
+}
+.hero-meteor-idle {
+  left:18%;
+  top:18%;
+  animation:axiom-idle-shooting-star 19s ease-in infinite;
+}
+.hero-meteor-shower { display:none; }
+@keyframes axiom-idle-shooting-star {
+  0%,72%,100% { opacity:0; transform:translate3d(0,0,0) rotate(-31deg) scaleX(.45); }
+  74% { opacity:.95; }
+  84% { opacity:.7; transform:translate3d(310px,190px,0) rotate(-31deg) scaleX(1); }
+  88% { opacity:0; transform:translate3d(390px,240px,0) rotate(-31deg) scaleX(.7); }
+}
+@keyframes axiom-meteor-flight {
+  0%,8%,100% { opacity:0; transform:translate3d(0,0,0) rotate(-31deg) scaleX(.35); }
+  12% { opacity:.98; }
+  30% { opacity:.82; transform:translate3d(390px,225px,0) rotate(-31deg) scaleX(1); }
+  38% { opacity:0; transform:translate3d(510px,295px,0) rotate(-31deg) scaleX(.6); }
+}
+.app-shell:has(.agent-working) .hero-meteor-idle { display:none; }
+.app-shell:has(.agent-working) .hero-meteor-shower {
+  animation:axiom-meteor-flight 7.8s cubic-bezier(.2,.65,.3,1) infinite;
+  display:block;
+}
+.app-shell:has(.agent-working) .meteor-one { left:7%; top:12%; animation-delay:-1.2s; width:205px; }
+.app-shell:has(.agent-working) .meteor-two { left:33%; top:6%; animation-delay:-5.6s; width:170px; }
+.app-shell:has(.agent-working) .meteor-three { left:56%; top:18%; animation-delay:-3.1s; width:230px; }
+.app-shell:has(.agent-working) .meteor-four { left:74%; top:8%; animation-delay:-6.8s; width:155px; }
+.app-shell:has(.agent-working) .meteor-five { left:19%; top:42%; animation-delay:-4.4s; width:185px; }
+.app-shell:has(.agent-working) .meteor-six { left:48%; top:38%; animation-delay:-.2s; width:195px; }
+.app-shell:has(.agent-working) .meteor-seven { left:83%; top:35%; animation-delay:-2.2s; width:175px; }
+@media (prefers-reduced-motion:reduce) {
+  .hero-meteor { animation:none !important; display:none !important; }
+}
