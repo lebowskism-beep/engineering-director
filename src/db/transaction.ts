@@ -112,9 +112,12 @@ function validateTimeout(name: string, value: number): number {
  * The callback must perform database work only: external side effects belong
  * after a durable operation intent has committed.
  */
+export type DatabaseIsolationLevel = "SERIALIZABLE" | "READ COMMITTED";
+
 export function createDatabaseTransactionRunner(
   poolFactory: PoolFactory,
   connectionStringProvider: () => string = getDatabaseConnectionString,
+  isolationLevel: DatabaseIsolationLevel = "SERIALIZABLE",
 ) {
   return async function withDatabaseTransaction<T>(
     work: (client: DatabaseTransactionClient) => Promise<T>,
@@ -137,7 +140,7 @@ export function createDatabaseTransactionRunner(
 
     try {
       client = await pool.connect();
-      await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      await client.query(`BEGIN ISOLATION LEVEL ${isolationLevel}`);
       await client.query("SELECT set_config('statement_timeout', $1, true)", [
         `${statementTimeoutMs}ms`,
       ]);
@@ -239,6 +242,7 @@ export const withWorkerDatabaseTransaction = createDatabaseTransactionRunner(
 export const withAxiomDatabaseTransaction = createDatabaseTransactionRunner(
   createPool,
   getDatabaseAxiomConnectionString,
+  "READ COMMITTED",
 );
 
 export type AdvisoryLockResult<T> =
