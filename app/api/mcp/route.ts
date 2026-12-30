@@ -370,10 +370,11 @@ function createApprenticeMcpServer(identity: McpIdentity, scope: McpScope): McpS
               userSubject: scope.userSubject,
               turnId: assignment.turnId,
               role: "assistant",
-              content: validated.assistantMessage,
+              content: validated.assistantMessage || `Nova handoff ${validated.outcome.replaceAll("_", " ")}: ${validated.limitations.join(" ").slice(0, 22_000) || "No additional details were provided."}`,
               idempotencyKey: `nova:${assignment.assignmentId}`,
               provenance: {
                 assignmentId: assignment.assignmentId,
+                outcome: validated.outcome,
                 provider: validated.provenance.provider,
                 model: validated.provenance.model,
                 transport: validated.provenance.transport,
