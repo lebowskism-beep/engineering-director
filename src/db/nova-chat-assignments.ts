@@ -100,7 +100,7 @@ export async function createNovaChatAssignment(
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
   const assignmentContract = NovaChatAssignmentSchema.parse(input.requestPayload);
-  if (assignmentContract.tenantId !== input.tenantId || assignmentContract.workspaceId !== input.workspaceId ||
+  if (assignmentContract.tenantId !== input.tenantId ||
       assignmentContract.conversationId !== input.conversationId || assignmentContract.turnId !== input.turnId ||
       assignmentContract.idempotencyKey !== input.idempotencyKey || assignmentContract.laneId !== "nova-chat" ||
       assignmentContract.billingPolicy !== "free-only") {
