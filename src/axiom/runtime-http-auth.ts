@@ -50,7 +50,7 @@ export async function authenticateAxiomRuntimeHttpRequest(
     url.pathname !== routePath ||
     url.search !== "" ||
     url.hash !== "" ||
-    !/^\/api\/axiom\/v1\/(send|poll|ack|status)$/.test(routePath)
+    !/^\/api\/axiom\/v1\/(send|poll|ack|renew|status)$/.test(routePath)
   ) {
     return { ok: false, reason: "invalid_target" };
   }
