@@ -60,7 +60,7 @@ SQL
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
         case "$(basename "$migration")" in
-          0014_signed_tenant_rls_boundary.sql|0030_durable_chat_conversations.sql|0031_nova_chat_assignments.sql|0015_provider_quota_ledger.sql|0016_model_knowledge_publications.sql|0017_knowledge_insight_review_boundary.sql|0018_paired_local_worker_registry.sql|0019_local_worker_pairing_challenges.sql|0020_local_worker_job_queue.sql|0021_local_worker_execution_grants.sql|0024_orchestration_activity_events.sql|0025_orchestration_activity_actor_attribution.sql|0026_project_artifacts_registry.sql|0027_project_artifact_upload_finalization.sql|0028_project_artifact_user_upload_lane.sql|0029_external_agent_grants.sql|0032_axiom_runtime_mailbox_storage.sql|0033_axiom_mailbox_send_operation.sql|0034_axiom_runtime_key_lookup.sql|0035_nova_mailbox_delivery_service.sql|0036_axiom_runtime_inbox_operations.sql|0037_axiom_runtime_lease_renewal.sql|0038_axiom_workspace_lifecycle_revocation.sql|0039_axiom_runtime_key_pem_newline.sql|0041_axiom_runtime_registration.sql)
+          0014_signed_tenant_rls_boundary.sql|0030_durable_chat_conversations.sql|0031_nova_chat_assignments.sql|0015_provider_quota_ledger.sql|0016_model_knowledge_publications.sql|0017_knowledge_insight_review_boundary.sql|0018_paired_local_worker_registry.sql|0019_local_worker_pairing_challenges.sql|0020_local_worker_job_queue.sql|0021_local_worker_execution_grants.sql|0024_orchestration_activity_events.sql|0025_orchestration_activity_actor_attribution.sql|0026_project_artifacts_registry.sql|0027_project_artifact_upload_finalization.sql|0028_project_artifact_user_upload_lane.sql|0029_external_agent_grants.sql|0032_axiom_runtime_mailbox_storage.sql|0033_axiom_mailbox_send_operation.sql|0034_axiom_runtime_key_lookup.sql|0035_nova_mailbox_delivery_service.sql|0036_axiom_runtime_inbox_operations.sql|0037_axiom_runtime_lease_renewal.sql|0038_axiom_workspace_lifecycle_revocation.sql|0039_axiom_runtime_key_pem_newline.sql|0040_axiom_operator_control_plane.sql|0041_axiom_runtime_registration.sql)
             continue
             ;;
         esac
@@ -220,7 +220,12 @@ psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
 PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_control_plane.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0041_axiom_runtime_registration.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
 
