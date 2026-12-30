@@ -154,7 +154,8 @@ CREATE TABLE axiom_private.runtime_keys (
   ),
   public_key_pem text NOT NULL CHECK (
     length(public_key_pem) BETWEEN 100 AND 512
-    AND public_key_pem ~ E'^-----BEGIN PUBLIC KEY-----\\r?\\n[A-Za-z0-9+/=\\r\\n]+-----END PUBLIC KEY-----\\r?\\n?
+    AND public_key_pem LIKE '-----BEGIN PUBLIC KEY-----%'
+    AND rtrim(public_key_pem, E'\\r\\n') LIKE '%-----END PUBLIC KEY-----'
   ),
   fingerprint_sha256 text NOT NULL CHECK (fingerprint_sha256 ~ '^[0-9a-f]{64}$'),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'retired', 'revoked')),
