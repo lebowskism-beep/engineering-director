@@ -305,3 +305,11 @@ This is a validated data contract only. It does not yet persist scenes, render g
 - MuJoCo documentation: https://mujoco.readthedocs.io/en/latest/
 - Project Chrono: https://projectchrono.org/
 - Jolt architecture: https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md
+
+## University Museum experiment integration
+
+The 3D Sandbox University Museum is a separate educational destination within the Holodeck, specified in `HOLODECK-3D-SANDBOX-UNIVERSITY-MUSEUM.md`. It consumes the same admitted simulation adapters and provenance records but owns a separate educational UI shell. Educational overlays, teaching labels, historical annotations, exhibit navigation, and learning progress must never appear in the regular Holodeck Simulator.
+
+Every admitted simulation capability must declare at least one corresponding reproducible Museum experiment. Experiment manifests must identify the solver adapter, variables, units, initial/boundary conditions, data sources, model assumptions, validation cases, uncertainty, and immutable run provenance. The Museum must not present interactive graphics as scientific computation or treat a visually plausible scene as validation.
+
+The Experiment Orchestrator selects tools and specialist agents using declared capabilities, benchmark evidence, source rights, compatibility, resource estimates, and the existing $0-only policy. It composes a 3D exhibit from the scene graph, runs the appropriate domain solver in a bounded worker, compares results with analytical or authoritative reference cases, and produces a reproducible, source-grounded explanation. Unsupported or unvalidated domains remain explicitly labeled conceptual or unavailable.
