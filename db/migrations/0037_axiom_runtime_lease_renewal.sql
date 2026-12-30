@@ -184,7 +184,6 @@ GRANT EXECUTE ON FUNCTION axiom_private.renew_for_axiom(uuid,text,uuid,text,text
   TO ed_axiom_runtime;
 
 RESET ROLE;
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0037_axiom_runtime_lease_renewal')
