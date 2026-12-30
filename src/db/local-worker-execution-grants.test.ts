@@ -23,9 +23,13 @@ function fakeClient(responses: Array<{ rows: unknown[]; rowCount: number }>) {
 
 function validResponses() {
   return [
+    { rows: [{ orchestrationId }], rowCount: 1 },
+    { rows: [{ status: "running" }], rowCount: 1 },
+    { rows: [{ status: "active" }], rowCount: 1 },
     { rows: [{
       taskId, orchestrationId, objective: "Run tests",
-      acceptanceCriteria: ["All tests pass"], idempotencyKey: "plan:task:1", status: "queued",
+      acceptanceCriteria: ["All tests pass"], idempotencyKey: "plan:task:1",
+      status: "queued", executionTarget: "local_worker",
     }], rowCount: 1 },
     { rows: [{
       snapshotId, status: "committed", workspaceRevision: "12",
@@ -67,11 +71,17 @@ describe("local worker task execution grants", () => {
     });
     expect(result.taskDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(result.expiresAt).toBeGreaterThan(Date.now());
-    expect(query).toHaveBeenCalledTimes(4);
-    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
-    expect(query.mock.calls[1]?.[0]).toContain("snapshot.status");
-    expect(query.mock.calls[2]?.[0]).toContain("INSERT INTO app.local_worker_execution_grants");
-    expect(query.mock.calls[3]?.[0]).toContain("'worker.task_execution_granted'");
+    expect(query).toHaveBeenCalledTimes(7);
+    expect(query.mock.calls[0]?.[0]).toContain("SELECT orchestration_id");
+    expect(query.mock.calls[1]?.[0]).toContain("FROM app.agent_orchestrations");
+    expect(query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[2]?.[0]).toContain("FROM app.workspaces");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[3]?.[0]).toContain("execution_target = 'local_worker'");
+    expect(query.mock.calls[3]?.[0]).toContain("FOR UPDATE OF task");
+    expect(query.mock.calls[4]?.[0]).toContain("snapshot.status");
+    expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_execution_grants");
+    expect(query.mock.calls[6]?.[0]).toContain("'worker.task_execution_granted'");
   });
 
   it("does not grant execution to a task that has already started", async () => {
@@ -109,7 +119,7 @@ describe("local worker task execution grants", () => {
 
   it("rejects a stale snapshot before inserting a grant", async () => {
     const responses = validResponses();
-    responses[1] = { rows: [{
+    responses[4] = { rows: [{
       snapshotId, status: "committed", workspaceRevision: "11",
       snapshotSha256: "a".repeat(64), snapshotBytes: "128",
       snapshotFiles: 2, currentWorkspaceRevision: "12",
