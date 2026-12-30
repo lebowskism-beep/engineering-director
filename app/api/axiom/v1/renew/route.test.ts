@@ -71,7 +71,9 @@ describe("Axiom authenticated inbox lease renewal endpoint", () => {
       fencingGeneration: 4, leaseSeconds: 301,
     }));
     expect(response.status).toBe(400);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
+    expect(mockQuery.mock.calls.some(([sql]) => String(sql).includes("renew_for_axiom"))).toBe(false);
   });
 
   it("maps a fenced-out lease to conflict", async () => {
