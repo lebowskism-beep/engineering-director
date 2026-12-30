@@ -148,6 +148,8 @@ export const HolodeckSceneDocumentSchema = z.object({
   }).strict(),
 }).strict().superRefine((scene, context) => {
   const ids = new Set<string>();
+  const parentById = new Map<string, string | null>();
+  const assetHashes = new Set<string>();
   for (const [index, entity] of scene.entities.entries()) {
     if (ids.has(entity.id)) {
       context.addIssue({
@@ -157,6 +159,10 @@ export const HolodeckSceneDocumentSchema = z.object({
       });
     }
     ids.add(entity.id);
+    parentById.set(entity.id, entity.parentId);
+    if ("sha256" in entity.visual.geometry) {
+      assetHashes.add(entity.visual.geometry.sha256);
+    }
   }
 
   for (const [index, entity] of scene.entities.entries()) {
@@ -172,6 +178,33 @@ export const HolodeckSceneDocumentSchema = z.object({
         path: ["entities", index, "parentId"],
         message: "Parent entity must exist in the same scene document.",
       });
+    }
+    if (entity.physics?.collider.kind === "convex-hull" &&
+        !assetHashes.has(entity.physics.collider.assetSha256)) {
+      context.addIssue({
+        code: "custom",
+        path: ["entities", index, "physics", "collider", "assetSha256"],
+        message: "Convex-hull collider must reference an asset in this scene document.",
+      });
+    }
+  }
+
+  // Parent relationships form a forest. Reject cycles before any renderer or
+  // physics adapter consumes the document.
+  for (const [index, entity] of scene.entities.entries()) {
+    const visited = new Set<string>([entity.id]);
+    let parentId = entity.parentId;
+    while (parentId !== null && parentById.has(parentId)) {
+      if (visited.has(parentId)) {
+        context.addIssue({
+          code: "custom",
+          path: ["entities", index, "parentId"],
+          message: "Scene hierarchy must not contain parent cycles.",
+        });
+        break;
+      }
+      visited.add(parentId);
+      parentId = parentById.get(parentId) ?? null;
     }
   }
 });
