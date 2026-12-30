@@ -75,5 +75,8 @@ describe("Axiom runtime pairing proof", () => {
     expect(axiomRuntimePublicKeyFingerprint(pem)).toMatch(/^[0-9a-f]{64}$/);
     expect(axiomRuntimePublicKeyFingerprint(pem)).toBe(axiomRuntimePublicKeyFingerprint(pem));
     expect(() => axiomRuntimePublicKeyFingerprint("not a key")).toThrow();
+    const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const rsaPem = rsa.publicKey.export({ type: "spki", format: "pem" }).toString();
+    expect(() => axiomRuntimePublicKeyFingerprint(rsaPem)).toThrow();
   });
 });
