@@ -66,15 +66,25 @@ CREATE TABLE app.nova_chat_assignments (
   UNIQUE (tenant_id, conversation_id, idempotency_key),
   UNIQUE (tenant_id, workspace_id, id),
   CHECK (
-    request_payload->>'assignmentId' = id::text
-    AND request_payload->>'tenantId' = tenant_id::text
-    AND request_payload->>'workspaceId' = workspace_id::text
-    AND request_payload->>'conversationId' = conversation_id::text
-    AND request_payload->>'turnId' = turn_id::text
-    AND request_payload->>'correlationId' = correlation_id::text
-    AND request_payload->>'idempotencyKey' = idempotency_key
-    AND request_payload->>'laneId' = 'nova-chat'
-    AND request_payload->>'billingPolicy' = 'free-only'
+    COALESCE(
+      jsonb_typeof(request_payload->'assignmentId') = 'string'
+      AND request_payload->>'assignmentId' = id::text
+      AND jsonb_typeof(request_payload->'tenantId') = 'string'
+      AND request_payload->>'tenantId' = tenant_id::text
+      AND jsonb_typeof(request_payload->'workspaceId') = 'string'
+      AND request_payload->>'workspaceId' = workspace_id::text
+      AND jsonb_typeof(request_payload->'conversationId') = 'string'
+      AND request_payload->>'conversationId' = conversation_id::text
+      AND jsonb_typeof(request_payload->'turnId') = 'string'
+      AND request_payload->>'turnId' = turn_id::text
+      AND jsonb_typeof(request_payload->'correlationId') = 'string'
+      AND request_payload->>'correlationId' = correlation_id::text
+      AND jsonb_typeof(request_payload->'idempotencyKey') = 'string'
+      AND request_payload->>'idempotencyKey' = idempotency_key
+      AND request_payload->>'laneId' = 'nova-chat'
+      AND request_payload->>'billingPolicy' = 'free-only',
+      false
+    )
   ),
   CHECK (expires_at > created_at AND expires_at <= created_at + interval '24 hours'),
   CHECK (
