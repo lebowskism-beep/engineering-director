@@ -372,6 +372,104 @@ BEGIN
 END;
 $assert_admin_registration$;
 
+-- Pair the owner-created runtime, then prove grant idempotency, conflict,
+-- revocation and replacement behavior under the signed operator context.
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-owner');
+RESET ROLE;
+SET ROLE ed_runtime;
+DO $assert_workspace_grant_lifecycle$
+DECLARE
+  runtime_value uuid;
+  challenge_value uuid;
+  expiry_value timestamptz := clock_timestamp() + interval '1 hour';
+  first_grant uuid;
+  replayed_grant uuid;
+  replacement_grant uuid;
+  conflict_rejected boolean := false;
+BEGIN
+  SELECT runtime_id, challenge_id INTO STRICT runtime_value, challenge_value
+  FROM registration_result;
+
+  PERFORM * FROM axiom_private.operator_complete_pairing_challenge(
+    '14000000-0000-4000-8000-000000000041',
+    '24000000-0000-4000-8000-000000000041',
+    challenge_value
+  );
+
+  SELECT grant_id INTO STRICT first_grant
+  FROM axiom_private.operator_create_workspace_grant(
+    '14000000-0000-4000-8000-000000000041',
+    '24000000-0000-4000-8000-000000000041',
+    runtime_value,
+    ARRAY['message.send'],
+    expiry_value
+  );
+
+  SELECT grant_id INTO STRICT replayed_grant
+  FROM axiom_private.operator_create_workspace_grant(
+    '14000000-0000-4000-8000-000000000041',
+    '24000000-0000-4000-8000-000000000041',
+    runtime_value,
+    ARRAY['message.send'],
+    expiry_value
+  );
+  IF replayed_grant <> first_grant THEN
+    RAISE EXCEPTION 'Repeated identical Axiom grant approval created a duplicate grant';
+  END IF;
+
+  BEGIN
+    PERFORM * FROM axiom_private.operator_create_workspace_grant(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000041',
+      runtime_value,
+      ARRAY['message.receive'],
+      expiry_value
+    );
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    conflict_rejected := true;
+  END;
+  IF NOT conflict_rejected THEN
+    RAISE EXCEPTION 'Axiom grant changed capabilities while an active grant existed';
+  END IF;
+
+  PERFORM * FROM axiom_private.operator_revoke_workspace_grant(
+    '14000000-0000-4000-8000-000000000041',
+    '24000000-0000-4000-8000-000000000041',
+    first_grant
+  );
+
+  SELECT grant_id INTO STRICT replacement_grant
+  FROM axiom_private.operator_create_workspace_grant(
+    '14000000-0000-4000-8000-000000000041',
+    '24000000-0000-4000-8000-000000000041',
+    runtime_value,
+    ARRAY['message.receive'],
+    expiry_value
+  );
+  IF replacement_grant = first_grant THEN
+    RAISE EXCEPTION 'Axiom grant replacement reused the revoked grant';
+  END IF;
+END;
+$assert_workspace_grant_lifecycle$;
+RESET ROLE;
+
+DO $assert_workspace_grant_audit$
+BEGIN
+  IF (SELECT count(*) FROM axiom_private.operator_audit_events
+      WHERE runtime_id = (SELECT runtime_id FROM registration_result)
+        AND event_type = 'workspace_grant.created') <> 2
+     OR (SELECT count(*) FROM axiom_private.operator_audit_events
+         WHERE runtime_id = (SELECT runtime_id FROM registration_result)
+           AND event_type = 'workspace_grant.revoked') <> 1
+     OR (SELECT count(*) FROM axiom_private.workspace_grants
+         WHERE runtime_id = (SELECT runtime_id FROM registration_result)
+           AND status = 'active') <> 1 THEN
+    RAISE EXCEPTION 'Axiom grant replay/revoke/replacement audit or state is inconsistent';
+  END IF;
+END;
+$assert_workspace_grant_audit$;
+
 -- Audit records cannot be changed, even by the table-owning role.
 SET ROLE ed_axiom_mailbox_owner;
 DO $assert_operator_audit_immutable$
