@@ -6,6 +6,7 @@ import {
 } from "./project-artifact-contract.js";
 import {
   loadProjectArtifact,
+  listProjectRunArtifacts,
   ProjectArtifactStorageError,
   uploadProjectArtifact,
   type ProjectArtifactServiceDependencies,
@@ -160,6 +161,55 @@ describe("project artifact service", () => {
     }, deps)).rejects.toThrow("do not match");
     expect(repository.reserve).not.toHaveBeenCalled();
     expect(storage.putArtifact).not.toHaveBeenCalled();
+  });
+
+  it("checks external-agent read authorization in the same transaction before listing metadata", async () => {
+    const { deps, repository, withTransaction } = dependencies();
+    const client = { query: vi.fn() };
+    const order: string[] = [];
+    withTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown) => Promise<unknown>) => work(client));
+    const authorizeRead = vi.fn(async (authorizedClient: unknown) => {
+      expect(authorizedClient).toBe(client);
+      order.push("authorize");
+    });
+    repository.list.mockImplementation(async (repositoryClient: unknown) => {
+      expect(repositoryClient).toBe(client);
+      order.push("list");
+      return [manifest];
+    });
+
+    await expect(listProjectRunArtifacts(scope, deps, authorizeRead)).resolves.toEqual([manifest]);
+    expect(authorizeRead).toHaveBeenCalledOnce();
+    expect(order).toEqual(["authorize", "list"]);
+  });
+
+  it("does not read artifact metadata when the in-transaction grant check denies access", async () => {
+    const { deps, repository } = dependencies();
+    const denied = new Error("grant revoked");
+    const authorizeRead = vi.fn(async () => { throw denied; });
+
+    await expect(listProjectRunArtifacts(scope, deps, authorizeRead)).rejects.toBe(denied);
+    expect(repository.list).not.toHaveBeenCalled();
+  });
+
+  it("checks external-agent read authorization in the same transaction before loading metadata", async () => {
+    const { deps, repository, withTransaction } = dependencies();
+    const client = { query: vi.fn() };
+    const order: string[] = [];
+    withTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown) => Promise<unknown>) => work(client));
+    const authorizeRead = vi.fn(async (authorizedClient: unknown) => {
+      expect(authorizedClient).toBe(client);
+      order.push("authorize");
+    });
+    repository.get.mockImplementation(async (repositoryClient: unknown) => {
+      expect(repositoryClient).toBe(client);
+      order.push("get");
+      return manifest;
+    });
+
+    await expect(loadProjectArtifact({ ...scope, artifactId }, deps, authorizeRead))
+      .resolves.toMatchObject({ manifest });
+    expect(order).toEqual(["authorize", "get"]);
   });
 
   it("verifies artifact bytes again before authorized delivery", async () => {
