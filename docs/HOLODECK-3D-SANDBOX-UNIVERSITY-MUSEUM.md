@@ -502,3 +502,106 @@ A featured mineral or gem exhibit must pass:
 - Correct distinction among natural, synthetic, treated, imitation, and reconstructed examples where applicable.
 - Beginner-friendly discovery path plus advanced crystallographic, chemical, optical, and geological detail.
 - Accessible controls and non-hover alternatives, reset/replay, and Museum-only educational overlays.
+
+## 18. Aviation, aerospace, astronomy, and space exploration
+
+Establish aviation and space as major, connected Museum destinations with separate aviation, aerospace engineering, astronomy, and space exploration galleries. The experience must combine historically grounded collections, realistic inspectable 3D assets, interactive experiments, and domain-appropriate validated simulation. It must not imply that a visually convincing flight or space scene is engineering-accurate without independent validation.
+
+### 18.1 Aviation history and aircraft collection
+
+- Cover the history and science of human flight: early flight concepts, balloons and airships, gliders, pioneering powered flight, propeller aircraft, piston and turboprop engines, jet propulsion, commercial aviation, military aviation as historical/technical subject matter, helicopters, autogyros, seaplanes, aerobatic aircraft, experimental aircraft, and modern electric/hybrid concepts.
+- Include aircraft from different eras, roles, manufacturers, and regions. Preserve accurate variant identity and distinguish prototype, production, restored, replica, and conceptual aircraft.
+- Provide detailed, realistic 3D aircraft with inspectable wings, airfoils, control surfaces, fuselage, landing gear, propulsion, cockpit, instruments, systems, and internal cutaways where rights and evidence permit.
+- Visitors can walk around aircraft, enter selected cockpits, inspect controls and instruments, trace system flows, and compare design changes across generations.
+- Explain aircraft design tradeoffs: lift, drag, thrust, weight, stability, control, range, payload, speed, altitude, efficiency, noise, maintainability, and safety.
+- Include helicopters and rotorcraft with rotor aerodynamics, autorotation concepts, rotor control, power transmission, and unique flight regimes.
+
+### 18.2 Flight science and interactive flight laboratory
+
+Provide scientifically grounded experiments for:
+- Atmosphere, air density, pressure, temperature, humidity, wind, and altitude effects.
+- Airfoil geometry, angle of attack, lift and drag, stall, boundary layers, compressibility, shock waves, and high-lift devices.
+- Stability and control: pitch, roll, yaw, trim, center of gravity, control authority, and dynamic response.
+- Propellers, piston engines, turboprops, turbojets, turbofans, rockets, electric propulsion, and energy conversion.
+- Takeoff, climb, cruise, descent, approach, landing, and ground effects as educational simulations.
+- Crosswinds, turbulence, wind shear, icing, precipitation, visibility, and density-altitude effects.
+- Structural loads, fatigue, vibration, flutter, aeroelasticity, and thermal effects.
+- Rotorcraft aerodynamics, hover, translational lift, autorotation, and rotor/airframe interaction.
+
+Allow visitors to alter aircraft geometry and operating conditions, make predictions, fly controlled educational scenarios, and inspect telemetry, force vectors, performance envelopes, stability, energy use, and model assumptions. Use appropriate flight-dynamics models for vehicle motion and validated aerodynamic data or CFD for aerodynamic claims. A simplified flight model must be labeled as such; do not equate a game-like flight controller with validated aircraft dynamics.
+
+### 18.3 Aerospace engineering and design studio
+
+- Provide educational aircraft design workflows: mission requirements, configuration selection, airfoil and wing geometry, mass properties, propulsion matching, stability/control analysis, performance estimation, structural considerations, and trade studies.
+- Support import/export of suitable open formats and interoperable geometry/data where practical, with units, coordinate frames, versioning, and provenance preserved.
+- Use candidate tools such as JSBSim for flight dynamics, OpenVSP for aircraft geometry/design, and SU2 or OpenFOAM for appropriate CFD workflows. These are candidates only; evaluate license, compatibility, local resource requirements, data quality, and benchmark validity before integration.
+- Distinguish conceptual design, educational analysis, preliminary engineering, and validated engineering workflows. Do not imply certification suitability.
+- Include air traffic, airport layout, runways, taxiways, navigation concepts, weather systems, and airspace as educational systems models, not operational control tools.
+
+### 18.4 Spaceflight and spacecraft collection
+
+- Cover rocketry history, launch vehicles, propulsion evolution, staging, guidance, navigation and control, launch infrastructure, spacecraft buses, satellites, space telescopes, crewed spacecraft, space stations, cargo vehicles, landers, rovers, probes, and deep-space missions.
+- Include realistic 3D models of historically significant and contemporary spacecraft, launch vehicles, satellites, space stations, probes, landers, and rovers, with source attribution and accurate variant identification.
+- Allow inspection of propulsion, tanks, engines, payload fairings, thermal protection, solar arrays, antennas, instruments, reaction wheels, thrusters, docking systems, landing systems, and rover mobility.
+- Explain rocket equation, thrust, specific impulse, mass fraction, staging, gravity losses, atmospheric drag, launch windows, orbital insertion, rendezvous, docking, re-entry, heat shields, parachutes, and landing systems.
+- Include mission design activities: choose a destination, payload, launch system, trajectory, orbit, communication strategy, power budget, and mission duration; expose constraints and tradeoffs.
+- Model launch and re-entry as educational scenarios with clear fidelity labels. Never present simplified visual effects as validated thermal or structural analysis.
+
+### 18.5 Orbital mechanics and mission dynamics laboratory
+
+Build interactive, reproducible experiments for:
+- Newtonian gravitation, two-body and multi-body motion, orbital elements, Kepler's laws, perturbations, precession, and orbital transfers.
+- Circular, elliptical, parabolic, and hyperbolic trajectories; escape velocity; sphere of influence; patched-conic approximations and their limits.
+- Hohmann transfers, plane changes, phasing, rendezvous, docking, gravity assists, and low-thrust trajectories.
+- Lagrange points and restricted three-body dynamics, with model assumptions clearly disclosed.
+- Satellite constellations, coverage, ground tracks, eclipses, communications geometry, and orbital decay.
+- Atmospheric drag, solar radiation pressure, tides, third-body effects, and other perturbations at appropriate fidelity.
+- Re-entry trajectories, heating estimates, deceleration, and landing dispersion with explicitly documented assumptions and validated reference cases.
+
+Use appropriate numerical integrators and domain tools. NASA GMAT is a candidate mission-analysis tool, not an assumed integration. Record initial conditions, coordinate frames, epochs, units, force models, integrator settings, step sizes, tolerances, external ephemerides, software versions, and run digests. Compare against authoritative reference cases and report numerical error and uncertainty.
+
+### 18.6 Astronomy and astrophysics observatory
+
+Create an immersive observatory with scientifically grounded, navigable experiences:
+- Solar system bodies, moons, rings, asteroids, comets, dwarf planets, and small-body populations.
+- The Sun, stellar classification, stellar evolution, star formation, nebulae, exoplanets, supernovae, neutron stars, pulsars, black holes, galaxies, galaxy clusters, and large-scale cosmic structure.
+- Electromagnetic observation across radio, microwave, infrared, visible, ultraviolet, X-ray, and gamma-ray bands.
+- Spectroscopy, redshift, parallax, luminosity, magnitude, distance ladders, gravitational lensing, cosmic microwave background, and gravitational waves.
+- Telescope and detector principles, angular resolution, sensitivity, exposure, noise, calibration, and data processing.
+- Time and distance scales, cosmological expansion, dark matter and dark energy as evidence-based scientific topics with uncertainty and competing model context.
+
+Allow users to compare multi-wavelength observations, inspect actual datasets where licensing and access permit, and distinguish observed imagery, processed scientific visualization, model output, and artistic interpretation. Do not present false-color imagery as natural human-visible color without explanation.
+
+### 18.7 Planetary science and exploration
+
+- Provide realistic, scale-aware exploration of planets, moons, asteroids, comets, and selected landing sites using authoritative terrain, imagery, elevation, and mission datasets.
+- Include geology, impact cratering, volcanism, tectonics, atmospheres, weather, ice, oceans, regolith, radiation environment, and potential habitability as evidence-supported subjects.
+- Let visitors operate educational rover and lander missions, plan routes, inspect terrain, interpret instrument readings, and compare observations with mission records.
+- Explain remote sensing, spectroscopy, radar, seismology, sample return, drilling, robotic autonomy, navigation uncertainty, communications delay, and power constraints.
+- Label reconstructions and extrapolations where no direct observation exists. Preserve dataset source, instrument, acquisition time, coordinate reference, resolution, processing history, and uncertainty.
+
+### 18.8 Space environment, human spaceflight, and habitats
+
+- Explore microgravity, orbital free fall, radiation, thermal control, life support, pressure vessels, spacesuits, exercise, human factors, spacecraft operations, and long-duration mission constraints.
+- Demonstrate orbital laboratories and habitats with interactive environmental systems and resource budgets.
+- Explain radiation exposure and shielding with scientifically appropriate models and uncertainty; do not present simplified visualizations as personal medical advice.
+- Include historical and current human spaceflight programs with accurate mission chronology, hardware variants, international contributions, and source attribution.
+
+### 18.9 Data, historical accuracy, and provenance
+
+- Prioritize original mission archives, space agencies, national laboratories, aviation museums, flight-test records released for public use, peer-reviewed research, standards, and authoritative technical datasets.
+- Candidate sources include NASA, ESA, JAXA, CSA, NOAA, USGS, NIST, FAA public educational materials, NACA/NASA historical archives, Smithsonian National Air and Space Museum, and university research repositories. These are candidate sources, not claims of current connections or unrestricted reuse.
+- For every aircraft, spacecraft, mission, dataset, and scientific visualization, preserve source, rights/license, date, version, model/variant, scale, coordinate reference, instrument or sensor, processing steps, and known limitations.
+- Respect export controls, restricted technical data, privacy, licensing, and other legal constraints. Use public, authorized educational material; do not ingest restricted engineering data.
+- Clearly distinguish historical artifact, surviving original, restored artifact, replica, scale model, CAD model, photogrammetric scan, scientific reconstruction, simulation, and artistic visualization.
+
+### 18.10 Aviation and space exhibit acceptance
+
+Each major exhibit must pass:
+- Correct historical identity, variant, chronology, units, scale, and source attribution.
+- Visual validation against authorized references at close, medium, and wide viewing distances.
+- Correct separation of observed data, physical model, numerical approximation, and artistic presentation.
+- Reproducible experiments with documented initial conditions, equations/models, solver configuration, reference cases, numerical error, uncertainty, and limitations.
+- Domain-specific validation before any engineering-grade claim.
+- Accessible beginner-to-researcher pathways, keyboard/touch/controller operation, captions, non-hover alternatives, and reduced-motion support.
+- No operational aviation, air-traffic, spacecraft command, or safety-critical control claims from educational simulations.
