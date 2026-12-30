@@ -83,8 +83,8 @@ BEGIN
 END;
 $role_preconditions$;
 
+CREATE SCHEMA axiom_private AUTHORIZATION ed_axiom_mailbox_owner;
 SET ROLE ed_axiom_mailbox_owner;
-CREATE SCHEMA axiom_private;
 REVOKE ALL ON SCHEMA axiom_private FROM PUBLIC;
 GRANT USAGE ON SCHEMA axiom_private TO ed_axiom_runtime;
 
