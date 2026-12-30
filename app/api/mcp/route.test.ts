@@ -59,7 +59,7 @@ const novaAssignment = {
   turnId,
   projectId: null,
   tenantId,
-  workspaceId: null,
+  workspaceId,
   correlationId,
   idempotencyKey: "nova-turn-1",
   laneId: "nova-chat",
