@@ -563,8 +563,10 @@ function WorkspaceDashboard({ email }: { email: string }) {
                       {(() => {
                         const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
                         return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
-                          ? <LocalWorkerManager tenantId={tenantId} workspaceId={workspaceId} />
-                          <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                          ? <>
+                            <LocalWorkerManager tenantId={tenantId} workspaceId={workspaceId} />
+                            <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                          </>
                           : null;
                       })()}
                       <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
