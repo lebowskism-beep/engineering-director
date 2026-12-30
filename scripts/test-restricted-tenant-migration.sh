@@ -172,3 +172,59 @@ apply_pre_boundary_migrations engineering_director_restricted_existing
 apply_boundary_and_rls_proof engineering_director_restricted_existing
 
 echo "Restricted migration identity passed fresh-schema and pre-existing-schema ownership tests."
+
+
+# Prove the dedicated Axiom login over genuinely independent PostgreSQL
+# connections. SET ROLE from the migration session is not equivalent.
+AXIOM_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
+echo "::add-mask::$AXIOM_PASSWORD"
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v axiom_password="$AXIOM_PASSWORD" \
+  -c "ALTER ROLE ed_axiom_login PASSWORD :'axiom_password'"
+
+verify_axiom_login() {
+  local database="$1"
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+    PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 <<'SQL'
+DO $assert_actual_axiom_login$
+BEGIN
+  IF session_user <> 'ed_axiom_login'
+     OR current_user <> 'ed_axiom_login'
+     OR NOT pg_has_role(session_user, 'ed_axiom_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
+     OR has_schema_privilege(session_user, 'app', 'USAGE')
+     OR has_table_privilege(session_user, 'axiom_private.runtime_registry', 'SELECT')
+     OR has_table_privilege(session_user, 'axiom_private.messages', 'INSERT') THEN
+    RAISE EXCEPTION 'Axiom login has an unexpected identity or privilege';
+  END IF;
+END;
+$assert_actual_axiom_login$;
+SQL
+
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+      psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.runtime_registry' >/dev/null 2>&1; then
+    echo "Axiom login unexpectedly read private mailbox tables in $database."
+    return 1
+  fi
+
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_runtime' >/dev/null 2>&1; then
+    echo "Axiom login unexpectedly assumed ed_runtime in $database."
+    return 1
+  fi
+
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_axiom_mailbox_owner' >/dev/null 2>&1; then
+    echo "Axiom login unexpectedly assumed the mailbox owner in $database."
+    return 1
+  fi
+}
+
+verify_axiom_login engineering_director_restricted_fresh
+verify_axiom_login engineering_director_restricted_existing
+
+echo "Axiom login passed independent-connection identity and privilege-isolation tests."
