@@ -183,6 +183,7 @@ interface TaskRow {
   retryable: boolean;
   idempotencyKey: string;
   modelPolicy: OrchestrationTask["modelPolicy"];
+  executionTarget: "provider" | "local_worker";
   assignedProvider: string | null;
   assignedModel: string | null;
   leaseOwner: string | null;
@@ -222,6 +223,7 @@ function createProjectRunFingerprint(input: CreateOrchestrationInput): string {
       retryable: task.retryable,
       idempotencyKey: task.idempotencyKey,
       modelPolicy: task.modelPolicy,
+      executionTarget: task.executionTarget ?? "provider",
       assignedModel: task.assignedModel ?? null,
     })),
   });
@@ -258,6 +260,7 @@ function mapTask(row: TaskRow): OrchestrationTask {
     retryable: row.retryable,
     idempotencyKey: row.idempotencyKey,
     modelPolicy: row.modelPolicy,
+    executionTarget: row.executionTarget,
     ...(row.assignedProvider && row.assignedModel
       ? { assignedModel: { provider: row.assignedProvider, model: row.assignedModel } }
       : {}),
@@ -289,6 +292,7 @@ const TASK_SELECT = `SELECT
   task.retryable,
   task.idempotency_key AS "idempotencyKey",
   task.model_policy AS "modelPolicy",
+  task.execution_target AS "executionTarget",
   task.assigned_provider AS "assignedProvider",
   task.assigned_model AS "assignedModel",
   task.lease_owner AS "leaseOwner",
@@ -812,16 +816,17 @@ export function createDurableOrchestrationStore(
             `INSERT INTO app.agent_tasks (
                id, tenant_id, workspace_id, orchestration_id, role, objective,
                acceptance_criteria, status, attempt_count, max_attempts,
-               retryable, idempotency_key, model_policy, assigned_provider, assigned_model
+               retryable, idempotency_key, model_policy, assigned_provider, assigned_model, execution_target
              ) VALUES (
                $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6,
-               $7::jsonb, 'queued', 0, $8, $9, $10, $11::jsonb, $12, $13
+               $7::jsonb, 'queued', 0, $8, $9, $10, $11::jsonb, $12, $13, $14
              )`,
             [
               task.id, input.tenantId, input.workspaceId, input.id, task.role,
               task.objective, JSON.stringify(task.acceptanceCriteria), task.maxAttempts,
               task.retryable, task.idempotencyKey, JSON.stringify(task.modelPolicy),
               task.assignedModel?.provider ?? null, task.assignedModel?.model ?? null,
+              task.executionTarget ?? "provider",
             ],
           );
         }
@@ -951,6 +956,7 @@ export function createDurableOrchestrationStore(
                AND task.workspace_id = $2::uuid
                AND task.orchestration_id = $3::uuid
                AND task.status = 'queued'
+               AND task.execution_target = 'provider'
                AND task.attempt_count < task.max_attempts
                AND NOT EXISTS (
                  SELECT 1
