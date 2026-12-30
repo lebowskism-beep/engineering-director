@@ -23,7 +23,7 @@ async function firstPartyIdentity(request: Request):
   Promise<{ ok: false; response: Response } | { ok: true; identity: NonNullable<Awaited<ReturnType<typeof authenticateNeonUser>>> }> {
   const identity = await authenticateNeonUser(request);
   if (!identity) return { ok: false, response: reply({ error: "Sign in to continue." }, 401) };
-  if (identity.oauthClientId) return { ok: false, response: reply({ error: "Only a first-party signed-in user can approve or manage external-agent access." }, 403) };
+  if (identity.oauthClientId !== undefined) return { ok: false, response: reply({ error: "Only a first-party signed-in user can approve or manage external-agent access." }, 403) };
   return { ok: true, identity };
 }
 
@@ -87,6 +87,7 @@ export async function POST(
       tenantId: request.headers.get(TENANT_HEADER),
       workspaceId,
     }, async (client, access) => {
+      if (access.role !== "owner" && access.role !== "admin") return null;
       if ((capabilities as unknown[]).some((item) => typeof item !== "string" || !EXTERNAL_AGENT_CAPABILITIES.includes(item as typeof EXTERNAL_AGENT_CAPABILITIES[number]))) {
         throw new Error("Invalid capability.");
       }
@@ -98,6 +99,7 @@ export async function POST(
         ...(typeof value.expiresInMs === "number" ? { expiresInMs: value.expiresInMs } : {}),
       });
     });
+    if (!grant) return reply({ error: "Only workspace owners and admins can approve external-agent access." }, 403);
     return reply({ grant }, 201);
   } catch (error) {
     if (error instanceof TenantSelectionError || error instanceof WorkspaceAccessError) return reply({ error: "The selected workspace is unavailable." }, 403);
