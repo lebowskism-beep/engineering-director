@@ -118,8 +118,24 @@ BEGIN
     RAISE EXCEPTION 'idempotency key reuse with changed bytes was accepted';
   END IF;
 
-  IF (SELECT count(*) FROM axiom_private.messages
-      WHERE message_id = first_message AND direction = 'to_nova') <> 1 THEN
+END;
+$assert_send_operation$;
+
+RESET ROLE;
+SET ROLE ed_axiom_mailbox_owner;
+DO $assert_persisted_send$
+DECLARE
+  first_message uuid;
+BEGIN
+  SELECT m.message_id INTO first_message
+  FROM axiom_private.messages m
+  WHERE m.idempotency_key = '77000000-0000-4000-8000-000000000041'
+    AND m.direction = 'to_nova';
+
+  IF first_message IS NULL OR (
+    SELECT count(*) FROM axiom_private.messages
+    WHERE message_id = first_message AND direction = 'to_nova'
+  ) <> 1 THEN
     RAISE EXCEPTION 'send did not persist exactly one outbound message';
   END IF;
   IF (SELECT count(*) FROM axiom_private.deliveries
@@ -128,7 +144,6 @@ BEGIN
     RAISE EXCEPTION 'send did not persist exactly one pending Nova delivery';
   END IF;
 END;
-$assert_send_operation$;
-
+$assert_persisted_send$;
 RESET ROLE;
 ROLLBACK;
