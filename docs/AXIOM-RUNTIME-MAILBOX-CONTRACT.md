@@ -242,3 +242,24 @@ Migration 0032 must install database lifecycle hooks on `app.workspaces` and `ap
 Define and test the concurrency boundary. Mailbox send/claim/ack operations lock and re-check the exact grant row before committing. Lifecycle triggers update/lock the same grant rows and invalidate related delivery leases. If the mailbox operation obtains the grant lock first, it may commit before the suspension transaction, after which the trigger must revoke the resulting outstanding delivery before the suspension commits. If the lifecycle transaction obtains the grant lock first, the mailbox operation waits and then observes the revoked grant. No delivery may remain claimable after the workspace/tenant suspension commits.
 
 This lifecycle hook is a deliberate integration point with the existing application schema; it does not grant the Axiom login access to `app.workspaces` or `app.tenants`. The Axiom runtime still has no direct application-table privileges. Include real PostgreSQL concurrent-connection tests for send-versus-suspend, claim-versus-revoke and late acknowledgement after suspension.
+
+
+## 16. Pairing and operator control plane
+
+Axiom cannot self-register, self-approve, expand its workspace scope, or rotate its own identity into authority. The first pairing flow is an operator-controlled ceremony:
+
+1. An authenticated tenant owner/admin creates a short-lived, single-use pairing challenge. The server records the approving human subject, challenge ID/bytes, expiry and requested non-authoritative runtime label. Creating a challenge grants no mailbox capability.
+2. Axiom generates an Ed25519 keypair locally. Its private key remains on the Axiom host. It submits the public key and proof of possession over the exact challenge using a distinct domain separator, `axiom-runtime-pairing-v1`.
+3. The server validates challenge expiry, one-time consumption, approving actor, key format and proof of possession. The runtime and public-key record are created in a pending/ungranted state. A pairing challenge is not a workspace grant.
+4. The owner/admin explicitly approves one exact tenant/workspace and the initial messaging capabilities. The server verifies the actor's current owner/admin membership and the workspace/tenant are active, then inserts the grant. No grant is inferred from the challenge, runtime label, requested capabilities, or model output.
+5. The runtime can authenticate only after its key and at least one exact workspace grant are active. A runtime with no active grant may perform no mailbox operation other than a narrowly bounded status check.
+6. Key rotation uses a new key ID and a new proof-of-possession challenge approved by the operator. The old key is retired/revoked according to an explicit overlap window. Runtime revocation invalidates all keys, grants and deliveries.
+
+The server must derive the approving human subject from its verified user session, never from request JSON. The audit record stores both the stable Axiom runtime ID/key ID and the approving human subject as distinct actors. Do not use `pairedBySubject` as Axiom's identity and do not reuse local-worker registry rows.
+
+Initial API route contract (names may follow repository conventions, but semantics are fixed):
+- Operator-authenticated: create pairing challenge, approve exact workspace grant, revoke grant, pause/revoke runtime, approve key rotation.
+- Runtime-authenticated: submit pairing proof, send one Nova-directed message, poll only messages addressed to its exact runtime/grant, acknowledge/reject a current delivery lease, and read bounded status for its own message IDs.
+- Nova application service: claim only Nova-directed messages, then create a separate correlated reply addressed to the exact originating runtime. It cannot use the Axiom runtime credential or choose arbitrary runtime/workspace destinations.
+
+Do not expose an operator endpoint that accepts arbitrary `runtime_id`, tenant, workspace, approver, capability or key status from the model/runtime. Resolve those values from verified human identity, consumed pairing challenge, registered key and explicit approval. All operator actions require audit events and idempotent request IDs.
