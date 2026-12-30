@@ -63,6 +63,11 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
     }
 
+    const expiresAtMs = Date.parse(value.expiresAt as string);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now() || expiresAtMs > Date.now() + 24 * 60 * 60_000) {
+      return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
+    }
+
     const assignmentId = value.assignmentId as string;
     const correlationId = value.correlationId as string;
 
