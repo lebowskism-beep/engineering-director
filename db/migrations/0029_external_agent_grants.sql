@@ -1,17 +1,8 @@
 -- User-approved, workspace-scoped permissions for verified external OAuth clients.
 BEGIN;
 
-DO $preconditions$
-BEGIN
-  IF NOT pg_has_role(current_user, 'ed_table_owner', 'MEMBER') THEN
-    RAISE EXCEPTION 'Migration identity must be a member of ed_table_owner';
-  END IF;
-END;
-$preconditions$;
-
-GRANT CREATE ON SCHEMA app TO ed_table_owner;
-GRANT USAGE ON SCHEMA app_private TO ed_table_owner;
 SET ROLE ed_table_owner;
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
 
 CREATE TABLE app.external_agent_grants (
   id uuid PRIMARY KEY,
@@ -89,6 +80,7 @@ CREATE POLICY ed_runtime_external_agent_grants_revoke ON app.external_agent_gran
     AND revoked_at IS NOT NULL
   );
 
+SET ROLE ed_table_owner;
 CREATE OR REPLACE FUNCTION app.enforce_external_agent_grant_state()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -139,9 +131,7 @@ CREATE INDEX external_agent_grants_active_lookup_idx
 REVOKE ALL ON app.external_agent_grants FROM PUBLIC, ed_runtime;
 GRANT SELECT, INSERT ON app.external_agent_grants TO ed_runtime;
 GRANT UPDATE (revoked_at) ON app.external_agent_grants TO ed_runtime;
-GRANT CREATE ON SCHEMA app TO ed_table_owner;
 REVOKE CREATE ON SCHEMA app FROM ed_table_owner;
-REVOKE USAGE ON SCHEMA app_private FROM ed_table_owner;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0029_external_agent_grants')
