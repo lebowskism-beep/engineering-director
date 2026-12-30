@@ -77,7 +77,7 @@ describe("workspace local worker job enqueue API", () => {
     mocks.membership.role = "member";
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(403);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("accepts the native bearer request path without same-origin headers", async () => {
@@ -86,19 +86,19 @@ describe("workspace local worker job enqueue API", () => {
       authorization: "Bearer native-session-token",
     }), params);
     expect(response.status).toBe(201);
-    expect(mocks.enqueueLocalWorkerJob).toHaveBeenCalledOnce();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).toHaveBeenCalledOnce();
   });
 
   it("rejects enqueue without a task-specific execution grant", async () => {
     const response = await POST(request({ taskId, snapshotId }), params);
     expect(response.status).toBe(400);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("rejects arbitrary command fields", async () => {
     const response = await POST(request({ taskId, snapshotId, executionGrantId, command: "rm -rf /" }), params);
     expect(response.status).toBe(400);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("rejects requests without same-origin or bearer proof", async () => {
@@ -115,7 +115,7 @@ describe("workspace local worker job enqueue API", () => {
   });
 
   it("returns an existing job idempotently", async () => {
-    mocks.enqueueLocalWorkerJob.mockResolvedValue({ kind: "existing", jobId: "50000000-0000-4000-8000-000000000005", status: "leased" });
+    mocks.dispatchLocalWorkerOrchestrationTask.mockResolvedValue({ kind: "queued", taskId, orchestrationId: "70000000-0000-4000-8000-000000000007", jobId: "50000000-0000-4000-8000-000000000005", jobStatus: "leased", existing: true });
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ existing: true, status: "leased" });
