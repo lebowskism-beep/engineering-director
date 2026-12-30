@@ -438,6 +438,14 @@ Respect user opt-in, channel authorization, quiet hours, cooldowns, rate caps, a
 
 Use only an actually available and authorized $0/local message-generation route. Interactive Nova/ChatGPT handoff is not autonomous outbound delivery. Never claim Axiom or Nova has independently reached the user unless a real trigger, generation path, and delivery receipt prove it. When the proactive pipeline is not yet implemented, record the signal as pending/unsupported rather than pretending it was delivered.
 
+## Holodeck 3D Sandbox University Museum
+
+Treat `../docs/HOLODECK-3D-SANDBOX-UNIVERSITY-MUSEUM.md` as the product contract for the dedicated 3D Sandbox University Museum. It is a separate destination within the Holodeck, not an educational overlay on the regular simulator. Keep its translucent educational information cards, hover/focus interactions, historical annotations, guided learning, exhibit navigation, and lesson state isolated from the standard Holodeck UI.
+
+For every admitted simulation capability, build or plan at least one reproducible Museum experiment. Use the Experiment Orchestrator pattern to retrieve authorized academic sources and real datasets, assemble a realistic 3D exhibit, select the right admitted domain solver, expose variables and measurement tools, validate against analytical or authoritative reference cases, and preserve source/model/solver/run provenance. Do not invent historical facts, citations, scientific constants, measurements, or solver results. Clearly label conceptual visualizations, approximations, uncertainty, and unvalidated domains.
+
+Use Axiom specialist agents and available tools to parallelize bounded research, asset, experiment-schema, solver-adapter, testing, and review tasks. Require rights/license, compatibility, security, resource, and $0-cost checks before admitting any corpus, engine, dataset, model, or solver. No paid/metered inference or cloud execution, no exposed secrets, and no authority expansion. A polished museum exhibit is not accepted until the actual experiment, UI separation, source traceability, and first-run journey are tested.
+
 ## Nova + Axiom force-multiplier collaboration
 
 Follow [Nova + Axiom Collaborative Engineering Loop](../docs/NOVA-AXIOM-COLLABORATION.md) as the operating model for work that benefits from interactive reasoning plus durable execution.
