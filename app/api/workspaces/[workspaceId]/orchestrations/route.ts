@@ -1,4 +1,6 @@
 import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth";
+import { ExternalAgentGrantRequiredError } from "../../../../../src/auth/external-agent-grants";
+import { hasActiveExternalAgentGrant } from "../../../../../src/db/external-agent-grants";
 import {
   withAuthenticatedWorkspaceTransaction,
   WorkspaceAccessError,
@@ -67,6 +69,13 @@ export async function GET(
     const result = await withAuthenticatedWorkspaceTransaction(
       { userSubject: identity.userSubject, tenantId: request.headers.get(TENANT_HEADER), workspaceId },
       async (client, access) => {
+        if (identity.oauthClientId !== undefined && !await hasActiveExternalAgentGrant(client, {
+          tenantId: access.tenantId,
+          workspaceId,
+          actorSubject: identity.userSubject,
+          oauthClientId: identity.oauthClientId,
+          capability: "project.read",
+        })) throw new ExternalAgentGrantRequiredError();
         const rows = await client.query(
           `SELECT
              orchestration.id::text AS id,
@@ -201,6 +210,7 @@ export async function GET(
       limits: { orchestrations: MAX_ORCHESTRATIONS, tasksPerOrchestration: MAX_TASKS_PER_ORCHESTRATION },
     });
   } catch (error) {
+    if (error instanceof ExternalAgentGrantRequiredError) return privateJson({ error: "The connected application has not been granted project-read permission." }, { status: 403 });
     if (error instanceof WorkspaceAccessError) return privateJson({ error: "The active workspace was not found." }, { status: 404 });
     return tenantErrorResponse(error) ??
       privateJson({ error: "Workspace orchestration status could not be loaded." }, { status: 503 });

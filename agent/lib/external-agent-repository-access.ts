@@ -9,7 +9,7 @@ export async function authorizeExternalAgentRepositoryRead(
   ctx: SessionContext,
   repository: string,
 ): Promise<void> {
-  if (!ctx.session.auth.current?.attributes?.oauthClientId) return;
+  if (ctx.session.auth.current?.attributes?.oauthClientId === undefined) return;
   const caller = requireWorkspaceCaller(ctx);
   await withAuthenticatedWorkspaceTransaction(
     { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
