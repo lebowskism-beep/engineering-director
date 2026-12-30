@@ -19,8 +19,30 @@ BEGIN
 END;
 $role_create$;
 
--- Remove creator memberships before asserting the final machine-role graph.
-REVOKE ed_axiom_mailbox_owner, ed_axiom_runtime, ed_axiom_login FROM CURRENT_USER;
+-- Remove temporary creator memberships regardless of the role that granted them.
+-- CREATEROLE can receive ADMIN OPTION edges whose recorded grantor is the
+-- cluster administrator, so a default REVOKE by CURRENT_USER is insufficient.
+DO $revoke_creator_memberships$
+DECLARE
+  membership_edge record;
+BEGIN
+  FOR membership_edge IN
+    SELECT DISTINCT granted_role.rolname AS role_name, grantor_role.rolname AS grantor_name
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS member_role ON member_role.oid = membership.member
+    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    JOIN pg_roles AS grantor_role ON grantor_role.oid = membership.grantor
+    WHERE member_role.rolname = current_user
+      AND granted_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime', 'ed_axiom_login')
+  LOOP
+    EXECUTE format(
+      'REVOKE %I FROM CURRENT_USER GRANTED BY %I',
+      membership_edge.role_name,
+      membership_edge.grantor_name
+    );
+  END LOOP;
+END;
+$revoke_creator_memberships$;
 
 DO $role_preconditions$
 DECLARE
