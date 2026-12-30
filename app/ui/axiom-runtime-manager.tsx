@@ -494,8 +494,8 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
                     setRotationRuntimeId(runtime.runtimeId);
                     void createRotationChallenge(event);
                   }}>
-                    <label>New key ID<input value={rotationRuntimeId === runtime.runtimeId ? rotationKeyId : ""} onChange={(event) => { setRotationRuntimeId(runtime.runtimeId); setRotationKeyId(event.target.value); }} required maxLength={128} /></label>
-                    <label>New Ed25519 publicKeyPem<textarea value={rotationRuntimeId === runtime.runtimeId ? rotationPublicKey : ""} onChange={(event) => { setRotationRuntimeId(runtime.runtimeId); setRotationPublicKey(event.target.value); }} required rows={3} maxLength={512} spellCheck={false} /></label>
+                    <label>New key ID<input value={rotationRuntimeId === runtime.runtimeId ? rotationKeyId : ""} onChange={(event) => { if (rotationRuntimeId !== runtime.runtimeId) setRotationPublicKey(""); setRotationRuntimeId(runtime.runtimeId); setRotationKeyId(event.target.value); }} required maxLength={128} /></label>
+                    <label>New Ed25519 publicKeyPem<textarea value={rotationRuntimeId === runtime.runtimeId ? rotationPublicKey : ""} onChange={(event) => { if (rotationRuntimeId !== runtime.runtimeId) setRotationKeyId(""); setRotationRuntimeId(runtime.runtimeId); setRotationPublicKey(event.target.value); }} required rows={3} maxLength={512} spellCheck={false} /></label>
                     <button className="quiet-button" type="submit" disabled={busy !== "" || rotationRuntimeId !== runtime.runtimeId || !rotationKeyId.trim() || !rotationPublicKey.trim()}>
                       {busy === `rotate:${runtime.runtimeId}` ? "Creating challenge…" : "Create rotation challenge"}
                     </button>
