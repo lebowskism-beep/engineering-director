@@ -11,10 +11,10 @@ RESET ROLE;
 DROP POLICY IF EXISTS ed_runtime_project_artifacts_read ON app.project_artifacts;
 CREATE POLICY ed_runtime_project_artifacts_read ON app.project_artifacts
   FOR SELECT TO ed_runtime
-  USING (
-    storage_status = 'available'
-    AND app_private.context_allows_workspace_read(tenant_id, workspace_id)
-  );
+  -- Keep uploading reservations visible inside the authenticated workspace so
+  -- concurrent version allocation can see every reserved version. Delivery
+  -- queries must still filter storage_status='available'.
+  USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
 
 DROP POLICY IF EXISTS ed_runtime_project_artifacts_insert ON app.project_artifacts;
 CREATE POLICY ed_runtime_project_artifacts_insert ON app.project_artifacts
