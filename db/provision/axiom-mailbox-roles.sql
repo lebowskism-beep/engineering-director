@@ -94,7 +94,7 @@ BEGIN
     JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
     WHERE member_role.rolname = migration_role_name
       AND granted_role.rolname = 'ed_axiom_mailbox_owner'
-      AND membership.admin_option
+      AND NOT membership.admin_option
       AND NOT membership.inherit_option
       AND membership.set_option
   ) OR NOT EXISTS (
