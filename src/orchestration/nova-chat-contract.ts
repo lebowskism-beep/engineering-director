@@ -27,7 +27,7 @@ export const NovaChatAssignmentSchema = z.object({
   contextPolicy: z.object({
     includeSecrets: z.literal(false),
     includeUnrelatedProjects: z.literal(false),
-    maxContextBytes: z.number().int().min(0).max(128_000),
+    maxContextBytes: z.number().int().min(2).max(128_000),
   }).strict(),
   maxResponseChars: z.number().int().min(1_000).max(24_000),
   expiresAt: z.string().datetime({ offset: true }),
