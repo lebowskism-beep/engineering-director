@@ -52,7 +52,7 @@ SQL
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
-        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" ]] && continue
+        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" ]] && continue
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     '
@@ -123,6 +123,12 @@ apply_boundary_and_rls_proof() {
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0026_project_artifacts_registry.test.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/migrations/0027_project_artifact_upload_finalization.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/tests/0027_project_artifact_upload_finalization.test.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
