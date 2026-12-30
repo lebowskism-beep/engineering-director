@@ -167,6 +167,19 @@ Therefore the Nova lane has two explicit transport modes:
 The adapter interface should be provider-neutral so a valid future transport can be added without changing task orchestration. Until a transport is configured and tested, the lane reports `unavailable` or `awaiting_handoff`; it must not fabricate a response or silently substitute another model.
 
 ### 4.5 MCP bridge directionality
+### 4.6 Frink as an authorized external agent
+
+Frink is a supported external agent client of Apprentice, not a privileged system operator and not a second source of project truth. It must use the same owner-authenticated, scope-limited interfaces as other connected clients.
+
+- Frink may inspect explicitly authorized project context, retrieve assigned work, submit bounded results, and request review through the documented bridge.
+- Every operation is bound to the owner, project, task, exact revision, expiry, and idempotency key. No direct database access, storage credentials, unrestricted filesystem paths, or ambient host execution.
+- Frink's inference route is pool-only and free-only. Quota exhaustion or provider unavailability pauses work; there is no paid fallback or hidden alternate route.
+- Frink remains quiet unless explicitly invoked or blocked on a decision, approval, or missing input. It must not generate unsolicited status chatter.
+- Frink cannot approve its own work, expand an approved scope, merge to the protected branch, publish externally, deploy to production, change credentials, or spend money.
+- Apprentice independently validates every submitted patch, artifact, test claim, and provenance record before accepting it.
+
+The bridge is an integration contract, not evidence that a Frink transport is already connected. A live connection requires authenticated round-trip tests, revocation tests, and proof that the free-only policy is enforced at the execution boundary.
+
 
 An Apprentice MCP server can expose narrowly scoped tools for an external Nova session to retrieve an assigned task, read authorized context, submit a patch, and request review. That enables Nova to work against Apprentice through a connected ChatGPT session.
 
