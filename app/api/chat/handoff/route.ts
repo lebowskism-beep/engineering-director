@@ -90,7 +90,7 @@ export async function POST(request: Request): Promise<Response> {
         );
         const workspace = workspaceResult.rows[0] as { repositoryUrl?: unknown } | undefined;
         if (typeof workspace?.repositoryUrl !== "string") {
-          throw new WorkspaceAccessError("The selected workspace is unavailable.");
+          throw new WorkspaceAccessError();
         }
         const context: Array<{
           kind: "project-brief" | "task-summary";
