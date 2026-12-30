@@ -45,7 +45,7 @@ BEGIN
   FROM pg_catalog.pg_index AS index_row
   INNER JOIN pg_catalog.pg_class AS index_class ON index_class.oid = index_row.indexrelid
   WHERE index_row.indrelid = 'app.local_worker_jobs'::regclass
-    AND index_class.relname = 'local_worker_jobs_one_active_task_snapshot_idx';
+    AND index_class.relname = 'local_worker_jobs_one_active_task_idx';
 
   IF default_expression IS DISTINCT FROM '''provider''::text'
      OR not_null_value IS DISTINCT FROM true
