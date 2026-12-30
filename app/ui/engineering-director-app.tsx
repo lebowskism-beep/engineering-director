@@ -33,6 +33,17 @@ type SavedChat = {
   events?: readonly SessionStreamEvent[];
 };
 
+type DurableChatMessage = {
+  id: string;
+  conversationId: string;
+  sequence: number;
+  turnId: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  provenance: Record<string, unknown>;
+  createdAt: string;
+};
+
 type ScreenshotDraft = {
   id: string;
   name: string;
@@ -1347,6 +1358,11 @@ function AgentConversation({
   const [focusComposerAfterNewSession, setFocusComposerAfterNewSession] = useState(false);
   const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
   const [visionPending, setVisionPending] = useState(false);
+  const [durableConversationId, setDurableConversationId] = useState<string | null>(null);
+  const [durableMessages, setDurableMessages] = useState<DurableChatMessage[]>([]);
+  const [durableChatError, setDurableChatError] = useState("");
+  const [novaPending, setNovaPending] = useState(false);
+  const [novaSending, setNovaSending] = useState(false);
   const chatHistoryRef = useRef<HTMLDivElement | null>(null);
   const followChatRef = useRef(true);
   const agent = useEveAgent({
@@ -1362,6 +1378,105 @@ function AgentConversation({
     resume: saved.session !== undefined,
     followAgents: true,
   });
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    void (async () => {
+      const token = await accessToken();
+      const headers = {
+        authorization: `Bearer ${token}`,
+        "x-engineering-director-tenant": tenantId,
+        "x-engineering-director-workspace": workspaceId,
+      };
+      const response = await fetch("/api/chat/conversations?limit=30", {
+        headers, cache: "no-store", signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => ({})) as {
+        conversations?: Array<{ id?: unknown }>;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error ?? "Durable chat history is unavailable.");
+      let conversationId = typeof payload.conversations?.[0]?.id === "string"
+        ? payload.conversations[0].id
+        : null;
+      if (!conversationId) {
+        const created = await fetch("/api/chat/conversations", {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          signal: controller.signal,
+          body: JSON.stringify({}),
+        });
+        const createdPayload = await created.json().catch(() => ({})) as {
+          conversation?: { id?: unknown };
+          error?: string;
+        };
+        if (!created.ok || typeof createdPayload.conversation?.id !== "string") {
+          throw new Error(createdPayload.error ?? "A durable chat conversation could not be created.");
+        }
+        conversationId = createdPayload.conversation.id;
+      }
+      if (active) setDurableConversationId(conversationId);
+    })().catch((reason) => {
+      if (active && !controller.signal.aborted) {
+        setDurableChatError(reason instanceof Error ? reason.message : "Durable chat history is unavailable.");
+      }
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [tenantId, workspaceId]);
+
+  useEffect(() => {
+    if (!durableConversationId) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    async function refreshDurableMessages() {
+      try {
+        const token = await accessToken();
+        const response = await fetch(
+          `/api/chat/messages?conversationId=${encodeURIComponent(durableConversationId!)}&limit=200`,
+          {
+            headers: {
+              authorization: `Bearer ${token}`,
+              "x-engineering-director-tenant": tenantId,
+              "x-engineering-director-workspace": workspaceId,
+            },
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+        const payload = await response.json().catch(() => ({})) as {
+          messages?: DurableChatMessage[];
+          error?: string;
+        };
+        if (!response.ok || !Array.isArray(payload.messages)) {
+          throw new Error(payload.error ?? "Durable chat messages could not be loaded.");
+        }
+        if (active) {
+          setDurableMessages(payload.messages);
+          setDurableChatError("");
+          setNovaPending(payload.messages[payload.messages.length - 1]?.role === "user");
+        }
+      } catch (reason) {
+        if (active && !controller.signal.aborted) {
+          setDurableChatError(reason instanceof Error ? reason.message : "Durable chat messages could not be loaded.");
+        }
+      } finally {
+        if (active) timer = setTimeout(() => void refreshDurableMessages(), 4_000);
+      }
+    }
+    void refreshDurableMessages();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      controller.abort();
+    };
+  }, [durableConversationId, tenantId, workspaceId]);
+
   const busy = agent.status === "busy" || agent.status === "resuming" || visionPending;
   const activeModelId = getLatestModelStartedId(agent.events);
   const activeModelLabel = activeModelId ? getAgentModelLabel(activeModelId) : undefined;
@@ -1487,6 +1602,47 @@ function AgentConversation({
     }
   }
 
+
+  async function sendToNova() {
+    const message = draft.trim();
+    if (!message || !durableConversationId || novaSending || novaPending) return;
+    setNovaSending(true);
+    setDurableChatError("");
+    try {
+      const token = await accessToken();
+      const turnId = crypto.randomUUID();
+      const response = await fetch("/api/chat/handoff", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-engineering-director-tenant": tenantId,
+          "x-engineering-director-workspace": workspaceId,
+        },
+        cache: "no-store",
+        body: JSON.stringify({
+          assignmentId: crypto.randomUUID(),
+          correlationId: crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          conversationId: durableConversationId,
+          turnId,
+          idempotencyKey: `nova:${turnId}`,
+          userMessage: message,
+          projectId: null,
+          context: [],
+        }),
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string; status?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be queued.");
+      setDraft("");
+      setNovaPending(true);
+    } catch (reason) {
+      setDurableChatError(reason instanceof Error ? reason.message : "Nova handoff could not be queued.");
+    } finally {
+      setNovaSending(false);
+    }
+  }
+
   const startNewSession = useCallback(async () => {
     try {
       await agent.newSession();
@@ -1532,6 +1688,26 @@ function AgentConversation({
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
+
+      {(durableMessages.length > 0 || durableChatError) && (
+        <section className="nova-handoff-transcript" aria-label="Durable Nova handoff transcript">
+          <div className="orchestration-monitor-heading">
+            <div><p className="eyebrow">CHATGPT HANDOFF</p><h3>Nova conversation</h3></div>
+            <span className="orchestration-refresh">{novaPending ? "Waiting for approved Nova connection" : "Saved to workspace"}</span>
+          </div>
+          {durableChatError && <p className="form-error" role="alert">{durableChatError}</p>}
+          {durableMessages.map((message) => (
+            <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
+              <div className="message-role">{message.role === "user" ? "YOU" : message.role === "assistant" ? "NOVA" : "SYSTEM"}</div>
+              <p className="message-text">{message.content}</p>
+              {message.role === "assistant" && typeof message.provenance.provider === "string" && (
+                <p className="muted model-quota">Source: {message.provenance.provider} · {String(message.provenance.model ?? "model not reported")} · {String(message.provenance.transport ?? "transport not reported")}</p>
+              )}
+            </article>
+          ))}
+          {novaPending && <p className="muted" role="status">Your message is saved. It is waiting for an explicitly approved ChatGPT MCP connection to claim and answer it. No paid fallback will run.</p>}
+        </section>
+      )}
       <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
@@ -1600,6 +1776,7 @@ function AgentConversation({
           <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
+            <button className="quiet-button" type="button" disabled={!draft.trim() || !durableConversationId || novaSending || novaPending} onClick={() => void sendToNova()}>{novaSending ? "Queuing Nova…" : "Ask Nova (ChatGPT)"}</button>
             <button className="primary-button" type="submit" disabled={busy || (!draft.trim() && screenshots.length === 0)}>Send message ↗</button>
           </div>
         </div>
