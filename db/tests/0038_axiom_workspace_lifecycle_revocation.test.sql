@@ -158,6 +158,12 @@ BEGIN
          WHERE delivery_id = '88000000-0000-4000-8000-000000000081') IS NOT NULL
      OR (SELECT lease_expires_at FROM axiom_private.deliveries
          WHERE delivery_id = '88000000-0000-4000-8000-000000000081') IS NOT NULL
+     OR (SELECT claimed_at FROM axiom_private.deliveries
+         WHERE delivery_id = '88000000-0000-4000-8000-000000000081') IS NOT NULL
+     OR (SELECT fencing_generation FROM axiom_private.deliveries
+         WHERE delivery_id = '88000000-0000-4000-8000-000000000081') <> 2
+     OR (SELECT fencing_generation FROM axiom_private.deliveries
+         WHERE delivery_id = '88000000-0000-4000-8000-000000000082') <> 1
      OR (SELECT completed_at FROM axiom_private.deliveries
          WHERE delivery_id = '88000000-0000-4000-8000-000000000081') IS NULL THEN
     RAISE EXCEPTION 'Workspace quarantine did not atomically revoke and fence its Axiom delivery';

@@ -61,6 +61,8 @@ jobs:
         run: pnpm test:capability-discovery
       - name: Test local worker operator key and pairing commands
         run: pnpm test:local-worker-operator
+      - name: Test Axiom runtime key and pairing commands
+        run: pnpm test:axiom-runtime-operator
       - name: Upload dependency license inventory
         uses: actions/upload-artifact@v7
         with:
@@ -78,7 +80,7 @@ jobs:
         run: bash scripts/test-restricted-tenant-migration.sh
       - name: Provision isolated Axiom and Nova PostgreSQL roles
         run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v migration_role=postgres -f db/provision/axiom-mailbox-roles.sql
-      - name: Apply and verify application schema migrations 0001-0040
+      - name: Apply and verify application schema migrations 0001-0044
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
@@ -147,6 +149,13 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0039_axiom_runtime_key_pem_newline.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_control_plane.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0041_axiom_runtime_registration.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0042_axiom_runtime_lifecycle_and_key_rotation.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0043_axiom_workspace_grant_idempotency.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0044_axiom_operator_output_column_qualification.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0042_axiom_runtime_lifecycle_and_key_rotation.test.sql
           node scripts/test-axiom-lifecycle-concurrency.mjs
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql

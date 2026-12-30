@@ -54,7 +54,7 @@ Use a dedicated schema such as `axiom_private`, inaccessible to PUBLIC and ordin
 Required conceptual records:
 
 - Runtime registry: stable runtime UUID, status, created/approved/revoked timestamps, non-secret display label, version/capability metadata, last-seen timestamp.
-- Runtime keys: runtime UUID, key ID/generation, Ed25519 public key, status, created/retired/revoked timestamps. Private keys never enter the database.
+- Runtime keys: runtime UUID, key ID/generation, Ed25519 public key, status, created/retired/revoked timestamps, and a unique per-runtime public-key fingerprint. A runtime can never reuse a prior fingerprint under a new key ID, including after retirement or revocation. Private keys never enter the database.
 - Workspace grants: runtime UUID, tenant UUID, workspace UUID, capability limited initially to `mailbox.send`, `mailbox.receive`, `mailbox.ack`; status, approver subject, expiry and revocation metadata.
 - Messages: immutable sender/recipient runtime or Nova endpoint, tenant/workspace, message UUID, correlation UUID, bounded schema-versioned JSON payload, created/expiry timestamps, idempotency key and payload digest.
 - Deliveries: message UUID, recipient, state, lease owner/token/expiry, attempt count, delivered/acknowledged timestamps, fencing generation.
@@ -291,6 +291,27 @@ The current draft branch now contains the following source implementation, subje
 
 Important poll retry behavior: a poll consumes its request ID and nonce in the same transaction as the claim. Because the database stores only a hash of the lease token, it does not persist the plaintext token for replay. If the poll response is lost after commit, retrying the same signed poll is rejected; after the bounded lease expires, the runtime must issue a fresh poll with new replay identifiers. Reclaim advances the fencing generation, so the lost attempt cannot later acknowledge the delivery. This is an intentional security-over-immediate-retry tradeoff and must be visible in the runtime client behavior.
 
-This slice does not yet implement an Axiom reject operation, message status endpoint, operator pairing/grant/revoke API, key rotation ceremony, or a live Axiom process. Lifecycle triggers and deterministic claim-versus-suspension concurrency tests have been added to the draft branch, but remain unverified until exact-head CI passes. The Nova reply path can create a durable Axiom-directed delivery, but only an operator-paired and granted runtime can complete the round trip. No runtime has been provisioned or paired, no live mailbox database has been migrated, and no real Axiom response has been received.
+## 18. Operator pairing, lifecycle and host-side key ceremony
 
-Do not describe the mailbox as operational until exact-head CI passes, operator control-plane work is complete, and a real synthetic-workspace send -> Nova claim/complete -> Axiom poll/renew/ack test survives process restart and proves replay, revocation, cross-workspace denial and lease fencing.
+The operator-control-plane draft adds the human-controlled registration and lifecycle surface:
+
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes` creates an idempotent pending runtime and one Ed25519 pairing challenge. The response includes the runtime ID inside the challenge object so it can be exported as a self-contained challenge file.
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/pair` verifies proof of possession against the registered public key and consumes the exact challenge in the same signed workspace transaction.
+- `POST /api/workspaces/{workspaceId}/axiom-runtimes/{runtimeId}/grants` separately approves only the mailbox capabilities `message.send` and/or `message.receive` for a bounded expiry. `DELETE .../grants/{grantId}` revokes that exact grant.
+- `POST .../{runtimeId}/pause` fences pending and leased mailbox work and revokes active grants. `POST .../{runtimeId}/resume` reactivates a paused runtime but does not restore grants. `POST .../{runtimeId}/revoke` permanently revokes the runtime, all keys and all grants after explicit confirmation.
+- `GET .../{runtimeId}/keys`, `POST .../{runtimeId}/keys/rotate`, and `POST .../{runtimeId}/keys/{keyId}/retire` expose public key metadata, including `retiredAt`, and an overlap-based Ed25519 rotation ceremony. The old key remains active until the new key has proved possession and the operator explicitly retires the old key. The final active key cannot be retired, and a retired/revoked fingerprint can never be registered again for that runtime.
+- These routes require a verified Neon human identity, reject external OAuth clients, require same-origin for cookie-authenticated mutations, check active workspace owner/admin membership and use the signed human workspace transaction. Database functions independently validate the signed scope and operator role. Axiom's restricted runtime database login cannot execute these operator functions or read the operator tables directly.
+- Migrations 0040-0044 add the narrow operator SQL functions, idempotent registration and grant approval, lifecycle and rotation state, output-column-safe function replacements, and runtime status/key ordering. SQL tests exercise registration, grant replacement, key overlap/retirement, pause/resume/revoke and message cancellation. Operator cancellation and tenant/workspace suspension advance delivery fencing generations and clear lease claim metadata.
+
+The Linux/WSL2 host-side utility is `scripts/axiom-runtime-operator.mjs`:
+
+```sh
+node scripts/axiom-runtime-operator.mjs keygen --path /absolute/path/axiom-runtime.key
+node scripts/axiom-runtime-operator.mjs sign-pairing --key /absolute/path/axiom-runtime.key --challenge-file /absolute/path/pairing-challenge.json
+```
+
+The key-generation command reuses the already-audited owner-only Ed25519 file-storage primitive: Linux/WSL2 only, owner-only directory/file permissions, no symlink following, atomic no-overwrite creation and no private-key output. Axiom has a distinct runtime ID, database identity, key-registration record and domain-separated pairing signature; this does not pair it as a local worker or grant worker permissions. The signing command accepts the exported pairing challenge object, rejects expired/consumed challenges and rejects a fingerprint mismatch before producing a signature. It does not make a network request. The operator must submit the public key to the authenticated registration route, export the returned challenge object, sign it locally, and submit the proof to the authenticated pair route. The host must then receive a separate explicit workspace grant.
+
+This remains a source implementation, not a live installation. No user-machine key has been generated, no Axiom process has been registered or paired, no grant has been issued, and no real Axiom-to-Nova-to-Axiom exchange has occurred. No shared Preview or production database has been migrated.
+
+Do not describe the mailbox as operational until exact-head CI passes and a real synthetic-workspace send -> Nova claim/complete -> Axiom poll/renew/ack test survives process restart and proves replay, revocation, cross-workspace denial and lease fencing. The Axiom process must also produce its own evidence-backed self-assessment through this channel before the self-development goal is considered achieved.

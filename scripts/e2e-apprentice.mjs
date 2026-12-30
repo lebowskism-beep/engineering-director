@@ -301,10 +301,10 @@ try {
   // Advanced tools & activity. Open the disclosure before asserting visibility.
   await desktop.locator(".settings-advanced > details > summary").click();
   await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
-  await desktop.locator(".local-worker-manager").waitFor({ state: "visible" });
+  await desktop.getByRole("region", { name: "Paired local workers" }).waitFor({ state: "visible" });
 
   await check("proof-of-possession local worker pairing wizard", async () => {
-    const panel = desktop.locator(".local-worker-manager");
+    const panel = desktop.getByRole("region", { name: "Paired local workers" });
     await panel.getByText("Pair a machine you control").click();
     const form = panel.locator(".local-worker-pairing-form");
     await form.getByLabel("Machine label").fill("New WSL2 machine");
@@ -320,7 +320,7 @@ try {
   });
 
   await check("local worker status controls and permanent revocation", async () => {
-    const panel = desktop.locator(".local-worker-manager");
+    const panel = desktop.getByRole("region", { name: "Paired local workers" });
     const worker = panel.locator(".local-worker-row").first();
     await worker.getByText("WSL2 test worker").waitFor();
     await worker.getByText(/SHA-256/).waitFor();

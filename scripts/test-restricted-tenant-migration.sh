@@ -60,7 +60,7 @@ SQL
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
         case "$(basename "$migration")" in
-          0014_signed_tenant_rls_boundary.sql|0030_durable_chat_conversations.sql|0031_nova_chat_assignments.sql|0015_provider_quota_ledger.sql|0016_model_knowledge_publications.sql|0017_knowledge_insight_review_boundary.sql|0018_paired_local_worker_registry.sql|0019_local_worker_pairing_challenges.sql|0020_local_worker_job_queue.sql|0021_local_worker_execution_grants.sql|0024_orchestration_activity_events.sql|0025_orchestration_activity_actor_attribution.sql|0026_project_artifacts_registry.sql|0027_project_artifact_upload_finalization.sql|0028_project_artifact_user_upload_lane.sql|0029_external_agent_grants.sql|0032_axiom_runtime_mailbox_storage.sql|0033_axiom_mailbox_send_operation.sql|0034_axiom_runtime_key_lookup.sql|0035_nova_mailbox_delivery_service.sql|0036_axiom_runtime_inbox_operations.sql|0037_axiom_runtime_lease_renewal.sql|0038_axiom_workspace_lifecycle_revocation.sql|0039_axiom_runtime_key_pem_newline.sql|0040_axiom_operator_control_plane.sql)
+          0014_signed_tenant_rls_boundary.sql|0030_durable_chat_conversations.sql|0031_nova_chat_assignments.sql|0015_provider_quota_ledger.sql|0016_model_knowledge_publications.sql|0017_knowledge_insight_review_boundary.sql|0018_paired_local_worker_registry.sql|0019_local_worker_pairing_challenges.sql|0020_local_worker_job_queue.sql|0021_local_worker_execution_grants.sql|0024_orchestration_activity_events.sql|0025_orchestration_activity_actor_attribution.sql|0026_project_artifacts_registry.sql|0027_project_artifact_upload_finalization.sql|0028_project_artifact_user_upload_lane.sql|0029_external_agent_grants.sql|0032_axiom_runtime_mailbox_storage.sql|0033_axiom_mailbox_send_operation.sql|0034_axiom_runtime_key_lookup.sql|0035_nova_mailbox_delivery_service.sql|0036_axiom_runtime_inbox_operations.sql|0037_axiom_runtime_lease_renewal.sql|0038_axiom_workspace_lifecycle_revocation.sql|0039_axiom_runtime_key_pem_newline.sql|0040_axiom_operator_control_plane.sql|0041_axiom_runtime_registration.sql|0042_axiom_runtime_lifecycle_and_key_rotation.sql|0043_axiom_workspace_grant_idempotency.sql|0044_axiom_operator_output_column_qualification.sql)
             continue
             ;;
         esac
@@ -68,6 +68,157 @@ SQL
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     ' _ "$database"
+}
+
+test_axiom_operator_independent_login() {
+  local database="$1"
+  local database_url="${TEST_DATABASE_URL%/*}/$database"
+  local runtime_password context_material payload_b64 context_signature
+
+  runtime_password="$(openssl rand -hex 24)"
+  psql "$database_url" -X -v ON_ERROR_STOP=1 -v runtime_password="$runtime_password" <<'SQL'
+ALTER ROLE ed_runtime_login PASSWORD :'runtime_password';
+BEGIN;
+SET ROLE ed_context_key_owner;
+INSERT INTO app_keys.context_signing_keys(key_id, signing_key, key_status)
+VALUES ('ci-axiom-independent-login', decode(repeat('a7', 32), 'hex'), 'active');
+RESET ROLE;
+SET ROLE ed_table_owner;
+INSERT INTO app.tenants(id, name)
+VALUES ('14000000-0000-4000-8000-000000000049', 'Axiom independent login proof');
+INSERT INTO app.tenant_memberships(tenant_id, user_subject, role, status)
+VALUES ('14000000-0000-4000-8000-000000000049', 'axiom-independent-login-owner', 'owner', 'active');
+INSERT INTO app.workspaces(id, tenant_id, created_by_subject, repository_url)
+VALUES (
+  '24000000-0000-4000-8000-000000000049',
+  '14000000-0000-4000-8000-000000000049',
+  'axiom-independent-login-owner',
+  'https://github.com/example/axiom-independent-login-proof'
+);
+RESET ROLE;
+COMMIT;
+SQL
+
+  context_key_probe="$(PGOPTIONS='-c role=ed_context_verifier' psql "$database_url" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*)::text || '|' ||
+       COALESCE(max(octet_length(signing_key))::text, '0') || '|' ||
+       COALESCE(max(encode(app_private.hmac(convert_to('axiom-probe', 'UTF8'), signing_key, 'sha256'), 'hex')), 'NULL')
+FROM app_keys.context_signing_keys
+WHERE key_id = 'ci-axiom-independent-login';
+SQL
+)"
+  if [[ ! "$context_key_probe" =~ ^1\|32\|[0-9a-f]{64}$ ]]; then
+    echo "Axiom independent-login context signing key probe failed: ${context_key_probe:-empty}" >&2
+    return 1
+  fi
+
+  context_material="$(PGOPTIONS='-c role=ed_context_verifier' psql "$database_url" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+WITH signing AS (
+  SELECT signing_key
+  FROM app_keys.context_signing_keys
+  WHERE key_id = 'ci-axiom-independent-login'
+),
+stamp AS (
+  SELECT extract(epoch FROM clock_timestamp())::bigint AS issued_at
+),
+payload AS (
+  SELECT json_build_object(
+    'v', '1',
+    'kid', 'ci-axiom-independent-login',
+    'aud', 'engineering-director-db',
+    'kind', 'tenant',
+    'sub', 'axiom-independent-login-owner',
+    'tenant', '14000000-0000-4000-8000-000000000049',
+    'workspace', '24000000-0000-4000-8000-000000000049',
+    'purpose', NULL,
+    'iat', issued_at::text,
+    'exp', (issued_at + 180)::text,
+    'nonce', gen_random_uuid()::text
+  )::text AS payload
+  FROM stamp
+)
+SELECT replace(encode(convert_to(payload.payload, 'UTF8'), 'base64'), E'\n', '') || '|' ||
+       encode(app_private.hmac(convert_to(payload.payload, 'UTF8'), signing.signing_key, 'sha256'), 'hex')
+FROM payload CROSS JOIN signing;
+SQL
+)"
+  IFS='|' read -r payload_b64 context_signature <<< "$context_material"
+  if [[ -z "$payload_b64" || -z "$context_signature" ]]; then
+    echo "Failed to create a signed Axiom operator test context" >&2
+    return 1
+  fi
+
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_runtime_login PGPASSWORD="$runtime_password" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -v payload_b64="$payload_b64" -v context_signature="$context_signature" <<'SQL'
+BEGIN;
+SELECT set_config('app.context_payload', convert_from(decode(:'payload_b64', 'base64'), 'UTF8'), true);
+SELECT set_config('app.context_signature', :'context_signature', true);
+DO $assert_independent_axiom_login$
+DECLARE
+  created_count integer;
+  direct_access_denied boolean := false;
+BEGIN
+  IF session_user <> 'ed_runtime_login' OR current_user <> 'ed_runtime_login' THEN
+    RAISE EXCEPTION 'Axiom operator proof did not use an independent ed_runtime_login connection';
+  END IF;
+  IF NOT has_function_privilege(current_user,
+       'axiom_private.operator_create_pairing_challenge_idempotent(uuid,uuid,uuid,text,text,text,text,bytea,text,text,text)', 'EXECUTE')
+     OR has_function_privilege(current_user,
+       'axiom_private.operator_create_pairing_challenge(uuid,uuid,uuid,uuid,text,text,text,text,bytea,text,text,text)', 'EXECUTE')
+     OR has_function_privilege(current_user,
+       'app_private.verified_axiom_operator_subject(uuid,uuid)', 'EXECUTE')
+     OR has_table_privilege(current_user, 'axiom_private.runtime_registry', 'SELECT')
+     OR has_table_privilege(current_user, 'axiom_private.pairing_challenges', 'SELECT')
+     OR has_table_privilege(current_user, 'axiom_private.operator_audit_events', 'SELECT') THEN
+    RAISE EXCEPTION 'Independent app login has an invalid Axiom operator privilege graph';
+  END IF;
+
+  BEGIN
+    PERFORM 1 FROM axiom_private.runtime_registry LIMIT 1;
+    RAISE EXCEPTION 'Independent app login unexpectedly read Axiom runtime registry';
+  EXCEPTION WHEN insufficient_privilege THEN
+    direct_access_denied := true;
+  END;
+  IF NOT direct_access_denied THEN
+    RAISE EXCEPTION 'Axiom runtime table access was not denied';
+  END IF;
+
+  SELECT count(*) INTO created_count
+  FROM axiom_private.operator_create_pairing_challenge_idempotent(
+    '14000000-0000-4000-8000-000000000049',
+    '24000000-0000-4000-8000-000000000049',
+    '34000000-0000-4000-8000-000000000049',
+    'independent-login-key',
+    'Independent Login Proof',
+    E'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAERERERERERERERERERERERERERERERERERERERERERE=\n-----END PUBLIC KEY-----\n',
+    encode(pg_catalog.sha256(convert_to(
+      E'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAERERERERERERERERERERERERERERERERERERERERERE=\n-----END PUBLIC KEY-----\n',
+      'UTF8'
+    )), 'hex'),
+    decode(repeat('12', 32), 'hex'),
+    'ci', 'restricted-migration', 'independent-login'
+  );
+  IF created_count <> 1 THEN
+    RAISE EXCEPTION 'Independent app login could not invoke the narrow operator registration function';
+  END IF;
+END;
+$assert_independent_axiom_login$;
+ROLLBACK;
+SQL
+
+  psql "$database_url" -X -v ON_ERROR_STOP=1 <<'SQL'
+ALTER ROLE ed_runtime_login PASSWORD NULL;
+BEGIN;
+SET ROLE ed_table_owner;
+DELETE FROM app.workspaces WHERE id = '24000000-0000-4000-8000-000000000049';
+DELETE FROM app.tenant_memberships WHERE tenant_id = '14000000-0000-4000-8000-000000000049';
+DELETE FROM app.tenants WHERE id = '14000000-0000-4000-8000-000000000049';
+RESET ROLE;
+SET ROLE ed_context_key_owner;
+DELETE FROM app_keys.context_signing_keys WHERE key_id = 'ci-axiom-independent-login';
+RESET ROLE;
+COMMIT;
+SQL
 }
 
 apply_boundary_and_rls_proof() {
@@ -218,13 +369,28 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0039_axiom_runtime_key_pem_newline.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
-# Migration 0040 consumes the verified human tenant/workspace owner/admin
-# context helper, which is deliberately provisioned only after migration 0014.
-psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
-  -X -v ON_ERROR_STOP=1 -f db/provision/axiom-mailbox-context-grants.sql
 PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_control_plane.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0041_axiom_runtime_registration.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0042_axiom_runtime_lifecycle_and_key_rotation.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0043_axiom_workspace_grant_idempotency.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0044_axiom_operator_output_column_qualification.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0042_axiom_runtime_lifecycle_and_key_rotation.test.sql
+test_axiom_operator_independent_login engineering_director_restricted_fresh
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
