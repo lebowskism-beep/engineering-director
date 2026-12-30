@@ -19,6 +19,9 @@ BEGIN
 END;
 $role_create$;
 
+-- Remove creator memberships before asserting the final machine-role graph.
+REVOKE ed_axiom_mailbox_owner, ed_axiom_runtime, ed_axiom_login FROM CURRENT_USER;
+
 DO $role_preconditions$
 DECLARE
   unexpected_memberships text;
@@ -61,7 +64,7 @@ BEGIN
   JOIN pg_roles member_role ON member_role.oid = m.member
   JOIN pg_roles granted_role ON granted_role.oid = m.roleid
   WHERE member_role.rolname = 'ed_axiom_mailbox_owner'
-     OR granted_role.rolname = 'ed_axiom_mailbox_owner'
+     OR granted_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_login')
      OR member_role.rolname = 'ed_axiom_runtime'
      OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
      OR (member_role.rolname = 'ed_axiom_login' AND granted_role.rolname <> 'ed_axiom_runtime');
