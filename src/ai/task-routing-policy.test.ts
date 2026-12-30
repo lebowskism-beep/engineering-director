@@ -94,6 +94,13 @@ describe("per-step evidence-gated model routing", () => {
     });
   });
 
+  it("routes GIMP image editing and Blender scene production to creative workflows", () => {
+    expect(classifyTaskStep("Use GIMP to edit this texture and preserve its layers.", "gimp-task-0001").taskType).toBe("creative");
+    expect(classifyTaskStep("Create a Blender scene with a low-poly forest.", "blender-task-0001").taskType).toBe("creative");
+    expect(classifyTaskStep("Build a 3D model and render a turntable.", "render-task-0001").taskType).toBe("creative");
+    expect(classifyTaskStep("Write a Blender Python script to automate exports.", "blender-code-0001").taskType).toBe("implement");
+  });
+
   it("requires research tools while keeping creative and learning tasks on direct response paths", () => {
     const research = classifyTaskStep("Research this topic and cite sources.", "research-turn-123");
     const creative = classifyTaskStep("Write a creative short story.", "creative-turn-123");
