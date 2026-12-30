@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   listExternalAgentGrants: vi.fn(),
   appendChatMessage: vi.fn(),
   createNovaChatAssignment: vi.fn(),
+  workspaceRepositoryUrl: "https://github.com/example/apprentice",
 }));
 
 vi.mock("../../../../src/auth/neon-managed-auth.js", () => ({
@@ -64,6 +65,7 @@ function payload(overrides: Record<string, unknown> = {}) {
 describe("authenticated Nova chat handoff creation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.workspaceRepositoryUrl = "https://github.com/example/apprentice";
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.listExternalAgentGrants.mockResolvedValue([{
       grantId: "70000000-0000-4000-8000-000000000007",
@@ -75,7 +77,7 @@ describe("authenticated Nova chat handoff creation", () => {
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
       async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) => {
         const query = vi.fn(async (sql: string) => sql.includes("app.workspaces")
-          ? { rows: [{ repositoryUrl: "https://github.com/example/apprentice" }], rowCount: 1 }
+          ? { rows: [{ repositoryUrl: mocks.workspaceRepositoryUrl }], rowCount: 1 }
           : sql.includes("app.agent_orchestrations")
             ? { rows: [{ id: "80000000-0000-4000-8000-000000000008", projectName: "Apprentice", objective: "Build the trusted project-to-product workflow. api_key=example-secret-value", status: "running" }], rowCount: 1 }
             : { rows: [], rowCount: 0 });
@@ -137,6 +139,42 @@ describe("authenticated Nova chat handoff creation", () => {
     });
   });
 
+
+  it("redacts credential-like values from the user message before persistence and handoff", async () => {
+    const response = await POST(request(payload({
+      userMessage: "Connect with api_key=example-secret-value and Bearer example-token-value",
+    })));
+    expect(response.status).toBe(201);
+    const safeMessage = "Connect with api_key=[REDACTED] and Bearer [REDACTED]";
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ content: safeMessage }),
+    );
+    expect(mocks.createNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        requestPayload: expect.objectContaining({ userMessage: safeMessage }),
+      }),
+    );
+  });
+
+  it("strips URL credentials, query parameters, and fragments from Nova project context", async () => {
+    mocks.workspaceRepositoryUrl = "https://user:secret@github.com/example/apprentice?access_token=private#fragment";
+    const response = await POST(request(payload()));
+    expect(response.status).toBe(201);
+    expect(mocks.createNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        requestPayload: expect.objectContaining({
+          context: expect.arrayContaining([
+            expect.objectContaining({
+              content: "Workspace repository: https://github.com/example/apprentice",
+            }),
+          ]),
+        }),
+      }),
+    );
+  });
 
   it("rejects OAuth clients from creating first-party user handoffs", async () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-chatgpt-client" });
