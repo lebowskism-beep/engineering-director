@@ -53,7 +53,7 @@ describe("Groq free hosted agent model provider", () => {
     expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[0]!);
     expect(fetch).toHaveBeenCalledOnce();
     const streamedBody = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as { reasoning_effort?: string; reasoning_format?: string };
-    expect(streamedBody.reasoning_effort).toBe("medium");
+    expect(streamedBody.reasoning_effort).toBe("high");
     expect(streamedBody.reasoning_format).toBe("hidden");
     expect(String(fetch.mock.calls[0]?.[0])).toBe(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -108,7 +108,7 @@ describe("Groq free hosted agent model provider", () => {
         );
     });
     const reserve = vi.fn(async (_input: Parameters<NonNullable<Parameters<typeof createGroqAgentModelSelection>[4]>>[0]) => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
-    const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
+    const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined), "reasoning");
     const execute = vi.fn(async ({ value }: { value: number }) => ({ value }));
 
     const result = await generateText({
