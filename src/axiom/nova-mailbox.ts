@@ -157,13 +157,18 @@ export async function completeNovaMailboxDelivery(input: {
   deliveryId: string;
   leaseToken: string;
   fencingGeneration: number;
+  correlationId: string;
   responseBytes: Uint8Array;
 }): Promise<string> {
   requireUuid(input.deliveryId, "deliveryId");
+  requireUuid(input.correlationId, "correlationId");
   requireLeaseToken(input.leaseToken);
   requireGeneration(input.fencingGeneration);
   const response: AxiomSelfAssessmentResponse =
     parseAxiomSelfAssessmentResponse(input.responseBytes);
+  if (response.correlationId !== input.correlationId) {
+    throw new Error("Nova response correlation does not match the claimed message.");
+  }
   const responseBytes = Buffer.from(input.responseBytes);
   const payloadSha256 = createHash("sha256").update(responseBytes).digest("hex");
   const result = await withNovaMailboxDatabaseTransaction((client) =>
