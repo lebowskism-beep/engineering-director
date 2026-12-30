@@ -224,6 +224,106 @@ BEGIN
 END;
 $operator_create_pairing_challenge_idempotent$;
 
+CREATE FUNCTION axiom_private.operator_list_workspace_runtime_status(
+  p_tenant_id uuid,
+  p_workspace_id uuid
+)
+RETURNS TABLE (
+  runtime_id uuid,
+  display_label text,
+  runtime_version text,
+  environment text,
+  instance_id text,
+  runtime_status text,
+  last_seen_at timestamptz,
+  key_id text,
+  fingerprint_sha256 text,
+  key_status text,
+  challenge_id uuid,
+  approved_by_subject text,
+  challenge_status text,
+  challenge_expires_at timestamptz,
+  grant_id uuid,
+  capabilities text[],
+  grant_status text,
+  grant_expires_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, axiom_private, pg_temp
+AS $operator_list_workspace_runtime_status$
+DECLARE
+  actor_subject text;
+BEGIN
+  actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF actor_subject IS NULL THEN
+    RAISE EXCEPTION 'Workspace owner/admin approval is required' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT rr.runtime_id,
+         rr.display_label,
+         rr.runtime_version,
+         rr.environment,
+         rr.instance_id,
+         rr.status,
+         rr.last_seen_at,
+         latest_key.key_id,
+         latest_key.fingerprint_sha256,
+         latest_key.status,
+         latest_challenge.challenge_id,
+         latest_challenge.approved_by_subject,
+         CASE WHEN latest_challenge.status = 'pending'
+                    AND latest_challenge.expires_at <= clock_timestamp()
+           THEN 'expired' ELSE latest_challenge.status END,
+         latest_challenge.expires_at,
+         latest_grant.grant_id,
+         latest_grant.capabilities,
+         CASE WHEN latest_grant.status = 'active'
+                    AND latest_grant.expires_at <= clock_timestamp()
+           THEN 'expired' ELSE latest_grant.status END,
+         latest_grant.expires_at
+  FROM axiom_private.runtime_registry AS rr
+  LEFT JOIN LATERAL (
+    SELECT key_row.key_id, key_row.fingerprint_sha256, key_row.status
+    FROM axiom_private.runtime_keys AS key_row
+    WHERE key_row.runtime_id = rr.runtime_id
+    ORDER BY key_row.created_at DESC, key_row.key_id
+    LIMIT 1
+  ) AS latest_key ON true
+  LEFT JOIN LATERAL (
+    SELECT challenge_row.challenge_id, challenge_row.approved_by_subject,
+           challenge_row.status, challenge_row.expires_at, challenge_row.created_at
+    FROM axiom_private.pairing_challenges AS challenge_row
+    WHERE challenge_row.runtime_id = rr.runtime_id
+      AND challenge_row.tenant_id = p_tenant_id
+      AND challenge_row.workspace_id = p_workspace_id
+    ORDER BY challenge_row.created_at DESC, challenge_row.challenge_id
+    LIMIT 1
+  ) AS latest_challenge ON true
+  LEFT JOIN LATERAL (
+    SELECT grant_row.grant_id, grant_row.capabilities, grant_row.status,
+           grant_row.expires_at, grant_row.created_at
+    FROM axiom_private.workspace_grants AS grant_row
+    WHERE grant_row.runtime_id = rr.runtime_id
+      AND grant_row.tenant_id = p_tenant_id
+      AND grant_row.workspace_id = p_workspace_id
+    ORDER BY grant_row.created_at DESC, grant_row.grant_id
+    LIMIT 1
+  ) AS latest_grant ON true
+  WHERE latest_challenge.challenge_id IS NOT NULL
+     OR latest_grant.grant_id IS NOT NULL
+  ORDER BY COALESCE(latest_challenge.created_at, latest_grant.created_at) DESC NULLS LAST,
+           rr.runtime_id;
+END;
+$operator_list_workspace_runtime_status$;
+
+REVOKE ALL ON FUNCTION axiom_private.operator_list_workspace_runtime_status(uuid, uuid)
+  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login,
+       ed_nova_mailbox_runtime, ed_nova_mailbox_login;
+GRANT EXECUTE ON FUNCTION axiom_private.operator_list_workspace_runtime_status(uuid, uuid)
+  TO ed_runtime;
+
 REVOKE ALL ON FUNCTION axiom_private.operator_create_pairing_challenge(
   uuid, uuid, uuid, uuid, text, text, text, text, bytea, text, text, text
 ) FROM ed_runtime;
