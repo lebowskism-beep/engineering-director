@@ -186,7 +186,6 @@ GRANT EXECUTE ON FUNCTION axiom_private.send_to_nova(
 ) TO ed_axiom_runtime;
 
 RESET ROLE;
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0033_axiom_mailbox_send_operation')
