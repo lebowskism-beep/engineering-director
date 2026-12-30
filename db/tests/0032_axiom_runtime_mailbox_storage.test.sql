@@ -84,7 +84,7 @@ BEGIN
   END IF;
 
   FOREACH table_name IN ARRAY ARRAY[
-    'runtime_registry', 'runtime_keys', 'workspace_grants',
+    'runtime_registry', 'pairing_challenges', 'runtime_keys', 'workspace_grants',
     'messages', 'deliveries', 'request_nonces'
   ] LOOP
     IF NOT EXISTS (
