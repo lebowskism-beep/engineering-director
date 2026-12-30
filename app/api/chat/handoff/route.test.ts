@@ -73,8 +73,12 @@ describe("authenticated Nova chat handoff creation", () => {
       revokedAt: null,
     }]);
     mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(
-      async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
-        work({ query: vi.fn() }, { tenantId, workspaceId, userSubject, role: "owner", status: "active" }),
+      async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) => {
+        const query = vi.fn(async (sql: string) => sql.includes("app.workspaces")
+          ? { rows: [{ repositoryUrl: "https://github.com/example/apprentice" }], rowCount: 1 }
+          : { rows: [], rowCount: 0 });
+        return work({ query }, { tenantId, workspaceId, userSubject, role: "owner", status: "active" });
+      },
     );
     mocks.appendChatMessage.mockResolvedValue({ created: true });
     mocks.createNovaChatAssignment.mockResolvedValue({
