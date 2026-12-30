@@ -141,6 +141,7 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0037_axiom_runtime_lease_renewal.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0038_axiom_workspace_lifecycle_revocation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0038_axiom_workspace_lifecycle_revocation.test.sql
+          node scripts/test-axiom-lifecycle-concurrency.mjs
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0003_workspace_snapshots.test.sql
