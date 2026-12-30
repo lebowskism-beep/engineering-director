@@ -49,3 +49,40 @@ Design requirement discovered during integration audit. The current local-worker
 ## Acceptance gate
 
 A single end-to-end test must create an authorized project task, claim it exactly once through the coordinator, execute a fixed local-worker capability, submit a result, and prove from database state that immutable evidence, worker state, task state, and project-run aggregate are mutually consistent. The same test must prove that stale worker fences, expired task leases, revoked workers, duplicate results with changed digests, cancellation races, and transaction failures cannot produce a false task completion.
+
+## Transactional implementation detail
+
+The existing worker result path already demonstrates a useful pattern: it checks the worker and workspace, accepts only the exact live worker-attempt/fencing tuple, inserts immutable result evidence, then conditionally completes the attempt and job in one database transaction. Preserve that behavior for unbound jobs.
+
+For orchestration-backed jobs, extend the same transaction boundary rather than adding a second post-commit callback:
+
+- Lock the orchestration and task before mutating either state. The implementation must reconcile this order with the existing scheduler claim, task renewal, cancellation, and recovery paths to prevent deadlocks.
+- Validate that the job's persisted orchestration/task binding matches the task's current attempt and lease owner/token. A task lease token is independent from the worker fencing token.
+- Validate both expiries against database time, not client timestamps.
+- Insert the immutable result with a canonical digest before terminal transitions. An exact replay returns the prior result ID; a different digest for the same attempt is rejected.
+- Complete the worker attempt and job using conditional updates that include their exact worker identity, attempt ID, fencing token, and leased state.
+- Transition the task using the canonical task-graph transition rules and the current task lease token. Do not directly issue an unconditional status update.
+- Attach the immutable result ID/digest to task evidence and append the worker-attributed activity record in the same transaction.
+- Recompute dependency readiness and aggregate orchestration status before commit. The project run must not become successful merely because one worker job passed.
+- Throw on any unexpected row count so the transaction runner rolls back all state changes.
+
+### Renewal and recovery
+
+The worker heartbeat must be one coordinator call for orchestration-backed jobs. It must verify and renew the worker job, worker attempt, and orchestration task lease as a single atomic operation. If the next expiry is capped by either task or job maximum runtime, return the limiting state without partially extending the other lease.
+
+The expired-lease reconciler must treat the bound job/task pair as one unit. If either lease has expired, the old worker result must be fenced out. Recovery may enqueue a new attempt only after the orchestration retry policy and worker retry policy agree that retry is allowed. A retry must acquire a new task lease and a new worker fencing token; never reuse the previous task lease, attempt ID, grant, or result identity.
+
+### Acceptance additions
+
+- Verify the exact current schema for job-to-task binding and add tenant/workspace-safe foreign keys or equivalent database constraints where absent.
+- Verify that enqueue cannot create two active worker jobs for one task attempt and that scheduler and worker claim paths cannot lease the same task concurrently.
+- Verify lock ordering with concurrent task claim, worker claim, task cancellation, worker revocation, heartbeat, result submission, and expiry recovery tests.
+- Verify transaction rollback after each intermediate write by injecting failures after evidence insertion, attempt completion, job completion, task transition, activity append, and aggregate refresh.
+- Verify activity actor attribution against the actual database trigger and signed worker identity, including that a worker cannot select an arbitrary actor kind or user subject.
+- Verify task acceptance criteria are evaluated from result evidence, not inferred from a process exit code.
+- Verify a worker result acknowledgement lost after commit can be replayed safely without duplicate activity events or task transitions.
+- Run the complete flow on an isolated database with a real local daemon, then read the project-run record and immutable evidence back through the authenticated application API.
+
+## Capability boundary after the bridge
+
+A passing bridge proves only that the current narrow worker capability can report its result coherently into durable orchestration. The inspected worker capability is `node_builtin_tests`; it does not author or modify application source. A separate code-authoring worker requires its own explicit capability contract, filesystem/worktree isolation, allowed command set, resource ceilings, patch review, test evidence, and acceptance gates. Do not advertise general autonomous software engineering until that worker is implemented and exercised end to end.
