@@ -602,6 +602,14 @@ function LocalWorkerManager({ tenantId, workspaceId }: { tenantId: string; works
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [pairLabel, setPairLabel] = useState("");
+  const [publicKeyPem, setPublicKeyPem] = useState("");
+  const [pairingChallenge, setPairingChallenge] = useState<{
+    challengeId: string; tenantId: string; workspaceId: string; actorSubject: string;
+    keyId: string; challenge: string; expiresAt: number;
+  } | null>(null);
+  const [pairingSignature, setPairingSignature] = useState("");
+  const [pairingPending, setPairingPending] = useState(false);
   const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/workers`;
 
   const refresh = useCallback(async () => {
@@ -619,6 +627,62 @@ function LocalWorkerManager({ tenantId, workspaceId }: { tenantId: string; works
   }, [endpoint, tenantId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  async function createPairingChallenge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPairingPending(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest<{ challenge?: NonNullable<typeof pairingChallenge> }>(`${endpoint}/pairing-challenges`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label: pairLabel.trim(), publicKeyPem: publicKeyPem.trim() }),
+      }, tenantId);
+      if (!result.challenge || result.challenge.workspaceId !== workspaceId || !Number.isSafeInteger(result.challenge.expiresAt)) {
+        throw new Error("The pairing challenge response was invalid.");
+      }
+      setPairingChallenge(result.challenge);
+      setPairingSignature("");
+      setMessage("Challenge created. Sign it locally with the private key, then submit the signature below.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The pairing challenge could not be created.");
+    } finally {
+      setPairingPending(false);
+    }
+  }
+
+  async function completePairing() {
+    if (!pairingChallenge || !/^[A-Za-z0-9_-]{86}$/.test(pairingSignature.trim())) {
+      setError("Enter the 86-character Ed25519 pairing signature.");
+      return;
+    }
+    if (pairingChallenge.expiresAt <= Date.now()) {
+      setError("This pairing challenge has expired. Create a new one.");
+      setPairingChallenge(null);
+      return;
+    }
+    setPairingPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ worker: LocalWorkerView }>(`${endpoint}/pairing-challenges/${encodeURIComponent(pairingChallenge.challengeId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ signature: pairingSignature.trim() }),
+      }, tenantId);
+      setPairingChallenge(null);
+      setPairingSignature("");
+      setPairLabel("");
+      setPublicKeyPem("");
+      setMessage("Worker paired. It has only the node_builtin_tests capability and is not started automatically.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The worker could not be paired.");
+    } finally {
+      setPairingPending(false);
+    }
+  }
 
   async function updateWorker(worker: LocalWorkerView, action: "pause" | "resume" | "revoke") {
     if (action === "revoke" && !window.confirm(`Permanently revoke worker “${worker.label}”? This cannot be undone.`)) return;
@@ -650,7 +714,40 @@ function LocalWorkerManager({ tenantId, workspaceId }: { tenantId: string; works
         <div><p className="eyebrow">ZERO-COST LOCAL EXECUTION</p><h3 id="local-worker-manager-title">Paired local workers</h3></div>
         <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
       </div>
-      <p className="muted">Workers run on machines you control. Pairing and key setup use the local operator workflow; this panel only displays and controls workers already paired to this workspace. Pausing blocks new claims and renewals. Revocation is permanent.</p>
+      <p className="muted">Workers run on machines you control. Pairing uses a short-lived proof-of-possession challenge. Private keys stay on the operator machine; this browser receives only the public key and one-time signature.</p>
+      <details className="local-worker-pairing">
+        <summary>Pair a machine you control</summary>
+        <ol className="local-worker-pairing-steps">
+          <li>On the Linux/WSL2 machine, run <code>node scripts/local-worker-operator.mjs keygen --path /absolute/path/axiom-worker.key</code>.</li>
+          <li>Paste the generated <strong>publicKeyPem</strong> below. Never paste or upload the private key.</li>
+          <li>Save the challenge JSON, then run <code>node scripts/local-worker-operator.mjs sign-pairing --key /absolute/path/axiom-worker.key --challenge-file ./worker-pairing-challenge.json</code>.</li>
+          <li>Paste the returned signature to complete pairing. The worker is not started automatically.</li>
+        </ol>
+        <form className="local-worker-pairing-form" onSubmit={(event) => void createPairingChallenge(event)}>
+          <label>Machine label
+            <input value={pairLabel} onChange={(event) => setPairLabel(event.target.value)} required maxLength={80} autoComplete="off" placeholder="e.g. ROG G16 · WSL2" />
+          </label>
+          <label>Ed25519 public key
+            <textarea value={publicKeyPem} onChange={(event) => setPublicKeyPem(event.target.value)} required maxLength={512} rows={4} spellCheck={false} placeholder="-----BEGIN PUBLIC KEY-----" />
+          </label>
+          <button className="primary-button compact" type="submit" disabled={pairingPending || !pairLabel.trim() || !publicKeyPem.trim()}>
+            {pairingPending ? "Creating challenge…" : "Create pairing challenge"}
+          </button>
+        </form>
+        {pairingChallenge && (
+          <div className="local-worker-challenge">
+            <div><strong>One-time challenge</strong><small>Expires {new Date(pairingChallenge.expiresAt).toLocaleTimeString()}</small></div>
+            <textarea aria-label="Pairing challenge JSON" readOnly rows={7} value={JSON.stringify(pairingChallenge, null, 2)} onFocus={(event) => event.currentTarget.select()} />
+            <button className="quiet-button" type="button" onClick={() => void navigator.clipboard.writeText(JSON.stringify(pairingChallenge, null, 2)).then(() => setMessage("Challenge JSON copied."), () => setError("Clipboard access failed. Select and copy the challenge JSON manually."))}>Copy challenge JSON</button>
+            <label>Signature from the local operator command
+              <input value={pairingSignature} onChange={(event) => setPairingSignature(event.target.value)} maxLength={86} autoComplete="off" spellCheck={false} placeholder="86-character Ed25519 signature" />
+            </label>
+            <button className="primary-button compact" type="button" onClick={() => void completePairing()} disabled={pairingPending || pairingSignature.trim().length !== 86}>
+              {pairingPending ? "Verifying proof…" : "Complete pairing"}
+            </button>
+          </div>
+        )}
+      </details>
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p className="form-success" role="status">{message}</p>}
       <div className="local-worker-list" aria-live="polite">
