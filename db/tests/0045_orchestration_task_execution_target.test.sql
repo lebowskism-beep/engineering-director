@@ -6,6 +6,7 @@ DECLARE
   index_definition text;
   trigger_definition text;
   active_job_index_unique boolean;
+  active_job_index_definition text;
 BEGIN
   SELECT pg_catalog.pg_get_expr(attribute_default.adbin, attribute_default.adrelid)
     INTO default_expression
@@ -47,6 +48,13 @@ BEGIN
   WHERE index_row.indrelid = 'app.local_worker_jobs'::regclass
     AND index_class.relname = 'local_worker_jobs_one_active_task_idx';
 
+  SELECT pg_catalog.pg_get_indexdef(index_row.indexrelid)
+    INTO active_job_index_definition
+  FROM pg_catalog.pg_index AS index_row
+  INNER JOIN pg_catalog.pg_class AS index_class ON index_class.oid = index_row.indexrelid
+  WHERE index_row.indrelid = 'app.local_worker_jobs'::regclass
+    AND index_class.relname = 'local_worker_jobs_one_active_task_idx';
+
   IF default_expression IS DISTINCT FROM '''provider''::text'
      OR not_null_value IS DISTINCT FROM true
      OR constraint_expression IS NULL
@@ -56,9 +64,11 @@ BEGIN
      OR index_definition NOT LIKE '%execution_target%'
      OR index_definition NOT LIKE '%local_worker%'
      OR trigger_definition NOT LIKE '%task.execution_target%local_worker%'
-     OR active_job_index_unique IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Axiom execution target schema contract is incomplete: default %, not-null %, check %, index %, trigger %, active job unique %',
-      default_expression, not_null_value, constraint_expression, index_definition, trigger_definition, active_job_index_unique;
+     OR active_job_index_unique IS DISTINCT FROM true
+     OR active_job_index_definition NOT LIKE '%(tenant_id, workspace_id, task_id)%'
+     OR active_job_index_definition LIKE '%snapshot_id%' THEN
+    RAISE EXCEPTION 'Axiom execution target schema contract is incomplete: default %, not-null %, check %, index %, trigger %, active job unique %, active job index %',
+      default_expression, not_null_value, constraint_expression, index_definition, trigger_definition, active_job_index_unique, active_job_index_definition;
   END IF;
 END;
 $assert_execution_target_schema$;
