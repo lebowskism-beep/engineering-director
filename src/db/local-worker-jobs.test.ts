@@ -264,7 +264,7 @@ describe("local worker job lease renewal", () => {
     const { client } = clientWith([
       ...parentContextRows({ workerStatus: "paused" }),
       { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
-      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry, maxRuntimeExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [{ id: taskId }], rowCount: 1 },
       { rows: [{ id: identity.attemptId }], rowCount: 1 },
@@ -295,7 +295,7 @@ describe("local worker job lease renewal", () => {
     const { client } = clientWith([
       ...parentContextRows(),
       { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
-      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: 1_800_000_015_000 }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: 1_800_000_015_000, maxRuntimeExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [], rowCount: 0 },
       { rows: [], rowCount: 0 },
