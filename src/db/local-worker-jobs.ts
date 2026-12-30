@@ -507,7 +507,10 @@ export async function claimLocalWorkerJob(
          fencing_token = fencing_token + 1,
          lease_worker_id = $4::uuid,
          lease_started_at = now(),
-         lease_expires_at = now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond'),
+         lease_expires_at = date_trunc(
+           'milliseconds',
+           now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond')
+         ),
          task_lease_token = $6::uuid,
          task_attempt_number = $7
      WHERE tenant_id = $1::uuid
