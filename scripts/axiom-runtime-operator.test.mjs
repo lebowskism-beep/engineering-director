@@ -86,6 +86,16 @@ await withTempDirectory(async (directory) => {
   assert.notEqual(wrongFingerprint.status, 0);
   assert.match(wrongFingerprint.stderr, /does not match/i);
 
+  const unknownFieldPath = join(directory, "unknown-field.json");
+  await writeFile(unknownFieldPath, JSON.stringify({ ...challenge, shellAccess: true }), { mode: 0o600 });
+  const unknownField = run(["sign-pairing", "--key", keyPath, "--challenge-file", unknownFieldPath]);
+  assert.notEqual(unknownField.status, 0);
+  assert.match(unknownField.stderr, /unsupported fields/i);
+
+  const relativePath = run(["sign-pairing", "--key", keyPath, "--challenge-file", "relative-challenge.json"]);
+  assert.notEqual(relativePath.status, 0);
+  assert.match(relativePath.stderr, /absolute/i);
+
   const expiredPath = join(directory, "expired.json");
   await writeFile(expiredPath, JSON.stringify({ ...challenge, expiresAt: new Date(Date.now() - 1).toISOString() }), { mode: 0o600 });
   const expired = run(["sign-pairing", "--key", keyPath, "--challenge-file", expiredPath]);
