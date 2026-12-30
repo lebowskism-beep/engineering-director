@@ -114,7 +114,7 @@ export async function POST(
   if (!input) return privateJson({ error: "The Axiom workspace grant request does not match the supported schema." }, { status: 400 });
 
   const auth = await authenticate(request);
-  if (auth.response) return auth.response;
+  if ("response" in auth) return auth.response;
 
   try {
     const result = await withAuthenticatedWorkspaceTransaction(
