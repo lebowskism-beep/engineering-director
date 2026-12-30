@@ -127,6 +127,20 @@ function getOAuthVerificationConfig(
   return { issuer, resource: resourceUrl.href.replace(/\/+$/, ""), clientIds };
 }
 
+
+/** True only for OAuth clients explicitly approved by server configuration. */
+export function isApprovedNeonOAuthClientId(
+  clientId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (typeof clientId !== "string" || clientId.length < 1 || clientId.length > 255) return false;
+  try {
+    return getOAuthVerificationConfig(env).clientIds.includes(clientId);
+  } catch {
+    return false;
+  }
+}
+
 function getAuthIssuer(env: NodeJS.ProcessEnv = process.env): string {
   const configuredUrl = env.NEON_AUTH_BASE_URL;
   if (!configuredUrl) {
