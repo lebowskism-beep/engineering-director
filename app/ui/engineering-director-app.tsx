@@ -1373,6 +1373,7 @@ function AgentConversation({
   const [novaPending, setNovaPending] = useState(false);
   const [novaExpired, setNovaExpired] = useState(false);
   const [novaSending, setNovaSending] = useState(false);
+  const [novaCancelling, setNovaCancelling] = useState(false);
   const pendingHandoffRef = useRef<{
     assignmentId: string;
     correlationId: string;
@@ -1685,6 +1686,42 @@ function AgentConversation({
     }
   }
 
+  async function cancelNovaHandoff() {
+    const lastMessage = durableMessages[durableMessages.length - 1];
+    const assignmentId = typeof lastMessage?.provenance.assignmentId === "string"
+      ? lastMessage.provenance.assignmentId
+      : "";
+    if (!assignmentId || !durableConversationId || !novaPending || novaCancelling) return;
+    setNovaCancelling(true);
+    setDurableChatError("");
+    try {
+      const token = await accessToken();
+      const response = await fetch(`/api/chat/handoff?assignmentId=${encodeURIComponent(assignmentId)}`, {
+        method: "DELETE",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "x-engineering-director-tenant": tenantId,
+          "x-engineering-director-workspace": workspaceId,
+        },
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string; status?: string };
+      if (response.status === 410) {
+        setNovaPending(false);
+        setNovaExpired(true);
+        return;
+      }
+      if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be cancelled.");
+      pendingHandoffRef.current = null;
+      setNovaPending(false);
+      setNovaExpired(false);
+    } catch (reason) {
+      setDurableChatError(reason instanceof Error ? reason.message : "Nova handoff could not be cancelled.");
+    } finally {
+      setNovaCancelling(false);
+    }
+  }
+
   const startNewSession = useCallback(async () => {
     try {
       await agent.newSession();
@@ -1766,7 +1803,7 @@ function AgentConversation({
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Conversation history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
+          <label className="chat-model-select"><span>Conversation history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
           <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
           <p className="muted model-quota" role="note">When pool routing is enabled, the server selects by task tier, verified free quota, tool support, and data policy. Every free-provider call requires a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
           {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
@@ -1791,7 +1828,14 @@ function AgentConversation({
               )}
             </article>
           ))}
-          {novaPending && <p className="muted" role="status">Your message is saved. It is waiting for an explicitly approved ChatGPT MCP connection to claim and answer it. No paid fallback will run.</p>}
+          {novaPending && (
+            <div className="nova-pending-actions">
+              <p className="muted" role="status">Your message is saved. It is waiting for an explicitly approved ChatGPT MCP connection to claim and answer it. No paid fallback will run.</p>
+              <button className="quiet-button" type="button" disabled={novaCancelling} onClick={() => void cancelNovaHandoff()}>
+                {novaCancelling ? "Cancelling…" : "Cancel Nova request"}
+              </button>
+            </div>
+          )}
           {novaExpired && <p className="muted" role="status">That handoff expired before it was claimed. Send the message again to create a fresh assignment.</p>}
         </section>
       )}
