@@ -1,5 +1,7 @@
 BEGIN;
 
+GRANT CREATE ON SCHEMA app TO ed_table_owner;
+GRANT USAGE ON SCHEMA app_private TO ed_table_owner;
 SET ROLE ed_table_owner;
 ALTER TABLE app.project_artifacts
   ADD COLUMN storage_status text NOT NULL DEFAULT 'uploading'
