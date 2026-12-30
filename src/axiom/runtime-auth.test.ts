@@ -61,6 +61,15 @@ describe("Axiom runtime request authentication", () => {
     }, { publicKey: pair.publicKey, now })).toBe(false);
   });
 
+  it("signs and verifies the dedicated lease-renewal route", () => {
+    const input = request({ path: "/api/axiom/v1/renew" });
+    const signed = signAxiomRuntimeRequest(input, pair.privateKey);
+    expect(verifyAxiomRuntimeRequest({
+      ...signed,
+      body: input.body,
+    }, { publicKey: pair.publicKey, now })).toBe(true);
+  });
+
   it("rejects a request signed by another Ed25519 key", () => {
     const input = request();
     const signed = signAxiomRuntimeRequest(input, pair.privateKey);
