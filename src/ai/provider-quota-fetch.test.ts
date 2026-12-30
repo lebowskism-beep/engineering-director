@@ -252,7 +252,7 @@ describe("provider quota-aware fetch", () => {
         toolCalling: true, vision: true, parallelToolCalling: true,
         maxImagesPerRequest: 2, sourceUrl: "https://example.invalid/model", verifiedAt: "2026-12-30",
       },
-      reserve, fetchImpl,
+      reserve, mark: vi.fn(async () => undefined), fetchImpl,
     });
     await expect(guarded("https://example.invalid/chat/completions", {
       method: "POST",
