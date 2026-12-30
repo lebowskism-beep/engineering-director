@@ -24,7 +24,8 @@
     "check:preview-auth-config": "node scripts/check-preview-auth-config.mjs",
     "test:preview-auth-credentials": "node scripts/test-preview-auth-credentials.mjs",
     "test:capability-discovery": "node --test scripts/capability-discovery.test.mjs",
-    "test:local-worker-operator": "node scripts/local-worker-operator.test.mjs"
+    "test:local-worker-operator": "node scripts/local-worker-operator.test.mjs",
+    "test:axiom-runtime-operator": "node scripts/axiom-runtime-operator.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.111",
