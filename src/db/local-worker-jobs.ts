@@ -935,7 +935,8 @@ export async function enqueueLocalWorkerJob(
      FOR UPDATE`,
     [input.tenantId, input.workspaceId],
   );
-  if (workspaceResult.rows[0]?.status !== "active") {
+  const workspaceState = workspaceResult.rows[0] as { status?: unknown } | undefined;
+  if (workspaceState?.status !== "active") {
     throw new Error("The local worker workspace is unavailable or inactive.");
   }
 
