@@ -55,13 +55,13 @@ A build, generated source tree, completed task list, mocked test, or agent asser
 ### Pull requests and exact revisions
 - PR #44, visual workspace overhaul: open, draft, unmerged; head `a00981ea0713850aa7c61db6cb48cfc2fa6c6663`.
 - PR #45, durable workspace conversations: open, draft, unmerged; head `21fb1acb005ddd28f0fb141e662bfb741a5ac4ba`.
-- PR #46, authenticated Nova chat handoff and durable conversation history: open, draft, unmerged; tested application head `d53fac614a1ec55d0f328315eb431114f758d64e`.
+- PR #46, authenticated Nova chat handoff and durable conversation history: open, draft, unmerged; tested application head `fae27b2d5aaf32f947e957efa846fa35d8ebfda8`.
 - PR #44, #45, and #46 remain unmerged. No production deployment or migration was performed.
 
 ### PR #46 exact-head evidence
-- **CI passed** on `d53fac614a1ec55d0f328315eb431114f758d64e`: [run #4973](https://github.com/lebowskism-beep/engineering-director/actions/runs/52738454576).
-- **Desktop/mobile E2E passed** on the same exact head: [run #1630](https://github.com/lebowskism-beep/engineering-director/actions/runs/52738454642).
-- E2E evidence artifact: `apprentice-ui-e2e-evidence`, 829,790 bytes, SHA-256 `c49cec0b1844ca74ce01b50aa2cad7431d41e0f7b81eea4754a99e072c758336`; expires 2027-01-13.
+- **CI passed** on `fae27b2d5aaf32f947e957efa846fa35d8ebfda8`: [run #4985](https://github.com/lebowskism-beep/engineering-director/actions/runs/52739568237).
+- **Desktop/mobile E2E passed** on the same exact head: [run #1636](https://github.com/lebowskism-beep/engineering-director/actions/runs/52739568292).
+- E2E evidence artifact: `apprentice-ui-e2e-evidence`, 829,753 bytes, SHA-256 `9cc7bdb6766d65b5c756aca483dd5e3886dd904cf81746d55d7225836b5577cd`; expires 2027-01-13.
 - CI passed dependency/license checks, migrations 0001–0031, restricted-role migration verification, forced RLS/tenant isolation, concurrent quota reservation, migration dry-run safety, typecheck, unit tests, S3-compatible storage integration, local mock-Qwen/OpenCode protocol smoke test, Eve and Next.js builds, portable Docker image build, OAuth page verification, self-hosted health/security smoke test, durable Postgres Workflow evaluation, and process-restart recovery.
 - E2E passed production build/startup and the checked desktop/mobile browser journeys, including durable Nova handoff pending state, creating a second conversation, switching conversation history, and restoring the prior transcript. These tests establish the tested browser journeys only; they are not physical-device acceptance or proof of a real ChatGPT session.
 
@@ -72,14 +72,15 @@ A build, generated source tree, completed task list, mocked test, or agent asser
 - Non-completed outcomes such as blocked/failed/awaiting-input are persisted as readable transcript status messages with the outcome recorded in provenance.
 - If multiple distinct OAuth clients have active `nova.chat` grants in the same workspace, handoff creation rejects the ambiguous selection before writing the user message or assignment.
 - The UI loads the latest active durable conversation, exposes a conversation-history selector, and restores the selected conversation's messages from the server. Browser E2E verifies switching back to a previous Nova transcript.
-- Assignment tests cover bounded free-only creation, identical idempotent retry, identity/scope mismatch rejection, exact user/client listing, one-time claims, and result submission only under a current lease. MCP tests cover authenticated discovery, exact capability checks, workspace scoping, bounded requests, durable result append, and non-completed outcomes.
+- Assignment tests cover bounded free-only creation, identical idempotent retry, identity/scope mismatch rejection, exact user/client listing, one-time claims, reclaiming an expired lease with a rotated token, rejection of a stale token after reclaim, rejection when the lease expires before completion write, and result submission only under a current lease.
+- MCP tests cover authenticated discovery, exact capability checks, workspace scoping, bounded requests, durable result append, and non-completed outcomes.
 - CI applies migration 0031 only to disposable test databases. No production migration was applied.
 - The tests use mocks for ChatGPT client behavior. **A real approved ChatGPT MCP OAuth round trip has not been performed.** Do not describe Nova as connected until that round trip succeeds with the explicitly authorized free client.
 - No paid inference, external spend, credential change, merge, or deployment occurred.
 
 ### Known blocking gaps
 1. Perform a real, explicitly authorized ChatGPT MCP OAuth round trip and verify claim, reply, transcript refresh, and provenance. Keep the free-only/no-paid-fallback rule.
-2. Complete the remaining assignment lifecycle matrix: expiry and reclaim, stale-lease token rejection, replay behavior, cancellation, grant revocation during a pending turn, and cross-workspace denial. Existing tests cover several related invariants but not the complete live lifecycle.
+2. Complete the remaining assignment lifecycle matrix: cancellation, grant revocation during a pending turn, cross-workspace denial, and full replay/retry behavior. Existing tests now cover expiry/reclaim, stale-token rejection, and completion lease checks.
 3. Complete real multi-device durable transcript validation and conversation management, including rename/archive controls and meaningful conversation titles. Current UI supports selecting among active conversations and restores their saved Nova messages.
 4. Complete the autonomous engineering lifecycle: approved brief intake, planning, bounded parallel execution, local worker pairing, recovery, repair/regression, independent review, and delivery.
 5. Complete worker key lifecycle/pairing CLI, real Linux host/daemon/image validation, concurrency/rate limits, and queue-to-result E2E.
