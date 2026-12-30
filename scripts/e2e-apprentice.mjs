@@ -350,7 +350,7 @@ try {
   await auth.goto(baseURL, { waitUntil: "networkidle" });
   await auth.locator(".auth-card").waitFor({ state: "visible" });
   await check("sign-up and sign-in states are responsive and branded", async () => {
-    await auth.getByText("APPRENTICE", { exact: true }).waitFor();
+    await auth.getByText("AXIOM", { exact: true }).waitFor();
     await auth.getByRole("button", { name: "Create account" }).click();
     await auth.getByLabel("Name").waitFor({ state: "visible" });
     await auth.getByLabel("Email").waitFor({ state: "visible" });
