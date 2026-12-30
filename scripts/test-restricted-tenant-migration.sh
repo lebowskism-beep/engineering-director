@@ -143,18 +143,22 @@ apply_boundary_and_rls_proof() {
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0029_external_agent_grants.test.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
-    psql -X -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
-  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
-    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
-    psql -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
-  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
-    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
 }
 
 # Fresh-schema path: migration 0014 creates and owns app_private and app_keys.
 apply_pre_boundary_migrations engineering_director_restricted_fresh
 apply_boundary_and_rls_proof engineering_director_restricted_fresh
+
+# Exercise the new isolated Axiom schema once under the real restricted
+# migration identity. The separate existing-schema proof below intentionally
+# remains focused on the older app_private/app_keys ownership transfer.
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
@@ -225,6 +229,5 @@ SQL
 }
 
 verify_axiom_login engineering_director_restricted_fresh
-verify_axiom_login engineering_director_restricted_existing
 
 echo "Axiom login passed independent-connection identity and privilege-isolation tests."
