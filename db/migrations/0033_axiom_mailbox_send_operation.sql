@@ -54,6 +54,9 @@ BEGIN
   IF convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload THEN
     RAISE EXCEPTION 'payload bytes and parsed payload disagree' USING ERRCODE = '22023';
   END IF;
+  IF encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256 THEN
+    RAISE EXCEPTION 'payload byte digest does not match' USING ERRCODE = '22023';
+  END IF;
   IF p_payload->>'grantId' IS DISTINCT FROM p_grant_id::text
      OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
      OR p_payload->>'messageType' IS DISTINCT FROM 'self_assessment_request'
