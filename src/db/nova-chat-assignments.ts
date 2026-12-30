@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseTransactionClient } from "./transaction.js";
 import { NovaChatAssignmentSchema, validateNovaChatResult } from "../orchestration/nova-chat-contract.js";
 
@@ -108,7 +108,9 @@ export async function createNovaChatAssignment(
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
   const payload = digest(assignmentContract);
-  const id = randomUUID();
+  // The durable row ID must match the assignment ID inside the immutable contract.
+  // Otherwise the MCP claim handle and the result's assignment identity diverge.
+  const id = assignmentContract.assignmentId;
   const inserted = await client.query(
     `INSERT INTO app.nova_chat_assignments (
        id, tenant_id, workspace_id, conversation_id, created_by_subject,
