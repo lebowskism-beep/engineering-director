@@ -146,7 +146,7 @@ export function createProviderPoolModelSelection(
     supportsToolCalling: item.supportsToolCalling === true,
     supportsStructuredOutput: true,
     supportsStreaming: true,
-    contextWindowTokens: item.provider === "groq" ? 6_000 :
+    contextWindowTokens: item.provider === "groq" ? 131_072 :
       item.provider === "cloudflare" ? 262_144 :
       item.provider === "gemini" ? 16_000 : 32_000,
     // No successful or failed model-run history is recorded yet. Unknown health is not healthy.\n    recentFailureRate: undefined,
