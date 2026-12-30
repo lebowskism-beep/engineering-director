@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 function errorResponse(error: unknown): Response {
   const status = error instanceof RequestBodyTooLargeError ? 413
-    : error instanceof NovaChatAssignmentStoreError ? 400
+    : error instanceof NovaChatAssignmentStoreError || (error instanceof Error && /expired|dispatch clock|invalid input/i.test(error.message)) ? 400
     : error instanceof WorkspaceAccessError ? 403
     : typeof error === "object" && error !== null && "status" in error &&
       typeof error.status === "number" && error.status >= 400 && error.status <= 599
