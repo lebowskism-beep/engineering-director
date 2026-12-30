@@ -38,7 +38,7 @@ export interface TaskStepSpec {
   idempotencyKey: string;
 }
 
-export interface CodingBenchmarkEvidence {
+export interface TaskBenchmarkEvidence {
   modelId: string;
   family: string;
   benchmarkVersion: string;
@@ -72,7 +72,7 @@ export interface TaskRoutingCandidate {
   cooldownUntil?: string;
   recentFailureRate?: number;
   quota?: ModelQuotaForecast;
-  benchmark?: CodingBenchmarkEvidence;
+  benchmark?: TaskBenchmarkEvidence;
   latencyScore: number;
 }
 
@@ -104,22 +104,22 @@ export interface TaskRoutingDecision {
   };
 }
 
-export const CODING_BENCHMARK_BAR = 80;
+export const TASK_BENCHMARK_BAR = 80;
 export const MAX_PROVIDER_FALLBACKS_PER_TASK = 2;
-export const CODING_BENCHMARK_VERSION = "engineering-director-coding-v1";
+export const TASK_BENCHMARK_VERSION = "axiom-general-task-v1";
 
-/** No model is admitted until real run evidence is recorded. Marketing claims and unit tests are not benchmark evidence. */
-export const VERIFIED_CODING_BENCHMARKS: readonly CodingBenchmarkEvidence[] = [];
+/** No model is admitted until real run evidence is recorded for the requested task type. Marketing claims and unit tests are not benchmark evidence. */
+export const VERIFIED_TASK_BENCHMARKS: readonly TaskBenchmarkEvidence[] = [];
 
-export interface GoldenCodingBenchmarkCase {
+export interface GoldenTaskBenchmarkCase {
   id: string;
   taskType: EngineeringTaskType;
   syntheticPrompt: string;
   requiredChecks: readonly ("functional-correctness" | "planted-defect-fix" | "tool-call-reliability" | "structured-output")[];
 }
 
-/** Small synthetic admission suite. These fixtures define the bar; they are not model results. */
-export const GOLDEN_CODING_BENCHMARK_CASES: readonly GoldenCodingBenchmarkCase[] = [
+/** Synthetic task-admission fixtures define required coverage; they are not model results. */
+export const GOLDEN_TASK_BENCHMARK_CASES: readonly GoldenTaskBenchmarkCase[] = [
   { id: "plan-architecture-01", taskType: "plan-architect", syntheticPrompt: "Design a small event queue with explicit retry and idempotency boundaries.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "implement-parser-01", taskType: "implement", syntheticPrompt: "Implement a bounded parser for a synthetic line protocol and satisfy edge-case tests.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
   { id: "debug-planted-defect-01", taskType: "debug", syntheticPrompt: "Find and fix a planted off-by-one defect in a synthetic pagination function.", requiredChecks: ["planted-defect-fix", "functional-correctness"] },
@@ -319,18 +319,18 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
   if (step.requirements.streaming && !candidate.supportsStreaming) reasons.push("streaming-unsupported");
   if (!step.requirements.contextEstimateVerified) reasons.push("context-estimate-unverified");
   if (candidate.contextWindowTokens < step.requirements.contextTokens + step.requirements.expectedOutputTokens) reasons.push("context-window-insufficient");
-  if (!benchmark || benchmark.benchmarkVersion !== CODING_BENCHMARK_VERSION || !benchmark.evidenceId) {
-    reasons.push("coding-benchmark-evidence-missing");
+  if (!benchmark || benchmark.benchmarkVersion !== TASK_BENCHMARK_VERSION || !benchmark.evidenceId) {
+    reasons.push("task-benchmark-evidence-missing");
   } else {
     if (benchmark.modelId !== candidate.modelId || benchmark.family !== candidate.family) {
-      reasons.push("coding-benchmark-model-or-family-mismatch");
+      reasons.push("task-benchmark-model-or-family-mismatch");
     }
     const score = benchmark.taskScores[step.taskType];
-    if (score === undefined || !Number.isFinite(score) || score < CODING_BENCHMARK_BAR || score > 100 ||
-        !benchmark.plantedDefectFixPassed ||
+    if (score === undefined || !Number.isFinite(score) || score < TASK_BENCHMARK_BAR || score > 100 ||
+        (step.taskType === "debug" && !benchmark.plantedDefectFixPassed) ||
         (step.requirements.toolCalling && !benchmark.toolCallingPassed) ||
         (step.requirements.structuredOutput && !benchmark.structuredOutputPassed)) {
-      reasons.push("coding-benchmark-bar-not-met");
+      reasons.push("task-benchmark-bar-not-met");
     }
   }
   if (!candidate.quota) reasons.push("quota-forecast-unavailable");
@@ -407,7 +407,7 @@ export function selectTaskModel(input: {
     ledger: {
       taskType: input.step.taskType, difficulty: input.step.difficulty, blastRadius: input.step.blastRadius,
       dataClass: input.step.dataClass, checkpointId: input.step.checkpointId,
-      idempotencyKey: input.step.idempotencyKey, benchmarkBar: CODING_BENCHMARK_BAR,
+      idempotencyKey: input.step.idempotencyKey, benchmarkBar: TASK_BENCHMARK_BAR,
       tieBreak: "score-descending-then-provider-then-model-id",
     },
   };
