@@ -209,6 +209,9 @@ try {
   await desktop.getByRole("button", { name: "Settings", exact: true }).click();
   const desktopProject = desktop.locator(".settings-project-row").first();
   await desktopProject.getByRole("button", { name: "Use project" }).click();
+  // Connected-agent controls are intentionally disclosure-gated under
+  // Advanced tools & activity. Open the disclosure before asserting visibility.
+  await desktop.locator(".settings-advanced > details > summary").click();
   await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
 
   await check("workspace-scoped external-agent grant and revocation", async () => {
