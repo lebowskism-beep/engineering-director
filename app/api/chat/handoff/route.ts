@@ -1,6 +1,7 @@
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../src/db/workspace-transaction.js";
 import { listExternalAgentGrants } from "../../../../src/db/external-agent-grants.js";
+import { appendChatMessage } from "../../../../src/db/chat-conversations.js";
 import { createNovaChatAssignment, NovaChatAssignmentStoreError } from "../../../../src/db/nova-chat-assignments.js";
 import { validateNovaChatAssignment } from "../../../../src/orchestration/nova-chat-contract.js";
 import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../src/security/read-bounded-request-text.js";
@@ -107,6 +108,17 @@ export async function POST(request: Request): Promise<Response> {
           item.expiresAt > Date.now()
         );
         if (!grant) return null;
+        await appendChatMessage(client, {
+          tenantId: access.tenantId,
+          workspaceId: access.workspaceId,
+          conversationId: value.conversationId as string,
+          userSubject: identity.userSubject,
+          turnId: value.turnId as string,
+          role: "user",
+          content: value.userMessage as string,
+          idempotencyKey: `nova-user:${value.idempotencyKey as string}`,
+          provenance: { source: "nova-chat-handoff", transport: "interactive-handoff" },
+        });
         return createNovaChatAssignment(client, {
           tenantId: access.tenantId,
           workspaceId: access.workspaceId,
