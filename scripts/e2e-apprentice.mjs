@@ -248,7 +248,7 @@ try {
     await desktop.getByRole("button", { name: /New chat/ }).click();
     await desktop.waitForFunction(() => {
       const composer = document.querySelector(".composer textarea");
-      const selector = document.querySelector<HTMLSelectElement>('select[aria-label="Conversation history"]');
+      const selector = document.querySelector('select[aria-label="Conversation history"]');
       return composer instanceof HTMLTextAreaElement && document.activeElement === composer &&
         selector instanceof HTMLSelectElement && selector.options.length === 2;
     }, null, { timeout: 5_000 });
