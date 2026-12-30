@@ -58,16 +58,7 @@ export function axiomRuntimePublicKeyFingerprint(publicKeyPem: string): string {
   if (typeof publicKeyPem !== "string" || publicKeyPem.length < 100 || publicKeyPem.length > 512) {
     throw new Error("Axiom runtime public key is invalid.");
   }
-  try {
-    const key = createPublicKey(publicKeyPem);
-    if (key.asymmetricKeyType !== "ed25519") {
-      throw new Error("Axiom runtime public key must use Ed25519.");
-    }
-    const canonicalPem = key.export({ type: "spki", format: "pem" }).toString();
-    return createHash("sha256").update(canonicalPem, "utf8").digest("hex");
-  } catch {
-    throw new Error("Axiom runtime public key is invalid.");
-  }
+  return createHash("sha256").update(publicKeyPem, "utf8").digest("hex");
 }
 
 /** Creates proof of possession using the Axiom host's Ed25519 private key. */

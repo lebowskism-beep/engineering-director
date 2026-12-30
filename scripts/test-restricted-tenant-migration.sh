@@ -20,6 +20,22 @@ CREATE ROLE ed_legacy_schema_owner
   NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 CREATE DATABASE engineering_director_restricted_fresh OWNER ed_migration_ci;
 CREATE DATABASE engineering_director_restricted_existing OWNER ed_migration_ci;
+
+-- PostgreSQL records role-creation ADMIN OPTION membership as granted by the
+-- cluster administrator. A restricted CREATEROLE migrator cannot revoke that
+-- edge with GRANTED BY postgres. Pre-provision the isolated machine roles as
+-- the disposable CI administrator, then let the migration establish and
+-- verify only the runtime LOGIN -> NOLOGIN role memberships.
+CREATE ROLE ed_axiom_mailbox_owner
+  NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE ed_axiom_runtime
+  NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE ed_axiom_login
+  LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE ed_nova_mailbox_runtime
+  NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE ed_nova_mailbox_login
+  LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 SQL
 
 apply_pre_boundary_migrations() {
