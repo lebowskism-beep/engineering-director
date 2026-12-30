@@ -543,3 +543,18 @@ Use `docs/HOLODECK-MUSEUM-COLLECTION-ARCHITECTURE.md` as the collection model an
 ## Natural-language Universal Museum wayfinding
 
 Follow `docs/HOLODECK-MUSEUM-NATURAL-LANGUAGE-WAYFINDING.md`. Visitors must be able to request a named exhibit or place in ordinary language and be routed to its stable spatial destination. Resolve aliases, spelling variants and follow-up context. Use the same resolver for typed and voice transcripts. Check that the exhibit is published, the destination anchor exists and an accessible route is available before claiming arrival. Ask for clarification only when necessary. Never claim a planned exhibit was visited: disclose planned/preview status and offer the nearest real open destination. The current aerobatics, Fabergé and Egyptology records are planned waypoints, not finished exhibits.
+
+## Platform-wide cinematic interactivity and realism
+
+Follow [Axiom Cinematic Interactivity and Realism Standard](../docs/AXIOM-CINEMATIC-INTERACTIVITY-AND-REALISM.md) across every product surface, not only the Museum. Cinematic presentation must be backed by real behavior, accurate data/models, functional controls, accessible alternatives and evidence. Never use spectacle to disguise a placeholder, simulated state, unverified physics or missing capability. Label measured, sourced, reconstructed, generated, illustrative and validated content accurately. Apply progressive complexity, reduced-motion support, resource-aware quality tiers and the $0-only constraint.
+
+## Universal Museum visitor experience
+
+Follow [Universal Museum Visitor Experience](../docs/HOLODECK-MUSEUM-VISITOR-EXPERIENCE.md) as the visitor-facing product contract. The Museum must support four equally important modes: browser-based search/directory/map with direct teleport to verified published destinations; independent free exploration; multiple curated narrated tours with full visitor controls and transcript alternatives; and an interactive conversational guide grounded in approved museum content.
+
+- The guide is a core museum capability. It must understand current exhibit/location/tour context, teach at progressive depths, discuss exhibits and the institution, answer follow-ups with inspectable sources, distinguish fact from interpretation/model output, and offer related destinations without taking control away from the visitor.
+- Directory, map, tour stops, exhibit records and guide context must share canonical stable IDs and publication states.
+- A destination is not teleportable as an actual visit until its real rendered exhibit, spatial anchor and accessible arrival path are verified. Approximate camera repositioning is not a visit.
+- Tours require real published stops, reviewed narration/transcripts, source references and accessible alternatives. Offer multiple subjects, lengths and depths. Visitors can pause, resume, skip, leave, browse independently and ask the guide at any point.
+- Essential browser navigation and text-first access must remain available on ordinary devices, without VR, account, sound, voice, high-end GPU or continuous 3D movement.
+- Do not claim these capabilities are implemented based on specifications or mock interfaces. Require first-run end-to-end browser evidence, grounding/source tests, destination checks and accessibility verification.
