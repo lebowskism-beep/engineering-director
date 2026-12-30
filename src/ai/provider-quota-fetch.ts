@@ -31,6 +31,8 @@ export interface ProviderQuotaFetchOptions {
   taskStepId: string;
   expectedModelId: string;
   maxOutputTokens: number;
+  reasoningEffort?: "low" | "medium" | "high";
+  reasoningFormat?: "parsed" | "hidden";
   fetchImpl?: typeof globalThis.fetch;
   reserve?: (input: {
     policy: ProviderQuotaPolicy;
@@ -92,6 +94,8 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
     if (payload.model !== options.expectedModelId) {
       throw new Error("Provider request model does not match its reviewed catalog entry; inference is blocked.");
     }
+    if (options.reasoningEffort && payload.reasoning_effort === undefined) payload.reasoning_effort = options.reasoningEffort;
+    if (options.reasoningFormat && payload.reasoning_format === undefined) payload.reasoning_format = options.reasoningFormat;
     const requestedOutput = payload.max_completion_tokens ?? payload.max_tokens;
     const outputTokens = typeof requestedOutput === "number" && Number.isFinite(requestedOutput)
       ? Math.min(Math.max(1, Math.floor(requestedOutput)), options.maxOutputTokens)
