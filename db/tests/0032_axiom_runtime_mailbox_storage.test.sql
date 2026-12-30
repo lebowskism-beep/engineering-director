@@ -99,11 +99,20 @@ BEGIN
       RAISE EXCEPTION 'Axiom table % is missing, incorrectly owned, or lacks FORCE RLS', table_name;
     END IF;
 
-    IF has_table_privilege('ed_axiom_login', format('axiom_private.%I', table_name), 'SELECT')
-       OR has_table_privilege('ed_axiom_login', format('axiom_private.%I', table_name), 'INSERT')
-       OR has_table_privilege('ed_axiom_login', format('axiom_private.%I', table_name), 'UPDATE')
-       OR has_table_privilege('ed_axiom_login', format('axiom_private.%I', table_name), 'DELETE')
-       OR has_table_privilege('ed_axiom_runtime', format('axiom_private.%I', table_name), 'SELECT') THEN
+    IF EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'axiom_private'
+        AND c.relname = table_name
+        AND (
+          has_table_privilege('ed_axiom_login', c.oid, 'SELECT')
+          OR has_table_privilege('ed_axiom_login', c.oid, 'INSERT')
+          OR has_table_privilege('ed_axiom_login', c.oid, 'UPDATE')
+          OR has_table_privilege('ed_axiom_login', c.oid, 'DELETE')
+          OR has_table_privilege('ed_axiom_runtime', c.oid, 'SELECT')
+        )
+    ) THEN
       RAISE EXCEPTION 'Axiom runtime has direct table access to %', table_name;
     END IF;
   END LOOP;
