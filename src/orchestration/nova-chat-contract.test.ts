@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { NovaChatAssignmentSchema, NovaChatResultSchema, validateNovaChatResult, type NovaChatAssignment } from "./nova-chat-contract.js";
 
@@ -17,7 +18,7 @@ function assignment(overrides: Partial<NovaChatAssignment> = {}): NovaChatAssign
     billingPolicy: "free-only",
     privacyClass: "project-confidential",
     userMessage: "Help plan the next implementation step.",
-    context: [{ kind: "project-brief", referenceId: "brief-v3", content: "Build a responsive control center.", sha256: "a".repeat(64) }],
+    context: [{ kind: "project-brief", referenceId: "brief-v3", content: "Build a responsive control center.", sha256: createHash("sha256").update("Build a responsive control center.", "utf8").digest("hex") }],
     contextPolicy: { includeSecrets: false, includeUnrelatedProjects: false, maxContextBytes: 16_000 },
     maxResponseChars: 8_000,
     expiresAt: "2026-12-29T23:00:00.000Z",
@@ -52,6 +53,13 @@ describe("Nova chat lane contract", () => {
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), unexpected: true }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse(assignment({ contextPolicy: { ...assignment().contextPolicy, maxContextBytes: 1 } })).success).toBe(false);
   });
+  it("rejects context whose declared digest does not match its content", () => {
+    const a = assignment();
+    expect(NovaChatAssignmentSchema.safeParse({
+      ...a,
+      context: [{ ...a.context[0], content: "tampered project brief" }],
+    }).success).toBe(false);
+  });
   it("rejects workspace scope without a project", () => {
     expect(NovaChatAssignmentSchema.safeParse(assignment({ projectId: null })).success).toBe(false);
   });
@@ -66,6 +74,13 @@ describe("Nova chat lane contract", () => {
     expect(() => validateNovaChatResult(assignment({ expiresAt: "2026-12-29T21:00:00.000Z" }), result(a))).toThrow(/expired/);
     expect(() => validateNovaChatResult(assignment({ maxResponseChars: 1_000 }), result(a, { assistantMessage: "x".repeat(1_001) }))).toThrow(/response limit/);
     expect(() => validateNovaChatResult(a, result(a, { contextReferencesUsed: ["unassigned-private-file"] }))).toThrow(/not included/);
+  });
+  it("rejects provider and transport combinations that misstate the handoff route", () => {
+    const a = assignment();
+    expect(NovaChatResultSchema.safeParse({
+      ...result(a),
+      provenance: { ...result(a).provenance, provider: "verified-free-provider", transport: "interactive-handoff" },
+    }).success).toBe(false);
   });
   it("rejects misleading completion and paid provenance", () => {
     expect(NovaChatResultSchema.safeParse({ ...result(assignment()), outcome: "blocked", assistantMessage: "not a completion" }).success).toBe(false);
