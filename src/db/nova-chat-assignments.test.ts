@@ -132,6 +132,77 @@ describe("durable Nova chat assignment store", () => {
     expect(query.mock.calls[0]?.[1]?.[3]).not.toBe(result.claimToken);
   });
 
+  it("reclaims an expired lease with a fresh one-time token", async () => {
+    const previousToken = "previous-one-time-token";
+    const row = storedRow("claimed", {
+      claimTokenSha256: createHash("sha256").update(previousToken).digest("hex"),
+      leaseExpiresAt: "2020-01-01T00:00:00.000Z",
+      claimedAt: "2019-12-31T23:58:00.000Z",
+    });
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    const result = await claimNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, oauthClientId,
+    });
+    const rotatedHash = query.mock.calls[0]?.[1]?.[3];
+    expect(result.claimToken).not.toBe(previousToken);
+    expect(rotatedHash).toBe(createHash("sha256").update(result.claimToken).digest("hex"));
+    expect(rotatedHash).not.toBe(row.claimTokenSha256);
+    expect(query.mock.calls[0]?.[0]).toContain("status = 'claimed' AND lease_expires_at <= now()");
+  });
+
+  it("rejects a stale claim token after an expired lease has been reclaimed", async () => {
+    const currentToken = "new-current-token";
+    const row = storedRow("claimed", {
+      claimTokenSha256: createHash("sha256").update(currentToken).digest("hex"),
+      leaseExpiresAt: "2026-12-30T23:59:00.000Z",
+      claimedAt: "2026-12-30T12:00:00.000Z",
+    });
+    const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
+    await expect(completeNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, oauthClientId,
+      claimToken: "stale-previous-token",
+      resultPayload: {},
+    })).rejects.toMatchObject({ code: "lease_lost" });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a result if the claim lease expires before the completion write", async () => {
+    const claimToken = "lease-expired-before-write";
+    const row = storedRow("claimed", {
+      claimTokenSha256: createHash("sha256").update(claimToken).digest("hex"),
+      leaseExpiresAt: "2020-01-01T00:00:00.000Z",
+      claimedAt: "2019-12-31T23:58:00.000Z",
+    });
+    const resultPayload = {
+      protocolVersion: 1,
+      assignmentId,
+      conversationId,
+      turnId,
+      correlationId,
+      outcome: "completed",
+      assistantMessage: "A bounded result.",
+      provenance: {
+        provider: "chatgpt-interactive",
+        model: "ChatGPT",
+        transport: "interactive-handoff",
+        billingPolicy: "free-only",
+        executionClaim: "provider-reported",
+      },
+      contextReferencesUsed: [],
+      limitations: [],
+      completedAt: "2026-12-30T12:00:30.000Z",
+    };
+    const { client, query } = dbClient([
+      { rows: [row], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(completeNovaChatAssignment(client, {
+      tenantId, workspaceId, assignmentId, oauthClientId,
+      claimToken, resultPayload,
+    })).rejects.toMatchObject({ code: "lease_lost" });
+    expect(query.mock.calls[1]?.[0]).toContain("lease_expires_at > now()");
+  });
+
   it("persists a validated result only while the claim lease is current", async () => {
     const requestPayload = contract();
     const response = "Use a small, independently tested implementation slice.";
