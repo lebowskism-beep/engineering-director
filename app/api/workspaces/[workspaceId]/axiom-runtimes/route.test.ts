@@ -127,7 +127,7 @@ describe("Axiom operator runtime registration route", () => {
       registered: true,
       runtime: { runtimeId, status: "pending" },
       pairingChallenge: {
-        challengeId, tenantId, workspaceId, approvedBySubject: "verified-owner",
+        challengeId, runtimeId, tenantId, workspaceId, approvedBySubject: "verified-owner",
         keyId: "axiom-key-1", expiresAt: expect.any(String),
       },
       replayed: false,
