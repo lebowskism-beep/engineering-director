@@ -23,7 +23,7 @@ ALTER TABLE app.local_worker_jobs
   ADD CONSTRAINT local_worker_jobs_task_lease_binding_check
   CHECK (
     (status = 'queued' AND ((task_lease_token IS NULL AND task_attempt_number IS NULL)
-      OR (task_lease_token IS NOT NULL AND task_attempt_number BETWEEN 1 AND 10))
+      OR (task_lease_token IS NOT NULL AND task_attempt_number BETWEEN 1 AND 10)))
     OR
     (status = 'leased' AND task_lease_token IS NOT NULL AND task_attempt_number BETWEEN 1 AND 10)
     OR
