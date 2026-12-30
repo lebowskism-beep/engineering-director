@@ -174,6 +174,8 @@ export async function POST(
                   approved_by_subject AS "approvedBySubject",
                   challenge_bytes AS "challengeBytes",
                   expires_at::text AS "expiresAt",
+                  runtime_status AS "runtimeStatus",
+                  challenge_status AS "challengeStatus",
                   replayed
            FROM axiom_private.register_runtime_with_pairing_challenge(
              $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bytea
@@ -195,6 +197,8 @@ export async function POST(
             typeof row.approvedBySubject !== "string" ||
             !(row.challengeBytes instanceof Uint8Array) ||
             typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
+            typeof row.runtimeStatus !== "string" || !["pending", "active", "paused", "revoked"].includes(row.runtimeStatus) ||
+            typeof row.challengeStatus !== "string" || !["pending", "consumed", "expired", "revoked"].includes(row.challengeStatus) ||
             typeof row.replayed !== "boolean") {
           throw new Error("Axiom runtime registration returned an invalid database result.");
         }
@@ -208,6 +212,8 @@ export async function POST(
           challenge: Buffer.from(row.challengeBytes).toString("base64url"),
           keyId: input.keyId,
           expiresAt: row.expiresAt,
+          runtimeStatus: row.runtimeStatus,
+          challengeStatus: row.challengeStatus,
           replayed: row.replayed,
         };
       },
@@ -220,10 +226,11 @@ export async function POST(
       registered: true,
       runtime: {
         runtimeId: result.runtimeId,
-        status: "pending",
+        status: result.runtimeStatus,
       },
       pairingChallenge: {
         challengeId: result.challengeId,
+        status: result.challengeStatus,
         tenantId: result.tenantId,
         workspaceId: result.workspaceId,
         approvedBySubject: result.approvedBySubject,
