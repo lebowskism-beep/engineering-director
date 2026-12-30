@@ -78,7 +78,7 @@ jobs:
         run: bash scripts/test-restricted-tenant-migration.sh
       - name: Provision isolated Axiom and Nova PostgreSQL roles
         run: psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v migration_role=postgres -f db/provision/axiom-mailbox-roles.sql
-      - name: Apply and verify application schema migrations 0001-0040
+      - name: Apply and verify application schema migrations 0001-0041
         run: |
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_application_foundation.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_user_model_preferences.sql
@@ -147,6 +147,8 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_authorization.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_authorization.test.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0041_axiom_runtime_registration.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0041_axiom_runtime_registration.test.sql
           node scripts/test-axiom-lifecycle-concurrency.mjs
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/0001_application_foundation.test.sql
