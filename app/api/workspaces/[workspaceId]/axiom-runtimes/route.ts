@@ -128,7 +128,7 @@ export async function GET(
     return privateJson({ error: "A valid workspace identifier is required." }, { status: 400 });
   }
   const auth = await authenticate(request);
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response !== undefined) return auth.response;
 
   try {
     const result = await withAuthenticatedWorkspaceTransaction(
@@ -161,7 +161,11 @@ export async function GET(
            FROM axiom_private.operator_list_workspace_runtime_status($1::uuid, $2::uuid)`,
           [access.tenantId, access.workspaceId],
         );
-        const runtimes = listed.rows.map((row: Record<string, unknown>) => {
+        const runtimes = listed.rows.map((value) => {
+          if (value === null || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error("Axiom runtime status query returned a non-object row.");
+          }
+          const row = value as Record<string, unknown>;
           if (typeof row.runtimeId !== "string" || !UUID.test(row.runtimeId) ||
               typeof row.displayLabel !== "string" ||
               typeof row.runtimeStatus !== "string" ||
@@ -254,7 +258,7 @@ export async function POST(
   }
 
   const auth = await authenticate(request);
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response !== undefined) return auth.response;
 
   try {
     const result = await withAuthenticatedWorkspaceTransaction(
