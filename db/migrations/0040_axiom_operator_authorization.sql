@@ -5,7 +5,7 @@ BEGIN;
 SET ROLE ed_context_verifier;
 
 CREATE OR REPLACE FUNCTION app_private.require_axiom_workspace_operator()
-RETURNS text
+RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, app_private, pg_temp
@@ -44,7 +44,11 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  RETURN verified_subject;
+  RETURN jsonb_build_object(
+    'subject', verified_subject,
+    'tenantId', claims->>'tenant',
+    'workspaceId', claims->>'workspace'
+  );
 EXCEPTION WHEN OTHERS THEN
   RETURN NULL;
 END;
