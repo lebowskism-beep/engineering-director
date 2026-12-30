@@ -111,3 +111,11 @@ See `ROADMAP.md` for the implementation sequence.
 ## Procedural 3D and physics simulation
 
 Daedala is a planned first-class specialist capability for the final Apprentice product. It will run through the paired local-worker architecture with typed, allowlisted operations and explicit project-trust checks. It is not yet an available Apprentice tool. See [the Daedala integration decision](docs/DAEDALA-INTEGRATION.md) for scope, security boundaries, runtime compatibility and acceptance criteria.
+
+## Holodeck: 3D Sandbox University Museum
+
+The dedicated educational destination is specified in [docs/HOLODECK-3D-SANDBOX-UNIVERSITY-MUSEUM.md](docs/HOLODECK-3D-SANDBOX-UNIVERSITY-MUSEUM.md), with its simulation integration contract in [docs/HOLODECK-PHYSICS-ARCHITECTURE.md](docs/HOLODECK-PHYSICS-ARCHITECTURE.md).
+
+The University Museum is a separate 3D science-museum and experimental-university experience inside the Holodeck. Its translucent educational overlays, hover/focus information cards, historical annotations, guided learning, and experiment controls must never leak into the ordinary Holodeck Simulator. It shares admitted render, scene, tool, and specialist solver infrastructure while preserving a separate UI boundary.
+
+The product contract defines broad science and engineering galleries, interactive experiment stations, historic apparatus reconstructions, academic-source and dataset provenance, domain-specific validation, uncertainty reporting, and a capability-to-experiment coverage rule. These are requirements and architecture direction, not a claim that the Museum or its specialist backends are already implemented.
