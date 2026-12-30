@@ -396,10 +396,10 @@ try {
     await museum.getByRole("button", { name: /Guided Tours/ }).click();
     await museum.getByText("Atrium Discovery Tour", { exact: true }).waitFor();
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
-    const directory = museum.getByRole("region", { name: "Accessible museum directory" });
+    const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
     await directory.waitFor();
-    await directory.getByRole("button", { name: /Human Civilization/ }).click();
-    await museum.getByText("Human Civilization gallery selected. Explore the atrium and its exhibits.").waitFor();
+    await directory.getByRole("button", { name: /Human History & Archaeology/ }).click();
+    await museum.getByText("Human History & Archaeology collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
     assert.equal(await directory.count(), 0, "selecting a gallery should close the text-first directory");
 
     assert.deepEqual(museumErrors, [], "museum must not throw browser runtime errors");
