@@ -5,6 +5,9 @@ SET ROLE ed_axiom_mailbox_owner;
 
 ALTER TABLE axiom_private.operator_audit_events
   DROP CONSTRAINT operator_audit_events_event_type_check;
+CREATE UNIQUE INDEX IF NOT EXISTS runtime_keys_runtime_fingerprint_unique
+  ON axiom_private.runtime_keys(runtime_id, fingerprint_sha256);
+
 ALTER TABLE axiom_private.operator_audit_events
   ADD CONSTRAINT operator_audit_events_event_type_check CHECK (event_type IN (
     'runtime.pairing_challenge_created',
