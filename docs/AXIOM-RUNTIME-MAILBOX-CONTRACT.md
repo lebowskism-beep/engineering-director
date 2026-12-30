@@ -1,6 +1,6 @@
 # Axiom Runtime Mailbox: Implementation Contract
 
-Status: design contract, not implemented behavior.
+Status: implementation contract. See section 17 for implemented code and remaining acceptance.
 
 Target baseline: `engineering-director` commit `704ff3ba32da77a49d82e597f22baef96c391ea8` (migrations 0001-0031).
 
@@ -31,7 +31,17 @@ Create a dedicated role pair:
 - `ed_axiom_runtime`: NOLOGIN, non-superuser, no createdb/createrole, no BYPASSRLS. Receives EXECUTE only on approved mailbox functions. No direct table privileges.
 - `ed_axiom_login`: LOGIN, non-superuser, no createdb/createrole, no BYPASSRLS. Inherits only `ed_axiom_runtime`. Must not be a member of `ed_runtime`, `ed_worker_runtime`, any owner/verifier/key-owner role, or a privileged migration role.
 
-The migration role may provision the role pair using the repository's existing role-creation pattern. Runtime secrets are provisioned out of band. The login password is never stored in source control, migration SQL, logs, diagnostics, pairing payloads, or Axiom's host environment.
+The machine roles are provisioned separately by a privileged PostgreSQL role administrator before migrations 0032/0035, using `db/provision/axiom-mailbox-roles.sql`:
+
+```sh
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+  -v migration_role=engineering_director \
+  -f db/provision/axiom-mailbox-roles.sql
+```
+
+The provisioner normalizes role attributes, removes all existing membership edges touching the machine roles, and installs only these edges: the designated schema migration login receives SET-only membership in `ed_axiom_mailbox_owner` (`INHERIT FALSE`, `SET TRUE`, no `ADMIN OPTION`); `ed_axiom_login` inherits only `ed_axiom_runtime`; and `ed_nova_mailbox_login` inherits only `ed_nova_mailbox_runtime`. Neither machine runtime role is a member of another role, and neither machine login can assume an owner role or the other runtime. Migrations validate this graph and fail closed; they do not create roles, repair membership drift, or silently elevate the migration caller.
+
+The provisioner does not set or print login passwords. Runtime database credentials are provisioned out of band and remain server-side. The login password is never stored in source control, migration SQL, logs, diagnostics, pairing payloads, or Axiom's host environment. Re-running the provisioner resets role attributes and membership edges to the declared graph, so it is a privileged security-state operation and must be run only with the intended migration identity.
 
 The dedicated login must not have USAGE/CREATE on privileged schemas or direct SELECT/INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER on application, key, workspace, task, worker, OAuth, or audit tables. It must not be able to SET ROLE into any other role.
 
