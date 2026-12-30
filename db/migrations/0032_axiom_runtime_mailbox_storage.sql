@@ -71,7 +71,7 @@ BEGIN
   FROM pg_auth_members AS membership
   JOIN pg_roles AS member_role ON member_role.oid = membership.member
   JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
-  WHERE member_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime', 'ed_axiom_login')
+  WHERE member_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime')
      OR (granted_role.rolname = 'ed_axiom_mailbox_owner' AND member_role.rolname <> current_user)
      OR granted_role.rolname = 'ed_axiom_login'
      OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
