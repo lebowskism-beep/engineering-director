@@ -24,7 +24,7 @@ export async function DELETE(
   try { identity = await authenticateNeonUser(request); }
   catch { return reply({ error: "Sign-in verification is temporarily unavailable." }, 503); }
   if (!identity) return reply({ error: "Sign in to continue." }, 401);
-  if (identity.oauthClientId) return reply({ error: "Only a first-party signed-in user can revoke external-agent access." }, 403);
+  if (identity.oauthClientId !== undefined) return reply({ error: "Only a first-party signed-in user can revoke external-agent access." }, 403);
   const { workspaceId, grantId } = await context.params;
   if (!UUID.test(workspaceId) || !UUID.test(grantId)) return reply({ error: "Valid workspace and grant identifiers are required." }, 400);
   try {
