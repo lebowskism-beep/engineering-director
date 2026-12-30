@@ -99,7 +99,9 @@ RESET ROLE;
 COMMIT;
 SQL
 
-  context_material="$(psql "$database_url" -X -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+  context_material="$(psql "$database_url" -X -q -At -F '|' -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET ROLE ed_context_verifier;
 WITH signing AS (
   SELECT signing_key
   FROM app_keys.context_signing_keys
@@ -127,6 +129,8 @@ payload AS (
 SELECT encode(convert_to(payload.payload, 'UTF8'), 'base64') || '|' ||
        encode(app_private.hmac(convert_to(payload.payload, 'UTF8'), signing.signing_key, 'sha256'), 'hex')
 FROM payload CROSS JOIN signing;
+RESET ROLE;
+COMMIT;
 SQL
 )"
   IFS='|' read -r payload_b64 context_signature <<< "$context_material"
