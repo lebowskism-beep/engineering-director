@@ -20,6 +20,24 @@ export interface ProjectPlanOrchestrationOptions {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function requiredCapabilitiesForRole(role: SpecialistRole): TaskModelPolicy["requiredCapabilities"] {
+  switch (role) {
+    case "developer":
+    case "refactoring-specialist":
+    case "debugger":
+      return ["coding", "tools"];
+    case "test-engineer":
+    case "security-engineer":
+    case "independent-reviewer":
+    case "release-engineer":
+      return ["tools", ...(role === "security-engineer" || role === "independent-reviewer" ? ["coding" as const] : [])];
+    case "architect":
+      return ["text", "long-context"];
+    case "researcher":
+      return ["text"];
+  }
+}
+
 function resolveRole(phaseName: string, taskDescription: string): SpecialistRole {
   const task = taskDescription.toLowerCase();
   if (/independent review|review implementation|review diff/.test(task)) return "independent-reviewer";
@@ -106,12 +124,17 @@ export function createProjectPlanOrchestrationInput(
           new TextEncoder().encode(JSON.stringify(acceptanceCriteria)).byteLength > 10_000) {
         throw new Error("Combined phase criteria and plan safety gates exceed durable task limits.");
       }
+      const role = resolveRole(phase.name, description);
+      const requiredCapabilities = [...new Set([
+        ...options.modelPolicy.requiredCapabilities,
+        ...requiredCapabilitiesForRole(role),
+      ])];
       tasks.push({
         id,
         orchestrationId,
         tenantId: options.tenantId,
         projectId: options.workspaceId,
-        role: resolveRole(phase.name, description),
+        role,
         objective: `[${phase.name}] ${description}`,
         acceptanceCriteria,
         dependencies: [...previousPhaseTaskIds],
@@ -122,7 +145,7 @@ export function createProjectPlanOrchestrationInput(
         idempotencyKey: `${options.planVersion}:task:${index++}`,
         modelPolicy: {
           ...options.modelPolicy,
-          requiredCapabilities: [...options.modelPolicy.requiredCapabilities],
+          requiredCapabilities,
         },
       });
     }
