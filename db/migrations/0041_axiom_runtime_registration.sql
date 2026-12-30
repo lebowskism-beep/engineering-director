@@ -166,7 +166,10 @@ BEGIN
     RETURN QUERY
     SELECT pc.challenge_id, pc.runtime_id, pc.tenant_id, pc.workspace_id,
            pc.approved_by_subject, pc.key_id, pc.challenge_bytes, pc.expires_at,
-           rk.public_key_pem, rk.fingerprint_sha256, rr.status, rk.status, pc.status, true
+           rk.public_key_pem, rk.fingerprint_sha256, rr.status, rk.status,
+           CASE WHEN pc.status = 'pending' AND pc.expires_at <= clock_timestamp()
+             THEN 'expired' ELSE pc.status END,
+           true
     FROM axiom_private.pairing_challenges AS pc
     JOIN axiom_private.runtime_registry AS rr ON rr.runtime_id = pc.runtime_id
     JOIN axiom_private.runtime_keys AS rk
