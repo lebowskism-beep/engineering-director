@@ -6,6 +6,7 @@ import {
   createDatabaseAdvisoryLockRunner,
   getDatabaseConnectionString,
   getDatabaseWorkerConnectionString,
+  getDatabaseAxiomConnectionString,
   getDatabaseDirectConnectionString,
   type DatabaseTransactionClient,
 } from "./transaction.js";
@@ -43,6 +44,13 @@ describe("database connection configuration", () => {
     expect(() => getDatabaseWorkerConnectionString({ DATABASE_URL: connectionString })).toThrow("DATABASE_WORKER_URL is missing");
   });
 
+  it("accepts only the dedicated Axiom connection variable with no fallback", () => {
+    expect(getDatabaseAxiomConnectionString({ DATABASE_AXIOM_URL: connectionString })).toBe(connectionString);
+    expect(() => getDatabaseAxiomConnectionString({})).toThrow("DATABASE_AXIOM_URL is missing");
+    expect(() => getDatabaseAxiomConnectionString({ DATABASE_URL: connectionString })).toThrow("DATABASE_AXIOM_URL is missing");
+    expect(() => getDatabaseAxiomConnectionString({ DATABASE_WORKER_URL: connectionString })).toThrow("DATABASE_AXIOM_URL is missing");
+  });
+
   it("rejects missing and malformed connection strings", () => {
     expect(() => getDatabaseConnectionString({})).toThrow("DATABASE_URL is missing");
     expect(() => getDatabaseConnectionString({ DATABASE_URL: "not-a-url" })).toThrow(
@@ -72,6 +80,17 @@ describe("createDatabaseTransactionRunner", () => {
     await expect(workerRunner(async () => "worker-result")).resolves.toBe("worker-result");
     expect(factory).toHaveBeenCalledWith(connectionString);
     expect(client.query).toHaveBeenCalledWith("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  });
+
+  it("uses read committed only when explicitly configured for the Axiom lock-based mailbox lane", async () => {
+    const { client, factory } = createHarness();
+    const runner = createDatabaseTransactionRunner(
+      factory,
+      () => getDatabaseAxiomConnectionString({ DATABASE_AXIOM_URL: connectionString }),
+      "READ COMMITTED",
+    );
+    await expect(runner(async () => "axiom-result")).resolves.toBe("axiom-result");
+    expect(client.query).toHaveBeenCalledWith("BEGIN ISOLATION LEVEL READ COMMITTED");
   });
 
   it("runs work in a bounded serializable transaction and closes the request pool", async () => {
