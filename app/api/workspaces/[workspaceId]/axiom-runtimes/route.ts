@@ -115,6 +115,105 @@ function tenantError(error: unknown): Response | null {
   return null;
 }
 
+/** Lists pending and granted Axiom runtimes for this exact workspace. */
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> },
+): Promise<Response> {
+  if (!sameOriginOrNativeBearer(request)) {
+    return privateJson({ error: "This request was not accepted." }, { status: 403 });
+  }
+  const { workspaceId } = await context.params;
+  if (!validWorkspaceId(workspaceId)) {
+    return privateJson({ error: "A valid workspace identifier is required." }, { status: 400 });
+  }
+  const auth = await authenticate(request);
+  if ("response" in auth) return auth.response;
+
+  try {
+    const result = await withAuthenticatedWorkspaceTransaction(
+      {
+        userSubject: auth.identity.userSubject,
+        tenantId: request.headers.get(TENANT_HEADER),
+        workspaceId,
+      },
+      async (client, access) => {
+        if (access.role !== "owner" && access.role !== "admin") return { kind: "forbidden" as const };
+        const listed = await client.query(
+          `SELECT runtime_id::text AS "runtimeId",
+                  display_label AS "displayLabel",
+                  runtime_version AS "runtimeVersion",
+                  environment,
+                  instance_id AS "instanceId",
+                  runtime_status AS "runtimeStatus",
+                  last_seen_at::text AS "lastSeenAt",
+                  key_id AS "keyId",
+                  fingerprint_sha256 AS "fingerprintSha256",
+                  key_status AS "keyStatus",
+                  challenge_id::text AS "challengeId",
+                  approved_by_subject AS "approvedBySubject",
+                  challenge_status AS "challengeStatus",
+                  challenge_expires_at::text AS "challengeExpiresAt",
+                  grant_id::text AS "grantId",
+                  capabilities,
+                  grant_status AS "grantStatus",
+                  grant_expires_at::text AS "grantExpiresAt"
+           FROM axiom_private.operator_list_workspace_runtime_status($1::uuid, $2::uuid)`,
+          [access.tenantId, access.workspaceId],
+        );
+        const runtimes = listed.rows.map((row: Record<string, unknown>) => {
+          if (typeof row.runtimeId !== "string" || !UUID.test(row.runtimeId) ||
+              typeof row.displayLabel !== "string" ||
+              typeof row.runtimeStatus !== "string" ||
+              !["pending", "active", "paused", "revoked"].includes(row.runtimeStatus) ||
+              (row.keyStatus !== null && row.keyStatus !== undefined &&
+                (typeof row.keyStatus !== "string" || !["pending", "active", "retired", "revoked"].includes(row.keyStatus))) ||
+              (row.challengeStatus !== null && row.challengeStatus !== undefined &&
+                (typeof row.challengeStatus !== "string" || !["pending", "consumed", "expired", "revoked"].includes(row.challengeStatus))) ||
+              (row.grantStatus !== null && row.grantStatus !== undefined &&
+                (typeof row.grantStatus !== "string" || !["active", "revoked", "expired"].includes(row.grantStatus))) ||
+              (row.capabilities !== null && row.capabilities !== undefined &&
+                (!Array.isArray(row.capabilities) || row.capabilities.some((value) => typeof value !== "string")))) {
+            throw new Error("Axiom runtime status query returned an invalid row.");
+          }
+          return {
+            runtimeId: row.runtimeId,
+            displayLabel: row.displayLabel,
+            runtimeVersion: row.runtimeVersion,
+            environment: row.environment,
+            instanceId: row.instanceId,
+            runtimeStatus: row.runtimeStatus,
+            lastSeenAt: row.lastSeenAt,
+            keyId: row.keyId,
+            fingerprintSha256: row.fingerprintSha256,
+            keyStatus: row.keyStatus,
+            challengeId: row.challengeId,
+            approvedBySubject: row.approvedBySubject,
+            challengeStatus: row.challengeStatus,
+            challengeExpiresAt: row.challengeExpiresAt,
+            grantId: row.grantId,
+            capabilities: row.capabilities,
+            grantStatus: row.grantStatus,
+            grantExpiresAt: row.grantExpiresAt,
+          };
+        });
+        return { kind: "listed" as const, runtimes };
+      },
+    );
+    if (result.kind === "forbidden") {
+      return privateJson({ error: "Only workspace owners and admins can view Axiom runtimes." }, { status: 403 });
+    }
+    return privateJson({ runtimes: result.runtimes }, { status: 200 });
+  } catch (error) {
+    const mapped = tenantError(error);
+    if (mapped) return mapped;
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code) : "";
+    if (code === "42501") return privateJson({ error: "An active workspace owner or admin is required." }, { status: 403 });
+    return privateJson({ error: "Axiom runtime status could not be loaded." }, { status: 503 });
+  }
+}
+
 /** Registers a pending Axiom runtime and creates its operator-bound pairing challenge. */
 export async function POST(
   request: Request,
