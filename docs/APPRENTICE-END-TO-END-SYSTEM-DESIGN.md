@@ -220,6 +220,16 @@ Artifacts are immutable after registration. New output creates a new version. Do
 
 A "one-click" action may open a preview, launch a local app, or download an artifact. It must not bypass platform signing, operating-system prompts, security scans, or deployment approval.
 
+### 6.2 Delivery into the Nova / ChatGPT conversation
+
+The product must support a deliberate handoff of completed artifacts to the user's Nova conversation, while distinguishing what the platform can actually deliver:
+
+1. **User-mediated attachment (baseline, always honest):** Apprentice presents the verified artifact in its Control Center with a download action and a compact handoff manifest. The user can attach that file or manifest to the active ChatGPT conversation. Apprentice must not claim that it has injected a file into a conversation when it has only created a download.
+2. **Connected MCP artifact access (preferred when available):** expose narrowly scoped, read-only MCP tools that let an explicitly connected ChatGPT client list a user's completed deliverables, inspect a manifest, and retrieve a selected artifact through an authenticated, expiring download grant. Scope every request to the authenticated owner and selected project/artifact; audit reads and downloads; enforce size/type limits; never expose storage credentials or arbitrary filesystem paths. ChatGPT can then inspect and discuss the real artifact in the conversation.
+3. **No assumed reverse-channel:** a normal Apprentice backend, public URL, ChatGPT subscription, or MCP server does not by itself let Apprentice push an attachment into this exact conversation. Do not claim automatic chat delivery unless a supported, authorized ChatGPT transport is connected and an end-to-end test proves the attachment is visible in the target conversation.
+
+The handoff manifest must include artifact ID/version, filename, media type, byte size, SHA-256, source revision, acceptance status, test evidence references, and a short run/launch guide. Nova should independently inspect the artifact and evidence before calling it delivered. The original immutable artifact remains available in the registry regardless of whether the conversation handoff succeeds.
+
 ## 7. Quality gate and evidence
 
 Acceptance is defined per deliverable type before execution. A generic gate may include:
