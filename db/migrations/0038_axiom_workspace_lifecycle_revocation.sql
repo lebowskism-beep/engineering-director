@@ -1,7 +1,6 @@
 -- Atomically revoke Axiom mailbox grants when their tenant/workspace is suspended or deleted.
 BEGIN;
 
-GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
 
 CREATE FUNCTION axiom_private.revoke_workspace_grant_mailbox_state(p_grant_id uuid)
