@@ -5,7 +5,7 @@ import { isValidTenantId } from "../db/tenant-memberships.js";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type LocalWorkerTaskDispatchResult =
-  | { kind: "queued"; taskId: string; orchestrationId: string; jobId: string; jobStatus: string }
+  | { kind: "queued"; taskId: string; orchestrationId: string; jobId: string; jobStatus: string; existing: boolean }
   | { kind: "capacity-full"; taskId: string; orchestrationId: string }
   | { kind: "not-runnable"; reason: "orchestration-inactive" | "workspace-inactive" | "wrong-lane" | "task-terminal" | "dependencies-incomplete" };
 
@@ -194,7 +194,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
          AND execution_target = 'local_worker'
          AND status = 'queued'
        RETURNING id`,
-      [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+      [input.tenantId, input.workspaceId, orchestrationId, input.taskId],
     );
     if (reserved.rowCount !== 1) {
       throw new Error("The local-worker orchestration task could not reserve its concurrency slot.");
