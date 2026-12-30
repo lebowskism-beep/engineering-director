@@ -269,7 +269,7 @@ describe("per-step evidence-gated model routing", () => {
 
 
   it("defines golden synthetic benchmark coverage for every task type", () => {
-    expect(new Set(GOLDEN_TASK_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(13);
+    expect(new Set(GOLDEN_TASK_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(14);
     expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("planted-defect-fix"))).toBe(true);
     expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("tool-call-reliability"))).toBe(true);
     expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("structured-output"))).toBe(true);
