@@ -282,6 +282,9 @@ integration("durable orchestration PostgreSQL integration", () => {
     );
     expect(preservedActivity.rows[0]?.count).toBe(8);
 
+
+  });
+
   it("serializes expired-lease recovery and cancellation without task/orchestration lock inversion", async () => {
     const raceOrchestrationId = randomUUID();
     const raceTaskId = randomUUID();
@@ -385,6 +388,5 @@ integration("durable orchestration PostgreSQL integration", () => {
     if (finalState.rows[0]?.orchestrationStatus === "cancelled") {
       expect(finalState.rows[0]?.taskStatus).toBe("cancelled");
     }
-  });
   });
 });
