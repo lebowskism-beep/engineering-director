@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { authorizeExternalAgentRepositoryRead } from "../lib/external-agent-repository-access.js";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import { z } from "zod";
 import { readRepositoryFiles } from "../../src/github/github-readonly.js";
@@ -10,7 +11,8 @@ export default defineTool({
     paths: z.array(z.string().min(1).max(500)).min(1).max(8),
     ref: z.string().min(1).max(255).optional(),
   }),
-  execute({ repository, paths, ref }, ctx) {
+  async execute({ repository, paths, ref }, ctx) {
+    await authorizeExternalAgentRepositoryRead(ctx, repository);
     const caller = requireWorkspaceCaller(ctx);
     const cacheScope = [caller.tenantId, caller.workspaceId, caller.userSubject, ctx.session.id].join(":");
     return readRepositoryFiles(repository, paths, ref, { cacheScope });
