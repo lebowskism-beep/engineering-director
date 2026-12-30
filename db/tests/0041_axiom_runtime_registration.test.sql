@@ -165,6 +165,30 @@ BEGIN
 END;
 $assert_registration_replay$;
 
+-- Operator audit is append-only even for its table owner.
+SET ROLE ed_axiom_mailbox_owner;
+DO $assert_operator_audit_immutable$
+DECLARE
+  event_value uuid;
+  rejected boolean := false;
+BEGIN
+  SELECT event_id INTO STRICT event_value
+  FROM axiom_private.operator_audit_events
+  LIMIT 1;
+  BEGIN
+    UPDATE axiom_private.operator_audit_events
+    SET details = '{}'::jsonb
+    WHERE event_id = event_value;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom operator audit event was mutable';
+  END IF;
+END;
+$assert_operator_audit_immutable$;
+RESET ROLE;
+
 -- Reusing the same key with different immutable fields is a conflict.
 SET ROLE ed_runtime;
 DO $assert_idempotency_conflict$
