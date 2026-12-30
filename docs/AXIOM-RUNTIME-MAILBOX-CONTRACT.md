@@ -56,8 +56,8 @@ Nova responses are distinct messages linked by correlation ID. A delivery acknow
 
 The Axiom login receives EXECUTE on a short allowlist of functions only. Suggested API surface:
 
-- `axiom_private.lookup_runtime_key(runtime_id, key_id)`: public-key lookup for API authentication, returning only active public key metadata.
-- `axiom_private.consume_request_nonce(runtime_id, key_id, nonce, request_id, request_time)`: atomically reject duplicate, expired or out-of-window requests.
+- `axiom_private.lookup_runtime_key(runtime_id, key_id)`: pre-authentication public-key lookup for the API, returning only the exact registered public key and minimal status metadata. It must not reveal grants, messages, workspace contents or other runtime records.
+- Internal nonce-consumption helper: not directly executable by the login. Every state-changing public operation consumes the request nonce and request ID in the same database transaction as that operation.
 - `axiom_private.send_message(...)`: validate live runtime status, active exact workspace grant, capability, payload size/schema version, expiry, idempotency and destination; insert message and delivery atomically.
 - `axiom_private.claim_messages(runtime_id, workspace_id, limit, lease_duration)`: claim only messages addressed to that exact runtime and workspace using row locking / SKIP LOCKED, with a fresh fencing token.
 - `axiom_private.ack_message(runtime_id, message_id, lease_token, outcome)`: acknowledge only the current live lease and exact recipient.
@@ -177,3 +177,31 @@ This design intentionally trusts the API service to bind the verified HTTP princ
 
 There is no API-to-database HMAC assertion, second HMAC keyring, or Axiom-specific HMAC verifier in this first slice. Such a protocol would add key lifecycle and canonicalization complexity without removing the API from the trust boundary. If a future architecture requires PostgreSQL to independently verify an assertion from a component outside that trust boundary, design it as a separate versioned protocol with a reviewed verifier and explicit threat model.
 
+
+## 13. Atomic request replay and mailbox state transitions
+
+The public SQL function surface must not expose a standalone nonce-consumption operation. A caller must never be able to burn a valid request ID/nonce in one committed transaction and then separately perform the intended action, nor may it perform an action after nonce consumption failed.
+
+For each mutating operation (send, claim, acknowledge, cancel if later added), one database transaction must:
+1. Lock and re-check the exact runtime and key status.
+2. Resolve and lock the exact active workspace grant required for the operation.
+3. Validate request timestamp against database time and validate nonce/request ID syntax and uniqueness.
+4. Consume both replay identifiers using unique constraints.
+5. Perform the requested state transition and persist the exact operation/payload digest.
+6. Commit all effects together.
+
+A retry after an uncertain HTTP response is accepted only when it uses the same runtime/key, request ID, nonce, operation, grant, and payload digest. It returns the already committed result without creating a second message or delivery. Reuse of any replay identifier with different operation or payload is rejected. If the transaction rolled back, neither replay identifier nor mailbox mutation remains consumed.
+
+The pre-authentication key lookup is read-only and intentionally separate: it accepts only a runtime UUID and key ID, returns one active public key plus minimal runtime/key status, and does not consume a nonce or disclose workspace grants. The API rate-limits this endpoint and returns indistinguishable failures for unknown runtime/key pairs.
+
+Define delivery state transitions explicitly:
+- A new Nova-directed message is `pending`; it is immutable after insertion except for terminal expiry/cancellation metadata.
+- A Nova-side consumer claims it atomically as `claimed`, receiving a random high-entropy lease token whose hash alone is stored. Claim increments a monotonic fencing generation and sets a bounded lease expiry.
+- A valid acknowledgement from the same authenticated recipient and current unexpired lease transitions it to `acknowledged` or `rejected`. A stale token, expired lease, wrong recipient, revoked runtime/grant, or older fencing generation cannot transition it.
+- Axiom-directed replies are separate immutable messages with the original correlation ID and a delivery row scoped to the exact Axiom runtime/workspace. They follow the same pending/claimed/acknowledged lifecycle.
+- Lease recovery may return an expired claimed delivery to `pending` only while the recipient runtime and grant remain active and the message has not expired. Every re-claim advances the fencing generation; a previous token can never become valid again.
+- Runtime/grant revocation atomically fences active deliveries. Revocation must not silently requeue a message to a different runtime or workspace.
+
+The initial Nova consumer is an application-side trusted service path, not a second external machine principal. It must be authenticated by the server's existing application runtime boundary and may only claim Nova-directed messages. The Axiom database login must not be able to impersonate Nova or choose an arbitrary recipient. Axiom-originated sends target the fixed Nova service endpoint; Axiom replies are not permitted to route to arbitrary runtime IDs in this first slice.
+
+Message payloads use a versioned strict schema and fixed maximum byte size. Store both the canonical payload digest and schema version. Enforce limits in the API and again in SQL. Correlation IDs are opaque identifiers, not authorization credentials. Do not store arbitrary transcript history or mutate the user's chat conversation as a side effect of this transport.
