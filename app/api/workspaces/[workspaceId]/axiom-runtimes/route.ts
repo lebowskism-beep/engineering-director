@@ -178,9 +178,12 @@ export async function POST(
                   challenge_status AS "challengeStatus",
                   replayed
            FROM axiom_private.register_runtime_with_pairing_challenge(
-             $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bytea
+             $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text,
+             $6::text, $7::text, $8::text, $9::bytea
            )`,
           [
+            access.tenantId,
+            access.workspaceId,
             input.idempotencyKey,
             input.displayLabel,
             input.runtimeVersion,
