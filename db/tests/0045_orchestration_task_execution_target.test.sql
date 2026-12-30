@@ -1,7 +1,7 @@
 DO $assert_execution_target_schema$
 DECLARE
   default_expression text;
-  nullable_value boolean;
+  not_null_value boolean;
   constraint_expression text;
   index_definition text;
 BEGIN
@@ -15,7 +15,7 @@ BEGIN
     AND attribute.attname = 'execution_target'
     AND NOT attribute.attisdropped;
 
-  SELECT attribute.attnotnull INTO nullable_value
+  SELECT attribute.attnotnull INTO not_null_value
   FROM pg_catalog.pg_attribute AS attribute
   WHERE attribute.attrelid = 'app.agent_tasks'::regclass
     AND attribute.attname = 'execution_target'
@@ -36,7 +36,7 @@ BEGIN
     AND index_class.relname = 'agent_tasks_local_worker_ready_idx';
 
   IF default_expression IS DISTINCT FROM '''provider''::text'
-     OR nullable_value IS DISTINCT FROM true
+     OR not_null_value IS DISTINCT FROM true
      OR constraint_expression IS NULL
      OR constraint_expression NOT LIKE '%provider%'
      OR constraint_expression NOT LIKE '%local_worker%'
@@ -44,7 +44,7 @@ BEGIN
      OR index_definition NOT LIKE '%execution_target%'
      OR index_definition NOT LIKE '%local_worker%' THEN
     RAISE EXCEPTION 'Axiom execution target schema contract is incomplete: default %, not-null %, check %, index %',
-      default_expression, nullable_value, constraint_expression, index_definition;
+      default_expression, not_null_value, constraint_expression, index_definition;
   END IF;
 END;
 $assert_execution_target_schema$;
