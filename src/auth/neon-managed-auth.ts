@@ -300,13 +300,21 @@ async function resolveDefaultTenantMembership(
  * Tenant-level APIs use this identity, then resolve membership in the same
  * database transaction as their protected operation.
  */
+export interface AuthenticatedNeonIdentity {
+  userSubject: string;
+  /** Present only for a verified OAuth access token, never for a session JWT. */
+  oauthClientId?: string;
+  /** Exact scopes signed into the verified OAuth access token. */
+  oauthScopes?: string[];
+}
+
 export async function authenticateNeonUser(
   request: Request,
   jwksOverride?: JWTVerifyGetKey,
   issuerOverride?: string,
   audienceOverride?: string,
   oauthConfigOverride?: NeonOAuthVerificationConfig,
-): Promise<{ userSubject: string } | null> {
+): Promise<AuthenticatedNeonIdentity | null> {
   const token = readBearerToken(request);
   if (!token) return null;
 
@@ -353,7 +361,11 @@ export async function authenticateNeonUser(
 
     try {
       const identity = await verifyNeonOAuthAccessToken(token, jwks, oauthConfig);
-      return { userSubject: identity.userSubject };
+      return {
+        userSubject: identity.userSubject,
+        oauthClientId: identity.clientId,
+        oauthScopes: identity.scopes,
+      };
     } catch {
       throw new UnauthenticatedError({
         code: "invalid_bearer_token",
@@ -521,6 +533,8 @@ export function neonManagedAuth(options: NeonManagedAuthOptions = {}): AuthFn<Re
         tenantId: membership.tenantId,
         tenantRole: membership.role,
         userSubject,
+        ...(identity.oauthClientId ? { oauthClientId: identity.oauthClientId } : {}),
+        ...(identity.oauthScopes ? { oauthScopes: identity.oauthScopes } : {}),
         ...(modelId ? { modelId } : {}),
         ...(workspaceId ? { workspaceId } : {}),
       },
