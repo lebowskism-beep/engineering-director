@@ -1,11 +1,11 @@
-import { withAuthenticatedWorkspaceTransaction } from "../../../../../../../../../src/db/workspace-transaction.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../../../../../../../src/db/workspace-transaction.js";
 import {
   authenticateAxiomOperator,
   operatorDatabaseError,
   operatorPrivateJson,
   operatorSameOriginOrNativeBearer,
   operatorTenantError,
-} from "../../../../../../../../../src/axiom/operator-http.js";
+} from "../../../../../../../../src/axiom/operator-http.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
