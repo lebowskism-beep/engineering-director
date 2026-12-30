@@ -479,7 +479,7 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
                     <div className="axiom-runtime-key-row" key={key.keyId}>
                       <span><strong>{key.keyId}</strong><small>{key.fingerprintSha256} · {key.status}{key.retiredAt ? ` · retired ${new Date(key.retiredAt).toLocaleString()}` : ""}</small></span>
                       {key.status === "active" && keysByRuntime[runtime.runtimeId].filter((item) => item.status === "active").length > 1 && (
-                        <button className="danger-button" type="button" disabled={busy !== ""} onClick={() => void retireKey(runtime.runtimeId, key)}>Retire old key</button>
+                        <button className="danger-button" type="button" disabled={busy !== ""} onClick={() => void retireKey(runtime.runtimeId, key)}>Retire key</button>
                       )}
                     </div>
                   ))}
@@ -489,7 +489,7 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
               {runtime.runtimeStatus === "active" && (
                 <details className="local-worker-pairing axiom-runtime-rotation">
                   <summary>Rotate runtime key</summary>
-                  <p className="muted">Generate a new key on the same Axiom host. The current key remains active until the new key proves possession and you explicitly retire the old key.</p>
+                  <p className="muted">Generate a new key on the same Axiom host with <code>node scripts/axiom-runtime-operator.mjs keygen --path /absolute/path/axiom-runtime-next.key</code>. The current key remains active until the new key proves possession and you explicitly retire a key.</p>
                   <form className="local-worker-pairing-form" onSubmit={(event) => {
                     setRotationRuntimeId(runtime.runtimeId);
                     void createRotationChallenge(event);
