@@ -116,6 +116,11 @@ FROM axiom_private.operator_create_pairing_challenge_idempotent(
   decode(repeat('12', 32), 'hex'),
   'test-version', 'ci', 'test-instance'
 );
+DO $grant_registration_result_to_session$
+BEGIN
+  EXECUTE format('GRANT SELECT ON registration_result TO %I', session_user);
+END;
+$grant_registration_result_to_session$;
 RESET ROLE;
 DO $assert_registration_created$
 BEGIN
@@ -147,6 +152,11 @@ FROM axiom_private.operator_list_workspace_runtime_status(
   '14000000-0000-4000-8000-000000000041',
   '24000000-0000-4000-8000-000000000041'
 );
+DO $grant_runtime_status_result_to_session$
+BEGIN
+  EXECUTE format('GRANT SELECT ON runtime_status_result TO %I', session_user);
+END;
+$grant_runtime_status_result_to_session$;
 RESET ROLE;
 DO $assert_pending_runtime_visible$
 BEGIN
@@ -179,6 +189,11 @@ FROM axiom_private.operator_create_pairing_challenge_idempotent(
   decode(repeat('34', 32), 'hex'),
   'test-version', 'ci', 'test-instance'
 );
+DO $grant_registration_replay_to_session$
+BEGIN
+  EXECUTE format('GRANT SELECT ON registration_replay TO %I', session_user);
+END;
+$grant_registration_replay_to_session$;
 RESET ROLE;
 DO $assert_registration_replay$
 BEGIN
@@ -342,6 +357,11 @@ FROM axiom_private.operator_create_pairing_challenge_idempotent(
   (SELECT fingerprint_sha256 FROM axiom_test_public_key),
   decode(repeat('89', 32), 'hex')
 );
+DO $grant_admin_registration_to_session$
+BEGIN
+  EXECUTE format('GRANT SELECT ON admin_registration TO %I', session_user);
+END;
+$grant_admin_registration_to_session$;
 RESET ROLE;
 DO $assert_admin_registration$
 BEGIN
