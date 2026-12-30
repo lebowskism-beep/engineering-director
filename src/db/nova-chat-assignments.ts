@@ -143,6 +143,39 @@ export async function createNovaChatAssignment(
   return { assignment, created: false };
 }
 
+
+export async function listPendingNovaChatAssignments(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    userSubject: string;
+    oauthClientId: string;
+    limit?: number;
+  },
+): Promise<StoredNovaChatAssignment[]> {
+  requireUuid(input.tenantId);
+  requireUuid(input.workspaceId);
+  requireText(input.userSubject, 255);
+  requireText(input.oauthClientId, 255);
+  const limit = input.limit ?? 5;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+    throw new NovaChatAssignmentStoreError("invalid_input");
+  }
+  const result = await client.query(
+    `SELECT ${RETURNING}
+     FROM app.nova_chat_assignments
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+       AND created_by_subject = $3 AND oauth_client_id = $4
+       AND expires_at > now()
+       AND (status = 'pending' OR (status = 'claimed' AND lease_expires_at <= now()))
+     ORDER BY created_at ASC, id ASC
+     LIMIT $5`,
+    [input.tenantId, input.workspaceId, input.userSubject, input.oauthClientId, limit],
+  );
+  return result.rows.map((row) => fromRow(row as Record<string, unknown>));
+}
+
 /** Claim is atomic and returns a one-time capability whose hash alone is persisted. */
 export async function claimNovaChatAssignment(
   client: DatabaseTransactionClient,
