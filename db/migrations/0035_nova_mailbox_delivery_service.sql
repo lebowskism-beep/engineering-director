@@ -40,11 +40,11 @@ BEGIN
        JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
        WHERE member_role.rolname = current_user
          AND granted_role.rolname = 'ed_axiom_mailbox_owner'
-         AND membership.admin_option
+         AND NOT membership.admin_option
          AND NOT membership.inherit_option
          AND membership.set_option
      ) THEN
-    RAISE EXCEPTION 'Migration identity requires SET-only ADMIN membership in ed_axiom_mailbox_owner';
+    RAISE EXCEPTION 'Migration identity requires SET-only membership in ed_axiom_mailbox_owner';
   END IF;
 
   IF NOT EXISTS (
