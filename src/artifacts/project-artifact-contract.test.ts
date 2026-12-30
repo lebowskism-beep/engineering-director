@@ -88,8 +88,9 @@ describe("project artifact manifest contract", () => {
 
   it("does not infer acceptance from missing, skipped, failed, or unverified checks", () => {
     expect(ProjectArtifactManifestSchema.safeParse(manifest({ validation: [] })).success).toBe(false);
-    const skipped = manifest();
-    skipped.validation[0] = { ...skipped.validation[0], status: "skipped", exitCode: null };
+    const skipped = manifest({
+      validation: [{ ...manifest().validation[0], status: "skipped", exitCode: null }],
+    });
     expect(ProjectArtifactManifestSchema.safeParse(skipped).success).toBe(false);
     expect(ProjectArtifactManifestSchema.safeParse(manifest({
       validation: [{ ...manifest().validation[0], status: "failed", exitCode: 1 }],
