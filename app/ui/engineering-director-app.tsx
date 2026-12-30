@@ -442,7 +442,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
           </button>
-          <button type="button" onClick={() => { setActiveView("home"); window.requestAnimationFrame(() => window.dispatchEvent(new Event("apprentice:focus-history"))); }}>
+          <button type="button" onClick={() => { setActiveView("home"); window.requestAnimationFrame(() => window.dispatchEvent(new Event("apprentice:open-history"))); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z" /><path d="M8 9h8M8 12h5" /></svg> Chats
           </button>
           <button type="button" onClick={() => setActiveView("settings")}>
@@ -1355,6 +1355,8 @@ function AgentConversation({
   const [visionPending, setVisionPending] = useState(false);
   const [durableConversationId, setDurableConversationId] = useState<string | null>(null);
   const [durableConversations, setDurableConversations] = useState<DurableChatConversation[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
   const [durableMessages, setDurableMessages] = useState<DurableChatMessage[]>([]);
   const [durableChatError, setDurableChatError] = useState("");
   const [novaPending, setNovaPending] = useState(false);
@@ -1782,13 +1784,15 @@ function AgentConversation({
       else setFocusComposerAfterNewSession(true);
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
-    const focusHistory = () => {
-      document.querySelector<HTMLSelectElement>(".chat-model-select select")?.focus();
+    const openHistory = () => {
+      setHistoryOpen(true);
+      window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chat-history-search")?.focus());
     };
-    window.addEventListener("apprentice:focus-history", focusHistory);
+    window.addEventListener("apprentice:new-session", handleNewSession);
+    window.addEventListener("apprentice:open-history", openHistory);
     return () => {
       window.removeEventListener("apprentice:new-session", handleNewSession);
-      window.removeEventListener("apprentice:focus-history", focusHistory);
+      window.removeEventListener("apprentice:open-history", openHistory);
     };
   }, [busy, startNewSession]);
 
@@ -1799,11 +1803,35 @@ function AgentConversation({
         <h1>What would you like to work on?</h1>
         <p className="muted">Think broadly. Build anything. Finish what matters.</p>
       </div>
+      {historyOpen && (
+        <section className="chat-history-drawer" id="chat-history-drawer" aria-label="Your conversations">
+          <div className="chat-history-drawer-heading">
+            <div><p className="eyebrow">YOUR SPACE</p><h3>Recent chats</h3></div>
+            <button className="primary-button compact" type="button" disabled={busy || novaSending || novaCancelling} onClick={() => { setHistoryOpen(false); void startNewSession(); }}>+ New chat</button>
+          </div>
+          <label className="chat-history-search-label">
+            <span className="sr-only">Search conversations</span>
+            <input className="chat-history-search" type="search" placeholder="Search your chats…" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
+          </label>
+          <div className="chat-history-list" role="list">
+            {durableConversations.filter((item) => item.status === "active" && item.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).map((conversation) => (
+              <button className={conversation.id === durableConversationId ? "chat-history-item selected" : "chat-history-item"} type="button" role="listitem" key={conversation.id} disabled={novaSending || novaCancelling} onClick={() => { selectDurableConversation(conversation.id); setHistoryOpen(false); }}>
+                <span className="chat-history-item-icon" aria-hidden="true">✧</span>
+                <span className="chat-history-item-copy"><strong>{conversation.title || "New conversation"}</strong><small>{new Date(conversation.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small></span>
+                {conversation.id === durableConversationId && <span className="chat-history-current">Open</span>}
+              </button>
+            ))}
+            {durableConversations.filter((item) => item.status === "active" && item.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).length === 0 && (
+              <p className="chat-history-empty">{historyQuery ? "No chats match that search." : "Your conversations will appear here."}</p>
+            )}
+          </div>
+        </section>
+      )}
       <div className="chat-heading">
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Chat history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
+          <button className="quiet-button chat-history-toggle" type="button" aria-expanded={historyOpen} aria-controls="chat-history-drawer" onClick={() => setHistoryOpen((value) => !value)}>Chats <span aria-hidden="true">{historyOpen ? "▴" : "▾"}</span></button>
           {activeModelId && <span className="status-pill">Using {activeModelLabel ?? activeModelId}</span>}
           {activeModelDisclosure && <span className="chat-model-description">{activeModelDisclosure}</span>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
