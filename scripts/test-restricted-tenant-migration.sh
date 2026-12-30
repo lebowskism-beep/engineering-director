@@ -233,7 +233,9 @@ BEGIN
      OR NOT has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
      OR has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
      OR has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
-     OR has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE') THEN
+     OR has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.claim_next_for_axiom(uuid,text,uuid,text,text,uuid,integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.acknowledge_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Axiom login has an unexpected identity or privilege';
   END IF;
 END;
@@ -298,7 +300,9 @@ BEGIN
      OR has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
      OR NOT has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
      OR NOT has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
-     OR NOT has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE') THEN
+     OR NOT has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.claim_next_for_axiom(uuid,text,uuid,text,text,uuid,integer)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.acknowledge_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Nova mailbox login has an unexpected identity or privilege';
   END IF;
 END;
