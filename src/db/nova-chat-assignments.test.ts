@@ -134,8 +134,9 @@ describe("durable Nova chat assignment store", () => {
 
   it("reclaims an expired lease with a fresh one-time token", async () => {
     const previousToken = "previous-one-time-token";
+    const previousHash = createHash("sha256").update(previousToken).digest("hex");
     const row = storedRow("claimed", {
-      claimTokenSha256: createHash("sha256").update(previousToken).digest("hex"),
+      claimTokenSha256: previousHash,
       leaseExpiresAt: "2020-01-01T00:00:00.000Z",
       claimedAt: "2019-12-31T23:58:00.000Z",
     });
@@ -146,7 +147,7 @@ describe("durable Nova chat assignment store", () => {
     const rotatedHash = query.mock.calls[0]?.[1]?.[3];
     expect(result.claimToken).not.toBe(previousToken);
     expect(rotatedHash).toBe(createHash("sha256").update(result.claimToken).digest("hex"));
-    expect(rotatedHash).not.toBe(row.claimTokenSha256);
+    expect(rotatedHash).not.toBe(previousHash);
     expect(query.mock.calls[0]?.[0]).toContain("status = 'claimed' AND lease_expires_at <= now()");
   });
 
