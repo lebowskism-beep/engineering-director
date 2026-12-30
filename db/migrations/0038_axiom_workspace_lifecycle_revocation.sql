@@ -8,7 +8,7 @@ CREATE FUNCTION axiom_private.revoke_workspace_grant_mailbox_state(p_grant_id uu
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, axiom_private
+SET search_path = pg_catalog, axiom_private, pg_temp
 AS $revoke_workspace_grant_mailbox_state$
 BEGIN
   UPDATE axiom_private.workspace_grants
@@ -38,7 +38,7 @@ CREATE FUNCTION axiom_private.revoke_axiom_grants_after_workspace_update()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, axiom_private
+SET search_path = pg_catalog, axiom_private, pg_temp
 AS $workspace_update_revoke$
 DECLARE
   grant_value uuid;
@@ -70,7 +70,7 @@ CREATE FUNCTION axiom_private.revoke_axiom_grants_after_workspace_delete()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, axiom_private
+SET search_path = pg_catalog, axiom_private, pg_temp
 AS $workspace_delete_revoke$
 DECLARE
   grant_value uuid;
@@ -97,7 +97,7 @@ CREATE FUNCTION axiom_private.revoke_axiom_grants_after_tenant_update()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, axiom_private
+SET search_path = pg_catalog, axiom_private, pg_temp
 AS $tenant_update_revoke$
 DECLARE
   grant_value uuid;
@@ -126,7 +126,7 @@ CREATE FUNCTION axiom_private.revoke_axiom_grants_after_tenant_delete()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, axiom_private
+SET search_path = pg_catalog, axiom_private, pg_temp
 AS $tenant_delete_revoke$
 DECLARE
   grant_value uuid;
