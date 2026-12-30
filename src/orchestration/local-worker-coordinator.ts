@@ -137,8 +137,21 @@ export async function dispatchLocalWorkerOrchestrationTask(
   if (task.dependenciesSucceeded !== true) {
     return { kind: "not-runnable", reason: "dependencies-incomplete" };
   }
-  if (Number(task.attemptCount) >= Number(task.maxAttempts)) {
+  const taskAttemptCount = Number(task.attemptCount);
+  const taskMaxAttempts = Number(task.maxAttempts);
+  if (
+    !Number.isSafeInteger(taskAttemptCount) || taskAttemptCount < 0 ||
+    !Number.isSafeInteger(taskMaxAttempts) || taskMaxAttempts < 1
+  ) {
+    throw new Error("Local-worker orchestration task attempt bounds are invalid.");
+  }
+  const remainingTaskAttempts = taskMaxAttempts - taskAttemptCount;
+  if (remainingTaskAttempts < 1) {
     return { kind: "not-runnable", reason: "task-terminal" };
+  }
+  const jobMaxAttempts = input.maxAttempts ?? remainingTaskAttempts;
+  if (!Number.isSafeInteger(jobMaxAttempts) || jobMaxAttempts < 1 || jobMaxAttempts > remainingTaskAttempts) {
+    throw new Error("Local-worker job attempts cannot exceed the task's remaining attempt budget.");
   }
 
   const activeResult = await client.query(
@@ -188,7 +201,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
     snapshotId: input.snapshotId,
     executionGrantId: input.executionGrantId,
     actorSubject: input.actorSubject,
-    maxAttempts: input.maxAttempts,
+    maxAttempts: jobMaxAttempts,
     maxRuntimeMs: input.maxRuntimeMs,
     priority: input.priority,
   });
