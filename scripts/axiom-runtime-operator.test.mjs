@@ -45,6 +45,7 @@ await withTempDirectory(async (directory) => {
     workspaceId: "20000000-0000-4000-8000-000000000002",
     approvedBySubject: "verified-operator",
     keyId: material.keyId,
+    status: "pending",
     challenge: Buffer.alloc(32, 0x42).toString("base64url"),
     expiresAt: new Date(Date.now() + 120_000).toISOString(),
     fingerprintSha256: material.fingerprintSha256,
@@ -66,8 +67,18 @@ await withTempDirectory(async (directory) => {
     true,
   );
 
-  const mismatched = run(["sign-pairing", "--key", keyPath, "--challenge-file", challengePath]);
-  assert.equal(mismatched.status, 0, mismatched.stderr);
+  const secondKeyPath = join(directory, "second-runtime.key");
+  const secondKey = run(["keygen", "--path", secondKeyPath]);
+  assert.equal(secondKey.status, 0, secondKey.stderr);
+  const mismatched = run(["sign-pairing", "--key", secondKeyPath, "--challenge-file", challengePath]);
+  assert.notEqual(mismatched.status, 0);
+  assert.match(mismatched.stderr, /does not match/i);
+
+  const consumedPath = join(directory, "consumed.json");
+  await writeFile(consumedPath, JSON.stringify({ ...challenge, status: "consumed" }), { mode: 0o600 });
+  const consumed = run(["sign-pairing", "--key", keyPath, "--challenge-file", consumedPath]);
+  assert.notEqual(consumed.status, 0);
+  assert.match(consumed.stderr, /not pending/i);
 
   const wrongFingerprintPath = join(directory, "wrong-fingerprint.json");
   await writeFile(wrongFingerprintPath, JSON.stringify({ ...challenge, fingerprintSha256: "0".repeat(64) }), { mode: 0o600 });
