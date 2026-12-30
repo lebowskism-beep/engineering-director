@@ -48,6 +48,7 @@ export async function GET(
     );
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
+  if (identity.oauthClientId !== undefined) return privateJson({ error: "External OAuth clients cannot inspect or cancel local worker jobs." }, { status: 403 });
 
   const { workspaceId, jobId } = await context.params;
   if (!UUID_PATTERN.test(workspaceId) || !UUID_PATTERN.test(jobId)) {

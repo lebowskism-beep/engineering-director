@@ -44,6 +44,7 @@ export async function DELETE(
     return privateJson({ error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." }, { status });
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
+  if (identity.oauthClientId !== undefined) return privateJson({ error: "External OAuth clients cannot archive workspaces." }, { status: 403 });
 
   const { workspaceId } = await context.params;
   if (!validWorkspaceId(workspaceId)) {
