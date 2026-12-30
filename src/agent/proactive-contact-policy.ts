@@ -66,7 +66,10 @@ export function evaluateProactiveDelivery(input: {
 }): ProactiveDeliveryDecision {
   const signal = ProactiveSignalSchema.safeParse(input.signal);
   const preferences = ProactivePreferencesSchema.safeParse(input.preferences);
-  if (!signal.success || !preferences.success || !Number.isFinite(input.now.getTime()) ||
+  if (!signal.success || !preferences.success) {
+    return { deliver: false, reason: "invalid_signal_or_preferences" };
+  }
+  if (!Number.isFinite(input.now.getTime()) ||
       !Number.isInteger(input.localMinuteOfDay) || input.localMinuteOfDay < 0 || input.localMinuteOfDay > 1439 ||
       !Number.isInteger(input.deliveriesInRollingDay) || input.deliveriesInRollingDay < 0) {
     return { deliver: false, reason: "invalid_clock" };
