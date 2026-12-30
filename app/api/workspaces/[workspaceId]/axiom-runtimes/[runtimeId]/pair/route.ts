@@ -116,7 +116,7 @@ export async function POST(
   if (!input) return privateJson({ error: "The Axiom pairing proof does not match the supported schema." }, { status: 400 });
 
   const auth = await authenticate(request);
-  if ("response" in auth) return auth.response;
+  if ("response" in auth && auth.response !== undefined) return auth.response;
 
   try {
     const result = await withAuthenticatedWorkspaceTransaction(
