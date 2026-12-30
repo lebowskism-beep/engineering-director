@@ -1,4 +1,4 @@
-import { createPublicKey } from "node:crypto";
+import { createPublicKey, type KeyObject } from "node:crypto";
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
@@ -155,7 +155,7 @@ export async function POST(
           throw new Error("Axiom pairing challenge lookup returned an invalid result.");
         }
 
-        let publicKey;
+        let publicKey: KeyObject;
         try {
           publicKey = createPublicKey(row.publicKeyPem);
           if (publicKey.asymmetricKeyType !== "ed25519" ||
