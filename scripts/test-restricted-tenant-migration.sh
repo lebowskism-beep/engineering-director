@@ -52,7 +52,7 @@ SQL
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
-        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0030_durable_chat_conversations.sql" || "$(basename "$migration")" == "0031_nova_chat_assignments.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" || "$(basename "$migration")" == "0028_project_artifact_user_upload_lane.sql" || "$(basename "$migration")" == "0029_external_agent_grants.sql" || "$(basename "$migration")" == "0032_axiom_runtime_mailbox_storage.sql" || "$(basename "$migration")" == "0033_axiom_mailbox_send_operation.sql" || "$(basename "$migration")" == "0034_axiom_runtime_key_lookup.sql" ]] && continue
+        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0030_durable_chat_conversations.sql" || "$(basename "$migration")" == "0031_nova_chat_assignments.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" || "$(basename "$migration")" == "0028_project_artifact_user_upload_lane.sql" || "$(basename "$migration")" == "0029_external_agent_grants.sql" || "$(basename "$migration")" == "0032_axiom_runtime_mailbox_storage.sql" || "$(basename "$migration")" == "0033_axiom_mailbox_send_operation.sql" || "$(basename "$migration")" == "0034_axiom_runtime_key_lookup.sql" || "$(basename "$migration")" == "0035_nova_mailbox_delivery_service.sql" ]] && continue
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     '
@@ -176,6 +176,12 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0034_axiom_runtime_key_lookup.test.sql
 
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0035_nova_mailbox_delivery_service.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0035_nova_mailbox_delivery_service.test.sql
+
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
 # plus CREATE on the schemas, modeling a legitimate pre-existing schema
@@ -248,3 +254,50 @@ SQL
 verify_axiom_login engineering_director_restricted_fresh
 
 echo "Axiom login passed independent-connection identity and privilege-isolation tests."
+
+# Prove the Nova service login is a distinct machine identity with only the
+# narrow claim/renew/complete function surface.
+NOVA_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
+echo "::add-mask::$NOVA_PASSWORD"
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v nova_password="$NOVA_PASSWORD" <<'SQL'
+ALTER ROLE ed_nova_mailbox_login PASSWORD :'nova_password';
+SQL
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+  PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 <<'SQL'
+DO $assert_actual_nova_login$
+BEGIN
+  IF session_user <> 'ed_nova_mailbox_login'
+     OR current_user <> 'ed_nova_mailbox_login'
+     OR NOT pg_has_role(session_user, 'ed_nova_mailbox_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_axiom_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
+     OR has_schema_privilege(session_user, 'app', 'USAGE')
+     OR has_table_privilege(session_user, 'axiom_private.messages', 'SELECT')
+     OR has_table_privilege(session_user, 'axiom_private.deliveries', 'UPDATE') THEN
+    RAISE EXCEPTION 'Nova mailbox login has an unexpected identity or privilege';
+  END IF;
+END;
+$assert_actual_nova_login$;
+SELECT count(*) FROM axiom_private.claim_next_for_nova(30);
+SQL
+
+if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+    PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+    psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.messages' >/dev/null 2>&1; then
+  echo "Nova mailbox login unexpectedly read private message tables."
+  exit 1
+fi
+
+for forbidden_role in ed_runtime ed_axiom_runtime ed_axiom_mailbox_owner; do
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+      PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+      psql -X -v ON_ERROR_STOP=1 -c "SET ROLE $forbidden_role" >/dev/null 2>&1; then
+    echo "Nova mailbox login unexpectedly assumed $forbidden_role."
+    exit 1
+  fi
+done
+
+echo "Nova mailbox login passed independent-connection identity and function-boundary tests."
