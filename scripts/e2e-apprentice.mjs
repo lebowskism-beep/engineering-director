@@ -57,8 +57,28 @@ async function installAuthAndAppMocks(page, signedIn) {
       body: JSON.stringify({ tenants: [{ tenantId: "tenant-e2e", name: "Personal workspace", role: "owner" }] }),
     });
   });
+  const externalAgentGrants = [];
   await page.route("**/api/workspaces**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/external-agent-grants")) {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: externalAgentGrants }) });
+        return;
+      }
+      if (route.request().method() === "POST") {
+        const request = route.request().postDataJSON();
+        const grant = { grantId: "55000000-0000-4000-8000-000000000005", oauthClientId: request.oauthClientId, capabilities: request.capabilities, expiresAt: Date.now() + request.expiresInMs, revokedAt: null };
+        externalAgentGrants.unshift(grant);
+        await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ grant }) });
+        return;
+      }
+    }
+    if (pathname.includes("/external-agent-grants/") && route.request().method() === "DELETE") {
+      const grant = externalAgentGrants.find((item) => pathname.endsWith(item.grantId));
+      if (grant) grant.revokedAt = Date.now();
+      await route.fulfill({ status: grant ? 200 : 404, contentType: "application/json", body: JSON.stringify(grant ? { revoked: true } : { error: "Not found" }) });
+      return;
+    }
     if (route.request().method() === "GET" && pathname.endsWith("/orchestrations")) {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ orchestrations: [] }) });
       return;
@@ -114,6 +134,19 @@ try {
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
   await desktop.locator(".workspace-item").first().click();
   await desktop.locator("#chat").waitFor({ state: "visible" });
+
+  await check("workspace-scoped external-agent grant and revocation", async () => {
+    const panel = desktop.locator(".external-agent-access");
+    await panel.waitFor({ state: "visible" });
+    await panel.getByLabel("Approved OAuth client ID").fill("approved-client-e2e");
+    await panel.locator('input[type="checkbox"]').nth(2).check();
+    await panel.getByLabel("Grant duration").selectOption("7");
+    await panel.getByRole("button", { name: "Grant access" }).click();
+    const grant = panel.locator(".external-agent-grant").first();
+    await grant.getByText("approved-client-e2e").waitFor();
+    await grant.getByRole("button", { name: "Revoke" }).click();
+    await grant.getByText(/Revoked · expires/).waitFor();
+  });
 
   await check("coastal color system and brand artwork", async () => {
     const palette = await desktop.evaluate(() => {

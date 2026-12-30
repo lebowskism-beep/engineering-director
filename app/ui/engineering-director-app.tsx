@@ -586,7 +586,8 @@ function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: strin
     setLoading(true);
     setError("");
     try {
-      const result = await apiRequest<{ grants: ExternalAgentGrantView[] }>(endpoint, {}, tenantId);
+      const result = await apiRequest<{ grants?: ExternalAgentGrantView[] }>(endpoint, {}, tenantId);
+      if (!Array.isArray(result.grants)) throw new Error("The connected-agent access response was invalid.");
       setGrants(result.grants);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Connected-agent access could not be loaded.");
