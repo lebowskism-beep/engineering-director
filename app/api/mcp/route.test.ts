@@ -185,10 +185,10 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(response.status).toBe(200);
     const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> } };
     expect(body.result?.tools?.map((tool) => tool.name).sort()).toEqual([
+      "claim_nova_chat_assignment",
       "list_project_artifacts",
       "list_project_runs",
       "read_task_activity",
-      "claim_nova_chat_assignment",
       "submit_nova_chat_result",
     ]);
   });
