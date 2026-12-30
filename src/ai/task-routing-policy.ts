@@ -281,8 +281,9 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     ? "side-effecting" : "reversible";
   const estimatedInput = Math.max(1_024, Math.ceil(new TextEncoder().encode(text).length / 2));
   const interactiveConversation = taskType === "conversation";
-  const toolCalling = !["conversation", "creative", "learning", "summarize-compact"].includes(taskType);
-  const structuredOutput = !["conversation", "creative", "learning"].includes(taskType);
+  const creativeProduction = /\b(gimp|blender scene|blender project|3d model|modeling|modelling|sculpt|render|texture|uv map|material|animation|image edit|composit|retouch|illustrat|graphic design|visual asset|sprite|mesh)\b/i.test(text);
+  const toolCalling = creativeProduction || !["conversation", "creative", "learning", "summarize-compact"].includes(taskType);
+  const structuredOutput = creativeProduction || !["conversation", "creative", "learning"].includes(taskType);
   const expectedOutputTokens = difficulty === "hard" ? 8_000 :
     interactiveConversation ? 1_200 :
     taskType === "creative" ? 4_000 :
