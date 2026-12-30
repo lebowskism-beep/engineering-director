@@ -27,6 +27,8 @@ BEGIN
   SET status = 'cancelled',
       lease_token_sha256 = NULL,
       lease_expires_at = NULL,
+      claimed_at = NULL,
+      fencing_generation = fencing_generation + 1,
       completed_at = clock_timestamp()
   WHERE grant_id = p_grant_id
     AND status IN ('pending', 'leased');
