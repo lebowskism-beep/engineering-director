@@ -15,6 +15,9 @@ BEGIN
 END;
 $role_create$;
 
+-- Remove creator memberships before asserting the dedicated Nova role graph.
+REVOKE ed_nova_mailbox_runtime, ed_nova_mailbox_login FROM CURRENT_USER;
+
 DO $role_preconditions$
 BEGIN
   IF EXISTS (
@@ -53,6 +56,7 @@ BEGIN
     JOIN pg_roles member_role ON member_role.oid = m.member
     JOIN pg_roles granted_role ON granted_role.oid = m.roleid
     WHERE member_role.rolname = 'ed_nova_mailbox_runtime'
+       OR granted_role.rolname = 'ed_nova_mailbox_login'
        OR (granted_role.rolname = 'ed_nova_mailbox_runtime' AND member_role.rolname <> 'ed_nova_mailbox_login')
        OR (member_role.rolname = 'ed_nova_mailbox_login' AND granted_role.rolname <> 'ed_nova_mailbox_runtime')
   ) THEN
