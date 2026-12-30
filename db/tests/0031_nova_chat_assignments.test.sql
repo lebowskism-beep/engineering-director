@@ -53,6 +53,17 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = assignment_oid
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%assignmentId%'
+      AND pg_get_constraintdef(oid) LIKE '%conversationId%'
+      AND pg_get_constraintdef(oid) LIKE '%correlationId%'
+  ) THEN
+    RAISE EXCEPTION 'Nova assignment payload identity must match its durable row identity';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM app.schema_migrations
     WHERE migration_id = '0031_nova_chat_assignments'
   ) THEN
