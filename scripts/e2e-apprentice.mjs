@@ -413,10 +413,16 @@ try {
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
     await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
     await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
-    const mapPanel = museum.getByRole("region", { name: "Museum destination map" });
+    const mapPanel = museum.getByRole("dialog", { name: "Universal Museum · Destination Map" });
     await mapPanel.waitFor();
     await mapPanel.getByText(/conceptual orientation map/).waitFor();
+    await mapPanel.press("Escape");
+    await mapPanel.waitFor({ state: "detached" });
+    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
     await mapPanel.getByRole("button", { name: /Gems & Minerals/ }).click();
+    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
+    await mapPanel.waitFor({ state: "detached" });
+    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
     await museum.getByText(/Route identified .* Gems & Minerals wing arrival/).waitFor();
     await mapPanel.waitFor({ state: "detached" });
 
