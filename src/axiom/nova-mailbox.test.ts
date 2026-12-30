@@ -121,7 +121,7 @@ describe("Nova mailbox service client", () => {
   it("rejects malformed or mismatched response protocol before database access", async () => {
     const invalid = Buffer.from(JSON.stringify({ ...responsePayload(), correlationId: "33000000-0000-4000-8000-000000000072" }), "utf8");
     await expect(completeNovaMailboxDelivery({
-      deliveryId, leaseToken, fencingGeneration: 2, correlationId: "33000000-0000-4000-8000-000000000072", responseBytes: invalid,
+      deliveryId, leaseToken, fencingGeneration: 2, correlationId, responseBytes: invalid,
     })).rejects.toThrow();
     expect(mockQuery).not.toHaveBeenCalled();
   });
