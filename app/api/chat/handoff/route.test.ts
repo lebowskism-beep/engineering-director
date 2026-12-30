@@ -115,60 +115,6 @@ describe("authenticated Nova chat handoff creation", () => {
   });
 
   it("cancels an owned pending assignment and appends a durable cancellation status", async () => {
-    mocks.cancelNovaChatAssignment.mockResolvedValue({
-      assignment: { assignmentId, status: "cancelled", conversationId, turnId },
-      cancelled: true,
-    });
-    const response = await DELETE(new Request(
-      `https://apprentice.example/api/chat/handoff?assignmentId=${assignmentId}`,
-      {
-        method: "DELETE",
-        headers: {
-          authorization: "Bearer verified-session",
-          "x-engineering-director-tenant": tenantId,
-          "x-engineering-director-workspace": workspaceId,
-        },
-      },
-    ));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ assignmentId, status: "cancelled", cancelled: true });
-    expect(mocks.cancelNovaChatAssignment).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ tenantId, workspaceId, assignmentId, userSubject }),
-    );
-    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        tenantId, workspaceId, conversationId, userSubject, turnId,
-        role: "assistant",
-        content: "You cancelled this Nova handoff.",
-        idempotencyKey: `nova-cancel:${assignmentId}`,
-        provenance: expect.objectContaining({ outcome: "cancelled", assignmentId }),
-      }),
-    );
-  });
-
-  it("does not append a second cancellation message for an already cancelled assignment", async () => {
-    mocks.cancelNovaChatAssignment.mockResolvedValue({
-      assignment: { assignmentId, status: "cancelled", conversationId, turnId },
-      cancelled: false,
-    });
-    const response = await DELETE(new Request(
-      `https://apprentice.example/api/chat/handoff?assignmentId=${assignmentId}`,
-      {
-        method: "DELETE",
-        headers: {
-          authorization: "Bearer verified-session",
-          "x-engineering-director-tenant": tenantId,
-          "x-engineering-director-workspace": workspaceId,
-        },
-      },
-    ));
-    expect(response.status).toBe(200);
-    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
-  });
-
-  it("cancels an owned pending assignment and appends a durable cancellation status", async () => {
     const response = await DELETE(deleteRequest());
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ assignmentId, status: "cancelled", cancelled: true });
