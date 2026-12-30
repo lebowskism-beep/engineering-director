@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const DISCOVERY_SOURCES = [
   { owner: "ollama", repo: "ollama", category: "inference-runtime" },
@@ -46,7 +47,7 @@ function normalizeRelease(source, release) {
     publishedAt,
     prerelease: release.prerelease === true,
     draft: release.draft === true,
-    artifactDigestSha256: digest(immutableEvidence),
+    evidenceDigestSha256: digest(immutableEvidence),
     licenseStatus: "unverified",
     costStatus: "not-applicable-to-source-discovery",
     admissionStatus: "discovery-only",
@@ -136,6 +137,6 @@ async function main() {
   if (checked === 0) process.exitCode = 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   await main();
 }
