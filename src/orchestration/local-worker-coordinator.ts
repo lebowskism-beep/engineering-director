@@ -186,6 +186,9 @@ export async function dispatchLocalWorkerOrchestrationTask(
   }
 
   if (task.status === "queued") {
+    // The task activity trigger attributes this transition to a user only
+    // when the transaction also carries a verified signed workspace context.
+    await client.query("SELECT set_config('app.orchestration_actor_kind', 'user', true)");
     const reserved = await client.query(
       `UPDATE app.agent_tasks
        SET status = 'ready', updated_at = now()
