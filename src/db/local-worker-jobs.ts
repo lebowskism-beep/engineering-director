@@ -1014,19 +1014,18 @@ export async function submitLocalWorkerJobResult(
     throw new Error("The matching worker job could not be completed.");
   }
 
-  const orchestrationTaskStatus = result.status === "passed" ? "succeeded" : result.status;
+  // A worker capability result is evidence, not task acceptance. Keep the
+  // orchestration task running and release only the worker lease. Axiom must
+  // inspect the immutable result against the task's complete acceptance brief
+  // before a separate acceptance operation can complete or retry the task.
   const taskUpdate = await client.query(
     `UPDATE app.agent_tasks
-     SET status = $8,
+     SET status = 'running',
          lease_owner = NULL,
          lease_token = NULL,
          lease_expires_at = NULL,
-         completed_at = $9::timestamptz,
-         error_code = CASE
-           WHEN $8 = 'failed' THEN 'local_worker_execution_failed'
-           WHEN $8 = 'blocked' THEN 'local_worker_execution_blocked'
-           ELSE NULL
-         END,
+         completed_at = NULL,
+         error_code = 'local_worker_evidence_pending_acceptance',
          updated_at = now()
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
@@ -1041,7 +1040,6 @@ export async function submitLocalWorkerJobResult(
     [
       input.tenantId, input.workspaceId, job.orchestrationId, job.taskId,
       input.workerId, job.taskLeaseToken, job.taskAttemptNumber,
-      orchestrationTaskStatus, completedAt,
     ],
   );
   if (taskUpdate.rowCount !== 1) {
