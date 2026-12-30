@@ -365,12 +365,12 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
           <li>Paste the returned signature below. Pairing alone grants no mailbox access; approve a separate workspace grant afterward.</li>
         </ol>
         <form className="local-worker-pairing-form axiom-runtime-form" onSubmit={(event) => void registerRuntime(event)}>
-          <label>Runtime label<input value={displayLabel} onChange={(event) => setDisplayLabel(event.target.value)} maxLength={80} required /></label>
-          <label>Key ID from keygen<input value={registrationKeyId} onChange={(event) => setRegistrationKeyId(event.target.value)} maxLength={128} required spellCheck={false} /></label>
-          <label>Ed25519 publicKeyPem<textarea value={registrationPublicKey} onChange={(event) => setRegistrationPublicKey(event.target.value)} rows={4} maxLength={512} required spellCheck={false} /></label>
+          <label>Runtime label<input value={displayLabel} onChange={(event) => { setRegistrationIdempotencyKey(""); setDisplayLabel(event.target.value); }} maxLength={80} required /></label>
+          <label>Key ID from keygen<input value={registrationKeyId} onChange={(event) => { setRegistrationIdempotencyKey(""); setRegistrationKeyId(event.target.value); }} maxLength={128} required spellCheck={false} /></label>
+          <label>Ed25519 publicKeyPem<textarea value={registrationPublicKey} onChange={(event) => { setRegistrationIdempotencyKey(""); setRegistrationPublicKey(event.target.value); }} rows={4} maxLength={512} required spellCheck={false} /></label>
           <div className="axiom-runtime-inline-fields">
-            <label>Environment<input value={registrationEnvironment} onChange={(event) => setRegistrationEnvironment(event.target.value)} maxLength={80} /></label>
-            <label>Runtime version<input value={registrationVersion} onChange={(event) => setRegistrationVersion(event.target.value)} maxLength={80} placeholder="Optional" /></label>
+            <label>Environment<input value={registrationEnvironment} onChange={(event) => { setRegistrationIdempotencyKey(""); setRegistrationEnvironment(event.target.value); }} maxLength={80} /></label>
+            <label>Runtime version<input value={registrationVersion} onChange={(event) => { setRegistrationIdempotencyKey(""); setRegistrationVersion(event.target.value); }} maxLength={80} placeholder="Optional" /></label>
           </div>
           <button className="primary-button compact" type="submit" disabled={busy !== "" || !displayLabel.trim() || !registrationKeyId.trim() || !registrationPublicKey.trim()}>
             {busy === "register" ? "Registering…" : "Register runtime and create challenge"}
