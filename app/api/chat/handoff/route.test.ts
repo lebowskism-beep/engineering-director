@@ -192,6 +192,32 @@ describe("authenticated Nova chat handoff creation", () => {
     expect(mocks.createNovaChatAssignment).not.toHaveBeenCalled();
   });
 
+  it("rejects ambiguous active Nova grants for different OAuth clients before writing a turn", async () => {
+    mocks.listExternalAgentGrants.mockResolvedValue([
+      {
+        grantId: "70000000-0000-4000-8000-000000000007",
+        oauthClientId: "approved-chatgpt-client",
+        capabilities: ["nova.chat"],
+        expiresAt: Date.now() + 60_000,
+        revokedAt: null,
+      },
+      {
+        grantId: "70000000-0000-4000-8000-000000000008",
+        oauthClientId: "another-approved-client",
+        capabilities: ["nova.chat"],
+        expiresAt: Date.now() + 60_000,
+        revokedAt: null,
+      },
+    ]);
+    const response = await POST(request(payload()));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringContaining("More than one OAuth client"),
+    });
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
+    expect(mocks.createNovaChatAssignment).not.toHaveBeenCalled();
+  });
+
   it("rejects expired handoff assignments before opening a database transaction", async () => {
     const response = await POST(request(payload({
       expiresAt: "2020-01-01T00:00:00.000Z",
