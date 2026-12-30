@@ -338,7 +338,7 @@ async function lockOrchestrationForMutation(
   return result.rows.length === 1;
 }
 
-async function refreshOrchestrationStatus(
+export async function refreshOrchestrationStatus(
   client: DatabaseTransactionClient,
   tenantId: string,
   workspaceId: string,
