@@ -109,6 +109,14 @@ describe("authenticated Nova chat handoff creation", () => {
         tenantId, workspaceId, conversationId, userSubject,
         oauthClientId: "approved-chatgpt-client",
         turnId, correlationId, idempotencyKey: "nova-turn-1",
+        requestPayload: expect.objectContaining({
+          workspaceId,
+          context: [expect.objectContaining({
+            kind: "project-brief",
+            referenceId: `workspace:${workspaceId}`,
+            content: "Workspace repository: https://github.com/example/apprentice",
+          })],
+        }),
       }),
     );
     const body = await response.json() as Record<string, unknown>;
