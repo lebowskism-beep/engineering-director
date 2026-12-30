@@ -281,5 +281,110 @@ integration("durable orchestration PostgreSQL integration", () => {
       [tenantId, workspaceId, orchestrationId, leaseTaskId],
     );
     expect(preservedActivity.rows[0]?.count).toBe(8);
+
+  it("serializes expired-lease recovery and cancellation without task/orchestration lock inversion", async () => {
+    const raceOrchestrationId = randomUUID();
+    const raceTaskId = randomUUID();
+    await store.create({
+      id: raceOrchestrationId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      maxConcurrency: 1,
+      planVersion: "postgres-lock-order-race-v1",
+      tasks: [{
+        id: raceTaskId,
+        orchestrationId: raceOrchestrationId,
+        tenantId,
+        projectId: workspaceId,
+        role: "test-engineer",
+        objective: "Exercise orchestration-first lock ordering",
+        acceptanceCriteria: ["Exactly one terminal task state is durable"],
+        dependencies: [],
+        status: "queued",
+        attemptCount: 0,
+        maxAttempts: 2,
+        retryable: true,
+        idempotencyKey: `lock-order-${raceTaskId}`,
+        modelPolicy: {
+          requiredCapabilities: ["text"],
+          billingClass: "free-only",
+          privacyClass: "project-confidential",
+        },
+      }],
+    });
+
+    const claimed = await store.claimReadyTasks({
+      orchestrationId: raceOrchestrationId,
+      tenantId,
+      workspaceId,
+      userSubject,
+      workerId: "lock-order-race-worker",
+      limit: 1,
+      leaseDurationMs: 1_000,
+    });
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]?.id).toBe(raceTaskId);
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+
+    const boundedTransaction = async <T>(
+      work: (client: DatabaseTransactionClient) => Promise<T>,
+    ): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+        await client.query("SET LOCAL lock_timeout = '3s'");
+        const value = await work(client as unknown as DatabaseTransactionClient);
+        await client.query("COMMIT");
+        return value;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    };
+    const boundedStore = createDurableOrchestrationStore(boundedTransaction);
+    const outcomes = await Promise.allSettled([
+      boundedStore.recoverExpiredTaskLeases({
+        orchestrationId: raceOrchestrationId,
+        tenantId,
+        workspaceId,
+        userSubject,
+        limit: 10,
+      }),
+      boundedStore.cancelProjectRun({
+        orchestrationId: raceOrchestrationId,
+        tenantId,
+        workspaceId,
+        userSubject,
+      }),
+    ]);
+    expect(outcomes.every((outcome) => outcome.status === "fulfilled")).toBe(true);
+
+    const finalState = await pool.query(
+      `SELECT orchestration.status AS "orchestrationStatus",
+              task.status AS "taskStatus",
+              task.lease_token AS "leaseToken",
+              task.lease_expires_at AS "leaseExpiresAt"
+       FROM app.agent_orchestrations AS orchestration
+       INNER JOIN app.agent_tasks AS task
+         ON task.tenant_id = orchestration.tenant_id
+        AND task.workspace_id = orchestration.workspace_id
+        AND task.orchestration_id = orchestration.id
+       WHERE orchestration.tenant_id = $1::uuid
+         AND orchestration.workspace_id = $2::uuid
+         AND orchestration.id = $3::uuid
+         AND task.id = $4::uuid`,
+      [tenantId, workspaceId, raceOrchestrationId, raceTaskId],
+    );
+    expect(finalState.rows).toHaveLength(1);
+    expect(["cancelled", "timed-out"]).toContain(finalState.rows[0]?.taskStatus);
+    expect(finalState.rows[0]?.leaseToken).toBeNull();
+    expect(finalState.rows[0]?.leaseExpiresAt).toBeNull();
+    if (finalState.rows[0]?.orchestrationStatus === "cancelled") {
+      expect(finalState.rows[0]?.taskStatus).toBe("cancelled");
+    }
+  });
   });
 });
