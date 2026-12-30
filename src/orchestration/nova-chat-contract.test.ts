@@ -66,8 +66,9 @@ describe("Nova chat lane contract", () => {
       context: [{ ...a.context[0], content: "tampered project brief" }],
     }).success).toBe(false);
   });
-  it("rejects workspace scope without a project", () => {
-    expect(NovaChatAssignmentSchema.safeParse(assignment({ projectId: null })).success).toBe(false);
+  it("allows workspace-only scope and rejects project scope without a workspace", () => {
+    expect(NovaChatAssignmentSchema.safeParse(assignment({ projectId: null, workspaceId: "60000000-0000-4000-8000-000000000006" })).success).toBe(true);
+    expect(NovaChatAssignmentSchema.safeParse(assignment({ projectId: "40000000-0000-4000-8000-000000000004", workspaceId: null })).success).toBe(false);
   });
   it("accepts a matching result and records provider-reported provenance", () => {
     const a = assignment();
