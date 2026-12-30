@@ -368,4 +368,38 @@ BEGIN
   END IF;
 END;
 $assert_forged_context_denied$;
+-- A currently active owner loses operator authority when membership is revoked.
+SET ROLE ed_table_owner;
+UPDATE app.tenant_memberships
+SET status = 'revoked'
+WHERE tenant_id = '14000000-0000-4000-8000-000000000041'
+  AND user_subject = 'axiom-registration-owner';
+RESET ROLE;
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_registration_test_context('axiom-registration-owner');
+RESET ROLE;
+SET ROLE ed_runtime;
+DO $assert_revoked_membership_denied$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000041',
+      '34000000-0000-4000-8000-000000000047',
+      'Revoked Membership Runtime',
+      NULL, NULL, NULL,
+      'revoked-membership-key',
+      decode(repeat('cd', 32), 'hex')
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom registration accepted a revoked workspace membership';
+  END IF;
+END;
+$assert_revoked_membership_denied$;
+RESET ROLE;
+
 ROLLBACK;
