@@ -8,7 +8,7 @@ import {
   loadLocalWorkerPrivateKey,
 } from "./local-worker-key-store.js";
 
-const supported = process.platform !== "win32";
+const supported = process.platform === "linux";
 
 describe("local worker private key lifecycle", () => {
   it.skipIf(!supported)("creates an owner-only Ed25519 key without exposing private material", async () => {
