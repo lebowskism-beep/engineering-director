@@ -116,9 +116,21 @@ BEGIN
      OR length(p_display_label) NOT BETWEEN 1 AND 80
      OR p_display_label <> btrim(p_display_label)
      OR p_display_label ~ '[[:cntrl:]]'
-     OR (p_runtime_version IS NOT NULL AND length(p_runtime_version) NOT BETWEEN 1 AND 80)
-     OR (p_environment IS NOT NULL AND length(p_environment) NOT BETWEEN 1 AND 80)
-     OR (p_instance_id IS NOT NULL AND length(p_instance_id) NOT BETWEEN 1 AND 160)
+     OR (p_runtime_version IS NOT NULL AND (
+       length(p_runtime_version) NOT BETWEEN 1 AND 80
+       OR p_runtime_version <> btrim(p_runtime_version)
+       OR p_runtime_version ~ '[[:cntrl:]]'
+     ))
+     OR (p_environment IS NOT NULL AND (
+       length(p_environment) NOT BETWEEN 1 AND 80
+       OR p_environment <> btrim(p_environment)
+       OR p_environment ~ '[[:cntrl:]]'
+     ))
+     OR (p_instance_id IS NOT NULL AND (
+       length(p_instance_id) NOT BETWEEN 1 AND 160
+       OR p_instance_id <> btrim(p_instance_id)
+       OR p_instance_id ~ '[[:cntrl:]]'
+     ))
      OR p_key_id IS NULL
      OR length(p_key_id) NOT BETWEEN 1 AND 128
      OR p_key_id !~ '^[A-Za-z0-9_-]+$'
