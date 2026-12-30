@@ -675,3 +675,68 @@ body {
   .dashboard-wrap { padding-inline:12px; }.home-heading h1 { font-size:33px; }
   .home-capability-card small { font-size:9px; }
 }
+
+/* Quiet motion language: idle ambience stays almost still; active work gently wakes the interface. */
+@keyframes axiom-aurora-drift {
+  0%,100% { opacity:.42; transform:translate3d(-1.2%,0,0) scale(1); }
+  50% { opacity:.72; transform:translate3d(1.1%,-1.1%,0) scale(1.025); }
+}
+@keyframes axiom-aurora-hue {
+  0%,100% { filter:hue-rotate(0deg) blur(1px); }
+  50% { filter:hue-rotate(24deg) blur(2px); }
+}
+@keyframes axiom-star-glint {
+  0%,84%,100% { opacity:.25; transform:scale(.8); }
+  90% { opacity:.9; transform:scale(1.35); }
+}
+@keyframes axiom-orb-breathe {
+  0%,100% { filter:drop-shadow(0 0 5px rgba(45,213,255,.18)); transform:translateY(0); }
+  50% { filter:drop-shadow(0 0 13px rgba(137,93,255,.38)); transform:translateY(-2px); }
+}
+@keyframes axiom-working-pulse {
+  0%,100% { opacity:.45; transform:scale(.92); }
+  50% { opacity:1; transform:scale(1.08); }
+}
+@keyframes axiom-working-sweep {
+  0% { transform:translateX(-110%); opacity:0; }
+  18% { opacity:.7; }
+  78% { opacity:.55; }
+  100% { transform:translateX(110%); opacity:0; }
+}
+@keyframes axiom-icon-float {
+  0%,100% { transform:translateY(0) rotate(-1deg); }
+  50% { transform:translateY(-3px) rotate(1deg); }
+}
+.home-hero-art .aurora-ribbons { animation:axiom-aurora-drift 29s ease-in-out infinite; transform-origin:center; }
+.home-hero-art .aurora-one { animation:axiom-aurora-hue 37s ease-in-out infinite; }
+.home-hero-art .aurora-two { animation-delay:-13s; }
+.home-hero-art .aurora-three { animation-delay:-21s; }
+.home-hero-art .hero-stars circle { animation:axiom-star-glint 13s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+.home-hero-art .hero-stars circle:nth-child(2) { animation-delay:-4.2s; }
+.home-hero-art .hero-stars circle:nth-child(3) { animation-delay:-8.1s; }
+.home-hero-art .hero-stars circle:nth-child(4) { animation-delay:-10.3s; }
+.brand-mark svg { animation:axiom-orb-breathe 9s ease-in-out infinite; }
+.home-capability-card:nth-child(1) .capability-icon svg { animation:axiom-icon-float 8s ease-in-out infinite; }
+.home-capability-card:nth-child(2) .capability-icon svg { animation:axiom-icon-float 9s ease-in-out -2s infinite; }
+.home-capability-card:nth-child(3) .capability-icon svg { animation:axiom-icon-float 8.5s ease-in-out -4s infinite; }
+.home-capability-card:nth-child(4) .capability-icon svg { animation:axiom-icon-float 10s ease-in-out -6s infinite; }
+.chat-panel { isolation:isolate; }
+.chat-panel::after {
+  background:linear-gradient(105deg,transparent 35%,rgba(74,221,255,.12) 48%,rgba(180,104,255,.16) 52%,transparent 65%);
+  content:""; inset:0; opacity:0; pointer-events:none; position:absolute; transform:translateX(-110%); z-index:2;
+}
+.chat-panel.agent-working::after { animation:axiom-working-sweep 5.5s ease-in-out infinite; opacity:1; }
+.agent-working .status-pill.working { box-shadow:0 0 0 1px rgba(255,193,109,.08),0 0 18px rgba(255,173,73,.13); }
+.agent-working .status-pill.working::before {
+  animation:axiom-working-pulse 1.9s ease-in-out infinite; background:#FFC16D; border-radius:50%;
+  content:""; display:inline-block; height:6px; margin-right:7px; vertical-align:1px; width:6px;
+}
+.agent-working .chat-heading .eyebrow { color:#65E5FF; }
+.app-shell:has(.agent-working) .home-hero-art .aurora-ribbons { animation-duration:12s; opacity:.92; }
+.app-shell:has(.agent-working) .home-hero-art .aurora-one { animation-duration:17s; }
+.app-shell:has(.agent-working) .home-hero-art .hero-stars circle { animation-duration:5s; }
+.app-shell:has(.agent-working) .home-capability-card .capability-icon svg { animation-duration:4.5s; }
+.app-shell:has(.agent-working) .brand-mark svg { animation-duration:3.5s; }
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
+}
