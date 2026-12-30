@@ -448,7 +448,7 @@ try {
   await museumMobile.goto(`${baseURL}/museum`, { waitUntil: "networkidle" });
   await check("Universal Museum remains usable on a mobile viewport", async () => {
     await museumMobile.locator("canvas.museum-world").waitFor({ state: "visible" });
-    await museumMobile.getByRole("navigation", { name: "Museum galleries" }).getByRole("button", { name: /Gems & Minerals/ }).click();
+    await museumMobile.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Gems & Minerals/ }).click();
     await museumMobile.getByText("Minerals, crystals, gemstones, rocks and geological processes.").waitFor();
     const dimensions = await museumMobile.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(dimensions.document <= dimensions.viewport, `museum mobile horizontal overflow: ${JSON.stringify(dimensions)}`);
