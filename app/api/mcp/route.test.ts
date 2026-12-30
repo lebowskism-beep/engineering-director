@@ -101,6 +101,35 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     mocks.query.mockReset();
   });
 
+  it("completes MCP initialize with the SDK's negotiated protocol response", async () => {
+    const response = await POST(request(rpc("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "nova-test", version: "1.0.0" },
+    })));
+    expect(response.status).toBe(200);
+    const body = await parseMcpResponse(response) as {
+      result?: { protocolVersion?: string; serverInfo?: { name?: string }; capabilities?: unknown };
+    };
+    expect(body.result?.protocolVersion).toBe("2025-03-26");
+    expect(body.result?.serverInfo?.name).toBe("apprentice");
+    expect(body.result?.capabilities).toBeDefined();
+  });
+
+  it("answers MCP ping without requiring a project capability", async () => {
+    const response = await POST(request(rpc("ping")));
+    expect(response.status).toBe(200);
+    expect(await parseMcpResponse(response)).toMatchObject({ jsonrpc: "2.0", id: 1, result: {} });
+    expect(mocks.hasActiveExternalAgentGrant).not.toHaveBeenCalled();
+  });
+
+  it("rejects a bearer token that the Neon verifier does not authenticate", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue(null);
+    const response = await POST(request(rpc("tools/list")));
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain("oauth-protected-resource");
+  });
+
   it("advertises only the three bounded read-only tools", async () => {
     const response = await POST(request(rpc("tools/list")));
     expect(response.status).toBe(200);
