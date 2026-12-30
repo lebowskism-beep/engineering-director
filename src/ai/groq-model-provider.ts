@@ -12,6 +12,17 @@ export interface GroqAgentModelEnvironment {
 export interface GroqAgentModelSelection {
   readonly model: ReturnType<ReturnType<typeof createOpenAICompatible>>;
   readonly modelContextWindowTokens: number;
+  readonly reasoningEffort: "low" | "medium" | "high";
+}
+
+export type GroqAgentTaskTier = "reasoning" | "workhorse" | "compact" | "small";
+
+function reasoningEffortFor(modelId: GroqAgentModelId, tier: GroqAgentTaskTier): "low" | "medium" | "high" {
+  if (tier === "reasoning") return "high";
+  if (tier === "workhorse") return "medium";
+  // Qwen 3.8 accepts reasoning_effort=none, but GPT-OSS does not. Use low
+  // effort for compact tasks to keep a valid, bounded reasoning setting.
+  return "low";
 }
 
 export const GROQ_FALLBACK_MODEL_ID = "openai/gpt-oss-120b" as const;
@@ -36,6 +47,7 @@ export function createGroqAgentModelSelection(
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   reserve: GroqQuotaReserver = reserveGroqQuota,
   mark: GroqQuotaMarker = markGroqQuotaReservation,
+  tier: GroqAgentTaskTier = "workhorse",
 ): GroqAgentModelSelection {
   if (!taskId || taskId.length < 8 || taskId.length > 200) {
     throw new Error("Groq routing requires a stable durable workflow task-step ID for request idempotency.");
@@ -65,6 +77,8 @@ export function createGroqAgentModelSelection(
       taskStepId: taskId,
       expectedModelId: modelId,
       maxOutputTokens: GROQ_AGENT_MAX_OUTPUT_TOKENS,
+      reasoningEffort: reasoningEffortFor(modelId, tier),
+      reasoningFormat: "hidden",
       fetchImpl,
       reserve: ({ idempotencyKey, estimatedTokens }) => reserve({ modelId, estimatedTokens: estimatedTokens ?? 0, idempotencyKey }),
       mark,
@@ -73,5 +87,6 @@ export function createGroqAgentModelSelection(
   return {
     model: provider(modelId),
     modelContextWindowTokens: GROQ_AGENT_CONTEXT_WINDOW_TOKENS,
+    reasoningEffort: reasoningEffortFor(modelId, tier),
   };
 }
