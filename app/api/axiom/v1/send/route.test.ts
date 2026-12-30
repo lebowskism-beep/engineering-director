@@ -147,6 +147,37 @@ describe("Axiom authenticated send endpoint", () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects invalid UTF-8 before database access", async () => {
+    const response = await POST(new Request("https://engineering-director.test/api/axiom/v1/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: new Uint8Array([0xff, 0xfe]),
+    }));
+    expect(response.status).toBe(400);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate JSON object keys before signature lookup", async () => {
+    const body = '{"grantId":"30000000-0000-4000-8000-000000000003","grantId":"30000000-0000-4000-8000-000000000004"}';
+    const response = await POST(new Request("https://engineering-director.test/api/axiom/v1/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    }));
+    expect(response.status).toBe(400);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized request bodies while streaming", async () => {
+    const response = await POST(new Request("https://engineering-director.test/api/axiom/v1/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: " ".repeat(16_385),
+    }));
+    expect(response.status).toBe(413);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
   it("rejects JSONP and other non-JSON media types", async () => {
     const request = signedRequest(message());
     const headers = new Headers(request.headers);
