@@ -37,6 +37,7 @@ function parentContextRows(overrides: {
   task?: Record<string, unknown>;
   job?: Record<string, unknown>;
   grant?: Record<string, unknown>;
+  snapshot?: Record<string, unknown>;
 } = {}) {
   const task = {
     taskId, orchestrationId, status: "running", executionTarget: "local_worker",
@@ -71,6 +72,7 @@ function parentContextRows(overrides: {
     { rows: [{
       snapshotId, status: "committed", workspaceRevision: 7, repositoryCommit,
       snapshotSha256, snapshotBytes: 128, snapshotFiles: 2, currentWorkspaceRevision: 7,
+      ...overrides.snapshot,
     }], rowCount: 1 },
     { rows: [grant], rowCount: 1 },
     { rows: [{
@@ -143,7 +145,7 @@ describe("local worker job claim", () => {
     const { client } = clientWith([
       { rows: [], rowCount: 0 },
       { rows: [{ jobId }], rowCount: 1 },
-      ...claimParentContextRows(),
+      ...claimParentContextRows({ snapshot: { repositoryCommit: null }, job: { repositoryCommit: null } }),
       {
         rows: [{
           jobId, tenantId, workspaceId, taskDigest, snapshotId,
