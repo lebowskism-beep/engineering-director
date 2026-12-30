@@ -1752,7 +1752,8 @@ function AgentConversation({
       setScreenshots([]);
       setSendError("");
       setDurableChatError("");
-    } catch {
+    } catch (reason) {
+      console.error("Axiom could not start a new durable conversation.", reason);
       setSendError("A new conversation could not be started.");
     } finally {
       setFocusComposerAfterNewSession(true);
