@@ -77,7 +77,7 @@ describe("authenticated Nova chat handoff creation", () => {
         const query = vi.fn(async (sql: string) => sql.includes("app.workspaces")
           ? { rows: [{ repositoryUrl: "https://github.com/example/apprentice" }], rowCount: 1 }
           : sql.includes("app.agent_orchestrations")
-            ? { rows: [{ id: "80000000-0000-4000-8000-000000000008", projectName: "Apprentice", objective: "Build the trusted project-to-product workflow.", status: "running" }], rowCount: 1 }
+            ? { rows: [{ id: "80000000-0000-4000-8000-000000000008", projectName: "Apprentice", objective: "Build the trusted project-to-product workflow. api_key=example-secret-value", status: "running" }], rowCount: 1 }
             : { rows: [], rowCount: 0 });
         return work({ query }, { tenantId, workspaceId, userSubject, role: "owner", status: "active" });
       },
@@ -122,7 +122,7 @@ describe("authenticated Nova chat handoff creation", () => {
             expect.objectContaining({
               kind: "task-summary",
               referenceId: "project-run:80000000-0000-4000-8000-000000000008",
-              content: "Recent project: Apprentice. Objective: Build the trusted project-to-product workflow. Status: running.",
+              content: "Recent project: Apprentice. Objective: Build the trusted project-to-product workflow. api_key=[REDACTED] Status: running.",
             }),
           ]),
         }),
