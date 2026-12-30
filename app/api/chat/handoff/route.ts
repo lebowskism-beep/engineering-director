@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../src/db/workspace-transaction.js";
 import { listExternalAgentGrants } from "../../../../src/db/external-agent-grants.js";
@@ -57,42 +58,13 @@ export async function POST(request: Request): Promise<Response> {
       typeof value.idempotencyKey !== "string" ||
       typeof value.userMessage !== "string" || value.userMessage.trim().length === 0 ||
       value.userMessage.length > 24_000 ||
-      (value.projectId !== undefined && value.projectId !== null &&
-        (typeof value.projectId !== "string" || !UUID.test(value.projectId))) ||
-      (value.context !== undefined && !Array.isArray(value.context)) ||
-      Object.keys(value).some((key) => !["assignmentId", "correlationId", "expiresAt", "conversationId", "turnId", "idempotencyKey", "userMessage", "projectId", "context"].includes(key))
+      Object.keys(value).some((key) => !["assignmentId", "correlationId", "expiresAt", "conversationId", "turnId", "idempotencyKey", "userMessage"].includes(key))
     ) {
       return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
     }
 
     const assignmentId = value.assignmentId as string;
     const correlationId = value.correlationId as string;
-    const projectId = typeof value.projectId === "string" ? value.projectId : null;
-    const payloadCandidate = {
-      protocolVersion: 1,
-      assignmentId,
-      conversationId: value.conversationId,
-      turnId: value.turnId,
-      projectId,
-      tenantId,
-      workspaceId: projectId ? workspaceId : null,
-      correlationId,
-      idempotencyKey: value.idempotencyKey,
-      laneId: "nova-chat",
-      transport: "interactive-handoff",
-      billingPolicy: "free-only",
-      privacyClass: "project-confidential",
-      userMessage: value.userMessage,
-      context: value.context ?? [],
-      contextPolicy: {
-        includeSecrets: false,
-        includeUnrelatedProjects: false,
-        maxContextBytes: 64_000,
-      },
-      maxResponseChars: 24_000,
-      expiresAt: value.expiresAt,
-    };
-    const assignment = validateNovaChatAssignment(payloadCandidate);
 
     const result = await withAuthenticatedWorkspaceTransaction(
       { tenantId, workspaceId, userSubject: identity.userSubject },
@@ -108,6 +80,78 @@ export async function POST(request: Request): Promise<Response> {
           item.expiresAt > Date.now()
         );
         if (!grant) return null;
+
+        const workspaceResult = await client.query(
+          `SELECT repository_url AS "repositoryUrl"
+           FROM app.workspaces
+           WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
+           LIMIT 1`,
+          [access.tenantId, access.workspaceId],
+        );
+        const workspace = workspaceResult.rows[0] as { repositoryUrl?: unknown } | undefined;
+        if (typeof workspace?.repositoryUrl !== "string") {
+          throw new WorkspaceAccessError("The selected workspace is unavailable.");
+        }
+        const context: Array<{
+          kind: "project-brief" | "task-summary";
+          referenceId: string;
+          content: string;
+          sha256: string;
+        }> = [];
+        const repositoryContext = `Workspace repository: ${workspace.repositoryUrl}`;
+        context.push({
+          kind: "project-brief",
+          referenceId: `workspace:${access.workspaceId}`,
+          content: repositoryContext,
+          sha256: createHash("sha256").update(repositoryContext, "utf8").digest("hex"),
+        });
+
+        const recentRuns = await client.query(
+          `SELECT id::text AS id, status
+           FROM app.agent_orchestrations
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+             AND project_name IS NOT NULL
+           ORDER BY updated_at DESC, id ASC
+           LIMIT 3`,
+          [access.tenantId, access.workspaceId],
+        );
+        for (const value of recentRuns.rows) {
+          const run = value as { id?: unknown; status?: unknown };
+          if (typeof run.id !== "string" || typeof run.status !== "string") continue;
+          const summary = `Recent project run status: ${run.status}.`;
+          context.push({
+            kind: "task-summary",
+            referenceId: `project-run:${run.id}`,
+            content: summary,
+            sha256: createHash("sha256").update(summary, "utf8").digest("hex"),
+          });
+        }
+
+        const assignment = validateNovaChatAssignment({
+          protocolVersion: 1,
+          assignmentId,
+          conversationId: value.conversationId,
+          turnId: value.turnId,
+          projectId: null,
+          tenantId: access.tenantId,
+          workspaceId: access.workspaceId,
+          correlationId,
+          idempotencyKey: value.idempotencyKey,
+          laneId: "nova-chat",
+          transport: "interactive-handoff",
+          billingPolicy: "free-only",
+          privacyClass: "project-confidential",
+          userMessage: value.userMessage,
+          context,
+          contextPolicy: {
+            includeSecrets: false,
+            includeUnrelatedProjects: false,
+            maxContextBytes: 64_000,
+          },
+          maxResponseChars: 24_000,
+          expiresAt: value.expiresAt,
+        });
+
         await appendChatMessage(client, {
           tenantId: access.tenantId,
           workspaceId: access.workspaceId,
@@ -117,7 +161,12 @@ export async function POST(request: Request): Promise<Response> {
           role: "user",
           content: value.userMessage as string,
           idempotencyKey: `nova-user:${value.idempotencyKey as string}`,
-          provenance: { source: "nova-chat-handoff", transport: "interactive-handoff" },
+          provenance: {
+            source: "nova-chat-handoff",
+            transport: "interactive-handoff",
+            assignmentId,
+            expiresAt: assignment.expiresAt,
+          },
         });
         return createNovaChatAssignment(client, {
           tenantId: access.tenantId,
