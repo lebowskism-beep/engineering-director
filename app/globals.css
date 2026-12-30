@@ -935,3 +935,40 @@ body {
 .settings-model-details[open] > summary { border-bottom:1px solid rgba(132,151,210,.18); padding-bottom:15px; }
 .settings-model-details .settings-model-select { display:grid; gap:9px; }
 .settings-project-row .danger-button { background:rgba(181,66,91,.12); border-color:rgba(224,107,135,.25); color:#FF9DB1; }
+
+
+/* Conversation library: a quiet, searchable layer inside the Axiom workspace. */
+.sr-only { clip:rect(0,0,0,0); clip-path:inset(50%); height:1px; overflow:hidden; position:absolute; white-space:nowrap; width:1px; }
+.chat-history-toggle { align-items:center; display:inline-flex; gap:8px; }
+.chat-history-drawer {
+  background:linear-gradient(145deg,rgba(13,22,54,.97),rgba(7,13,34,.98));
+  border:1px solid rgba(128,144,232,.38); border-radius:18px; box-shadow:0 22px 70px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.04);
+  margin:0 0 18px; max-width:100%; overflow:hidden; padding:18px 20px;
+}
+.chat-history-drawer-heading { align-items:center; display:flex; justify-content:space-between; gap:14px; margin-bottom:14px; }
+.chat-history-drawer-heading h3 { color:#F0F4FF; font-size:16px; margin:0; }
+.chat-history-drawer-heading .eyebrow { margin-bottom:4px; }
+.chat-history-search-label { display:block; margin-bottom:10px; }
+.chat-history-search {
+  background:rgba(5,12,33,.78); border:1px solid rgba(125,146,215,.28); border-radius:11px;
+  color:#F2F6FF; outline:none; padding:11px 13px; width:100%;
+}
+.chat-history-search::placeholder { color:#8798C0; }
+.chat-history-search:focus { border-color:#6E8FFF; box-shadow:0 0 0 3px rgba(93,130,255,.14); }
+.chat-history-list { display:grid; gap:5px; max-height:270px; overflow-y:auto; }
+.chat-history-item {
+  align-items:center; background:transparent; border:1px solid transparent; border-radius:11px;
+  color:#DCE6FF; cursor:pointer; display:flex; gap:11px; min-width:0; padding:10px 12px; text-align:left; width:100%;
+}
+.chat-history-item:hover,.chat-history-item.selected { background:rgba(91,105,204,.16); border-color:rgba(119,137,240,.24); }
+.chat-history-item-icon { align-items:center; background:rgba(95,93,223,.2); border-radius:9px; color:#A7A5FF; display:flex; flex:0 0 30px; height:30px; justify-content:center; }
+.chat-history-item-copy { display:grid; flex:1; gap:3px; min-width:0; }
+.chat-history-item-copy strong { color:#EAF0FF; font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-history-item-copy small,.chat-history-current { color:#91A3CE; font-size:10px; }
+.chat-history-current { color:#7EE5D0; }
+.chat-history-empty { color:#AAB8D8; font-size:12px; margin:12px 4px; }
+@media (max-width:760px) {
+  .chat-history-drawer { border-radius:14px; padding:14px; }
+  .chat-history-drawer-heading { align-items:flex-start; }
+  .chat-history-list { max-height:220px; }
+}
