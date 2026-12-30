@@ -168,7 +168,19 @@ export async function POST(request: Request): Promise<Response> {
       created: row.created,
       replayed: row.replayed,
     }, { status: row.created ? 201 : 200 });
-  } catch {
-    return privateJson({ error: "The Axiom mailbox is temporarily unavailable or the grant is not active." }, { status: 503 });
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+    if (code === "42501") {
+      return privateJson({ error: "The Axiom runtime or workspace grant is not active." }, { status: 403 });
+    }
+    if (code === "23505") {
+      return privateJson({ error: "The Axiom request conflicts with a previously accepted request." }, { status: 409 });
+    }
+    if (code === "22023") {
+      return privateJson({ error: "The Axiom message is invalid." }, { status: 400 });
+    }
+    return privateJson({ error: "The Axiom mailbox is temporarily unavailable." }, { status: 503 });
   }
 }
