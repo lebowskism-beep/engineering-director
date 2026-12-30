@@ -1,6 +1,69 @@
 -- Verify tenant/workspace lifecycle changes atomically revoke Axiom grants and fence inbox deliveries.
 BEGIN;
 
+DO $assert_lifecycle_trigger_boundary$
+DECLARE
+  trigger_count integer;
+BEGIN
+  SELECT count(*) INTO trigger_count
+  FROM pg_trigger
+  WHERE NOT tgisinternal
+    AND tgname IN (
+      'workspaces_axiom_mailbox_revoke_after_update',
+      'workspaces_axiom_mailbox_revoke_after_delete',
+      'tenants_axiom_mailbox_revoke_after_update',
+      'tenants_axiom_mailbox_revoke_after_delete'
+    );
+  IF trigger_count <> 4 THEN
+    RAISE EXCEPTION 'Expected all four Axiom lifecycle triggers, found %', trigger_count;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc AS procedure
+    WHERE procedure.proname IN (
+      'revoke_workspace_grant_mailbox_state',
+      'revoke_axiom_grants_after_workspace_update',
+      'revoke_axiom_grants_after_workspace_delete',
+      'revoke_axiom_grants_after_tenant_update',
+      'revoke_axiom_grants_after_tenant_delete'
+    )
+      AND (
+        NOT procedure.prosecdef
+        OR pg_get_userbyid(procedure.proowner) <> 'ed_axiom_mailbox_owner'
+        OR NOT (procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private'])
+      )
+  ) THEN
+    RAISE EXCEPTION 'Axiom lifecycle SECURITY DEFINER ownership or search_path is unsafe';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'ed_table_owner',
+       'axiom_private.revoke_axiom_grants_after_workspace_update()',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'ed_table_owner',
+       'axiom_private.revoke_axiom_grants_after_tenant_update()',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'ed_axiom_runtime',
+       'axiom_private.revoke_axiom_grants_after_workspace_update()',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'ed_axiom_runtime',
+       'axiom_private.revoke_workspace_grant_mailbox_state(uuid)',
+       'EXECUTE'
+     )
+     OR has_table_privilege('ed_table_owner', 'axiom_private.workspace_grants', 'SELECT')
+     OR has_schema_privilege('ed_axiom_mailbox_owner', 'app', 'USAGE') THEN
+    RAISE EXCEPTION 'Lifecycle trigger execution escaped its narrow table-owner boundary';
+  END IF;
+END;
+$assert_lifecycle_trigger_boundary$;
+
 INSERT INTO app.tenants(id, name, status) VALUES
   ('11000000-0000-4000-8000-000000000081', 'Axiom lifecycle workspace tenant', 'active'),
   ('11000000-0000-4000-8000-000000000082', 'Axiom lifecycle tenant tenant', 'active'),
