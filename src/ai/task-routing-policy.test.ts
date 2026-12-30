@@ -20,7 +20,7 @@ const benchmark = (modelId: string, family = "nvidia"): TaskBenchmarkEvidence =>
   taskScores: {
     "plan-architect": 91, implement: 90, debug: 92, "review-adversarial": 89,
     "test-write": 90, "summarize-compact": 88, "classify-route": 90,
-    conversation: 90, research: 90, analysis: 90, creative: 90, learning: 90, planning: 90,
+    conversation: 90, research: 90, analysis: 90, creative: 90, "game-development": 90, learning: 90, planning: 90,
   },
   toolCallingPassed: true,
   structuredOutputPassed: true,
@@ -77,7 +77,7 @@ describe("per-step evidence-gated model routing", () => {
     ["Create a roadmap with milestones and dependencies.", "planning"],
     ["Tell me about the history of the printing press.", "conversation"],
     ["What do you think about remote work?", "conversation"],
-    ["Build a small browser game.", "implement"],
+    ["Build a small browser game.", "game-development"],
   ] as const)("classifies general-purpose request %s as %s", (prompt, expected) => {
     expect(classifyTaskStep(prompt, "general-task-123").taskType).toBe(expected);
   });
@@ -92,6 +92,21 @@ describe("per-step evidence-gated model routing", () => {
       expectedOutputTokens: 1_200,
       estimatedTotalInputTokens: expect.any(Number),
     });
+  });
+
+  it("routes game creation to the dedicated production workflow with tools, structured planning, and a full production budget", () => {
+    for (const prompt of [
+      "Build a small browser game.",
+      "Create a Unity game with a complete gameplay loop.",
+      "Design a Godot platformer with levels and quests.",
+    ]) {
+      const game = classifyTaskStep(prompt, "game-production-0001");
+      expect(game.taskType).toBe("game-development");
+      expect(game.requirements.toolCalling).toBe(true);
+      expect(game.requirements.structuredOutput).toBe(true);
+      expect(game.requirements.expectedOutputTokens).toBe(8_000);
+      expect(game.requirements.estimatedTotalInputTokens).toBeGreaterThan(1_024);
+    }
   });
 
   it("routes GIMP image editing and Blender scene production to tool-enabled creative workflows", () => {
