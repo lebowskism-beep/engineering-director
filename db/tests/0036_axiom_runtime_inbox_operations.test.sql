@@ -1,14 +1,14 @@
--- Verify Axiom inbox claim and acknowledgement are runtime-bound and fenced.
--- Run after migration 0036 against disposable PostgreSQL.
+-- Verify Axiom can claim and acknowledge only its own grant-bound inbox.
+-- Run after migration 0036 against a disposable PostgreSQL database.
 BEGIN;
 
 SET ROLE ed_axiom_mailbox_owner;
 DO $seed_axiom_inbox$
 DECLARE
-  runtime_value uuid := '33000000-0000-4000-8000-000000000071';
-  grant_value uuid := '44000000-0000-4000-8000-000000000071';
-  message_value uuid := '55000000-0000-4000-8000-000000000071';
-  correlation_value uuid := '66000000-0000-4000-8000-000000000071';
+  runtime_value uuid := '33000000-0000-4000-8000-000000000081';
+  grant_value uuid := '44000000-0000-4000-8000-000000000081';
+  message_value uuid := '55000000-0000-4000-8000-000000000081';
+  correlation_value uuid := '66000000-0000-4000-8000-000000000081';
   payload_value jsonb;
   payload_bytes_value bytea;
 BEGIN
@@ -26,8 +26,8 @@ BEGIN
     approved_by_subject, expires_at, status
   ) VALUES (
     grant_value, runtime_value,
-    '11000000-0000-4000-8000-000000000071',
-    '22000000-0000-4000-8000-000000000071',
+    '11000000-0000-4000-8000-000000000081',
+    '22000000-0000-4000-8000-000000000081',
     ARRAY['message.receive'], 'axiom-inbox-test',
     clock_timestamp() + interval '1 day', 'active'
   );
@@ -47,16 +47,16 @@ BEGIN
     'confidenceEvidence', jsonb_build_array('Database fixture only')
   );
   payload_bytes_value := convert_to(payload_value::text, 'UTF8');
+
   INSERT INTO axiom_private.messages(
     message_id, grant_id, tenant_id, workspace_id, direction,
     sender_runtime_id, recipient_runtime_id, correlation_id, idempotency_key,
     schema_version, payload_bytes, payload, payload_sha256, expires_at
   ) VALUES (
     message_value, grant_value,
-    '11000000-0000-4000-8000-000000000071',
-    '22000000-0000-4000-8000-000000000071',
-    'to_axiom', NULL, runtime_value, correlation_value,
-    '77000000-0000-4000-8000-000000000071',
+    '11000000-0000-4000-8000-000000000081',
+    '22000000-0000-4000-8000-000000000081',
+    'to_axiom', NULL, runtime_value, correlation_value, gen_random_uuid(),
     1, payload_bytes_value, payload_value,
     encode(pg_catalog.sha256(payload_bytes_value), 'hex'),
     clock_timestamp() + interval '1 day'
@@ -64,7 +64,7 @@ BEGIN
   INSERT INTO axiom_private.deliveries(
     delivery_id, message_id, recipient_kind, recipient_runtime_id, grant_id
   ) VALUES (
-    '88000000-0000-4000-8000-000000000071',
+    '88000000-0000-4000-8000-000000000081',
     message_value, 'axiom_runtime', runtime_value, grant_value
   );
 END;
@@ -96,102 +96,157 @@ END;
 $assert_function_boundary$;
 
 SET ROLE ed_axiom_runtime;
-DO $claim_and_ack$
+DO $assert_first_axiom_poll$
 DECLARE
   claim_row record;
-  acked_message uuid;
-  replayed_message uuid;
-  stale_rejected boolean := false;
+  denied boolean := false;
 BEGIN
   SELECT * INTO claim_row
   FROM axiom_private.claim_next_for_axiom(
-    '33000000-0000-4000-8000-000000000071',
+    '33000000-0000-4000-8000-000000000081',
     'inbox-test-key',
-    '99000000-0000-4000-8000-000000000071',
-    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA71',
+    '99000000-0000-4000-8000-000000000081',
+    'AAAAAAAAAAAAAAAAAAAAAA',
     repeat('a', 64),
-    '44000000-0000-4000-8000-000000000071',
-    60
+    '44000000-0000-4000-8000-000000000081',
+    30
   );
-  IF NOT FOUND OR claim_row.delivery_id <> '88000000-0000-4000-8000-000000000071'
-     OR claim_row.fencing_generation <> 1
+  IF NOT FOUND OR claim_row.fencing_generation <> 1
      OR length(claim_row.lease_token) <> 72
-     OR claim_row.correlation_id <> '66000000-0000-4000-8000-000000000071' THEN
-    RAISE EXCEPTION 'Axiom did not claim its exact inbox delivery';
+     OR claim_row.correlation_id <> '66000000-0000-4000-8000-000000000081' THEN
+    RAISE EXCEPTION 'Axiom did not receive its correlated inbox message';
   END IF;
-  PERFORM set_config('test.axiom_inbox_token', claim_row.lease_token, true);
-  PERFORM set_config('test.axiom_inbox_generation', claim_row.fencing_generation::text, true);
+  PERFORM set_config('test.axiom_first_token', claim_row.lease_token, true);
+  PERFORM set_config('test.axiom_first_generation', claim_row.fencing_generation::text, true);
 
   BEGIN
     PERFORM 1 FROM axiom_private.messages;
-    RAISE EXCEPTION 'Axiom runtime unexpectedly read the message table';
   EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
+    denied := true;
   END;
-
-  acked_message := axiom_private.acknowledge_for_axiom(
-    '33000000-0000-4000-8000-000000000071',
-    'inbox-test-key',
-    '99000000-0000-4000-8000-000000000072',
-    'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB72',
-    repeat('b', 64),
-    '44000000-0000-4000-8000-000000000071',
-    claim_row.delivery_id,
-    claim_row.lease_token,
-    claim_row.fencing_generation
-  );
-  IF acked_message <> claim_row.message_id THEN
-    RAISE EXCEPTION 'Axiom acknowledgement returned the wrong message';
+  IF NOT denied THEN
+    RAISE EXCEPTION 'Axiom runtime received direct mailbox table access';
   END IF;
 
-  replayed_message := axiom_private.acknowledge_for_axiom(
-    '33000000-0000-4000-8000-000000000071',
+  SELECT * INTO claim_row
+  FROM axiom_private.claim_next_for_axiom(
+    '33000000-0000-4000-8000-000000000081',
     'inbox-test-key',
-    '99000000-0000-4000-8000-000000000072',
-    'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB72',
+    '99000000-0000-4000-8000-000000000082',
+    'BBBBBBBBBBBBBBBBBBBBBB',
     repeat('b', 64),
-    '44000000-0000-4000-8000-000000000071',
-    claim_row.delivery_id,
-    claim_row.lease_token,
-    claim_row.fencing_generation
+    '44000000-0000-4000-8000-000000000081',
+    30
   );
-  IF replayed_message <> claim_row.message_id THEN
-    RAISE EXCEPTION 'Exact acknowledgement retry was not idempotent';
+  IF FOUND THEN
+    RAISE EXCEPTION 'Axiom claimed an inbox message while its first lease was active';
+  END IF;
+END;
+$assert_first_axiom_poll$;
+RESET ROLE;
+
+SET ROLE ed_axiom_mailbox_owner;
+UPDATE axiom_private.deliveries
+SET lease_expires_at = clock_timestamp() - interval '1 second'
+WHERE delivery_id = '88000000-0000-4000-8000-000000000081';
+RESET ROLE;
+
+SET ROLE ed_axiom_runtime;
+DO $assert_axiom_fenced_ack$
+DECLARE
+  first_token text := current_setting('test.axiom_first_token');
+  first_generation bigint := current_setting('test.axiom_first_generation')::bigint;
+  claim_row record;
+  stale_rejected boolean := false;
+  acknowledged_id uuid;
+BEGIN
+  SELECT * INTO claim_row
+  FROM axiom_private.claim_next_for_axiom(
+    '33000000-0000-4000-8000-000000000081',
+    'inbox-test-key',
+    '99000000-0000-4000-8000-000000000083',
+    'CCCCCCCCCCCCCCCCCCCCCC',
+    repeat('c', 64),
+    '44000000-0000-4000-8000-000000000081',
+    30
+  );
+  IF NOT FOUND OR claim_row.fencing_generation <> 2
+     OR claim_row.lease_token = first_token THEN
+    RAISE EXCEPTION 'Axiom expired lease was not fenced on reclaim';
   END IF;
 
   BEGIN
     PERFORM axiom_private.acknowledge_for_axiom(
-      '33000000-0000-4000-8000-000000000071',
+      '33000000-0000-4000-8000-000000000081',
       'inbox-test-key',
-      '99000000-0000-4000-8000-000000000073',
-      'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC73',
-      repeat('c', 64),
-      '44000000-0000-4000-8000-000000000071',
+      '99000000-0000-4000-8000-000000000084',
+      'DDDDDDDDDDDDDDDDDDDDDD',
+      repeat('d', 64),
+      '44000000-0000-4000-8000-000000000081',
       claim_row.delivery_id,
-      repeat('0', 72),
-      claim_row.fencing_generation
+      first_token,
+      first_generation
     );
   EXCEPTION WHEN SQLSTATE '55000' THEN
     stale_rejected := true;
   END;
   IF NOT stale_rejected THEN
-    RAISE EXCEPTION 'Axiom accepted a stale or incorrect delivery lease';
+    RAISE EXCEPTION 'Axiom accepted an acknowledgement from a stale lease';
+  END IF;
+
+  acknowledged_id := axiom_private.acknowledge_for_axiom(
+    '33000000-0000-4000-8000-000000000081',
+    'inbox-test-key',
+    '99000000-0000-4000-8000-000000000085',
+    'EEEEEEEEEEEEEEEEEEEEEE',
+    repeat('e', 64),
+    '44000000-0000-4000-8000-000000000081',
+    claim_row.delivery_id,
+    claim_row.lease_token,
+    claim_row.fencing_generation
+  );
+  IF acknowledged_id <> claim_row.message_id THEN
+    RAISE EXCEPTION 'Axiom acknowledgement returned the wrong message';
+  END IF;
+
+  IF axiom_private.acknowledge_for_axiom(
+    '33000000-0000-4000-8000-000000000081',
+    'inbox-test-key',
+    '99000000-0000-4000-8000-000000000085',
+    'EEEEEEEEEEEEEEEEEEEEEE',
+    repeat('e', 64),
+    '44000000-0000-4000-8000-000000000081',
+    claim_row.delivery_id,
+    claim_row.lease_token,
+    claim_row.fencing_generation
+  ) <> acknowledged_id THEN
+    RAISE EXCEPTION 'Exact Axiom acknowledgement retry was not idempotent';
   END IF;
 END;
-$claim_and_ack$;
+$assert_axiom_fenced_ack$;
 RESET ROLE;
 
 SET ROLE ed_axiom_mailbox_owner;
-DO $assert_terminal_state$
+DO $assert_axiom_inbox_persisted$
 BEGIN
   IF (SELECT status FROM axiom_private.messages
-      WHERE message_id = '55000000-0000-4000-8000-000000000071') <> 'completed'
+      WHERE message_id = '55000000-0000-4000-8000-000000000081') <> 'completed'
      OR (SELECT status FROM axiom_private.deliveries
-         WHERE delivery_id = '88000000-0000-4000-8000-000000000071') <> 'acked' THEN
+         WHERE delivery_id = '88000000-0000-4000-8000-000000000081') <> 'acked' THEN
     RAISE EXCEPTION 'Axiom acknowledgement did not atomically complete the inbox delivery';
   END IF;
+  IF (SELECT count(*) FROM axiom_private.request_nonces
+      WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
+        AND route = '/api/axiom/v1/poll') <> 2 THEN
+    RAISE EXCEPTION 'Axiom poll replay nonces were not consumed';
+  END IF;
+  IF (SELECT count(*) FROM axiom_private.request_nonces
+      WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
+        AND route = '/api/axiom/v1/ack'
+        AND message_id = '55000000-0000-4000-8000-000000000081') <> 1 THEN
+    RAISE EXCEPTION 'Axiom acknowledgement nonce was not durably bound to the message';
+  END IF;
 END;
-$assert_terminal_state$;
+$assert_axiom_inbox_persisted$;
 RESET ROLE;
-
 ROLLBACK;
