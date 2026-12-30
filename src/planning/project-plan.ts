@@ -81,8 +81,11 @@ const GAME_DEVELOPMENT_PHASES: ProjectPlanPhase[] = [
 ];
 
 function isGameDevelopmentRequest(input: ProjectPlanInput): boolean {
-  return /\b(game|gameplay|video game|game development|game dev|unity|unreal|godot|level design|playable prototype|game loop)\b/i
-    .test([input.projectName, input.objective, ...input.constraints].join(" "));
+  const text = [input.projectName, input.objective, ...input.constraints].join(" ");
+  const engineTarget = /\b(unity|unreal|godot)\b/i.test(text);
+  const gameProductionTerm = /\b(video game|gameplay|playable game|playable prototype|game loop|level design|game mechanics|quest system|npc|multiplayer game|platformer|roguelike|rpg|fps)\b/i.test(text);
+  const explicitGameAction = /\b(build|create|develop|make|design|prototype|implement)\b/i.test(text) && /\b(game|games)\b/i.test(text);
+  return engineTarget || gameProductionTerm || (explicitGameAction && !/\bgame theory\b/i.test(text));
 }
 
 function validateAndNormalizePhases(phases: ProjectPlanPhase[]): ProjectPlanPhase[] {
