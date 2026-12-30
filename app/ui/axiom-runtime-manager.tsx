@@ -29,6 +29,7 @@ type AxiomRuntimeKey = {
   fingerprintSha256: string;
   status: "pending" | "active" | "retired" | "revoked";
   createdAt: string;
+  retiredAt: string | null;
   revokedAt: string | null;
 };
 
@@ -476,7 +477,7 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
                   <strong>Registered public keys</strong>
                   {keysByRuntime[runtime.runtimeId].map((key) => (
                     <div className="axiom-runtime-key-row" key={key.keyId}>
-                      <span><strong>{key.keyId}</strong><small>{key.fingerprintSha256} · {key.status}</small></span>
+                      <span><strong>{key.keyId}</strong><small>{key.fingerprintSha256} · {key.status}{key.retiredAt ? ` · retired ${new Date(key.retiredAt).toLocaleString()}` : ""}</small></span>
                       {key.status === "active" && keysByRuntime[runtime.runtimeId].filter((item) => item.status === "active").length > 1 && (
                         <button className="danger-button" type="button" disabled={busy !== ""} onClick={() => void retireKey(runtime.runtimeId, key)}>Retire old key</button>
                       )}
