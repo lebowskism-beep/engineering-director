@@ -22,7 +22,7 @@ describe("provider pool runtime evidence gates", () => {
       expect(() => createProviderPoolModelSelection(access, {
         GROQ_API_KEY: "groq-test-key",
         GROQ_FREE_PLAN_CONFIRMED: "true",
-      })).toThrow(/No proven coder is currently eligible/);
+      })).toThrow(/No benchmark-admitted model is currently eligible/);
       expect(log).toHaveBeenCalledWith("engineering_director.model_routing_decision", expect.objectContaining({
         taskType: "implement",
         checkpointId: taskStep.checkpointId,
@@ -42,14 +42,14 @@ describe("provider pool runtime evidence gates", () => {
       NVIDIA_API_KEY: "nvidia-test-key",
       NVIDIA_FREE_TRIAL_CONFIRMED: "true",
       NVIDIA_INTERNAL_EVALUATION_ENABLED: "true",
-    })).toThrow(/No proven coder is currently eligible/);
+    })).toThrow(/No benchmark-admitted model is currently eligible/);
   });
 
   it("does not send a Groq request until benchmark evidence and a live quota forecast exist", () => {
     expect(() => createProviderPoolModelSelection(access, {
       GROQ_API_KEY: "groq-test-key",
       GROQ_FREE_PLAN_CONFIRMED: "true",
-    })).toThrow(/coding-benchmark-evidence-missing/);
+    })).toThrow(/task-benchmark-evidence-missing/);
   });
 
   it("does not treat configured quota self-caps as remaining quota headroom", () => {
