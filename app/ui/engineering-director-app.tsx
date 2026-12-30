@@ -567,6 +567,18 @@ type WorkspaceOrchestration = {
   tasksTruncated: boolean;
 };
 
+type ProjectArtifact = {
+  artifactId: string;
+  artifactName: string;
+  version: number;
+  filename: string;
+  mediaType: string;
+  byteSize: number;
+  sha256: string;
+  acceptanceStatus: "pending" | "passed" | "failed" | "accepted_with_exception";
+  createdAt: string;
+};
+
 type DurableProjectRun = {
   id: string;
   tenantId: string;
@@ -785,8 +797,12 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const [projectRun, setProjectRun] = useState<DurableProjectRun | null>(null);
+  const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [loading, setLoading] = useState(false);
+  const [artifactsLoading, setArtifactsLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [artifactError, setArtifactError] = useState("");
 
   useEffect(() => {
     if (!expanded) return;
@@ -814,6 +830,68 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
     };
   }, [expanded, orchestrationId, tenantId, workspaceId]);
 
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    const controller = new AbortController();
+    setArtifactsLoading(true);
+    apiRequest<{ artifacts: ProjectArtifact[] }>(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}/artifacts`,
+      { signal: controller.signal },
+      tenantId,
+    ).then((result) => {
+      if (!active) return;
+      setArtifacts(result.artifacts);
+      setArtifactError("");
+    }).catch((reason) => {
+      if (active && !controller.signal.aborted) {
+        setArtifactError(reason instanceof Error ? reason.message : "Project artifacts are unavailable.");
+      }
+    }).finally(() => {
+      if (active) setArtifactsLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [expanded, orchestrationId, tenantId, workspaceId]);
+
+  async function downloadArtifact(artifact: ProjectArtifact) {
+    setDownloadingId(artifact.artifactId);
+    setArtifactError("");
+    try {
+      const token = await accessToken();
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}/artifacts?artifactId=${encodeURIComponent(artifact.artifactId)}`,
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-engineering-director-tenant": tenantId,
+          },
+          cache: "no-store",
+        },
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error ?? "Artifact download failed.");
+      }
+      const blob = await response.blob();
+      if (blob.size !== artifact.byteSize) throw new Error("Downloaded artifact size did not match its manifest.");
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = artifact.filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (reason) {
+      setArtifactError(reason instanceof Error ? reason.message : "Artifact download failed.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   return (
     <div className="orchestration-activity">
       <button
@@ -822,7 +900,7 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
       >
-        <span>Project brief and plan</span>
+        <span>Project brief, plan and deliverables</span>
         <span className="activity-toggle-meta">{expanded ? "Hide" : "View"}</span>
       </button>
       {expanded && (
@@ -855,6 +933,42 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
               <pre className="project-run-plan">{JSON.stringify(projectRun.planSnapshot, null, 2)}</pre>
             </div>
           )}
+          <section className="project-artifacts" aria-label="Project deliverables">
+            <h5>Deliverables</h5>
+            {artifactsLoading && <p className="muted activity-empty">Loading verified artifacts…</p>}
+            {artifactError && <p className="orchestration-error" role="status">{artifactError}</p>}
+            {!artifactsLoading && artifacts.length === 0 && !artifactError && (
+              <p className="muted activity-empty">No finalized deliverables have been published for this run.</p>
+            )}
+            {artifacts.length > 0 && (
+              <ul className="project-artifact-list">
+                {artifacts.map((artifact) => (
+                  <li key={artifact.artifactId} className="project-artifact-item">
+                    <div>
+                      <strong>{artifact.filename}</strong>
+                      <p className="activity-event-meta">
+                        {artifact.artifactName} · v{artifact.version} · {artifact.mediaType} · {Math.ceil(artifact.byteSize / 1024)} KB
+                      </p>
+                      <p className="activity-event-meta">
+                        SHA-256: <code>{artifact.sha256}</code>
+                      </p>
+                      <p className="activity-event-meta">
+                        Acceptance: {artifact.acceptanceStatus.replaceAll("_", " ")}
+                      </p>
+                    </div>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      disabled={downloadingId !== null}
+                      onClick={() => void downloadArtifact(artifact)}
+                    >
+                      {downloadingId === artifact.artifactId ? "Downloading…" : "Download"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       )}
     </div>
