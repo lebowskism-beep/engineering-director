@@ -7,9 +7,11 @@
 -- Run only as a privileged PostgreSQL role provisioner, before migrations
 -- 0032/0035. The schema migration login receives SET-only ownership authority,
 -- never membership in either machine runtime role.
+SELECT set_config('axiom.provision_migration_role', :'migration_role', false);
+
 DO $provision_axiom_mailbox_roles$
 DECLARE
-  migration_role_name text := :'migration_role';
+  migration_role_name text := current_setting('axiom.provision_migration_role');
   membership_edge record;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = migration_role_name) THEN
@@ -82,8 +84,8 @@ BEGIN
     'GRANT ed_axiom_mailbox_owner TO %I WITH ADMIN OPTION, INHERIT FALSE, SET TRUE',
     migration_role_name
   );
-  GRANT ed_axiom_runtime TO ed_axiom_login WITH INHERIT TRUE, SET TRUE;
-  GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login WITH INHERIT TRUE, SET TRUE;
+  EXECUTE 'GRANT ed_axiom_runtime TO ed_axiom_login WITH INHERIT TRUE, SET TRUE';
+  EXECUTE 'GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login WITH INHERIT TRUE, SET TRUE';
 
   IF NOT EXISTS (
     SELECT 1
