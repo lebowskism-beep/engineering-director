@@ -45,9 +45,9 @@ END;
 $role_preconditions$;
 
 GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login;
-GRANT USAGE ON SCHEMA axiom_private TO ed_nova_mailbox_runtime;
 GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
+GRANT USAGE ON SCHEMA axiom_private TO ed_nova_mailbox_runtime;
 
 CREATE FUNCTION axiom_private.claim_next_for_nova(p_lease_seconds integer)
 RETURNS TABLE (
@@ -107,7 +107,6 @@ BEGIN
           )
       )
     ORDER BY grant.created_at, grant.grant_id
-    LIMIT 32
   LOOP
     SELECT runtime.status INTO runtime_state
     FROM axiom_private.runtime_registry AS runtime
