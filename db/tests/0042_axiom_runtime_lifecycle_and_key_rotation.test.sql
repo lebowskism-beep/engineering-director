@@ -264,6 +264,21 @@ SELECT * FROM axiom_private.operator_retire_runtime_key(
   (SELECT runtime_id FROM lifecycle_registration),
   'lifecycle-key-1'
 );
+DO $assert_retirement_timestamp$
+DECLARE retired_at_value timestamptz;
+BEGIN
+  SELECT key_row.retired_at INTO retired_at_value
+  FROM axiom_private.operator_list_runtime_keys(
+    '14000000-0000-4000-8000-000000000042',
+    '24000000-0000-4000-8000-000000000042',
+    (SELECT runtime_id FROM lifecycle_registration)
+  ) AS key_row
+  WHERE key_row.key_id = 'lifecycle-key-1';
+  IF retired_at_value IS NULL THEN
+    RAISE EXCEPTION 'Axiom key retirement did not persist its timestamp';
+  END IF;
+END;
+$assert_retirement_timestamp$;
 
 -- A pending rotation is fenced by pause; all grants and in-flight mail are cancelled.
 CREATE TEMP TABLE pending_rotation AS
