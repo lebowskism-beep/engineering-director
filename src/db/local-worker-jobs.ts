@@ -724,7 +724,10 @@ export async function renewLocalWorkerJobLease(
            now() + ($4::integer * interval '1 millisecond'),
            lease_started_at + (max_runtime_ms * interval '1 millisecond')
          )
-       )) * 1000)::bigint AS "nextLeaseExpiresAt"
+       )) * 1000)::bigint AS "nextLeaseExpiresAt",
+       floor(extract(epoch FROM (
+         lease_started_at + (max_runtime_ms * interval '1 millisecond')
+       )) * 1000)::bigint AS "maxRuntimeExpiresAt"
      FROM app.local_worker_jobs
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
@@ -734,21 +737,29 @@ export async function renewLocalWorkerJobLease(
        AND fencing_token = $6::bigint
        AND task_lease_token = $7::uuid`,
     [
-      input.tenantId, input.workspaceId, input.jobId, HEARTBEAT_INTERVAL_MS,
+      input.tenantId, input.workspaceId, input.jobId, INITIAL_LEASE_MS,
       input.workerId, input.fencingToken, job.taskLeaseToken,
     ],
   );
   const expiry = nextExpiryResult.rows[0] as {
     currentLeaseExpiresAt?: unknown;
     nextLeaseExpiresAt?: unknown;
+    maxRuntimeExpiresAt?: unknown;
   } | undefined;
   const currentExpiry = Number(expiry?.currentLeaseExpiresAt);
   const nextExpiry = Number(expiry?.nextLeaseExpiresAt);
   if (!Number.isSafeInteger(currentExpiry) || !Number.isSafeInteger(nextExpiry)) {
     throw new Error("Worker lease renewal returned invalid expiry values.");
   }
-  if (nextExpiry <= currentExpiry) {
+  const maxRuntimeExpiry = Number(expiry?.maxRuntimeExpiresAt);
+  if (!Number.isSafeInteger(maxRuntimeExpiry)) {
+    throw new Error("Worker lease renewal returned an invalid runtime ceiling.");
+  }
+  if (maxRuntimeExpiry <= currentExpiry) {
     return { kind: "runtime-limit", leaseExpiresAt: currentExpiry };
+  }
+  if (nextExpiry <= currentExpiry) {
+    return { kind: "renewed", leaseExpiresAt: currentExpiry };
   }
 
   const jobUpdated = await client.query(
