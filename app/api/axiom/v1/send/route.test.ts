@@ -88,8 +88,7 @@ describe("Axiom authenticated send endpoint", () => {
       "x-axiom-body-sha256": "0".repeat(64),
     }));
     expect(response.status).toBe(401);
-    expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 
   it("rejects inactive runtime keys and does not invoke send", async () => {
