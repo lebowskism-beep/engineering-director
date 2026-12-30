@@ -65,6 +65,17 @@ CREATE TABLE app.nova_chat_assignments (
     REFERENCES app.tenant_memberships (tenant_id, user_subject) ON DELETE RESTRICT,
   UNIQUE (tenant_id, conversation_id, idempotency_key),
   UNIQUE (tenant_id, workspace_id, id),
+  CHECK (
+    request_payload->>'assignmentId' = id::text
+    AND request_payload->>'tenantId' = tenant_id::text
+    AND request_payload->>'workspaceId' = workspace_id::text
+    AND request_payload->>'conversationId' = conversation_id::text
+    AND request_payload->>'turnId' = turn_id::text
+    AND request_payload->>'correlationId' = correlation_id::text
+    AND request_payload->>'idempotencyKey' = idempotency_key
+    AND request_payload->>'laneId' = 'nova-chat'
+    AND request_payload->>'billingPolicy' = 'free-only'
+  ),
   CHECK (expires_at > created_at AND expires_at <= created_at + interval '24 hours'),
   CHECK (
     (status = 'pending' AND claim_token_sha256 IS NULL AND lease_expires_at IS NULL
