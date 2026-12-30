@@ -119,6 +119,15 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Serialize idempotency-key decisions for this runtime/grant before
+  -- checking or inserting the unique message row. The lock is transaction-scoped.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      p_runtime_id::text || ':' || p_grant_id::text || ':' || p_idempotency_key::text,
+      0
+    )
+  );
+
   SELECT * INTO existing_message
   FROM axiom_private.messages
   WHERE grant_id = p_grant_id
