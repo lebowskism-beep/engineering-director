@@ -252,6 +252,23 @@ BEGIN
     RAISE EXCEPTION 'Only an active Axiom runtime can be paused' USING ERRCODE = '55000';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM axiom_private.workspace_grants AS other_grant
+    WHERE other_grant.runtime_id = p_runtime_id
+      AND other_grant.status = 'active'
+      AND other_grant.expires_at > now_value
+      AND (other_grant.tenant_id <> p_tenant_id OR other_grant.workspace_id <> p_workspace_id)
+  ) OR EXISTS (
+    SELECT 1 FROM axiom_private.pairing_challenges AS other_challenge
+    WHERE other_challenge.runtime_id = p_runtime_id
+      AND other_challenge.status = 'pending'
+      AND other_challenge.expires_at > now_value
+      AND (other_challenge.tenant_id <> p_tenant_id OR other_challenge.workspace_id <> p_workspace_id)
+  ) THEN
+    RAISE EXCEPTION 'Axiom runtime has active grants or pairing challenges in another workspace; those workspace operators must revoke them first'
+      USING ERRCODE = '55000';
+  END IF;
+
   PERFORM 1 FROM axiom_private.runtime_keys
   WHERE runtime_keys.runtime_id = p_runtime_id ORDER BY key_id FOR UPDATE;
   PERFORM 1 FROM axiom_private.pairing_challenges AS challenge
@@ -364,6 +381,23 @@ BEGIN
     RETURN;
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM axiom_private.workspace_grants AS other_grant
+    WHERE other_grant.runtime_id = p_runtime_id
+      AND other_grant.status = 'active'
+      AND other_grant.expires_at > now_value
+      AND (other_grant.tenant_id <> p_tenant_id OR other_grant.workspace_id <> p_workspace_id)
+  ) OR EXISTS (
+    SELECT 1 FROM axiom_private.pairing_challenges AS other_challenge
+    WHERE other_challenge.runtime_id = p_runtime_id
+      AND other_challenge.status = 'pending'
+      AND other_challenge.expires_at > now_value
+      AND (other_challenge.tenant_id <> p_tenant_id OR other_challenge.workspace_id <> p_workspace_id)
+  ) THEN
+    RAISE EXCEPTION 'Axiom runtime has active grants or pairing challenges in another workspace; those workspace operators must revoke them first'
+      USING ERRCODE = '55000';
+  END IF;
+
   PERFORM 1 FROM axiom_private.runtime_keys
   WHERE runtime_keys.runtime_id = p_runtime_id ORDER BY key_id FOR UPDATE;
   PERFORM 1 FROM axiom_private.pairing_challenges AS challenge
@@ -434,34 +468,6 @@ BEGIN
   RETURN QUERY SELECT p_runtime_id, 'revoked'::text;
 END;
 $operator_revoke_runtime$;
-
-REVOKE ALL ON FUNCTION axiom_private.operator_create_key_rotation_challenge(uuid,uuid,uuid,text,text,text,bytea)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-REVOKE ALL ON FUNCTION axiom_private.operator_retire_runtime_key(uuid,uuid,uuid,text)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-REVOKE ALL ON FUNCTION axiom_private.operator_list_runtime_keys(uuid,uuid,uuid)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-REVOKE ALL ON FUNCTION axiom_private.operator_pause_runtime(uuid,uuid,uuid)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-REVOKE ALL ON FUNCTION axiom_private.operator_resume_runtime(uuid,uuid,uuid)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-REVOKE ALL ON FUNCTION axiom_private.operator_revoke_runtime(uuid,uuid,uuid)
-  FROM PUBLIC, ed_axiom_runtime, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
-
-GRANT EXECUTE ON FUNCTION axiom_private.operator_create_key_rotation_challenge(uuid,uuid,uuid,text,text,text,bytea) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION axiom_private.operator_retire_runtime_key(uuid,uuid,uuid,text) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION axiom_private.operator_list_runtime_keys(uuid,uuid,uuid) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION axiom_private.operator_pause_runtime(uuid,uuid,uuid) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION axiom_private.operator_resume_runtime(uuid,uuid,uuid) TO ed_runtime;
-GRANT EXECUTE ON FUNCTION axiom_private.operator_revoke_runtime(uuid,uuid,uuid) TO ed_runtime;
-
-RESET ROLE;
-
-INSERT INTO app.schema_migrations (migration_id)
-VALUES ('0042_axiom_runtime_lifecycle_and_key_rotation')
-ON CONFLICT (migration_id) DO NOTHING;
-
-COMMIT;
 
 RESET ROLE;
 
