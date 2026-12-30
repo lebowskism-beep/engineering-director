@@ -231,6 +231,33 @@ SET ROLE ed_context_verifier;
 SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
 RESET ROLE;
 SET ROLE ed_runtime;
+DO $assert_duplicate_public_key_rejected$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM axiom_private.operator_create_key_rotation_challenge(
+      '14000000-0000-4000-8000-000000000042',
+      '24000000-0000-4000-8000-000000000042',
+      (SELECT runtime_id FROM lifecycle_registration),
+      'lifecycle-key-1-reuse',
+      (SELECT key1_pem FROM axiom_lifecycle_keys),
+      encode(pg_catalog.sha256(convert_to((SELECT key1_pem FROM axiom_lifecycle_keys), 'UTF8')), 'hex'),
+      decode(repeat('44', 32), 'hex')
+    );
+  EXCEPTION WHEN unique_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Axiom runtime accepted a previously used public-key fingerprint under a new key ID';
+  END IF;
+END;
+$assert_duplicate_public_key_rejected$;
+RESET ROLE;
+
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
+RESET ROLE;
+SET ROLE ed_runtime;
 SELECT * FROM axiom_private.operator_retire_runtime_key(
   '14000000-0000-4000-8000-000000000042',
   '24000000-0000-4000-8000-000000000042',
