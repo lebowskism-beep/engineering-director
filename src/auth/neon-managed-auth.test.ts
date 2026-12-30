@@ -203,7 +203,13 @@ describe("Neon Managed Better Auth verification", () => {
       authenticator: "neon-managed-better-auth",
       principalId: `${tenantId}:${userSubject}`,
       subject: userSubject,
-      attributes: { tenantId, tenantRole: "owner", userSubject },
+      attributes: {
+        tenantId,
+        tenantRole: "owner",
+        userSubject,
+        oauthClientId,
+        oauthScopes: ["openid", "offline_access"],
+      },
     });
     expect(resolveMembership).toHaveBeenCalledWith(tenantId, userSubject);
   });
