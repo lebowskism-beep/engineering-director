@@ -81,7 +81,7 @@ BEGIN
   END LOOP;
 
   EXECUTE format(
-    'GRANT ed_axiom_mailbox_owner TO %I WITH ADMIN OPTION, INHERIT FALSE, SET TRUE',
+    'GRANT ed_axiom_mailbox_owner TO %I WITH INHERIT FALSE, SET TRUE',
     migration_role_name
   );
   EXECUTE 'GRANT ed_axiom_runtime TO ed_axiom_login WITH INHERIT TRUE, SET TRUE';
