@@ -203,7 +203,7 @@ async function installAuthAndAppMocks(page, signedIn) {
       });
       return;
     }
-    if (request.method() === "POST" && /^\\/eve\\/v1\\/session\\/[^/]+\\/(end|reset)$/.test(pathname)) {
+    if (request.method() === "POST" && /^\/eve\/v1\/session\/[^/]+\/(end|reset)$/.test(pathname)) {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -219,7 +219,7 @@ async function installAuthAndAppMocks(page, signedIn) {
       });
       return;
     }
-    if (request.method() === "GET" && /^\\/eve\\/v1\\/session\\/[^/]+\\/stream$/.test(pathname)) {
+    if (request.method() === "GET" && /^\/eve\/v1\/session\/[^/]+\/stream$/.test(pathname)) {
       await route.fulfill({
         status: 200,
         headers: { "content-type": "application/x-ndjson" },
