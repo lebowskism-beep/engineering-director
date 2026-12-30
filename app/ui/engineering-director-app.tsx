@@ -1643,7 +1643,7 @@ function AgentConversation({
           "x-engineering-director-workspace": workspaceId,
         },
         cache: "no-store",
-        body: JSON.stringify({ ...pending, projectId: null, context: [] }),
+        body: JSON.stringify(pending),
       });
       const payload = await response.json().catch(() => ({})) as { error?: string; status?: string };
       if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be queued.");
