@@ -20,6 +20,7 @@ const benchmark = (modelId: string, family = "nvidia"): CodingBenchmarkEvidence 
   taskScores: {
     "plan-architect": 91, implement: 90, debug: 92, "review-adversarial": 89,
     "test-write": 90, "summarize-compact": 88, "classify-route": 90,
+    conversation: 90, research: 90, analysis: 90, creative: 90, learning: 90, planning: 90,
   },
   toolCallingPassed: true,
   structuredOutputPassed: true,
@@ -64,6 +65,17 @@ describe("per-step evidence-gated model routing", () => {
     expect(classified.dataClass).toBe("sensitive");
     expect(classified.checkpointId).toBe("turn-12345678");
     expect(classified.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it.each([
+    ["Hi, let us chat about the weekend.", "conversation"],
+    ["Research this topic and provide sources.", "research"],
+    ["Analyze the trade-offs and compare options.", "analysis"],
+    ["Write a creative story with an original premise.", "creative"],
+    ["Teach me how database indexes work.", "learning"],
+    ["Create a roadmap with milestones and dependencies.", "planning"],
+  ] as const)("classifies general-purpose request %s as %s", (prompt, expected) => {
+    expect(classifyTaskStep(prompt, "general-task-123").taskType).toBe(expected);
   });
 
   it("requires a durable checkpoint before selection", () => {
@@ -178,7 +190,7 @@ describe("per-step evidence-gated model routing", () => {
 
 
   it("defines golden synthetic benchmark coverage for every task type", () => {
-    expect(new Set(GOLDEN_CODING_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(7);
+    expect(new Set(GOLDEN_CODING_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(13);
     expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("planted-defect-fix"))).toBe(true);
     expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("tool-call-reliability"))).toBe(true);
     expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("structured-output"))).toBe(true);
