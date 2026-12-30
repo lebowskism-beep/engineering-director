@@ -105,21 +105,21 @@ In a disposable test workspace:
 
 Until this passes, describe the channel as implemented transport primitives, not a live Axiom connection or operational self-assessment loop.
 
-## Implemented first slice (migration 0040)
+## Operator context bridge (provisioned with the PR #53 base)
 
-Migration `0040_axiom_operator_authorization.sql` adds the first database authorization primitive:
-- `app_private.require_axiom_workspace_operator()` is a pinned SECURITY DEFINER function owned by `ed_context_verifier`.
-- It accepts no caller-supplied identity or scope. It reads the signed context through `app_private.verified_context()`, then locks/rechecks the exact active tenant, workspace and membership.
-- It returns the signed subject only when the live membership role is `owner` or `admin`; all invalid, expired, stale, wrong-scope and unsupported contexts return NULL.
-- `ed_axiom_mailbox_owner` receives only app_private schema USAGE and EXECUTE on this one helper. It receives no direct app schema or table privileges.
-- The helper is not executable by `ed_runtime`, Axiom runtime/login, or Nova runtime/login.
+The PR #53 base adds `db/provision/axiom-mailbox-context-grants.sql`, a privileged provisioning step run after migration 0014:
+- It installs `app_private.verified_axiom_operator_subject(tenant, workspace)`, a pinned SECURITY DEFINER function owned by `ed_context_verifier`.
+- The helper checks the server-signed tenant/workspace context against both supplied scope IDs, then locks tenant → workspace → membership in that order and returns the verified subject only for an active owner/admin membership.
+- `ed_axiom_mailbox_owner` receives only `app_private` schema USAGE and EXECUTE on this exact helper. It receives no direct app schema/table access.
+- The helper is not executable by `ed_runtime`, Axiom runtime/login or Nova runtime/login.
+- Both normal CI and the restricted non-superuser migration harness run the privileged provisioner after migration 0014. It is not an application migration and must be provisioned before migration 0041.
 
-The SQL proof covers owner/admin acceptance and member/viewer, revoked membership, wrong tenant/workspace, expired/forged context, and archived workspace denial. It also checks the function owner/search_path and privilege separation. The proof currently uses disposable CI role switching for this helper; the operator mutation API and independent `ed_runtime_login` proof remain outstanding. Do not describe the operator control plane as operational until those are implemented and tested.
+The registration function passes its requested tenant/workspace IDs to this helper. Those values are not trusted merely because they are parameters: the helper requires exact equality with the server-signed database context and rejects wrong-scope requests.
 
 ## Implemented registration slice (migration 0041)
 
 Migration `0041_axiom_runtime_registration.sql` adds a SECURITY DEFINER operation owned by `ed_axiom_mailbox_owner` and callable by `ed_runtime` only:
-- `axiom_private.register_runtime_with_pairing_challenge(...)` requires the signed-context helper, which returns the verified actor and exact tenant/workspace scope.
+- `axiom_private.register_runtime_with_pairing_challenge(...)` requires the provisioned signed-context helper to verify the supplied tenant/workspace IDs and return the verified actor.
 - The function creates a pending runtime and a five-minute, single-use challenge bound to the verified actor, tenant, workspace, key ID and 32-byte challenge.
 - A scoped idempotency key serializes concurrent registration attempts. Replays return the original runtime/challenge; reusing the key with changed immutable registration fields returns a conflict.
 - Operator audit records capture runtime registration and challenge creation. The audit table is FORCE-RLS protected and append-only.
