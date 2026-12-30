@@ -89,11 +89,12 @@ describe("Axiom operator runtime registration route", () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(String(mockQuery.mock.calls[0]?.[0])).toContain("register_runtime_with_pairing_challenge");
     const params = mockQuery.mock.calls[0]?.[1] as unknown[];
-    expect(params.slice(0, 6)).toEqual([
-      idempotencyKey, "Development Axiom", "0.1.0", "wsl2", "operator-host", "axiom-key-1",
+    expect(params.slice(0, 8)).toEqual([
+      tenantId, workspaceId, idempotencyKey,
+      "Development Axiom", "0.1.0", "wsl2", "operator-host", "axiom-key-1",
     ]);
-    expect(params[6]).toBeInstanceOf(Uint8Array);
-    expect((params[6] as Uint8Array).byteLength).toBe(32);
+    expect(params[8]).toBeInstanceOf(Uint8Array);
+    expect((params[8] as Uint8Array).byteLength).toBe(32);
     expect(JSON.stringify(payload)).not.toContain("privateKey");
   });
 
