@@ -884,7 +884,7 @@ function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
     } catch (reason) {
       setArtifactError(reason instanceof Error ? reason.message : "Artifact download failed.");
     } finally {
