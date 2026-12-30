@@ -1037,9 +1037,10 @@ export async function enqueueLocalWorkerJob(
        AND task_id = $3::uuid
        AND snapshot_id = $4::uuid
        AND capability = 'node_builtin_tests'
+       AND execution_grant_id = $5::uuid
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
-    [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+    [input.tenantId, input.workspaceId, input.taskId, input.snapshotId, input.executionGrantId],
   );
   const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
   if (existing) {
@@ -1089,9 +1090,10 @@ export async function enqueueLocalWorkerJob(
          AND task_id = $3::uuid
          AND snapshot_id = $4::uuid
          AND capability = 'node_builtin_tests'
+         AND execution_grant_id = $5::uuid
        ORDER BY created_at DESC, id DESC
        LIMIT 1`,
-      [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+      [input.tenantId, input.workspaceId, input.taskId, input.snapshotId, input.executionGrantId],
     );
     const concurrent = concurrentExisting.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
     if (typeof concurrent?.jobId === "string" &&
