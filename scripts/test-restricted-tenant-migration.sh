@@ -57,7 +57,7 @@ SQL
             continue
             ;;
         esac
-        printf "Applying restricted migration %s\\n" "$(basename "$migration")"
+        printf "Applying restricted migration %s\n" "$(basename "$migration")"
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
     '
