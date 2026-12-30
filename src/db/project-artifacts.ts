@@ -83,9 +83,10 @@ function validateCreateInput(input: CreateProjectArtifactUploadInput): void {
   ArtifactValidationEvidenceSchema.array().max(100).parse(input.validation);
   // Reuse the strict public manifest validator for filename, media type,
   // artifact-name, lane, and all evidence/acceptance invariants.
+  const validationArtifactId = randomUUID();
   validateProjectArtifactManifest({
     schemaVersion: 1,
-    artifactId: randomUUID(),
+    artifactId: validationArtifactId,
     tenantId: input.tenantId,
     workspaceId: input.workspaceId,
     orchestrationId: input.orchestrationId,
@@ -103,7 +104,7 @@ function validateCreateInput(input: CreateProjectArtifactUploadInput): void {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
         orchestrationId: input.orchestrationId,
-        artifactId: randomUUID(),
+        artifactId: validationArtifactId,
         version: 1,
         sha256: input.sha256,
       }),
