@@ -1614,7 +1614,7 @@ function AgentConversation({
 
   async function sendToNova() {
     const message = draft.trim();
-    if (!message || !durableConversationId || novaSending || novaPending) return;
+    if (!message || !durableConversationId || screenshots.length > 0 || novaSending || novaPending) return;
     setNovaSending(true);
     setDurableChatError("");
     try {
@@ -1814,7 +1814,7 @@ function AgentConversation({
           <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
-            <button className="quiet-button" type="button" disabled={!draft.trim() || !durableConversationId || novaSending || novaPending} onClick={() => void sendToNova()}>{novaSending ? "Queuing Nova…" : "Ask Nova (ChatGPT)"}</button>
+            <button className="quiet-button" type="button" disabled={!draft.trim() || screenshots.length > 0 || !durableConversationId || novaSending || novaPending} onClick={() => void sendToNova()}>{novaSending ? "Queuing Nova…" : "Ask Nova (ChatGPT)"}</button>
             <button className="primary-button" type="submit" disabled={busy || (!draft.trim() && screenshots.length === 0)}>Send message ↗</button>
           </div>
         </div>
