@@ -200,22 +200,32 @@ export async function uploadProjectArtifact(
 export async function listProjectRunArtifacts(
   input: { tenantId: string; workspaceId: string; orchestrationId: string; userSubject: string },
   dependencies?: ProjectArtifactServiceDependencies,
+  authorizeRead?: (client: DatabaseTransactionClient) => Promise<void>,
 ): Promise<ProjectArtifactManifest[]> {
   const active = dependencies ?? createDefaultDependencies();
   return active.withTransaction(
     { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
-    (client) => active.repository.list(client, input),
+    async (client) => {
+      // External-agent authorization executes in the same signed transaction as the registry read.
+      await authorizeRead?.(client);
+      return active.repository.list(client, input);
+    },
   );
 }
 
 export async function loadProjectArtifact(
   input: { tenantId: string; workspaceId: string; orchestrationId: string; artifactId: string; userSubject: string },
   dependencies?: ProjectArtifactServiceDependencies,
+  authorizeRead?: (client: DatabaseTransactionClient) => Promise<void>,
 ): Promise<{ manifest: ProjectArtifactManifest; body: Buffer }> {
   const active = dependencies ?? createDefaultDependencies();
   const manifest = await active.withTransaction(
     { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
-    (client) => active.repository.get(client, input),
+    async (client) => {
+      // A grant cannot be revoked between this check and the metadata lookup.
+      await authorizeRead?.(client);
+      return active.repository.get(client, input);
+    },
   );
   if (!manifest) throw new ProjectArtifactNotFoundError();
   const stored = await active.storage.getArtifact(manifest.storage.objectKey);

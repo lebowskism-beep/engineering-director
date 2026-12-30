@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   loadProjectArtifact: vi.fn(),
   uploadProjectArtifact: vi.fn(),
   withAuthenticatedWorkspaceTransaction: vi.fn(),
+  hasActiveExternalAgentGrant: vi.fn(),
 }));
 
+vi.mock("../../../../../../../src/db/external-agent-grants.js", () => ({ hasActiveExternalAgentGrant: mocks.hasActiveExternalAgentGrant }));
 vi.mock("../../../../../../../src/db/workspace-transaction.js", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
   WorkspaceAccessError: class WorkspaceAccessError extends Error {},
@@ -100,6 +102,7 @@ describe("project artifact API", () => {
     mocks.listProjectRunArtifacts.mockResolvedValue([manifest]);
     mocks.loadProjectArtifact.mockResolvedValue({ manifest, body: Buffer.from([0x50,0x4b,0x03,0x04]) });
     mocks.uploadProjectArtifact.mockResolvedValue(manifest);
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(true);
   });
 
   it("lists only the authenticated workspace's durable project artifacts", async () => {
@@ -118,12 +121,19 @@ describe("project artifact API", () => {
       oauthClientId: "approved-nova-client",
       oauthScopes: ["openid"],
     });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
+    mocks.listProjectRunArtifacts.mockImplementationOnce(async (_input: unknown, _dependencies: unknown, authorizeRead?: (client: unknown) => Promise<void>) => {
+      await authorizeRead?.({ query: vi.fn() });
+      return [manifest];
+    });
     expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(403);
-    expect(mocks.listProjectRunArtifacts).not.toHaveBeenCalled();
+    expect(mocks.listProjectRunArtifacts).toHaveBeenCalledOnce();
 
-    mocks.withAuthenticatedWorkspaceTransaction.mockImplementationOnce(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
-      work({ query: vi.fn().mockResolvedValue({ rows: [{}], rowCount: 1 }) }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
-    );
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(true);
+    mocks.listProjectRunArtifacts.mockImplementationOnce(async (_input: unknown, _dependencies: unknown, authorizeRead?: (client: unknown) => Promise<void>) => {
+      await authorizeRead?.({ query: vi.fn() });
+      return [manifest];
+    });
     expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(200);
   });
 
@@ -164,9 +174,11 @@ describe("project artifact API", () => {
     expect(response.headers.get("x-apprentice-artifact-sha256")).toBe("a".repeat(64));
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(Buffer.from(await response.arrayBuffer())).toEqual(Buffer.from([0x50,0x4b,0x03,0x04]));
-    expect(mocks.loadProjectArtifact).toHaveBeenCalledWith({
-      tenantId, workspaceId, orchestrationId, artifactId, userSubject,
-    });
+    expect(mocks.loadProjectArtifact).toHaveBeenCalledWith(
+      { tenantId, workspaceId, orchestrationId, artifactId, userSubject },
+      undefined,
+      expect.any(Function),
+    );
   });
 
   it("rejects cross-origin cookie requests before authentication", async () => {

@@ -1,4 +1,5 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
+import { ExternalAgentGrantRequiredError } from "../../../../../../../src/auth/external-agent-grants.js";
 import { hasActiveExternalAgentGrant } from "../../../../../../../src/db/external-agent-grants.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../../../../../../src/db/workspace-transaction.js";
 import { WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
@@ -116,6 +117,7 @@ function parseMetadata(request: Request): ArtifactMetadata {
 }
 
 function mapFailure(error: unknown): Response {
+  if (error instanceof ExternalAgentGrantRequiredError) return privateJson({ error: "The connected application has not been granted artifact-read permission." }, 403);
   if (error instanceof WorkspaceAccessError) return privateJson({ error: "The active workspace or project run was not found." }, 404);
   if (error instanceof TenantSelectionError) {
     const status = error.code === "tenant_selection_required" ? 409 : error.code === "invalid_tenant" ? 400 : 403;
@@ -143,20 +145,18 @@ export async function GET(
   if (!tenantId) return privateJson({ error: "Select a tenant to continue.", code: "tenant_selection_required" }, 409);
   const artifactId = new URL(request.url).searchParams.get("artifactId");
   try {
-    if (auth.identity.oauthClientId) {
-      const granted = await withAuthenticatedWorkspaceTransaction({
-        userSubject: auth.identity.userSubject, tenantId, workspaceId,
-      }, (client, access) => hasActiveExternalAgentGrant(client, {
-        tenantId: access.tenantId, workspaceId, actorSubject: auth.identity.userSubject,
+    const authorizeRead = auth.identity.oauthClientId === undefined ? undefined : async (client: import("../../../../../../../src/db/transaction.js").DatabaseTransactionClient) => {
+      const granted = await hasActiveExternalAgentGrant(client, {
+        tenantId, workspaceId, actorSubject: auth.identity.userSubject,
         oauthClientId: auth.identity.oauthClientId!, capability: "artifact.read",
-      }));
-      if (!granted) return privateJson({ error: "The connected application has not been granted artifact-read permission." }, 403);
-    }
+      });
+      if (!granted) throw new ExternalAgentGrantRequiredError();
+    };
     if (artifactId !== null) {
       if (!validUuid(artifactId)) return privateJson({ error: "A valid artifact identifier is required." }, 400);
       const result = await loadProjectArtifact({
         tenantId, workspaceId, orchestrationId, artifactId, userSubject: auth.identity.userSubject,
-      });
+      }, undefined, authorizeRead);
       const safeFilename = result.manifest.filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       return new Response(new Uint8Array(result.body), {
         status: 200,
@@ -172,7 +172,7 @@ export async function GET(
     }
     const artifacts = await listProjectRunArtifacts({
       tenantId, workspaceId, orchestrationId, userSubject: auth.identity.userSubject,
-    });
+    }, undefined, authorizeRead);
     return privateJson({ artifacts });
   } catch (error) {
     return mapFailure(error);
