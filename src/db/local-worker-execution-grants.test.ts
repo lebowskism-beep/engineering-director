@@ -128,6 +128,6 @@ describe("local worker task execution grants", () => {
     await expect(grantLocalWorkerTaskExecution(client, {
       tenantId, workspaceId, taskId, snapshotId, actorSubject,
     })).rejects.toThrow(/exact committed snapshot/);
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(5);
   });
 });
