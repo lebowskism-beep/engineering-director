@@ -29,13 +29,17 @@ export type ProactiveSignal = z.infer<typeof ProactiveSignalSchema>;
 export const ProactivePreferencesSchema = z.object({
   enabled: z.boolean().default(false),
   inApp: z.boolean().default(true),
-  email: z.literal(false).default(false),
-  push: z.literal(false).default(false),
+  email: z.boolean().default(false),
+  push: z.boolean().default(false),
+  timezone: z.string().min(1).max(64).refine((value) => {
+    try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; }
+    catch { return false; }
+  }).default("UTC"),
   quietHours: z.object({
     enabled: z.boolean().default(false),
-    startMinuteLocal: z.number().int().min(0).max(1439),
-    endMinuteLocal: z.number().int().min(0).max(1439),
-  }).strict(),
+    startMinuteLocal: z.number().int().min(0).max(1439).default(22 * 60),
+    endMinuteLocal: z.number().int().min(0).max(1439).default(7 * 60),
+  }).strict().default({ enabled: false, startMinuteLocal: 22 * 60, endMinuteLocal: 7 * 60 }),
   maxPerRollingDay: z.number().int().min(1).max(12).default(3),
   minimumConfidence: z.number().min(0.5).max(1).default(0.8),
   minimumPriority: z.enum(["normal", "high"]).default("normal"),
