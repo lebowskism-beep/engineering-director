@@ -34,7 +34,6 @@ GRANT EXECUTE ON FUNCTION axiom_private.lookup_runtime_key(uuid, text)
   TO ed_axiom_runtime;
 
 RESET ROLE;
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0034_axiom_runtime_key_lookup')
