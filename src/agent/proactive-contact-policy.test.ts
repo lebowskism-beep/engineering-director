@@ -54,9 +54,9 @@ describe("proactive contact policy", () => {
   });
 
   it("rejects malformed or evidence-free signal payloads", () => {
-    expect(ProactiveSignalSchema.safeParse({ ...signal, evidenceReferences: [] }).success).toBe(true);
+    expect(ProactiveSignalSchema.safeParse({ ...signal, evidenceReferences: [] }).success).toBe(false);
     expect(ProactiveSignalSchema.safeParse({ ...signal, confidence: 1.5 }).success).toBe(false);
-    expect(evaluate({ signal: { ...signal, title: "" } })).toEqual({ deliver: false, reason: "invalid_clock" });
+    expect(evaluate({ signal: { ...signal, title: "" } })).toEqual({ deliver: false, reason: "invalid_signal_or_preferences" });
   });
 
   it("enforces daily caps and quiet hours across midnight", () => {
