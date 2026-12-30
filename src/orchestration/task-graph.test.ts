@@ -75,7 +75,7 @@ describe("dependency-aware task orchestration", () => {
     ] };
     expect(selectReadyTasks(graph, 2).map((item) => item.id)).toEqual(["provider"]);
     expect(validateTaskGraph({
-      tasks: [task("invalid", { executionTarget: "remote-shell" as "provider" })],
+      tasks: [task("invalid", { executionTarget: "remote-shell" as never })],
     })).toContain("invalid_execution_target:invalid");
   });
 
