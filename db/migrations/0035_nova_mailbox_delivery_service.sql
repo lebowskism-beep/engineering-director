@@ -15,6 +15,10 @@ BEGIN
 END;
 $role_create$;
 
+-- Establish the intended Nova LOGIN -> runtime edge before removing the
+-- migration creator's temporary ADMIN OPTION membership.
+GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login;
+
 -- Remove temporary creator memberships regardless of the role that granted them.
 DO $revoke_nova_creator_memberships$
 DECLARE
@@ -85,7 +89,6 @@ BEGIN
 END;
 $role_preconditions$;
 
-GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login;
 GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
 GRANT USAGE ON SCHEMA axiom_private TO ed_nova_mailbox_runtime;
