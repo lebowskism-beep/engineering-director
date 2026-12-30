@@ -1776,7 +1776,7 @@ function AgentConversation({
   }, [busy, startNewSession]);
 
   return (
-    <section className="chat-panel" id="chat">
+    <section className={busy ? "chat-panel agent-working" : "chat-panel"} id="chat">
       <div className="chat-heading">
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
