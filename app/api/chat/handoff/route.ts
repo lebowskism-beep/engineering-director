@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../src/db/workspace-transaction.js";
 import { listExternalAgentGrants } from "../../../../src/db/external-agent-grants.js";
 import { createNovaChatAssignment, NovaChatAssignmentStoreError } from "../../../../src/db/nova-chat-assignments.js";
-import { NovaChatAssignmentSchema } from "../../../../src/orchestration/nova-chat-contract.js";
+import { validateNovaChatAssignment } from "../../../../src/orchestration/nova-chat-contract.js";
 import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../src/security/read-bounded-request-text.js";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ error: "Select an organization and workspace." }, { status: 409 });
     }
 
-    const raw = await readBoundedRequestText(request, 32_768);
+    const raw = await readBoundedRequestText(request, 64_000);
     let body: unknown;
     try { body = JSON.parse(raw); } catch {
       return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
@@ -49,6 +48,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     const value = body as Record<string, unknown>;
     if (
+      typeof value.assignmentId !== "string" || !UUID.test(value.assignmentId) ||
+      typeof value.correlationId !== "string" || !UUID.test(value.correlationId) ||
+      typeof value.expiresAt !== "string" ||
       typeof value.conversationId !== "string" || !UUID.test(value.conversationId) ||
       typeof value.turnId !== "string" || !UUID.test(value.turnId) ||
       typeof value.idempotencyKey !== "string" ||
@@ -57,13 +59,13 @@ export async function POST(request: Request): Promise<Response> {
       (value.projectId !== undefined && value.projectId !== null &&
         (typeof value.projectId !== "string" || !UUID.test(value.projectId))) ||
       (value.context !== undefined && !Array.isArray(value.context)) ||
-      Object.keys(value).some((key) => !["conversationId", "turnId", "idempotencyKey", "userMessage", "projectId", "context"].includes(key))
+      Object.keys(value).some((key) => !["assignmentId", "correlationId", "expiresAt", "conversationId", "turnId", "idempotencyKey", "userMessage", "projectId", "context"].includes(key))
     ) {
       return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
     }
 
-    const assignmentId = randomUUID();
-    const correlationId = randomUUID();
+    const assignmentId = value.assignmentId as string;
+    const correlationId = value.correlationId as string;
     const projectId = typeof value.projectId === "string" ? value.projectId : null;
     const payloadCandidate = {
       protocolVersion: 1,
@@ -87,9 +89,9 @@ export async function POST(request: Request): Promise<Response> {
         maxContextBytes: 64_000,
       },
       maxResponseChars: 24_000,
-      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      expiresAt: value.expiresAt,
     };
-    const assignment = NovaChatAssignmentSchema.parse(payloadCandidate);
+    const assignment = validateNovaChatAssignment(payloadCandidate);
 
     const result = await withAuthenticatedWorkspaceTransaction(
       { tenantId, workspaceId, userSubject: identity.userSubject },
