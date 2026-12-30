@@ -67,7 +67,8 @@ export async function POST(request: Request): Promise<Response> {
         !UUID.test(body.conversationId) ||
         !("turnId" in body) || typeof body.turnId !== "string" || !UUID.test(body.turnId) ||
         !("content" in body) || typeof body.content !== "string" ||
-        (("idempotencyKey" in body) && typeof body.idempotencyKey !== "string")) {
+        !("idempotencyKey" in body) || typeof body.idempotencyKey !== "string" ||
+        Object.keys(body).some((key) => !["conversationId", "turnId", "content", "idempotencyKey"].includes(key))) {
       return Response.json({ error: "The chat request is invalid." }, { status: 400 });
     }
     const result = await withAuthenticatedWorkspaceTransaction(resolved.scope,
@@ -77,7 +78,7 @@ export async function POST(request: Request): Promise<Response> {
         userSubject: resolved.identity.userSubject,
         turnId: body.turnId as string, role: "user",
         content: body.content as string,
-        idempotencyKey: "idempotencyKey" in body ? body.idempotencyKey as string : null,
+        idempotencyKey: body.idempotencyKey as string,
       }));
     return Response.json(result, { status: result.created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return responseError(error); }
