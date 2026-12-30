@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID, type KeyLike } from "node:crypto";
-import {
-  signAxiomRuntimeRequest,
-  type SignedAxiomRuntimeRequest,
-} from "./runtime-auth.js";
+import { signAxiomRuntimeRequest } from "./runtime-auth.js";
 import {
   AXIOM_RUNTIME_MAX_MESSAGE_BYTES,
+  parseAxiomAckRequest,
+  parseAxiomPollRequest,
+  parseAxiomRenewRequest,
   parseAxiomSelfAssessmentRequest,
   parseAxiomSelfAssessmentResponse,
   type AxiomPollRequest,
@@ -157,6 +157,7 @@ export class AxiomRuntimeClient {
 
   async poll(input: AxiomPollRequest): Promise<AxiomInboxDelivery | null> {
     const body = Buffer.from(JSON.stringify(input), "utf8");
+    parseAxiomPollRequest(body);
     const value = record(await this.post(API_PATHS.poll, body));
     if (value.accepted !== true) throw new Error("Axiom poll response does not match protocol version 1.");
     if (value.delivery === null) return null;
@@ -189,7 +190,9 @@ export class AxiomRuntimeClient {
   }
 
   async renew(input: AxiomRenewRequest): Promise<string> {
-    const value = record(await this.post(API_PATHS.renew, Buffer.from(JSON.stringify(input), "utf8")));
+    const body = Buffer.from(JSON.stringify(input), "utf8");
+    parseAxiomRenewRequest(body);
+    const value = record(await this.post(API_PATHS.renew, body));
     if (value.renewed !== true) throw new Error("Axiom renewal response does not match protocol version 1.");
     const expiresAt = requireString(value, "leaseExpiresAt");
     if (!Number.isFinite(Date.parse(expiresAt))) throw new Error("Axiom renewal returned an invalid expiry.");
@@ -197,7 +200,9 @@ export class AxiomRuntimeClient {
   }
 
   async acknowledge(input: AxiomAckRequest): Promise<string> {
-    const value = record(await this.post(API_PATHS.ack, Buffer.from(JSON.stringify(input), "utf8")));
+    const body = Buffer.from(JSON.stringify(input), "utf8");
+    parseAxiomAckRequest(body);
+    const value = record(await this.post(API_PATHS.ack, body));
     if (value.acknowledged !== true) throw new Error("Axiom acknowledgement response does not match protocol version 1.");
     const messageId = requireString(value, "messageId");
     requireUuid(messageId, "messageId");
@@ -211,19 +216,16 @@ export class AxiomRuntimeClient {
     const timestamp = this.now();
     const nonce = Buffer.from(this.randomBytes(24)).toString("base64url");
     const requestId = this.randomUUID();
-    const signed: SignedAxiomRuntimeRequest = {
-      ...{
-        runtimeId: this.config.runtimeId,
-        keyId: this.config.keyId,
-        requestId,
-        timestamp,
-        nonce,
-        method: "POST" as const,
-        path,
-        body,
-      },
-    } as never;
-    const envelope = (await import("./runtime-auth.js")).signAxiomRuntimeRequest(signed as never, this.config.privateKey);
+    const envelope = signAxiomRuntimeRequest({
+      runtimeId: this.config.runtimeId,
+      keyId: this.config.keyId,
+      requestId,
+      timestamp,
+      nonce,
+      method: "POST",
+      path,
+      body,
+    }, this.config.privateKey);
     const url = new URL(path, this.origin);
     const response = await this.fetchImpl(url, {
       method: "POST",
