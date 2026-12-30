@@ -2,22 +2,6 @@
 -- Run after migrations 0032 through 0035 on a disposable database.
 BEGIN;
 
-CREATE TEMP TABLE test_nova_claims (
-  attempt text PRIMARY KEY,
-  delivery_id uuid NOT NULL,
-  message_id uuid NOT NULL,
-  lease_token text NOT NULL,
-  fencing_generation bigint NOT NULL,
-  grant_id uuid NOT NULL,
-  tenant_id uuid NOT NULL,
-  workspace_id uuid NOT NULL,
-  correlation_id uuid NOT NULL,
-  payload_bytes bytea NOT NULL,
-  payload_sha256 text NOT NULL,
-  expires_at timestamptz NOT NULL
-);
-GRANT SELECT, INSERT ON test_nova_claims TO ed_nova_mailbox_runtime;
-
 SET ROLE ed_axiom_mailbox_owner;
 DO $seed_nova_mailbox$
 DECLARE
@@ -88,20 +72,19 @@ $seed_nova_mailbox$;
 RESET ROLE;
 
 SET ROLE ed_nova_mailbox_runtime;
-INSERT INTO test_nova_claims
-SELECT 'first', * FROM axiom_private.claim_next_for_nova(30);
-
 DO $assert_first_claim$
 DECLARE
   claim_row record;
   denied boolean := false;
 BEGIN
-  SELECT * INTO claim_row FROM test_nova_claims WHERE attempt = 'first';
+  SELECT * INTO claim_row FROM axiom_private.claim_next_for_nova(30);
   IF NOT FOUND OR length(claim_row.lease_token) <> 72
      OR claim_row.fencing_generation <> 1
      OR claim_row.payload_bytes IS NULL THEN
     RAISE EXCEPTION 'Nova did not receive a bounded fenced delivery claim';
   END IF;
+  PERFORM set_config('test.nova_first_token', claim_row.lease_token, true);
+  PERFORM set_config('test.nova_first_generation', claim_row.fencing_generation::text, true);
 
   BEGIN
     PERFORM 1 FROM axiom_private.messages;
@@ -111,21 +94,14 @@ BEGIN
   IF NOT denied THEN
     RAISE EXCEPTION 'Nova mailbox runtime received direct message table access';
   END IF;
-END;
-$assert_first_claim$;
 
--- An active lease cannot be claimed a second time.
-INSERT INTO test_nova_claims
-SELECT 'duplicate', * FROM axiom_private.claim_next_for_nova(30);
-RESET ROLE;
-
-DO $assert_single_claim$
-BEGIN
-  IF EXISTS (SELECT 1 FROM test_nova_claims WHERE attempt = 'duplicate') THEN
+  SELECT * INTO claim_row FROM axiom_private.claim_next_for_nova(30);
+  IF FOUND THEN
     RAISE EXCEPTION 'Nova claimed a delivery while its prior lease was active';
   END IF;
 END;
-$assert_single_claim$;
+$assert_first_claim$;
+RESET ROLE;
 
 -- Simulate lease expiry as the isolated mailbox owner. The next claim must
 -- rotate both token and generation, fencing the original worker attempt.
@@ -136,28 +112,31 @@ WHERE delivery_id = '88000000-0000-4000-8000-000000000061';
 RESET ROLE;
 
 SET ROLE ed_nova_mailbox_runtime;
-INSERT INTO test_nova_claims
-SELECT 'second', * FROM axiom_private.claim_next_for_nova(30);
-
-DO $assert_fenced_reclaim$
+DO $assert_fenced_reclaim_and_reply$
 DECLARE
-  first_claim record;
-  second_claim record;
+  first_token text := current_setting('test.nova_first_token');
+  first_generation bigint := current_setting('test.nova_first_generation')::bigint;
+  claim_row record;
   stale_rejected boolean := false;
   renewed_until timestamptz;
+  reply_value jsonb;
+  reply_text text;
+  reply_bytes bytea;
+  reply_hash text;
+  reply_id uuid;
 BEGIN
-  SELECT * INTO first_claim FROM test_nova_claims WHERE attempt = 'first';
-  SELECT * INTO second_claim FROM test_nova_claims WHERE attempt = 'second';
-  IF NOT FOUND
-     OR second_claim.fencing_generation <> 2
-     OR second_claim.lease_token = first_claim.lease_token THEN
+  SELECT * INTO claim_row FROM axiom_private.claim_next_for_nova(30);
+  IF NOT FOUND OR claim_row.fencing_generation <> 2
+     OR claim_row.lease_token = first_token THEN
     RAISE EXCEPTION 'expired lease was not reclaimed with a new fencing generation';
   END IF;
 
+  PERFORM set_config('test.nova_second_token', claim_row.lease_token, true);
+  PERFORM set_config('test.nova_second_generation', claim_row.fencing_generation::text, true);
+
   BEGIN
     PERFORM axiom_private.renew_nova_lease(
-      first_claim.delivery_id, first_claim.lease_token,
-      first_claim.fencing_generation, 30
+      claim_row.delivery_id, first_token, first_generation, 30
     );
   EXCEPTION WHEN SQLSTATE '55000' THEN
     stale_rejected := true;
@@ -167,25 +146,13 @@ BEGIN
   END IF;
 
   renewed_until := axiom_private.renew_nova_lease(
-    second_claim.delivery_id, second_claim.lease_token,
-    second_claim.fencing_generation, 60
+    claim_row.delivery_id, claim_row.lease_token,
+    claim_row.fencing_generation, 60
   );
   IF renewed_until <= clock_timestamp() THEN
     RAISE EXCEPTION 'valid Nova lease renewal did not extend the lease';
   END IF;
-END;
-$assert_fenced_reclaim$;
 
-DO $complete_nova_reply$
-DECLARE
-  claim_row record;
-  reply_value jsonb;
-  reply_text text;
-  reply_bytes bytea;
-  reply_hash text;
-  reply_id uuid;
-BEGIN
-  SELECT * INTO claim_row FROM test_nova_claims WHERE attempt = 'second';
   reply_value := jsonb_build_object(
     'protocolVersion', 1,
     'messageType', 'self_assessment_response',
@@ -215,13 +182,34 @@ BEGIN
   IF reply_id IS NULL THEN
     RAISE EXCEPTION 'Nova completion did not create an Axiom reply';
   END IF;
+  PERFORM set_config('test.nova_reply_message_id', reply_id::text, true);
+
+  -- The old attempt cannot complete after the lease was reclaimed and the
+  -- newer attempt completed.
+  stale_rejected := false;
+  BEGIN
+    PERFORM axiom_private.complete_nova_delivery(
+      claim_row.delivery_id,
+      first_token,
+      first_generation,
+      reply_bytes,
+      reply_value,
+      reply_hash
+    );
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    stale_rejected := true;
+  END;
+  IF NOT stale_rejected THEN
+    RAISE EXCEPTION 'stale Nova completion was accepted';
+  END IF;
 END;
-$complete_nova_reply$;
+$assert_fenced_reclaim_and_reply$;
 RESET ROLE;
 
 SET ROLE ed_axiom_mailbox_owner;
 DO $assert_nova_completion$
 DECLARE
+  reply_id uuid := current_setting('test.nova_reply_message_id')::uuid;
   reply_count integer;
 BEGIN
   IF (SELECT status FROM axiom_private.messages
@@ -236,7 +224,8 @@ BEGIN
   FROM axiom_private.messages AS message
   INNER JOIN axiom_private.deliveries AS delivery
     ON delivery.message_id = message.message_id
-  WHERE message.direction = 'to_axiom'
+  WHERE message.message_id = reply_id
+    AND message.direction = 'to_axiom'
     AND message.recipient_runtime_id = '33000000-0000-4000-8000-000000000061'
     AND message.correlation_id = '66000000-0000-4000-8000-000000000061'
     AND delivery.recipient_kind = 'axiom_runtime'
