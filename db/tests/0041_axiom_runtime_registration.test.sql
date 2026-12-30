@@ -140,6 +140,29 @@ BEGIN
 END;
 $assert_registration_created$;
 
+SET ROLE ed_runtime;
+CREATE TEMP TABLE runtime_status_result AS
+SELECT *
+FROM axiom_private.operator_list_workspace_runtime_status(
+  '14000000-0000-4000-8000-000000000041',
+  '24000000-0000-4000-8000-000000000041'
+);
+RESET ROLE;
+DO $assert_pending_runtime_visible$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM runtime_status_result
+    WHERE runtime_id = (SELECT runtime_id FROM registration_result)
+      AND runtime_status = 'pending'
+      AND key_status = 'pending'
+      AND challenge_status = 'pending'
+      AND grant_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Pending Axiom runtime is missing from operator status';
+  END IF;
+END;
+$assert_pending_runtime_visible$;
+
 -- Same idempotency key and immutable request returns the original challenge,
 -- even when a retry generates a new challenge buffer.
 SET ROLE ed_runtime;
