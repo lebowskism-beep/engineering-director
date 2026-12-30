@@ -209,6 +209,22 @@ export async function dispatchLocalWorkerOrchestrationTask(
     throw new Error("A terminal local-worker job cannot be attached to a nonterminal orchestration task.");
   }
 
+  const orchestrationStarted = await client.query(
+    `UPDATE app.agent_orchestrations
+     SET status = 'running',
+         started_at = COALESCE(started_at, now()),
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status IN ('queued', 'running')
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.orchestrationId],
+  );
+  if (orchestrationStarted.rowCount !== 1) {
+    throw new Error("The orchestration could not record its local-worker dispatch transition.");
+  }
+
   return {
     kind: "queued",
     taskId: input.taskId,
