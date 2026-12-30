@@ -446,6 +446,8 @@ For every admitted simulation capability, build or plan at least one reproducibl
 
 Use Axiom specialist agents and available tools to parallelize bounded research, asset, experiment-schema, solver-adapter, testing, and review tasks. Require rights/license, compatibility, security, resource, and $0-cost checks before admitting any corpus, engine, dataset, model, or solver. No paid/metered inference or cloud execution, no exposed secrets, and no authority expansion. A polished museum exhibit is not accepted until the actual experiment, UI separation, source traceability, and first-run journey are tested.
 
+
+The Museum is for all ages and experience levels, including children and first-time learners. Design progressive Play, Discover, Understand, Investigate, and Study Deeply pathways over the same scientifically truthful experiment. Make age-aware pathways optional presentation presets, never ability assumptions or knowledge gates. Include natural history as a first-class domain, accessible non-hover alternatives, keyboard/touch/screen-reader support, captions, text scaling, contrast, reduced motion, multilingual readiness, family/classroom/educator modes, and child privacy/safeguarding. Require first-use usability and accessibility acceptance tests at beginner and advanced depths. Never patronize children or simplify science into falsehoods.
 ## Nova + Axiom force-multiplier collaboration
 
 Follow [Nova + Axiom Collaborative Engineering Loop](../docs/NOVA-AXIOM-COLLABORATION.md) as the operating model for work that benefits from interactive reasoning plus durable execution.
