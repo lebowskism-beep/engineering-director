@@ -327,8 +327,8 @@ describe("per-step evidence-gated model routing", () => {
     expect(retryAfterToCooldownUntil("30", now - 60_000)).toBe("2026-12-25T11:59:30.000Z");
   });
 
-  it("rejects safety-specialized models from general coding", () => {
+  it("rejects safety-specialized models from general-purpose routing", () => {
     const result = selectTaskModel({ step, candidates: [candidate("safety-model", { safetySpecialized: true })] });
-    expect(result.exclusions[0]?.reasons).toContain("safety-specialized-model-not-general-coder");
+    expect(result.exclusions[0]?.reasons).toContain("safety-specialized-model-not-general-purpose");
   });
 });
