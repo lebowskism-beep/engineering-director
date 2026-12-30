@@ -1,4 +1,5 @@
 BEGIN;
+GRANT ed_runtime_login TO CURRENT_USER;
 SET LOCAL ROLE ed_table_owner;
 INSERT INTO app.tenants(id,name) VALUES('e1000000-0000-4000-8000-000000000001','Artifact registry test tenant');
 INSERT INTO app.tenant_memberships(tenant_id,user_subject,role,status)
@@ -20,7 +21,7 @@ INSERT INTO app.project_artifacts(
  'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e2000000-0000-4000-8000-000000000002/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000004/v1/'||repeat('a',64)||'.artifact',
  'apprentice','[]'::jsonb,'artifact-registry-owner'
 );
-SET LOCAL ROLE ed_runtime;
+SET LOCAL ROLE ed_runtime_login;
 DO $scope$
 DECLARE visible_count integer;
 BEGIN
@@ -68,7 +69,7 @@ BEGIN
     'e3000000-0000-4000-8000-000000000003',
     'release-package',1,'duplicate.zip','application/zip',128,
     repeat('b',64),
-    'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e2000000-0000-4000-8000-000000000002/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000005/v1/'||repeat('b',64)||'.artifact',
+    'tenants/e1000000-0000-4000-8000-000000000001/workspaces/e3000000-0000-4000-8000-000000000003/artifacts/e3000000-0000-4000-8000-000000000003/e4000000-0000-4000-8000-000000000005/v1/'||repeat('b',64)||'.artifact',
     'apprentice','artifact-registry-owner'
    );
    RAISE EXCEPTION 'Duplicate artifact version unexpectedly succeeded';
