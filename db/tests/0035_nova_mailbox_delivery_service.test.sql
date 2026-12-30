@@ -4,6 +4,19 @@ BEGIN;
 
 DO $assert_nova_role_isolation$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname = 'ed_nova_mailbox_login'
+      AND granted_role.rolname = 'ed_nova_mailbox_runtime'
+      AND NOT m.admin_option
+      AND m.inherit_option
+      AND m.set_option
+  ) THEN
+    RAISE EXCEPTION 'Nova login must inherit its runtime role without ADMIN OPTION';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_runtime' AND NOT rolcanlogin AND NOT rolinherit)
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_login' AND rolcanlogin AND rolinherit)
      OR EXISTS (
