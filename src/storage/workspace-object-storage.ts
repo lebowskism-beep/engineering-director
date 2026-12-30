@@ -4,7 +4,7 @@ export interface StoredWorkspaceArchive {
   etag: string | null;
 }
 
-/** Provider-neutral contract for immutable workspace checkpoint objects. */
+/** Metadata and verified bytes returned for an immutable artifact object. */
 export interface StoredWorkspaceArtifact {
   body: Buffer;
   contentLength: number;
