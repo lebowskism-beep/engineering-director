@@ -268,7 +268,7 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     /\b(architect|architecture)\b/i.test(text) ? "plan-architect" :
     /\b(research|sources|citations|fact.?check|look up)\b/i.test(text) ? "research" :
     /\b(analy[sz]e|analysis|evaluate|compare|trade.?off|reason)\b/i.test(text) ? "analysis" :
-    /\b(creative|story|poem|brainstorm|invent)\b/i.test(text) ? "creative" :
+    /\b(creative|story|poem|brainstorm|invent|gimp|blender scene|blender project|3d model|modeling|modelling|sculpt|render|texture|uv map|material|animation|image edit|composit|retouch|illustrat|graphic design|visual asset|sprite|mesh)\b/i.test(text) ? "creative" :
     /\b(teach|learn|explain|tutorial|lesson|understand)\b/i.test(text) ? "learning" :
     /\b(plan|roadmap|schedule|strategy|milestones)\b/i.test(text) ? "planning" :
     /\b(summarize|summarise|compact|recap|translate|rewrite|format)\b/i.test(text) ? "summarize-compact" :
