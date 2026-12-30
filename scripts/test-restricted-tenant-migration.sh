@@ -156,9 +156,11 @@ apply_boundary_and_rls_proof engineering_director_restricted_fresh
 PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
-PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
-  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
-  psql -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
+# The migration itself runs above as ed_migration_ci. Exercise the private
+# owner-only trigger fixture through the disposable CI administrator connection;
+# the separate independent-login proof below still verifies the runtime boundary.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
