@@ -134,8 +134,9 @@ BEGIN
   IF NOT has_schema_privilege('ed_axiom_login', 'axiom_private', 'USAGE')
      OR has_schema_privilege('ed_axiom_login', 'axiom_private', 'CREATE')
      OR has_database_privilege('ed_axiom_login', current_database(), 'CREATE')
+     OR has_database_privilege('ed_axiom_mailbox_owner', current_database(), 'CREATE')
      OR has_schema_privilege('ed_axiom_login', 'app', 'USAGE') THEN
-    RAISE EXCEPTION 'Axiom login schema/database privileges exceed the mailbox boundary';
+    RAISE EXCEPTION 'Axiom runtime or mailbox owner schema/database privileges exceed the mailbox boundary';
   END IF;
 
   FOREACH table_name IN ARRAY ARRAY[
