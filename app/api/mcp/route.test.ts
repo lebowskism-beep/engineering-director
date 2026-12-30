@@ -334,6 +334,16 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(mocks.claimNovaChatAssignment).not.toHaveBeenCalled();
   });
 
+  it("denies a Nova claim when the selected workspace is outside the authenticated user's access", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(
+      new mocks.WorkspaceAccessError("Workspace access denied"),
+    );
+    const { response, body } = await callTool("claim_nova_chat_assignment", { assignmentId });
+    expect(response.status).toBe(200);
+    expect((body.result as { isError?: boolean }).isError).toBe(true);
+    expect(mocks.claimNovaChatAssignment).not.toHaveBeenCalled();
+  });
+
   it("validates and atomically appends a Nova result to the durable transcript", async () => {
     const { response, body } = await callTool("submit_nova_chat_result", {
       assignmentId,
