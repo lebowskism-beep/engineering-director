@@ -5,7 +5,23 @@ export interface StoredWorkspaceArchive {
 }
 
 /** Provider-neutral contract for immutable workspace checkpoint objects. */
+export interface StoredWorkspaceArtifact {
+  body: Buffer;
+  contentLength: number;
+  contentType: string;
+  etag: string | null;
+}
+
+/** Provider-neutral contract for immutable workspace checkpoint and artifact objects. */
 export interface WorkspaceObjectStorage {
+  putArtifact(input: {
+    objectKey: string;
+    body: Buffer;
+    sha256: string;
+    contentType: string;
+    signal?: AbortSignal;
+  }): Promise<void>;
+  getArtifact(objectKey: string, signal?: AbortSignal): Promise<StoredWorkspaceArtifact | null>;
   putArchive(input: {
     objectKey: string;
     body: Buffer;

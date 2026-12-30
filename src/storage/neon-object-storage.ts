@@ -10,6 +10,20 @@ const OBJECT_KEY_PATTERN =
 const STORAGE_HOST_PATTERN =
   /^(br-[a-z0-9-]+)\.storage\.c-\d+\.(us-east-1|us-east-2|eu-central-1|ap-southeast-1)\.aws\.neon\.tech$/;
 
+const ARTIFACT_OBJECT_KEY_PATTERN =
+  /^tenants\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/workspaces\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/artifacts\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/v[1-9][0-9]*\/[0-9a-f]{64}\.artifact$/;
+function validateArtifactObjectKey(objectKey: string): void {
+  if (objectKey.length > 1024 || !ARTIFACT_OBJECT_KEY_PATTERN.test(objectKey) ||
+      objectKey.includes("..") || objectKey.includes("//")) {
+    throw new Error("The workspace artifact object key is invalid.");
+  }
+}
+function validateArtifactContentType(contentType: string): void {
+  if (contentType.length > 127 ||
+      !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(contentType)) {
+    throw new Error("The workspace artifact media type is invalid.");
+  }
+}
 export interface NeonObjectStorageConfig {
   endpoint: string;
   region: string;
@@ -243,8 +257,9 @@ export function createNeonObjectStorage(
   const requestFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
 
-  function objectUrl(objectKey: string): URL {
-    validateObjectKey(objectKey);
+  function objectUrl(objectKey: string, artifact = false): URL {
+    if (artifact) validateArtifactObjectKey(objectKey);
+    else validateObjectKey(objectKey);
     const url = new URL(endpoint);
     url.pathname =
       `/${BUCKET}/` + objectKey.split("/").map(encodePathSegment).join("/");
@@ -256,8 +271,10 @@ export function createNeonObjectStorage(
     objectKey: string,
     body?: Buffer,
     signal?: AbortSignal,
+    contentType?: string,
+    artifact = false,
   ): Promise<Response> {
-    const url = objectUrl(objectKey);
+    const url = objectUrl(objectKey, artifact);
     const payloadHash = sha256(body ?? Buffer.alloc(0));
     const headers = signRequest({
       method,
@@ -266,10 +283,10 @@ export function createNeonObjectStorage(
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       payloadHash,
-      ...(body ? { contentType: "application/gzip" } : {}),
+      ...(body ? { contentType: contentType ?? "application/gzip" } : {}),
       now: now(),
     });
-    if (body) headers["content-type"] = "application/gzip";
+    if (body) headers["content-type"] = contentType ?? "application/gzip";
     if (body) headers["content-length"] = String(body.byteLength);
 
     return requestFetch(url, {
@@ -283,6 +300,35 @@ export function createNeonObjectStorage(
   }
 
   return {
+    async putArtifact({ objectKey, body, sha256: expectedSha256, contentType, signal }) {
+      validateArtifactObjectKey(objectKey);
+      validateArtifactContentType(contentType);
+      const keyDigest = objectKey.split("/").at(-1)?.slice(0, 64);
+      if (!Buffer.isBuffer(body) || body.byteLength < 1 || body.byteLength > MAX_ARCHIVE_BYTES ||
+          !/^[0-9a-f]{64}$/.test(expectedSha256) || keyDigest !== expectedSha256 ||
+          sha256(body) !== expectedSha256) {
+        throw new Error("The workspace artifact failed its size or integrity checks.");
+      }
+      const response = await request("PUT", objectKey, body, signal, contentType, true);
+      if (!response.ok) throw await createStorageHttpError("artifact upload", response);
+    },
+
+    async getArtifact(objectKey, signal) {
+      validateArtifactObjectKey(objectKey);
+      const keyDigest = objectKey.split("/").at(-1)?.slice(0, 64);
+      const response = await request("GET", objectKey, undefined, signal, undefined, true);
+      if (response.status === 404) return null;
+      if (!response.ok) throw await createStorageHttpError("artifact download", response);
+      const contentLength = readContentLength(response);
+      const body = await readBoundedBody(response, contentLength);
+      if (!keyDigest || sha256(body) !== keyDigest) {
+        throw new Error("The workspace artifact content does not match its immutable object key.");
+      }
+      const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+      validateArtifactContentType(contentType);
+      return { body, contentLength, contentType, etag: response.headers.get("etag") };
+    },
+
     async putArchive({ objectKey, body, sha256: expectedSha256, signal }) {
       validateObjectKey(objectKey);
       const keyDigest = objectKey.split("/").at(-1)?.slice(0, 64);
