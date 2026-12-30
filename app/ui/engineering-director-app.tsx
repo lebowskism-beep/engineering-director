@@ -6,6 +6,7 @@ import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
 import { buildScreenshotEvidenceMessage } from "../../src/ai/screenshot-input";
 import { authClient } from "../../lib/auth/client";
+import { AxiomRuntimeManager } from "./axiom-runtime-manager";
 import {
   FREE_AGENT_MODELS,
   getAgentModelDisclosure,
@@ -565,6 +566,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
                         return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
                           ? <>
                             <LocalWorkerManager tenantId={tenantId} workspaceId={workspaceId} />
+                            <AxiomRuntimeManager tenantId={tenantId} workspaceId={workspaceId} />
                             <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
                           </>
                           : null;
