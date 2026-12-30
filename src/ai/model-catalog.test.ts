@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_MODELS, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, GROQ_SPECIALIZED_MODELS, PROVIDER_POOL_MODELS, getAgentModelDisclosure, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
+import { AGENT_MODELS, FREE_AGENT_MODELS, GROQ_FREE_PLAN_QUOTA, GROQ_SPECIALIZED_MODELS, PROVIDER_POOL_MODELS, getAgentModelCapabilities, getAgentModelDisclosure, getAgentModelLabel, isFreeAgentModel, isSupportedAgentModel } from "./model-catalog.js";
 
 describe("agent model catalog", () => {
   it("exposes reviewed general-purpose Groq free models with quota metadata", () => {
@@ -9,7 +9,7 @@ describe("agent model catalog", () => {
     expect(getAgentModelLabel("openai/gpt-oss-120b")).toContain("fallback only");
     expect(getAgentModelDisclosure("openai/gpt-oss-120b")).toContain("Secondary fallback only");
     expect(FREE_AGENT_MODELS.every((model) => model.provider === "Groq" && model.billing === "free-api" && model.operatingMode === "bounded-sessions")).toBe(true);
-    expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);
+    expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);\n    expect(getAgentModelCapabilities("qwen/qwen3.8-27b")).toEqual({ contextWindowTokens: 131_072, maxOutputTokens: 16_384, reasoning: true, toolCalling: true, vision: true, maxImagesPerRequest: 3 });\n    expect(getAgentModelCapabilities("openai/gpt-oss-120b")).toBeNull();
     expect(GROQ_FREE_PLAN_QUOTA).toEqual({ requestsPerMinute: 10, requestsPerDay: 100, tokensPerMinute: 8_000, tokensPerDay: 200_000 });
     expect(isFreeAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
     expect(isSupportedAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
