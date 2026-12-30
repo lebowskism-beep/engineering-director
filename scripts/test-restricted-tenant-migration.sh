@@ -182,8 +182,9 @@ echo "Restricted migration identity passed fresh-schema and pre-existing-schema 
 # connections. SET ROLE from the migration session is not equivalent.
 AXIOM_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
 echo "::add-mask::$AXIOM_PASSWORD"
-psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v axiom_password="$AXIOM_PASSWORD" \
-  -c "ALTER ROLE ed_axiom_login PASSWORD :'axiom_password'"
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v axiom_password="$AXIOM_PASSWORD" <<'SQL'
+ALTER ROLE ed_axiom_login PASSWORD :'axiom_password';
+SQL
 
 verify_axiom_login() {
   local database="$1"
