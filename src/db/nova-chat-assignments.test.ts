@@ -27,7 +27,7 @@ function contract() {
     turnId,
     projectId: null,
     tenantId,
-    workspaceId: null,
+    workspaceId,
     correlationId,
     idempotencyKey: "turn-1",
     laneId: "nova-chat" as const,
