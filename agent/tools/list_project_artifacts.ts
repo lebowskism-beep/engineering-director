@@ -21,19 +21,21 @@ export default defineTool({
       };
     }
     const caller = requireWorkspaceCaller(ctx);
-    await requireExternalAgentGrantIfNeeded(ctx, caller, "artifact.read");
     const artifacts = await withAuthenticatedWorkspaceTransaction(
       {
         userSubject: caller.userSubject,
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
       },
-      (client) => listProjectArtifacts(client, {
+      async (client) => {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "artifact.read");
+        return listProjectArtifacts(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
         orchestrationId,
         limit,
-      }),
+      });
+      },
     );
     return {
       available: true,

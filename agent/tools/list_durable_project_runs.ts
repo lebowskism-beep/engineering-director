@@ -20,7 +20,6 @@ export default defineTool({
       };
     }
     const caller = requireWorkspaceCaller(ctx);
-    await requireExternalAgentGrantIfNeeded(ctx, caller, "project.read");
     const store = createDurableOrchestrationStore((work) =>
       withAuthenticatedWorkspaceTransaction(
         {
@@ -28,7 +27,10 @@ export default defineTool({
           tenantId: caller.tenantId,
           workspaceId: caller.workspaceId,
         },
-        (client) => work(client),
+        async (client) => {
+          await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
+          return work(client);
+        },
       ),
     );
     const projects = await store.listProjectRuns({

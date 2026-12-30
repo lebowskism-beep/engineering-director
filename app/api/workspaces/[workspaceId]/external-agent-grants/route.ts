@@ -19,11 +19,12 @@ function sameOriginOrNativeBearer(request: Request): boolean {
   if (!origin) return false;
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
 }
-async function firstPartyIdentity(request: Request) {
+async function firstPartyIdentity(request: Request):
+  Promise<{ ok: false; response: Response } | { ok: true; identity: NonNullable<Awaited<ReturnType<typeof authenticateNeonUser>>> }> {
   const identity = await authenticateNeonUser(request);
-  if (!identity) return { response: reply({ error: "Sign in to continue." }, 401) } as const;
-  if (identity.oauthClientId) return { response: reply({ error: "Only a first-party signed-in user can approve or manage external-agent access." }, 403) } as const;
-  return { identity } as const;
+  if (!identity) return { ok: false, response: reply({ error: "Sign in to continue." }, 401) };
+  if (identity.oauthClientId) return { ok: false, response: reply({ error: "Only a first-party signed-in user can approve or manage external-agent access." }, 403) };
+  return { ok: true, identity };
 }
 
 export async function GET(
@@ -34,7 +35,7 @@ export async function GET(
   let auth: Awaited<ReturnType<typeof firstPartyIdentity>>;
   try { auth = await firstPartyIdentity(request); }
   catch { return reply({ error: "Sign-in verification is temporarily unavailable." }, 503); }
-  if ("response" in auth) return auth.response;
+  if (!auth.ok) return auth.response;
   const { workspaceId } = await context.params;
   if (!UUID.test(workspaceId)) return reply({ error: "A valid workspace identifier is required." }, 400);
   try {
@@ -61,7 +62,7 @@ export async function POST(
   let auth: Awaited<ReturnType<typeof firstPartyIdentity>>;
   try { auth = await firstPartyIdentity(request); }
   catch { return reply({ error: "Sign-in verification is temporarily unavailable." }, 503); }
-  if ("response" in auth) return auth.response;
+  if (!auth.ok) return auth.response;
   const { workspaceId } = await context.params;
   if (!UUID.test(workspaceId)) return reply({ error: "A valid workspace identifier is required." }, 400);
   let body: unknown;
@@ -72,9 +73,10 @@ export async function POST(
   if (typeof body !== "object" || body === null || Array.isArray(body)) return reply({ error: "A grant request is required." }, 400);
   const value = body as Record<string, unknown>;
   const keys = Object.keys(value);
+  const capabilities = value.capabilities;
   if (keys.some(key => !["oauthClientId", "capabilities", "expiresInMs"].includes(key)) ||
-      typeof value.oauthClientId !== "string" || !Array.isArray(value.capabilities) ||
-      value.capabilities.some(item => typeof item !== "string") ||
+      typeof value.oauthClientId !== "string" || !Array.isArray(capabilities) ||
+      capabilities.some((item: unknown) => typeof item !== "string") ||
       (value.expiresInMs !== undefined && typeof value.expiresInMs !== "number")) {
     return reply({ error: "The grant request contains invalid fields." }, 400);
   }
@@ -85,14 +87,14 @@ export async function POST(
       tenantId: request.headers.get(TENANT_HEADER),
       workspaceId,
     }, async (client, access) => {
-      if (value.capabilities.some(item => !EXTERNAL_AGENT_CAPABILITIES.includes(item as typeof EXTERNAL_AGENT_CAPABILITIES[number]))) {
+      if ((capabilities as unknown[]).some((item) => typeof item !== "string" || !EXTERNAL_AGENT_CAPABILITIES.includes(item as typeof EXTERNAL_AGENT_CAPABILITIES[number]))) {
         throw new Error("Invalid capability.");
       }
       return createExternalAgentGrant(client, {
         tenantId: access.tenantId, workspaceId,
         actorSubject: auth.identity.userSubject,
         oauthClientId: value.oauthClientId as string,
-        capabilities: value.capabilities as string[],
+        capabilities: capabilities as string[],
         ...(typeof value.expiresInMs === "number" ? { expiresInMs: value.expiresInMs } : {}),
       });
     });

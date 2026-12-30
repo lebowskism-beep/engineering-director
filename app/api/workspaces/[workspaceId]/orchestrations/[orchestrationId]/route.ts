@@ -1,5 +1,6 @@
 import { authenticateNeonUser } from "../../../../../../src/auth/neon-managed-auth";
-import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../src/auth/oauth-tool-scopes";
+import { hasActiveExternalAgentGrant } from "../../../../../../src/db/external-agent-grants.js";
+import { ExternalAgentGrantRequiredError } from "../../../../../../src/auth/external-agent-grants.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../src/db/workspace-transaction";
 import type { DatabaseTransactionClient } from "../../../../../../src/db/transaction";
 import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
@@ -47,9 +48,6 @@ export async function GET(
     }, { status });
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
-  if (identity.oauthClientId && !identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.projectRead)) {
-    return privateJson({ error: "The connected application has not been granted project-read permission." }, { status: 403 });
-  }
 
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) {
@@ -62,6 +60,10 @@ export async function GET(
       tenantId: request.headers.get(TENANT_HEADER),
       workspaceId,
     }, async (client: DatabaseTransactionClient, access) => {
+      if (identity.oauthClientId && !await hasActiveExternalAgentGrant(client, {
+        tenantId: access.tenantId, workspaceId, actorSubject: identity.userSubject,
+        oauthClientId: identity.oauthClientId, capability: "project.read",
+      })) throw new ExternalAgentGrantRequiredError();
       const query = await client.query(
         `SELECT
            orchestration.id::text AS id,
@@ -168,6 +170,7 @@ export async function GET(
     }
     return privateJson({ projectRun: result });
   } catch (error) {
+    if (error instanceof ExternalAgentGrantRequiredError) return privateJson({ error: error.message }, { status: 403 });
     if (error instanceof WorkspaceAccessError) {
       return privateJson({ error: "The active workspace or project run was not found." }, { status: 404 });
     }
@@ -198,9 +201,6 @@ export async function POST(
     return privateJson({ error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." }, { status });
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
-  if (identity.oauthClientId && !identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.projectControl)) {
-    return privateJson({ error: "The connected application has not been granted project-control permission." }, { status: 403 });
-  }
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) {
     return privateJson({ error: "Valid workspace and orchestration identifiers are required." }, { status: 400 });
@@ -223,7 +223,13 @@ export async function POST(
     const store = createDurableOrchestrationStore((work) =>
       withAuthenticatedWorkspaceTransaction(
         { userSubject: identity.userSubject, tenantId, workspaceId },
-        (client) => work(client),
+        async (client) => {
+          if (identity.oauthClientId && !await hasActiveExternalAgentGrant(client, {
+            tenantId, workspaceId, actorSubject: identity.userSubject,
+            oauthClientId: identity.oauthClientId, capability: "project.control",
+          })) throw new ExternalAgentGrantRequiredError();
+          return work(client);
+        },
       ),
     );
     const result = await store.cancelProjectRun({ orchestrationId, tenantId, workspaceId, userSubject: identity.userSubject });
@@ -231,6 +237,7 @@ export async function POST(
     if (result.kind === "already-terminal") return privateJson({ error: "The project run is already terminal.", status: result.status }, { status: 409 });
     return privateJson({ status: "cancelled", cancelledTaskCount: result.cancelledTaskCount });
   } catch (error) {
+    if (error instanceof ExternalAgentGrantRequiredError) return privateJson({ error: error.message }, { status: 403 });
     if (error instanceof WorkspaceAccessError) return privateJson({ error: "The active workspace or project run was not found." }, { status: 404 });
     if (error instanceof TenantSelectionError) {
       const status = error.code === "tenant_selection_required" ? 409 : error.code === "invalid_tenant" ? 400 : 403;

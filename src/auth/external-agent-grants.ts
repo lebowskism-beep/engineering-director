@@ -4,7 +4,7 @@ import {
   hasActiveExternalAgentGrant,
   type ExternalAgentCapability,
 } from "../db/external-agent-grants.js";
-import { withAuthenticatedWorkspaceTransaction } from "../db/workspace-transaction.js";
+import type { DatabaseTransactionClient } from "../db/transaction.js";
 
 export class ExternalAgentGrantRequiredError extends Error {
   readonly code = "external_agent_grant_required";
@@ -14,10 +14,11 @@ export class ExternalAgentGrantRequiredError extends Error {
   }
 }
 
-/** Enforces the separately user-approved grant for verified OAuth sessions. */
+/** Enforces user-approved permissions inside the same transaction as the protected operation. */
 export async function requireExternalAgentGrantIfNeeded(
   ctx: SessionContext,
   caller: WorkspaceCaller,
+  client: DatabaseTransactionClient,
   capability: ExternalAgentCapability,
 ): Promise<void> {
   const clientId = ctx.session.auth.current?.attributes?.oauthClientId;
@@ -25,16 +26,12 @@ export async function requireExternalAgentGrantIfNeeded(
   if (typeof clientId !== "string" || clientId.length < 1 || clientId.length > 255) {
     throw new ExternalAgentGrantRequiredError();
   }
-  const granted = await withAuthenticatedWorkspaceTransaction({
-    userSubject: caller.userSubject,
-    tenantId: caller.tenantId,
-    workspaceId: caller.workspaceId,
-  }, (client) => hasActiveExternalAgentGrant(client, {
+  const granted = await hasActiveExternalAgentGrant(client, {
     tenantId: caller.tenantId,
     workspaceId: caller.workspaceId,
     actorSubject: caller.userSubject,
     oauthClientId: clientId,
     capability,
-  }));
+  });
   if (!granted) throw new ExternalAgentGrantRequiredError();
 }

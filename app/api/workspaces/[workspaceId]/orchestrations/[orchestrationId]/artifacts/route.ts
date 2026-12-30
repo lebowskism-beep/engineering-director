@@ -1,5 +1,6 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
-import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../../src/auth/oauth-tool-scopes.js";
+import { hasActiveExternalAgentGrant } from "../../../../../../../src/db/external-agent-grants.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../../../../../../src/db/workspace-transaction.js";
 import { WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
 import { ProjectArtifactRepositoryError } from "../../../../../../../src/db/project-artifacts.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
@@ -136,15 +137,21 @@ export async function GET(
 ): Promise<Response> {
   const auth = await authenticate(request);
   if ("response" in auth) return auth.response ?? privateJson({ error: "Authentication is required." }, 401);
-  if (auth.identity.oauthClientId && !auth.identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead)) {
-    return privateJson({ error: "The connected application has not been granted artifact-read permission." }, 403);
-  }
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) return privateJson({ error: "Valid workspace and project-run identifiers are required." }, 400);
   const tenantId = request.headers.get(TENANT_HEADER);
   if (!tenantId) return privateJson({ error: "Select a tenant to continue.", code: "tenant_selection_required" }, 409);
   const artifactId = new URL(request.url).searchParams.get("artifactId");
   try {
+    if (auth.identity.oauthClientId) {
+      const granted = await withAuthenticatedWorkspaceTransaction({
+        userSubject: auth.identity.userSubject, tenantId, workspaceId,
+      }, (client, access) => hasActiveExternalAgentGrant(client, {
+        tenantId: access.tenantId, workspaceId, actorSubject: auth.identity.userSubject,
+        oauthClientId: auth.identity.oauthClientId!, capability: "artifact.read",
+      }));
+      if (!granted) return privateJson({ error: "The connected application has not been granted artifact-read permission." }, 403);
+    }
     if (artifactId !== null) {
       if (!validUuid(artifactId)) return privateJson({ error: "A valid artifact identifier is required." }, 400);
       const result = await loadProjectArtifact({
