@@ -34,7 +34,7 @@ test("discovery normalizes release metadata without granting admission", async (
   assert.equal(report.policy.executesCandidateCode, false);
   assert.equal(report.policy.downloadsReleaseAssets, false);
   assert.equal(report.policy.admitsCandidates, false);
-  assert.match(report.candidates[0].artifactDigestSha256, /^[a-f0-9]{64}$/);
+  assert.match(report.candidates[0].evidenceDigestSha256, /^[a-f0-9]{64}$/);
 });
 
 test("discovery deduplicates repeated releases and ignores drafts", async () => {
