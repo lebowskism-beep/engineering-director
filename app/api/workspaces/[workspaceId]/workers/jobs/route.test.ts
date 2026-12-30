@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
-  enqueueLocalWorkerJob: vi.fn(),
+  dispatchLocalWorkerOrchestrationTask: vi.fn(),
   withAuthenticatedTenantTransaction: vi.fn(),
   setDatabaseTransactionIdentityContext: vi.fn(),
   membership: {
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../../../src/auth/neon-managed-auth", () => ({ authenticateNeonUser: mocks.authenticateNeonUser }));
-vi.mock("../../../../../../src/db/local-worker-jobs.js", () => ({ enqueueLocalWorkerJob: mocks.enqueueLocalWorkerJob }));
+vi.mock("../../../../../../src/orchestration/local-worker-coordinator.js", () => ({ dispatchLocalWorkerOrchestrationTask: mocks.dispatchLocalWorkerOrchestrationTask }));
 vi.mock("../../../../../../src/db/tenant-transaction", () => ({ withAuthenticatedTenantTransaction: mocks.withAuthenticatedTenantTransaction }));
 vi.mock("../../../../../../src/db/transaction", () => ({ setDatabaseTransactionIdentityContext: mocks.setDatabaseTransactionIdentityContext }));
 vi.mock("../../../../../../src/web/tenant-context", () => ({
@@ -47,7 +47,7 @@ describe("workspace local worker job enqueue API", () => {
     vi.clearAllMocks();
     mocks.membership = { tenantId, userSubject, role: "owner" };
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
-    mocks.enqueueLocalWorkerJob.mockResolvedValue({ kind: "queued", jobId: "50000000-0000-4000-8000-000000000005", status: "queued" });
+    mocks.dispatchLocalWorkerOrchestrationTask.mockResolvedValue({ kind: "queued", taskId, orchestrationId: "70000000-0000-4000-8000-000000000007", jobId: "50000000-0000-4000-8000-000000000005", jobStatus: "queued", existing: false });
     mocks.withAuthenticatedTenantTransaction.mockImplementation(
       async (_scope: unknown, work: (client: unknown, membership: unknown) => Promise<unknown>) =>
         work({ query: vi.fn() }, mocks.membership),
@@ -61,14 +61,14 @@ describe("workspace local worker job enqueue API", () => {
     expect(mocks.withAuthenticatedTenantTransaction).not.toHaveBeenCalled();
   });
 
-  it("queues only a task and snapshot under owner authority", async () => {
+  it("dispatches only a task and snapshot through the transactional coordinator under owner authority", async () => {
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ status: "queued", existing: false });
     expect(mocks.setDatabaseTransactionIdentityContext).toHaveBeenCalledWith(
       expect.anything(), { kind: "tenant", userSubject, tenantId, workspaceId },
     );
-    expect(mocks.enqueueLocalWorkerJob).toHaveBeenCalledWith(expect.anything(), {
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).toHaveBeenCalledWith(expect.anything(), {
       tenantId, workspaceId, taskId, snapshotId, executionGrantId, actorSubject: userSubject,
     });
   });
@@ -77,7 +77,7 @@ describe("workspace local worker job enqueue API", () => {
     mocks.membership.role = "member";
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(403);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("accepts the native bearer request path without same-origin headers", async () => {
@@ -86,19 +86,19 @@ describe("workspace local worker job enqueue API", () => {
       authorization: "Bearer native-session-token",
     }), params);
     expect(response.status).toBe(201);
-    expect(mocks.enqueueLocalWorkerJob).toHaveBeenCalledOnce();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).toHaveBeenCalledOnce();
   });
 
   it("rejects enqueue without a task-specific execution grant", async () => {
     const response = await POST(request({ taskId, snapshotId }), params);
     expect(response.status).toBe(400);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("rejects arbitrary command fields", async () => {
     const response = await POST(request({ taskId, snapshotId, executionGrantId, command: "rm -rf /" }), params);
     expect(response.status).toBe(400);
-    expect(mocks.enqueueLocalWorkerJob).not.toHaveBeenCalled();
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).not.toHaveBeenCalled();
   });
 
   it("rejects requests without same-origin or bearer proof", async () => {
@@ -107,8 +107,15 @@ describe("workspace local worker job enqueue API", () => {
     expect(mocks.authenticateNeonUser).not.toHaveBeenCalled();
   });
 
+  it("returns a conflict when the orchestration lane or concurrency budget blocks dispatch", async () => {
+    mocks.dispatchLocalWorkerOrchestrationTask.mockResolvedValue({ kind: "capacity-full", taskId, orchestrationId: "70000000-0000-4000-8000-000000000007" });
+    const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
+    expect(response.status).toBe(409);
+    expect(mocks.dispatchLocalWorkerOrchestrationTask).toHaveBeenCalledOnce();
+  });
+
   it("returns an existing job idempotently", async () => {
-    mocks.enqueueLocalWorkerJob.mockResolvedValue({ kind: "existing", jobId: "50000000-0000-4000-8000-000000000005", status: "leased" });
+    mocks.dispatchLocalWorkerOrchestrationTask.mockResolvedValue({ kind: "queued", taskId, orchestrationId: "70000000-0000-4000-8000-000000000007", jobId: "50000000-0000-4000-8000-000000000005", jobStatus: "leased", existing: true });
     const response = await POST(request({ taskId, snapshotId, executionGrantId }), params);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ existing: true, status: "leased" });

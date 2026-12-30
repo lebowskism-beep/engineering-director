@@ -1,6 +1,6 @@
 # Axiom orchestration execution lanes
 
-Status: implemented as a schema and scheduler-isolation slice on the stacked draft PR. This is not yet the transactional local-worker coordinator or end-to-end execution proof.
+Status: partially implemented across stacked draft PRs. Migration 0045 and scheduler isolation are implemented; a transaction-scoped dispatch coordinator is now present. Worker claim/renew/result binding and end-to-end execution proof remain outstanding.
 
 ## Contract
 
@@ -22,6 +22,23 @@ Both lanes share the same orchestration `max_concurrency` budget. Once a lane-sp
 - The pure ready-task selector and durable generic SQL scheduler both exclude local-worker tasks.
 - The target is validated in the task graph and included in the project-run request fingerprint so idempotency cannot silently change execution lanes.
 - The local-worker capability remains limited to `node_builtin_tests`; this field does not imply source-authoring or arbitrary shell authority.
+
+## Transactional dispatch slice
+
+`dispatchLocalWorkerOrchestrationTask` now reserves a local-worker task under one caller-owned transaction:
+
+1. Lock the orchestration row and verify it remains dispatchable.
+2. Lock the workspace row and require active status.
+3. Lock the exact task row, require the persisted `local_worker` target, and verify all dependencies succeeded.
+4. Count other `running` and `ready` tasks against the shared orchestration concurrency limit.
+5. Move a queued task to `ready` to reserve its slot.
+6. Consume the exact task/snapshot/capability execution grant and enqueue the fixed local-worker job in the same transaction.
+
+The enqueue helper now locks workspace before task, validates the task lane, and uses a non-locking existing-job lookup before grant locking. A concurrent duplicate that waits on a consumed grant rechecks for the already committed job instead of creating a second job. Migration 0045 also strengthens the database trigger so direct job insertion for a provider-lane task is rejected.
+
+Grant creation now follows the same orchestration -> workspace -> task order and only issues a grant for a local-worker task. A partial unique index permits only one queued/leased job per orchestration task, regardless of snapshot or capability. Replaying the same grant returns its existing job; a different grant or snapshot cannot create a parallel active job. A new job is permitted only after the previous job is terminal and the orchestration task has been explicitly returned to `queued`.
+
+The task remains `ready` after dispatch. This reserves concurrency, but it is not yet a running task lease. The worker claim transaction must atomically transition it to `running`, bind the worker job/attempt fencing tuple to the task lease, and reject stale/cancelled/suspended parent state before any execution is delivered.
 
 ## Still required
 
