@@ -250,7 +250,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, axiom_private, pg_temp
 AS $operator_create_workspace_grant$
 DECLARE
-  actor_subject text;
+  v_actor_subject text;
   runtime_status text;
   normalized_capabilities text[];
   existing_grant axiom_private.workspace_grants%ROWTYPE;
@@ -342,20 +342,20 @@ BEGIN
     approved_by_subject, status, created_at, expires_at
   ) VALUES (
     new_grant_id, p_runtime_id, p_tenant_id, p_workspace_id, normalized_capabilities,
-    actor_subject, 'active', created_value, p_expires_at
+    v_actor_subject, 'active', created_value, p_expires_at
   );
 
   INSERT INTO axiom_private.operator_audit_events (
-    tenant_id, workspace_id, actor_subject, runtime_id, grant_id, event_type, details, created_at
+    tenant_id, workspace_id, v_actor_subject, runtime_id, grant_id, event_type, details, created_at
   ) VALUES (
-    p_tenant_id, p_workspace_id, actor_subject, p_runtime_id, new_grant_id,
+    p_tenant_id, p_workspace_id, v_actor_subject, p_runtime_id, new_grant_id,
     'workspace_grant.created',
     jsonb_build_object('capabilities', normalized_capabilities, 'expiresAt', p_expires_at),
     created_value
   );
 
   RETURN QUERY SELECT new_grant_id, p_runtime_id, p_tenant_id, p_workspace_id,
-                      normalized_capabilities, actor_subject, 'active'::text, p_expires_at;
+                      normalized_capabilities, v_actor_subject, 'active'::text, p_expires_at;
 END;
 $operator_create_workspace_grant$;
 
