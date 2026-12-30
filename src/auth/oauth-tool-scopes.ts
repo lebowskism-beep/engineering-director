@@ -9,6 +9,7 @@ export const APPRENTICE_OAUTH_TOOL_SCOPES = {
   taskRead: "apprentice:task.read",
   patchSubmit: "apprentice:patch.submit",
   artifactRead: "apprentice:artifact.read",
+  projectControl: "apprentice:project.control",
 } as const;
 
 export type ApprenticeOAuthToolScope =
