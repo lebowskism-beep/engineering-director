@@ -551,6 +551,9 @@ BEGIN
     RETURN QUERY SELECT p_runtime_id, 'paused'::text;
     RETURN;
   END IF;
+  IF runtime_status <> 'active' THEN
+    RAISE EXCEPTION 'Only an active Axiom runtime can be paused' USING ERRCODE = '55000';
+  END IF;
 
   PERFORM 1 FROM axiom_private.runtime_keys
   WHERE runtime_keys.runtime_id = p_runtime_id ORDER BY key_id FOR UPDATE;
@@ -661,6 +664,9 @@ BEGIN
   IF runtime_status = 'active' THEN
     RETURN QUERY SELECT p_runtime_id, 'active'::text;
     RETURN;
+  END IF;
+  IF runtime_status <> 'paused' THEN
+    RAISE EXCEPTION 'Only a paused Axiom runtime can be resumed' USING ERRCODE = '55000';
   END IF;
 
   UPDATE axiom_private.runtime_registry
