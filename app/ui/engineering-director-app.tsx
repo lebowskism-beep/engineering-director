@@ -442,7 +442,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
           </button>
-          <button type="button" onClick={() => { setActiveView("home"); window.dispatchEvent(new Event("apprentice:focus-history")); }}>
+          <button type="button" onClick={() => { setActiveView("home"); window.requestAnimationFrame(() => window.dispatchEvent(new Event("apprentice:focus-history"))); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z" /><path d="M8 9h8M8 12h5" /></svg> Chats
           </button>
           <button type="button" onClick={() => setActiveView("settings")}>
@@ -499,18 +499,20 @@ function WorkspaceDashboard({ email }: { email: string }) {
               <nav className="settings-tabs" aria-label="Settings sections">
                 <a href="#settings-model">Basics</a>
                 <a href="#settings-projects">Projects</a>
-                <a href="#settings-tools">Tools & activity</a>
+                {workspaceId && <a href="#settings-tools">Tools & activity</a>}
               </nav>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
               <section className="settings-section" id="settings-model">
-                <div className="settings-section-heading"><div><h2>AI model</h2><p className="muted">Choose your preferred free model. Axiom will not fall back to paid inference.</p></div></div>
-                <label className="settings-model-select">Preferred model
-                  <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
-                    <option value="">Automatic / not selected</option>
-                    {FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-                  </select>
-                  <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
-                </label>
+                <details className="settings-model-details">
+                  <summary><span><strong>Model preferences</strong><small>Optional. Axiom automatically chooses an eligible free model by default.</small></span><span className="settings-advanced-toggle">Customize</span></summary>
+                  <label className="settings-model-select">Preferred model
+                    <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+                      <option value="">Automatic / not selected</option>
+                      {FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                    </select>
+                    <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
+                  </label>
+                </details>
               </section>
               <section className="settings-section" id="settings-projects">
                 <div className="settings-section-heading">
