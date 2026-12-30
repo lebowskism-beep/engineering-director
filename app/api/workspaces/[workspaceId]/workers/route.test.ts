@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +37,7 @@ import { GET, POST } from "./route";
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
 const userSubject = "neon-user-subject-123";
+const publicKeyPem = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
 const origin = "https://engineering-director.example";
 const endpoint = `${origin}/api/workspaces/${workspaceId}/workers`;
 const params = { params: Promise.resolve({ workspaceId }) };
@@ -100,6 +102,7 @@ describe("workspace paired-worker registry API", () => {
     const body = await response.json();
     expect(body.workers).toHaveLength(1);
     expect(JSON.stringify(body)).not.toContain("publicKeyPem");
+    expect(body.workers[0].publicKeyFingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(mocks.setDatabaseTransactionIdentityContext).toHaveBeenCalledWith(
       expect.anything(),
       { kind: "tenant", userSubject, tenantId, workspaceId },
