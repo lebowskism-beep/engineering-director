@@ -48,6 +48,15 @@ export const NovaChatAssignmentSchema = z.object({
 
 export type NovaChatAssignment = z.infer<typeof NovaChatAssignmentSchema>;
 
+/** Validate an assignment immediately before dispatch using the caller's clock. */
+export function validateNovaChatAssignment(candidate: unknown, now: Date = new Date()): NovaChatAssignment {
+  const assignment = NovaChatAssignmentSchema.parse(candidate);
+  if (!Number.isFinite(now.getTime()) || Date.parse(assignment.expiresAt) <= now.getTime()) {
+    throw new Error("Nova chat assignment has expired or has an invalid dispatch clock.");
+  }
+  return assignment;
+}
+
 export const NovaChatResultSchema = z.object({
   protocolVersion: z.literal(1),
   assignmentId: UUID,
