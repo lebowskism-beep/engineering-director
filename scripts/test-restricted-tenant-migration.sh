@@ -161,6 +161,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
 # the separate independent-login proof below still verifies the runtime boundary.
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0033_axiom_mailbox_send_operation.sql
+# Exercise the SECURITY DEFINER send operation through its restricted runtime
+# EXECUTE grant. The fixture seeds rows as the isolated mailbox owner, then
+# switches to ed_axiom_runtime for all send/replay assertions.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0033_axiom_mailbox_send_operation.test.sql
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
