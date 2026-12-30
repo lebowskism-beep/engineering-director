@@ -4,6 +4,7 @@ DECLARE
   not_null_value boolean;
   constraint_expression text;
   index_definition text;
+  trigger_definition text;
 BEGIN
   SELECT pg_catalog.pg_get_expr(attribute_default.adbin, attribute_default.adrelid)
     INTO default_expression
@@ -35,6 +36,9 @@ BEGIN
   WHERE index_row.indrelid = 'app.agent_tasks'::regclass
     AND index_class.relname = 'agent_tasks_local_worker_ready_idx';
 
+  SELECT pg_catalog.pg_get_functiondef('app.enforce_local_worker_job_execution_grant()'::regprocedure)
+    INTO trigger_definition;
+
   IF default_expression IS DISTINCT FROM '''provider''::text'
      OR not_null_value IS DISTINCT FROM true
      OR constraint_expression IS NULL
@@ -42,9 +46,10 @@ BEGIN
      OR constraint_expression NOT LIKE '%local_worker%'
      OR index_definition IS NULL
      OR index_definition NOT LIKE '%execution_target%'
-     OR index_definition NOT LIKE '%local_worker%' THEN
-    RAISE EXCEPTION 'Axiom execution target schema contract is incomplete: default %, not-null %, check %, index %',
-      default_expression, not_null_value, constraint_expression, index_definition;
+     OR index_definition NOT LIKE '%local_worker%'
+     OR trigger_definition NOT LIKE '%task.execution_target%local_worker%' THEN
+    RAISE EXCEPTION 'Axiom execution target schema contract is incomplete: default %, not-null %, check %, index %, trigger %',
+      default_expression, not_null_value, constraint_expression, index_definition, trigger_definition;
   END IF;
 END;
 $assert_execution_target_schema$;
