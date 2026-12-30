@@ -14,6 +14,15 @@ const TENANT_HEADER = "x-engineering-director-tenant";
 const WORKSPACE_HEADER = "x-engineering-director-workspace";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function redactProjectContext(value: string): string {
+  return value.slice(0, 1_500)
+    .replace(/(\\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|authorization)\\s*[:=]\\s*)["']?[^\\s,"'\x60]+/gi, "$1[REDACTED]")
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b/g, "[REDACTED]")
+    .replace(/\\bAKIA[0-9A-Z]{16}\\b/g, "[REDACTED]")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]");
+}
+
 function errorResponse(error: unknown): Response {
   const status = error instanceof RequestBodyTooLargeError ? 413
     : error instanceof NovaChatAssignmentStoreError || (error instanceof Error && /expired|dispatch clock|invalid input/i.test(error.message)) ? 400
@@ -128,7 +137,7 @@ export async function POST(request: Request): Promise<Response> {
           const run = value as { id?: unknown; projectName?: unknown; objective?: unknown; status?: unknown };
           if (typeof run.id !== "string" || typeof run.status !== "string") continue;
           const projectName = typeof run.projectName === "string" ? run.projectName.slice(0, 160) : "Project";
-          const objective = typeof run.objective === "string" ? run.objective.slice(0, 1_500) : "Objective not recorded.";
+          const objective = typeof run.objective === "string" ? redactProjectContext(run.objective) : "Objective not recorded.";
           const summary = `Recent project: ${projectName}. Objective: ${objective} Status: ${run.status}.`;
           context.push({
             kind: "task-summary",
