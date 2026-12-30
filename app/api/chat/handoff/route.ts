@@ -1,0 +1,133 @@
+import { randomUUID } from "node:crypto";
+import { authenticateNeonUser } from "../../../../src/auth/neon-managed-auth.js";
+import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../src/db/workspace-transaction.js";
+import { listExternalAgentGrants } from "../../../../src/db/external-agent-grants.js";
+import { createNovaChatAssignment, NovaChatAssignmentStoreError } from "../../../../src/db/nova-chat-assignments.js";
+import { NovaChatAssignmentSchema } from "../../../../src/orchestration/nova-chat-contract.js";
+import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../src/security/read-bounded-request-text.js";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const TENANT_HEADER = "x-engineering-director-tenant";
+const WORKSPACE_HEADER = "x-engineering-director-workspace";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function errorResponse(error: unknown): Response {
+  const status = error instanceof RequestBodyTooLargeError ? 413
+    : error instanceof NovaChatAssignmentStoreError ? 400
+    : error instanceof WorkspaceAccessError ? 403
+    : typeof error === "object" && error !== null && "status" in error &&
+      typeof error.status === "number" && error.status >= 400 && error.status <= 599
+      ? error.status : 500;
+  const message = status === 400 ? "The handoff request is invalid."
+    : status === 401 ? "Sign in to use Nova handoff."
+    : status === 403 ? "The selected workspace is unavailable."
+    : status === 409 ? "An active Nova chat permission is required for this workspace."
+    : status === 413 ? "The handoff request is too large."
+    : "Nova handoff is temporarily unavailable.";
+  return Response.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const identity = await authenticateNeonUser(request);
+    if (!identity) return Response.json({ error: "Sign in to use Nova handoff." }, { status: 401 });
+    const tenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
+    const workspaceId = request.headers.get(WORKSPACE_HEADER)?.trim() ?? "";
+    if (!UUID.test(tenantId) || !UUID.test(workspaceId)) {
+      return Response.json({ error: "Select an organization and workspace." }, { status: 409 });
+    }
+
+    const raw = await readBoundedRequestText(request, 32_768);
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch {
+      return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
+    }
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
+    }
+    const value = body as Record<string, unknown>;
+    if (
+      typeof value.conversationId !== "string" || !UUID.test(value.conversationId) ||
+      typeof value.turnId !== "string" || !UUID.test(value.turnId) ||
+      typeof value.idempotencyKey !== "string" ||
+      typeof value.userMessage !== "string" || value.userMessage.trim().length === 0 ||
+      value.userMessage.length > 24_000 ||
+      (value.projectId !== undefined && value.projectId !== null &&
+        (typeof value.projectId !== "string" || !UUID.test(value.projectId))) ||
+      (value.context !== undefined && !Array.isArray(value.context)) ||
+      Object.keys(value).some((key) => !["conversationId", "turnId", "idempotencyKey", "userMessage", "projectId", "context"].includes(key))
+    ) {
+      return Response.json({ error: "The handoff request is invalid." }, { status: 400 });
+    }
+
+    const assignmentId = randomUUID();
+    const correlationId = randomUUID();
+    const projectId = typeof value.projectId === "string" ? value.projectId : null;
+    const payloadCandidate = {
+      protocolVersion: 1,
+      assignmentId,
+      conversationId: value.conversationId,
+      turnId: value.turnId,
+      projectId,
+      tenantId,
+      workspaceId: projectId ? workspaceId : null,
+      correlationId,
+      idempotencyKey: value.idempotencyKey,
+      laneId: "nova-chat",
+      transport: "interactive-handoff",
+      billingPolicy: "free-only",
+      privacyClass: "project-confidential",
+      userMessage: value.userMessage,
+      context: value.context ?? [],
+      contextPolicy: {
+        includeSecrets: false,
+        includeUnrelatedProjects: false,
+        maxContextBytes: 64_000,
+      },
+      maxResponseChars: 24_000,
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    };
+    const assignment = NovaChatAssignmentSchema.parse(payloadCandidate);
+
+    const result = await withAuthenticatedWorkspaceTransaction(
+      { tenantId, workspaceId, userSubject: identity.userSubject },
+      async (client, access) => {
+        const grants = await listExternalAgentGrants(client, {
+          tenantId: access.tenantId,
+          workspaceId: access.workspaceId,
+          actorSubject: identity.userSubject,
+        });
+        const grant = grants.find((item) =>
+          item.capabilities.includes("nova.chat") &&
+          item.revokedAt === null &&
+          item.expiresAt > Date.now()
+        );
+        if (!grant) return null;
+        return createNovaChatAssignment(client, {
+          tenantId: access.tenantId,
+          workspaceId: access.workspaceId,
+          conversationId: value.conversationId as string,
+          userSubject: identity.userSubject,
+          oauthClientId: grant.oauthClientId,
+          turnId: value.turnId as string,
+          correlationId,
+          idempotencyKey: value.idempotencyKey as string,
+          requestPayload: assignment,
+        });
+      },
+    );
+    if (!result) return Response.json({ error: "An active Nova chat permission is required for this workspace." }, { status: 409 });
+    return Response.json({
+      assignmentId: result.assignment.assignmentId,
+      status: result.assignment.status,
+      expiresAt: result.assignment.expiresAt,
+      created: result.created,
+      transport: "interactive-handoff",
+      billingPolicy: "free-only",
+    }, { status: result.created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
