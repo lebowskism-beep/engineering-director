@@ -113,7 +113,8 @@ BEGIN
   );
   IF NOT FOUND OR claim_row.fencing_generation <> 1
      OR length(claim_row.lease_token) <> 72
-     OR claim_row.correlation_id <> '66000000-0000-4000-8000-000000000081' THEN
+     OR claim_row.correlation_id <> '66000000-0000-4000-8000-000000000081'
+     OR claim_row.lease_expires_at <= clock_timestamp() THEN
     RAISE EXCEPTION 'Axiom did not receive its correlated inbox message';
   END IF;
   PERFORM set_config('test.axiom_first_token', claim_row.lease_token, true);
