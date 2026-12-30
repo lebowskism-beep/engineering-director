@@ -205,7 +205,7 @@ END;
 $operator_revoke_workspace_grant$;
 
 
-CREATE FUNCTION axiom_private.operator_pause_runtime(
+CREATE OR REPLACE FUNCTION axiom_private.operator_pause_runtime(
   p_tenant_id uuid,
   p_workspace_id uuid,
   p_runtime_id uuid
@@ -339,7 +339,7 @@ BEGIN
 END;
 $operator_pause_runtime$;
 
-CREATE FUNCTION axiom_private.operator_revoke_runtime(
+CREATE OR REPLACE FUNCTION axiom_private.operator_revoke_runtime(
   p_tenant_id uuid,
   p_workspace_id uuid,
   p_runtime_id uuid
