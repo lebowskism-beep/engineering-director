@@ -313,3 +313,9 @@ The 3D Sandbox University Museum is a separate educational destination within th
 Every admitted simulation capability must declare at least one corresponding reproducible Museum experiment. Experiment manifests must identify the solver adapter, variables, units, initial/boundary conditions, data sources, model assumptions, validation cases, uncertainty, and immutable run provenance. The Museum must not present interactive graphics as scientific computation or treat a visually plausible scene as validation.
 
 The Experiment Orchestrator selects tools and specialist agents using declared capabilities, benchmark evidence, source rights, compatibility, resource estimates, and the existing $0-only policy. It composes a 3D exhibit from the scene graph, runs the appropriate domain solver in a bounded worker, compares results with analytical or authoritative reference cases, and produces a reproducible, source-grounded explanation. Unsupported or unvalidated domains remain explicitly labeled conceptual or unavailable.
+
+## Visual asset realism and measured geometry
+
+Holodeck scenes and Museum exhibits should be real or convincingly realistic by default. Prefer rights-cleared photogrammetry, LiDAR, structured-light scans, CT-derived geometry where appropriate, authoritative terrain/geospatial data, CAD/BIM, and measured reference geometry. Photogrammetry is an encouraged acquisition path, not a guarantee of dimensional or engineering accuracy.
+
+Track asset class and provenance: measured/scanned, CAD/BIM, scientifically reconstructed, procedurally generated, or artistic. Preserve scale, coordinate system, capture date, calibration, source rights, processing history, mesh/texture quality, and uncertainty. Maintain separate render, collision, and solver geometry when their requirements differ. Never infer physical accuracy from visual realism. Visual assets and simulation models must each pass their own domain-specific validation.
