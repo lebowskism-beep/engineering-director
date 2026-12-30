@@ -133,7 +133,7 @@ describe("project artifact service", () => {
       body: Buffer.from("tampered"),
       contentLength: 8,
       contentType: "application/vnd.android.package-archive",
-      etag: null,
+      etag: '"tampered-etag"',
     });
     await expect(uploadProjectArtifact({
       ...scope,
@@ -174,7 +174,7 @@ describe("project artifact service", () => {
       body: Buffer.from("tampered"),
       contentLength: 8,
       contentType: "application/vnd.android.package-archive",
-      etag: null,
+      etag: '"tampered-etag"',
     });
     await expect(loadProjectArtifact({ ...scope, artifactId }, deps))
       .rejects.toThrow("delivery integrity verification");
