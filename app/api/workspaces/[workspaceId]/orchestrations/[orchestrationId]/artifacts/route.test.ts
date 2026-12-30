@@ -80,7 +80,7 @@ function uploadRequest(body: Uint8Array, metadata: unknown = {
       "content-length": String(body.byteLength),
       "x-apprentice-artifact-metadata": JSON.stringify(metadata),
     },
-    body,
+    body: new Uint8Array(body).buffer as ArrayBuffer,
   });
 }
 
