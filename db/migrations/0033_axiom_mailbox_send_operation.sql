@@ -54,10 +54,12 @@ BEGIN
   IF convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload THEN
     RAISE EXCEPTION 'payload bytes and parsed payload disagree' USING ERRCODE = '22023';
   END IF;
-  IF p_payload->>'protocolVersion' IS DISTINCT FROM '1'
+  IF p_payload->>'grantId' IS DISTINCT FROM p_grant_id::text
+     OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
      OR p_payload->>'messageType' IS DISTINCT FROM 'self_assessment_request'
      OR p_payload->>'correlationId' IS DISTINCT FROM p_correlation_id::text
-     OR p_payload->>'idempotencyKey' IS DISTINCT FROM p_idempotency_key::text THEN
+     OR p_payload->>'idempotencyKey' IS DISTINCT FROM p_idempotency_key::text
+     OR p_payload_sha256 IS DISTINCT FROM p_body_sha256 THEN
     RAISE EXCEPTION 'payload protocol fields do not match request' USING ERRCODE = '22023';
   END IF;
 
