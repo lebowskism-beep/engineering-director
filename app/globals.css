@@ -749,7 +749,7 @@ body {
 .home-workspace { max-width:1240px; width:100%; }
 .home-hero-art {
   height:clamp(300px,35vw,440px); left:50%; max-width:1440px; opacity:.84;
-  top:-26px; transform:translateX(-50%); width:min(100vw,1440px);
+  top:-26px; transform:translateX(-50%); width:min(100%,1440px);
   mask-image:linear-gradient(to bottom,transparent 0%,#000 14%,#000 53%,transparent 100%);
 }
 .home-heading {
