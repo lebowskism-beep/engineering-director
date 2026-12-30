@@ -39,7 +39,7 @@ describe("Groq free hosted agent model provider", () => {
       ),
     );
     const reserve = vi.fn(async (_input: Parameters<NonNullable<Parameters<typeof createGroqAgentModelSelection>[4]>>[0]) => ({ requestKey: "00000000-0000-4000-8000-000000000001", idempotencyKey: "a".repeat(64), estimatedTokens: 64, estimatedNeurons: 0 }));
-    const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined));
+    const selection = createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "test-session", { GROQ_API_KEY: "test-key", GROQ_FREE_PLAN_CONFIRMED: "true" }, fetch, reserve, vi.fn(async () => undefined), "reasoning");
 
     const result = streamText({
       model: selection.model,
@@ -71,8 +71,12 @@ describe("Groq free hosted agent model provider", () => {
           model: string;
           messages: Array<{ role?: string }>;
           tools?: unknown[];
+          reasoning_effort?: string;
+          reasoning_format?: string;
         };
         expect(request.model).toBe(GROQ_FALLBACK_MODEL_ID);
+        expect(request.reasoning_effort).toBe("high");
+        expect(request.reasoning_format).toBe("hidden");
         const hasToolResult = request.messages.some((message) => message.role === "tool");
         return new Response(
           JSON.stringify({
