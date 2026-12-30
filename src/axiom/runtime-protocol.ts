@@ -58,7 +58,7 @@ function parseJsonWithoutDuplicateKeys(text: string): unknown {
   let offset = 0;
 
   const skipWhitespace = () => {
-    while (offset < text.length && /[\\t\\n\\r ]/.test(text[offset]!)) offset += 1;
+    while (offset < text.length && /[\t\n\r ]/.test(text[offset]!)) offset += 1;
   };
 
   const parseStringToken = (): string => {
@@ -71,7 +71,7 @@ function parseJsonWithoutDuplicateKeys(text: string): unknown {
         offset += 1;
         return JSON.parse(text.slice(start, offset)) as string;
       }
-      if (character === "\\\\") {
+      if (character === "\\") {
         offset += 2;
       } else {
         if (character.charCodeAt(0) < 0x20) {
