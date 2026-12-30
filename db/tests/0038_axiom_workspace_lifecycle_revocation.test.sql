@@ -31,7 +31,7 @@ BEGIN
       AND (
         NOT procedure.prosecdef
         OR pg_get_userbyid(procedure.proowner) <> 'ed_axiom_mailbox_owner'
-        OR NOT (procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private'])
+        OR NOT (procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private, pg_temp'])
       )
   ) THEN
     RAISE EXCEPTION 'Axiom lifecycle SECURITY DEFINER ownership or search_path is unsafe';
