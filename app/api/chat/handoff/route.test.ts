@@ -76,7 +76,9 @@ describe("authenticated Nova chat handoff creation", () => {
       async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) => {
         const query = vi.fn(async (sql: string) => sql.includes("app.workspaces")
           ? { rows: [{ repositoryUrl: "https://github.com/example/apprentice" }], rowCount: 1 }
-          : { rows: [], rowCount: 0 });
+          : sql.includes("app.agent_orchestrations")
+            ? { rows: [{ id: "80000000-0000-4000-8000-000000000008", projectName: "Apprentice", objective: "Build the trusted project-to-product workflow.", status: "running" }], rowCount: 1 }
+            : { rows: [], rowCount: 0 });
         return work({ query }, { tenantId, workspaceId, userSubject, role: "owner", status: "active" });
       },
     );
@@ -111,11 +113,18 @@ describe("authenticated Nova chat handoff creation", () => {
         turnId, correlationId, idempotencyKey: "nova-turn-1",
         requestPayload: expect.objectContaining({
           workspaceId,
-          context: [expect.objectContaining({
-            kind: "project-brief",
-            referenceId: `workspace:${workspaceId}`,
-            content: "Workspace repository: https://github.com/example/apprentice",
-          })],
+          context: expect.arrayContaining([
+            expect.objectContaining({
+              kind: "project-brief",
+              referenceId: `workspace:${workspaceId}`,
+              content: "Workspace repository: https://github.com/example/apprentice",
+            }),
+            expect.objectContaining({
+              kind: "task-summary",
+              referenceId: "project-run:80000000-0000-4000-8000-000000000008",
+              content: "Recent project: Apprentice. Objective: Build the trusted project-to-product workflow.. Status: running.",
+            }),
+          ]),
         }),
       }),
     );
