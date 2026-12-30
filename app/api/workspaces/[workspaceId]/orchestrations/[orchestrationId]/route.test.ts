@@ -22,7 +22,6 @@ vi.mock("../../../../../../src/web/tenant-context", () => ({ TenantSelectionErro
 vi.mock("../../../../../../src/orchestration/durable-orchestration-store.js", () => ({ createDurableOrchestrationStore: mocks.createDurableOrchestrationStore }));
 
 import { GET, POST } from "./route";
-import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../src/auth/oauth-tool-scopes";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
@@ -81,22 +80,20 @@ describe("GET durable project run", () => {
     expect(mocks.query.mock.calls[1][1]).toEqual([tenantId, workspaceId, orchestrationId]);
   });
 
-  it("requires the project-read OAuth scope for external OAuth clients", async () => {
+  it("requires an explicit user-approved project-read grant for external OAuth clients", async () => {
     mocks.authenticateNeonUser.mockResolvedValue({
       userSubject,
       oauthClientId: "approved-nova-client",
       oauthScopes: ["openid", "offline_access"],
     });
+    mocks.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
     const denied = await GET(makeRequest(), context);
     expect(denied.status).toBe(403);
-    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledTimes(1);
 
-    mocks.authenticateNeonUser.mockResolvedValue({
-      userSubject,
-      oauthClientId: "approved-nova-client",
-      oauthScopes: ["openid", APPRENTICE_OAUTH_TOOL_SCOPES.projectRead],
-    });
-    mocks.query.mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 })
+    mocks.query.mockReset();
+    mocks.query.mockResolvedValueOnce({ rows: [{}], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [projectRun], rowCount: 1 })
       .mockResolvedValueOnce({ rows: projectRun.activityEvents, rowCount: 1 });
     expect((await GET(makeRequest(), context)).status).toBe(200);
   });
@@ -177,20 +174,13 @@ describe("POST durable project-run cancellation", () => {
     expect((await POST(cancelRequest({}, { "content-type": "text/plain" }), context)).status).toBe(415);
     expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
   });
-  it("requires a separate project-control OAuth scope before cancellation", async () => {
-    mocks.authenticateNeonUser.mockResolvedValue({
-      userSubject,
-      oauthClientId: "approved-nova-client",
-      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.projectRead],
-    });
+  it("requires an explicit project-control grant before external-client cancellation", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
     expect((await POST(cancelRequest(), context)).status).toBe(403);
     expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
 
-    mocks.authenticateNeonUser.mockResolvedValue({
-      userSubject,
-      oauthClientId: "approved-nova-client",
-      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.projectControl],
-    });
+    mocks.query.mockReset();
+    mocks.query.mockResolvedValueOnce({ rows: [{}], rowCount: 1 });
     expect((await POST(cancelRequest(), context)).status).toBe(200);
   });
   it("requires an explicit tenant selection before invoking the project store", async () => {
