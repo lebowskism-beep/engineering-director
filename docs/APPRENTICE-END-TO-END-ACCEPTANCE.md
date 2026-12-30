@@ -55,14 +55,15 @@ A build, generated source tree, completed task list, mocked test, or agent asser
 ### Pull requests and exact revisions
 - PR #44, visual workspace overhaul: open, draft, unmerged; head `a00981ea0713850aa7c61db6cb48cfc2fa6c6663`.
 - PR #45, durable workspace conversations: open, draft, unmerged; head `21fb1acb005ddd28f0fb141e662bfb741a5ac4ba`.
-- PR #46, Nova chat assignment transport: open, draft, unmerged; head `358a03da3c4de2d81f56f022feba8d08d25c7ce5`, based on the durable-conversation work.
+- PR #46, Nova chat assignment transport: open, draft, unmerged; current head is recorded by the live PR metadata. The latest identity-consistency repair aligns the durable assignment row ID with the immutable contract ID and adds a database constraint plus regression assertions.
 - PR #44 has not been changed or merged by this work. PR #45 and #46 remain unmerged.
 
 ### PR #46 evidence
-- Exact-head E2E workflow run **52734681405** passed on `358a03da3c4de2d81f56f022feba8d08d25c7ce5`. Production application build, Eve runtime build, and desktop/mobile browser journeys passed. The E2E journey now exercises the Nova handoff pending state.
-- Exact-head CI workflow run **52734681256** passed restricted non-superuser migration validation, migrations 0001–0031, forced-RLS proof, quota concurrency, migration dry-run safety, and local Ollama harness syntax. Typecheck completed and unit tests were still running at the last observed poll; no overall CI pass is claimed here.
+- An earlier E2E workflow on pre-repair head `a68869eafe7f4a743b1708cfd6a00424cd026b05` was cancelled when the branch advanced. Its production build had started but browser journeys did not run.
+- The latest branch head includes a fix for a discovered assignment identity mismatch: the database row ID now uses the immutable contract assignment ID, and migration 0031 checks that the row and payload identities agree. A focused unit assertion and SQL migration assertion were added.
+- **No exact-head CI or E2E pass is claimed for the latest repaired commit.** New workflow runs must complete on the exact current PR head before this slice is considered CI-verified.
 - CI/E2E mocks verify UI and API behavior. They do not prove a real ChatGPT MCP client connected or answered.
-- Migration 0031 and its tests run in CI's disposable database. No production migration was applied.
+- Migration 0031 and its tests run only in CI's disposable database. No production migration was applied.
 - No deployment, merge, spend, or credential change occurred.
 
 ### Known blocking gaps
