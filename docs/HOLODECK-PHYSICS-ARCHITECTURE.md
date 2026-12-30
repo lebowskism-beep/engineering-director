@@ -292,7 +292,9 @@ Civil and structural analysis must use dedicated, validated engineering solvers 
 
 ## Current implementation status
 
-This document establishes the product and architecture contract only. At the time of writing, repository inspection found no holodeck scene runtime or physics engine integration. Rapier, MuJoCo, Project Chrono, and Jolt are evaluated candidates, not installed or admitted runtime capabilities. Implementation must proceed through the delivery sequence and must not claim physics support until code, tests, and first-run evidence exist.
+The first renderer-independent scene-document foundation is now implemented in `src/holodeck/scene-document.ts`, with contract tests in `src/holodeck/scene-document.test.ts`. It validates versioned SI scene documents, stable entity IDs and parent references, transforms, normalized rotations, positive scales, PBR material ranges, bounded primitive and asset references, explicit rigid-body mass/collider metadata, and rejects unknown fields such as executable scripts.
+
+This is a validated data contract only. It does not yet persist scenes, render geometry, load assets, implement undo/redo, synchronize a physics world, or execute simulations. Rapier, MuJoCo, Project Chrono, and Jolt remain evaluated candidates, not installed or admitted runtime capabilities. The next implementation stage is a persistent scene repository and renderer-backed read-only scene viewer, followed by transactional edits and undo/redo. Physics integration remains gated on adapter tests and numerical benchmarks. Do not claim a Holodeck runtime or physics support until the complete code, tests, and first-run evidence exist.
 
 ## Technical references
 
