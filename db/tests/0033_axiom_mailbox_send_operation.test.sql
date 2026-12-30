@@ -27,7 +27,7 @@ BEGIN
     grant_id, runtime_id,
     '11000000-0000-4000-8000-000000000041',
     '22000000-0000-4000-8000-000000000041',
-    ARRAY['message.send'], 'mailbox-send-test',
+    ARRAY['message.send', 'message.receive'], 'mailbox-send-test',
     clock_timestamp() + interval '1 day', 'active'
   );
 END;
