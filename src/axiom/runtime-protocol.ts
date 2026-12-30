@@ -54,32 +54,131 @@ export type AxiomSelfAssessmentResponse = z.infer<typeof AxiomSelfAssessmentResp
  * must hash/store these same bytes and must not parse then silently reserialize
  * a different representation before signature or idempotency checks.
  */
-export function parseAxiomSelfAssessmentRequest(
-  raw: Uint8Array,
-): AxiomSelfAssessmentRequest {
+function parseJsonWithoutDuplicateKeys(text: string): unknown {
+  let offset = 0;
+
+  const skipWhitespace = () => {
+    while (offset < text.length && /[\\t\\n\\r ]/.test(text[offset]!)) offset += 1;
+  };
+
+  const parseStringToken = (): string => {
+    const start = offset;
+    if (text[offset] !== '"') throw new Error("Expected a JSON string.");
+    offset += 1;
+    while (offset < text.length) {
+      const character = text[offset]!;
+      if (character === '"') {
+        offset += 1;
+        return JSON.parse(text.slice(start, offset)) as string;
+      }
+      if (character === "\\\\") {
+        offset += 2;
+      } else {
+        if (character.charCodeAt(0) < 0x20) {
+          throw new Error("JSON strings cannot contain unescaped control characters.");
+        }
+        offset += 1;
+      }
+    }
+    throw new Error("Unterminated JSON string.");
+  };
+
+  const parseValue = (depth: number): void => {
+    if (depth > 64) throw new Error("JSON nesting exceeds the supported depth.");
+    skipWhitespace();
+    const character = text[offset];
+    if (character === "{") {
+      offset += 1;
+      skipWhitespace();
+      const keys = new Set<string>();
+      if (text[offset] === "}") {
+        offset += 1;
+        return;
+      }
+      while (offset < text.length) {
+        skipWhitespace();
+        const key = parseStringToken();
+        if (keys.has(key)) throw new Error("Duplicate JSON object key.");
+        keys.add(key);
+        skipWhitespace();
+        if (text[offset] !== ":") throw new Error("Expected a colon after a JSON object key.");
+        offset += 1;
+        parseValue(depth + 1);
+        skipWhitespace();
+        if (text[offset] === "}") {
+          offset += 1;
+          return;
+        }
+        if (text[offset] !== ",") throw new Error("Expected a comma between JSON object members.");
+        offset += 1;
+      }
+      throw new Error("Unterminated JSON object.");
+    }
+    if (character === "[") {
+      offset += 1;
+      skipWhitespace();
+      if (text[offset] === "]") {
+        offset += 1;
+        return;
+      }
+      while (offset < text.length) {
+        parseValue(depth + 1);
+        skipWhitespace();
+        if (text[offset] === "]") {
+          offset += 1;
+          return;
+        }
+        if (text[offset] !== ",") throw new Error("Expected a comma between JSON array values.");
+        offset += 1;
+      }
+      throw new Error("Unterminated JSON array.");
+    }
+    if (character === '"') {
+      parseStringToken();
+      return;
+    }
+
+    const start = offset;
+    while (
+      offset < text.length &&
+      !/[\\s,\\]}]/.test(text[offset]!)
+    ) {
+      offset += 1;
+    }
+    if (offset === start) throw new Error("Expected a JSON value.");
+  };
+
+  parseValue(0);
+  skipWhitespace();
+  if (offset !== text.length) throw new Error("Unexpected trailing JSON content.");
+  return JSON.parse(text) as unknown;
+}
+
+function parseMessageBytes(raw: Uint8Array): unknown {
   if (raw.byteLength > AXIOM_RUNTIME_MAX_MESSAGE_BYTES) {
     throw new Error("Axiom message exceeds the maximum byte size.");
   }
-  let value: unknown;
+  let text: string;
   try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
   } catch {
-    throw new Error("Axiom message is not valid UTF-8 JSON.");
+    throw new Error("Axiom message is not valid UTF-8.");
   }
-  return AxiomSelfAssessmentRequestSchema.parse(value);
+  try {
+    return parseJsonWithoutDuplicateKeys(text);
+  } catch {
+    throw new Error("Axiom message is invalid JSON or contains duplicate object keys.");
+  }
+}
+
+export function parseAxiomSelfAssessmentRequest(
+  raw: Uint8Array,
+): AxiomSelfAssessmentRequest {
+  return AxiomSelfAssessmentRequestSchema.parse(parseMessageBytes(raw));
 }
 
 export function parseAxiomSelfAssessmentResponse(
   raw: Uint8Array,
 ): AxiomSelfAssessmentResponse {
-  if (raw.byteLength > AXIOM_RUNTIME_MAX_MESSAGE_BYTES) {
-    throw new Error("Axiom message exceeds the maximum byte size.");
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
-  } catch {
-    throw new Error("Axiom message is not valid UTF-8 JSON.");
-  }
-  return AxiomSelfAssessmentResponseSchema.parse(value);
+  return AxiomSelfAssessmentResponseSchema.parse(parseMessageBytes(raw));
 }
