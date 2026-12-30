@@ -137,7 +137,7 @@ payload AS (
   )::text AS payload
   FROM stamp
 )
-SELECT replace(encode(convert_to(payload.payload, 'UTF8'), 'base64'), E'\\n', '') || '|' ||
+SELECT replace(encode(convert_to(payload.payload, 'UTF8'), 'base64'), E'\n', '') || '|' ||
        encode(app_private.hmac(convert_to(payload.payload, 'UTF8'), signing.signing_key, 'sha256'), 'hex')
 FROM payload CROSS JOIN signing;
 SQL
