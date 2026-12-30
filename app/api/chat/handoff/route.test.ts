@@ -137,6 +137,15 @@ describe("authenticated Nova chat handoff creation", () => {
     });
   });
 
+
+  it("rejects OAuth clients from creating first-party user handoffs", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-chatgpt-client" });
+    const response = await POST(request(payload()));
+    expect(response.status).toBe(403);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
+  });
+
   it("requires an active user-approved nova.chat grant before writing a turn", async () => {
     mocks.listExternalAgentGrants.mockResolvedValue([]);
     const response = await POST(request(payload()));
