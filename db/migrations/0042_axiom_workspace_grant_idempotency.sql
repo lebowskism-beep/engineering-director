@@ -27,6 +27,7 @@ AS $operator_create_workspace_grant$
 DECLARE
   actor_subject text;
   runtime_status text;
+  normalized_capabilities text[];
   new_grant_id uuid := gen_random_uuid();
   created_value timestamptz := clock_timestamp();
   existing_grant axiom_private.workspace_grants%ROWTYPE;
@@ -46,6 +47,10 @@ BEGIN
      OR p_expires_at > created_value + interval '365 days' THEN
     RAISE EXCEPTION 'Invalid Axiom workspace grant capabilities or expiry' USING ERRCODE = '22023';
   END IF;
+
+  SELECT array_agg(capability ORDER BY capability)
+  INTO normalized_capabilities
+  FROM unnest(p_capabilities) AS capability;
 
   -- The runtime row is the serialization point for create/replay/revoke of
   -- grants. Revocation takes this same lock before the grant row.
@@ -99,7 +104,7 @@ BEGIN
   FOR UPDATE;
 
   IF FOUND THEN
-    IF existing_grant.capabilities IS DISTINCT FROM p_capabilities
+    IF existing_grant.capabilities IS DISTINCT FROM normalized_capabilities
        OR existing_grant.expires_at IS DISTINCT FROM p_expires_at
        OR existing_grant.approved_by_subject IS DISTINCT FROM actor_subject THEN
       RAISE EXCEPTION 'An active Axiom workspace grant already exists; revoke it before changing capabilities or expiry'
@@ -117,7 +122,7 @@ BEGIN
     grant_id, runtime_id, tenant_id, workspace_id, capabilities,
     approved_by_subject, status, created_at, expires_at
   ) VALUES (
-    new_grant_id, p_runtime_id, p_tenant_id, p_workspace_id, p_capabilities,
+    new_grant_id, p_runtime_id, p_tenant_id, p_workspace_id, normalized_capabilities,
     actor_subject, 'active', created_value, p_expires_at
   );
 
@@ -126,7 +131,7 @@ BEGIN
   ) VALUES (
     p_tenant_id, p_workspace_id, actor_subject, p_runtime_id, new_grant_id,
     'workspace_grant.created',
-    jsonb_build_object('capabilities', p_capabilities, 'expiresAt', p_expires_at),
+    jsonb_build_object('capabilities', normalized_capabilities, 'expiresAt', p_expires_at),
     created_value
   );
 
