@@ -96,7 +96,7 @@ export async function POST(
       return reply({ error: error.message, code: error.code }, error.code === "tenant_selection_required" ? 409 : 403);
     }
     const message = error instanceof Error ? error.message : "";
-    if (message.includes("unavailable or not runnable") || message.includes("exact committed snapshot") || message.includes("task-specific execution grant") || message.includes("execution grant was already consumed")) {
+    if (message.includes("unavailable or not runnable") || message.includes("exact committed snapshot") || message.includes("task-specific execution grant") || message.includes("execution grant was already consumed") || message.includes("different active worker job") || message.includes("until the orchestration task is explicitly retried")) {
       return reply({ error: "The task or snapshot is no longer eligible for execution." }, 409);
     }
     return reply({ error: "The local worker job could not be queued." }, 503);
