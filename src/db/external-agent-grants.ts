@@ -9,6 +9,7 @@ export const EXTERNAL_AGENT_CAPABILITIES = [
   "artifact.read",
   "patch.submit",
   "project.control",
+  "nova.chat",
 ] as const;
 export type ExternalAgentCapability = (typeof EXTERNAL_AGENT_CAPABILITIES)[number];
 

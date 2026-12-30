@@ -17,7 +17,7 @@ vi.mock("../../../../../src/auth/neon-managed-auth", () => ({
 vi.mock("../../../../../src/db/external-agent-grants.js", () => ({
   createExternalAgentGrant: mocks.createExternalAgentGrant,
   listExternalAgentGrants: mocks.listExternalAgentGrants,
-  EXTERNAL_AGENT_CAPABILITIES: ["project.read", "task.read", "artifact.read", "patch.submit", "project.control"],
+  EXTERNAL_AGENT_CAPABILITIES: ["project.read", "task.read", "artifact.read", "patch.submit", "project.control", "nova.chat"],
 }));
 vi.mock("../../../../../src/db/workspace-transaction.js", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
@@ -73,6 +73,20 @@ describe("external-agent grant management API", () => {
     expect(mocks.createExternalAgentGrant).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       tenantId, workspaceId, actorSubject: userSubject, oauthClientId: "approved-client",
       capabilities: ["project.read", "artifact.read"], expiresInMs: 60_000,
+    }));
+  });
+
+
+  it("allows a workspace owner or admin to grant the dedicated Nova chat capability", async () => {
+    const response = await POST(request("POST", {
+      oauthClientId: "approved-chatgpt-client",
+      capabilities: ["nova.chat"],
+      expiresInMs: 60_000,
+    }), context);
+    expect(response.status).toBe(201);
+    expect(mocks.createExternalAgentGrant).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      oauthClientId: "approved-chatgpt-client",
+      capabilities: ["nova.chat"],
     }));
   });
 

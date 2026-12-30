@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   createDurableOrchestrationStore: vi.fn(),
   listProjectArtifacts: vi.fn(),
+  listPendingNovaChatAssignments: vi.fn(),
+  claimNovaChatAssignment: vi.fn(),
+  completeNovaChatAssignment: vi.fn(),
+  appendChatMessage: vi.fn(),
   query: vi.fn(),
   ExternalAgentGrantRequiredError: class ExternalAgentGrantRequiredError extends Error {},
   WorkspaceAccessError: class WorkspaceAccessError extends Error {},
@@ -27,6 +31,14 @@ vi.mock("../../../src/orchestration/durable-orchestration-store.js", () => ({
 vi.mock("../../../src/db/project-artifacts.js", () => ({
   listProjectArtifacts: mocks.listProjectArtifacts,
 }));
+vi.mock("../../../src/db/nova-chat-assignments.js", () => ({
+  listPendingNovaChatAssignments: mocks.listPendingNovaChatAssignments,
+  claimNovaChatAssignment: mocks.claimNovaChatAssignment,
+  completeNovaChatAssignment: mocks.completeNovaChatAssignment,
+}));
+vi.mock("../../../src/db/chat-conversations.js", () => ({
+  appendChatMessage: mocks.appendChatMessage,
+}));
 
 import { POST } from "./route.js";
 
@@ -36,6 +48,43 @@ const workspaceId = "20000000-0000-4000-8000-000000000002";
 const orchestrationId = "30000000-0000-4000-8000-000000000003";
 const userSubject = "verified-user-subject";
 const oauthClientId = "approved-nova-client";
+const conversationId = "60000000-0000-4000-8000-000000000006";
+const turnId = "70000000-0000-4000-8000-000000000007";
+const assignmentId = "80000000-0000-4000-8000-000000000008";
+const correlationId = "90000000-0000-4000-8000-000000000009";
+const novaAssignment = {
+  protocolVersion: 1,
+  assignmentId,
+  conversationId,
+  turnId,
+  projectId: null,
+  tenantId,
+  workspaceId,
+  correlationId,
+  idempotencyKey: "nova-turn-1",
+  laneId: "nova-chat",
+  transport: "interactive-handoff",
+  billingPolicy: "free-only",
+  privacyClass: "project-confidential",
+  userMessage: "Help plan the next step.",
+  context: [],
+  contextPolicy: { includeSecrets: false, includeUnrelatedProjects: false, maxContextBytes: 64_000 },
+  maxResponseChars: 8_000,
+  expiresAt: "2026-12-30T23:59:00.000Z",
+};
+const novaResult = {
+  protocolVersion: 1,
+  assignmentId,
+  conversationId,
+  turnId,
+  correlationId,
+  outcome: "completed",
+  assistantMessage: "Build the trusted handoff lifecycle first.",
+  provenance: { provider: "chatgpt-interactive", model: "ChatGPT", transport: "interactive-handoff", billingPolicy: "free-only", executionClaim: "provider-reported" },
+  contextReferencesUsed: [],
+  limitations: [],
+  completedAt: "2026-12-30T12:00:00.000Z",
+};
 const projectSummary = {
   id: orchestrationId,
   projectName: "Apprentice MCP bridge",
@@ -98,6 +147,10 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
       listProjectRuns: async () => runTransaction(async () => [projectSummary]),
     }));
     mocks.listProjectArtifacts.mockResolvedValue([]);
+    mocks.listPendingNovaChatAssignments.mockResolvedValue([]);
+    mocks.claimNovaChatAssignment.mockResolvedValue({ assignment: { assignmentId }, claimToken: "x".repeat(43), leaseExpiresAt: "2026-12-30T12:01:30.000Z" });
+    mocks.completeNovaChatAssignment.mockResolvedValue({ assignment: { ...projectSummary, requestPayload: novaAssignment, status: "completed" }, created: true });
+    mocks.appendChatMessage.mockResolvedValue({ created: true });
     mocks.query.mockReset();
   });
 
@@ -130,14 +183,17 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(response.headers.get("www-authenticate")).toContain("oauth-protected-resource");
   });
 
-  it("advertises only the three bounded read-only tools", async () => {
+  it("advertises the three bounded read-only tools and two capability-protected Nova handoff tools", async () => {
     const response = await POST(request(rpc("tools/list")));
     expect(response.status).toBe(200);
     const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> } };
     expect(body.result?.tools?.map((tool) => tool.name).sort()).toEqual([
+      "claim_nova_chat_assignment",
+      "list_pending_nova_chat_assignments",
       "list_project_artifacts",
       "list_project_runs",
       "read_task_activity",
+      "submit_nova_chat_result",
     ]);
   });
 
@@ -224,6 +280,133 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect((body.result as { isError?: boolean }).isError).toBe(true);
     expect(JSON.stringify(body)).toContain("does not have the required user-approved workspace capability");
     expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();
+  });
+
+
+
+  it("lists only pending Nova assignments for the authenticated user and approved OAuth client", async () => {
+    mocks.listPendingNovaChatAssignments.mockResolvedValue([{
+      assignmentId,
+      conversationId,
+      turnId,
+      correlationId,
+      oauthClientId,
+      requestSha256: "a".repeat(64),
+      requestPayload: novaAssignment,
+      status: "pending",
+      expiresAt: "2026-12-30T23:59:00.000Z",
+      createdAt: "2026-12-30T12:00:00.000Z",
+    }]);
+    const { response, body } = await callTool("list_pending_nova_chat_assignments", { limit: 5 });
+    expect(response.status).toBe(200);
+    expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ capability: "nova.chat", oauthClientId }),
+    );
+    expect(mocks.listPendingNovaChatAssignments).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tenantId, workspaceId, userSubject, oauthClientId, limit: 5 }),
+    );
+    const payload = JSON.parse(String((body.result as { content: Array<{ text: string }> }).content[0]!.text));
+    expect(payload.assignments[0]).toMatchObject({ assignmentId, userMessage: novaAssignment.userMessage });
+  });
+
+  it("claims a Nova chat assignment only with the nova.chat capability", async () => {
+    const { response, body } = await callTool("claim_nova_chat_assignment", { assignmentId });
+    expect(response.status).toBe(200);
+    expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ capability: "nova.chat", oauthClientId }),
+    );
+    expect(mocks.claimNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tenantId, workspaceId, assignmentId, oauthClientId }),
+    );
+    expect(JSON.stringify(body)).toContain("claimToken");
+  });
+
+  it("refuses to claim a pending assignment after its nova.chat grant is revoked", async () => {
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
+    const { response, body } = await callTool("claim_nova_chat_assignment", { assignmentId });
+    expect(response.status).toBe(200);
+    expect((body.result as { isError?: boolean }).isError).toBe(true);
+    expect(JSON.stringify(body)).toContain("does not have the required user-approved workspace capability");
+    expect(mocks.claimNovaChatAssignment).not.toHaveBeenCalled();
+  });
+
+  it("denies a Nova claim when the selected workspace is outside the authenticated user's access", async () => {
+    mocks.withAuthenticatedWorkspaceTransaction.mockRejectedValue(
+      new mocks.WorkspaceAccessError("Workspace access denied"),
+    );
+    const { response, body } = await callTool("claim_nova_chat_assignment", { assignmentId });
+    expect(response.status).toBe(200);
+    expect((body.result as { isError?: boolean }).isError).toBe(true);
+    expect(mocks.claimNovaChatAssignment).not.toHaveBeenCalled();
+  });
+
+  it("validates and atomically appends a Nova result to the durable transcript", async () => {
+    const { response, body } = await callTool("submit_nova_chat_result", {
+      assignmentId,
+      claimToken: "x".repeat(43),
+      result: novaResult,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.completeNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ assignmentId, oauthClientId, resultPayload: novaResult }),
+    );
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId, workspaceId, conversationId, userSubject,
+        turnId, role: "assistant",
+        content: novaResult.assistantMessage,
+        idempotencyKey: `nova:${assignmentId}`,
+      }),
+    );
+    expect(JSON.stringify(body)).toContain("provider-reported");
+  });
+
+  it("does not append a duplicate transcript message for an idempotent result replay", async () => {
+    mocks.completeNovaChatAssignment.mockResolvedValue({
+      assignment: { requestPayload: novaAssignment, status: "completed" },
+      created: false,
+    });
+    const { response } = await callTool("submit_nova_chat_result", {
+      assignmentId,
+      claimToken: "x".repeat(43),
+      result: novaResult,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.completeNovaChatAssignment).toHaveBeenCalled();
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("persists a readable assistant status when Nova returns a non-completed outcome", async () => {
+    const blockedResult = {
+      ...novaResult,
+      outcome: "blocked",
+      assistantMessage: "",
+      limitations: ["User approval is required before this action can continue."],
+    };
+    mocks.completeNovaChatAssignment.mockResolvedValue({
+      assignment: { requestPayload: novaAssignment, status: "completed" },
+      created: true,
+    });
+    const { response } = await callTool("submit_nova_chat_result", {
+      assignmentId,
+      claimToken: "x".repeat(43),
+      result: blockedResult,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        role: "assistant",
+        content: "Nova handoff blocked: User approval is required before this action can continue.",
+        provenance: expect.objectContaining({ outcome: "blocked" }),
+      }),
+    );
   });
 
   it("returns the protected-resource discovery pointer in the bearer challenge", async () => {

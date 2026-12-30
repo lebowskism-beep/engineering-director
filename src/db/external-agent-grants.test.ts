@@ -32,9 +32,9 @@ describe("external-agent grants", () => {
       { rowCount: 1 },
     ]);
     const grant = await createExternalAgentGrant(client, {
-      ...identity, capabilities: ["project.read", "artifact.read"], expiresInMs: 60_000,
+      ...identity, capabilities: ["project.read", "artifact.read", "nova.chat"], expiresInMs: 60_000,
     });
-    expect(grant.capabilities).toEqual(["project.read", "artifact.read"]);
+    expect(grant.capabilities).toEqual(["project.read", "artifact.read", "nova.chat"]);
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0]?.[1]?.[3]).toBe(identity.oauthClientId);
     expect(query.mock.calls[1]?.[0]).toContain("external_agent.grant_created");
@@ -57,11 +57,11 @@ describe("external-agent grants", () => {
   it("checks exact user, tenant, workspace, client and capability", async () => {
     const { client, query } = clientWith([{ rows: [{}], rowCount: 1 }]);
     await expect(hasActiveExternalAgentGrant(client, {
-      ...identity, capability: "project.read",
+      ...identity, capability: "nova.chat",
     })).resolves.toBe(true);
     expect(query.mock.calls[0]?.[1]).toEqual([
       identity.tenantId, identity.workspaceId, identity.actorSubject,
-      identity.oauthClientId, "project.read",
+      identity.oauthClientId, "nova.chat",
     ]);
   });
 
