@@ -5,8 +5,13 @@ const mocks = vi.hoisted(() => ({
   listProjectRunArtifacts: vi.fn(),
   loadProjectArtifact: vi.fn(),
   uploadProjectArtifact: vi.fn(),
+  withAuthenticatedWorkspaceTransaction: vi.fn(),
 }));
 
+vi.mock("../../../../../../../src/db/workspace-transaction.js", () => ({
+  withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
+  WorkspaceAccessError: class WorkspaceAccessError extends Error {},
+}));
 vi.mock("../../../../../../../src/auth/neon-managed-auth.js", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
@@ -14,6 +19,7 @@ vi.mock("../../../../../../../src/artifacts/project-artifact-service.js", () => 
   listProjectRunArtifacts: mocks.listProjectRunArtifacts,
   loadProjectArtifact: mocks.loadProjectArtifact,
   uploadProjectArtifact: mocks.uploadProjectArtifact,
+  ProjectArtifactForbiddenError: class ProjectArtifactForbiddenError extends Error {},
   ProjectArtifactNotFoundError: class ProjectArtifactNotFoundError extends Error {},
   ProjectArtifactStorageError: class ProjectArtifactStorageError extends Error {},
 }));
@@ -24,7 +30,6 @@ vi.mock("../../../../../../../src/db/project-artifacts.js", () => ({
 }));
 
 import { GET, POST } from "./route.js";
-import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../../src/auth/oauth-tool-scopes.js";
 
 const tenantId = "11000000-0000-4000-8000-000000000001";
 const workspaceId = "33000000-0000-4000-8000-000000000003";
@@ -89,6 +94,9 @@ describe("project artifact API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementation(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
+      work({ query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }) }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
+    );
     mocks.listProjectRunArtifacts.mockResolvedValue([manifest]);
     mocks.loadProjectArtifact.mockResolvedValue({ manifest, body: Buffer.from([0x50,0x4b,0x03,0x04]) });
     mocks.uploadProjectArtifact.mockResolvedValue(manifest);
@@ -104,7 +112,7 @@ describe("project artifact API", () => {
     });
   });
 
-  it("requires artifact-read scope for external OAuth clients", async () => {
+  it("requires an explicit user-approved artifact-read grant for external OAuth clients", async () => {
     mocks.authenticateNeonUser.mockResolvedValue({
       userSubject,
       oauthClientId: "approved-nova-client",
@@ -113,11 +121,9 @@ describe("project artifact API", () => {
     expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(403);
     expect(mocks.listProjectRunArtifacts).not.toHaveBeenCalled();
 
-    mocks.authenticateNeonUser.mockResolvedValue({
-      userSubject,
-      oauthClientId: "approved-nova-client",
-      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead],
-    });
+    mocks.withAuthenticatedWorkspaceTransaction.mockImplementationOnce(async (_scope: unknown, work: (client: unknown, access: unknown) => Promise<unknown>) =>
+      work({ query: vi.fn().mockResolvedValue({ rows: [{}], rowCount: 1 }) }, { tenantId, workspaceId, userSubject, role: "viewer", status: "active" }),
+    );
     expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(200);
   });
 
@@ -125,7 +131,6 @@ describe("project artifact API", () => {
     mocks.authenticateNeonUser.mockResolvedValue({
       userSubject,
       oauthClientId: "approved-nova-client",
-      oauthScopes: [APPRENTICE_OAUTH_TOOL_SCOPES.artifactRead],
     });
     const response = await POST(uploadRequest(new Uint8Array([1, 2, 3, 4])), context);
     expect(response.status).toBe(403);
