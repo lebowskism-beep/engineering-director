@@ -25,7 +25,7 @@ const preferences = {
   inApp: true,
   email: false,
   push: false,
-  quietHours: { enabled: false, startMinuteLocal: 22 * 60, endMinuteLocal: 7 * 60 },
+  quietHours: { enabled: true, startMinuteLocal: 22 * 60, endMinuteLocal: 7 * 60 },
   maxPerRollingDay: 3,
   minimumConfidence: 0.8,
   minimumPriority: "normal",
