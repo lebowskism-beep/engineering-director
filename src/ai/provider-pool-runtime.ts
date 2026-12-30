@@ -8,7 +8,7 @@ import {
 import type { DataClassification, ProviderPoolCandidate, ProviderPoolId } from "./provider-pool.js";
 import {
   selectTaskModel,
-  VERIFIED_CODING_BENCHMARKS,
+  VERIFIED_TASK_BENCHMARKS,
   type TaskStepSpec,
   type TaskRoutingCandidate,
 } from "./task-routing-policy.js";
@@ -153,7 +153,7 @@ export function createProviderPoolModelSelection(
     // Self-caps do not prove current headroom. Until a live quota snapshot is
     // supplied by the ledger, this candidate is intentionally ineligible.
     quota: undefined,
-    benchmark: VERIFIED_CODING_BENCHMARKS.find((entry) => entry.modelId === item.modelId),
+    benchmark: VERIFIED_TASK_BENCHMARKS.find((entry) => entry.modelId === item.modelId),
     latencyScore: 0,
   }));
   const decision = selectTaskModel({ step: request.taskStep, candidates: policyCandidates });
