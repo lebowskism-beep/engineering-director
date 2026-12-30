@@ -1362,6 +1362,7 @@ function AgentConversation({
   const [durableMessages, setDurableMessages] = useState<DurableChatMessage[]>([]);
   const [durableChatError, setDurableChatError] = useState("");
   const [novaPending, setNovaPending] = useState(false);
+  const [novaExpired, setNovaExpired] = useState(false);
   const [novaSending, setNovaSending] = useState(false);
   const pendingHandoffRef = useRef<{
     assignmentId: string;
@@ -1468,7 +1469,14 @@ function AgentConversation({
         if (active) {
           setDurableMessages(payload.messages);
           setDurableChatError("");
-          setNovaPending(payload.messages[payload.messages.length - 1]?.role === "user");
+          const lastMessage = payload.messages[payload.messages.length - 1];
+          const waitingForNova = lastMessage?.role === "user";
+          const expiresAt = typeof lastMessage?.provenance?.expiresAt === "string"
+            ? Date.parse(lastMessage.provenance.expiresAt)
+            : Number.NaN;
+          const expired = waitingForNova && Number.isFinite(expiresAt) && expiresAt <= Date.now();
+          setNovaExpired(expired);
+          setNovaPending(waitingForNova && !expired);
         }
       } catch (reason) {
         if (active && !controller.signal.aborted) {
@@ -1649,6 +1657,7 @@ function AgentConversation({
       if (!response.ok) throw new Error(payload.error ?? "Nova handoff could not be queued.");
       pendingHandoffRef.current = null;
       setDraft("");
+      setNovaExpired(false);
       setNovaPending(true);
     } catch (reason) {
       setDurableChatError(reason instanceof Error ? reason.message : "Nova handoff could not be queued.");
@@ -1682,6 +1691,7 @@ function AgentConversation({
       setDurableConversationId(payload.conversation.id);
       setDurableMessages([]);
       setNovaPending(false);
+      setNovaExpired(false);
       pendingHandoffRef.current = null;
       window.localStorage.removeItem(storageKey);
       setDraft("");
@@ -1731,7 +1741,7 @@ function AgentConversation({
         <section className="nova-handoff-transcript" aria-label="Durable Nova handoff transcript">
           <div className="orchestration-monitor-heading">
             <div><p className="eyebrow">CHATGPT HANDOFF</p><h3>Nova conversation</h3></div>
-            <span className="orchestration-refresh">{novaPending ? "Waiting for approved Nova connection" : "Saved to workspace"}</span>
+            <span className="orchestration-refresh">{novaPending ? "Waiting for approved Nova connection" : novaExpired ? "Last handoff expired" : "Saved to workspace"}</span>
           </div>
           {durableChatError && <p className="form-error" role="alert">{durableChatError}</p>}
           {durableMessages.map((message) => (
@@ -1744,6 +1754,7 @@ function AgentConversation({
             </article>
           ))}
           {novaPending && <p className="muted" role="status">Your message is saved. It is waiting for an explicitly approved ChatGPT MCP connection to claim and answer it. No paid fallback will run.</p>}
+          {novaExpired && <p className="muted" role="status">That handoff expired before it was claimed. Send the message again to create a fresh assignment.</p>}
         </section>
       )}
       <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
