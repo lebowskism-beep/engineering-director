@@ -106,4 +106,18 @@ describe("AxiomRuntimeClient", () => {
     const api = client(async () => Response.json({ accepted: true, messageId: "not-a-uuid", created: true, replayed: false }));
     await expect(api.send(selfAssessmentRequest())).rejects.toThrow(/messageId/);
   });
+
+  it("bounds response streaming before buffering the full response", async () => {
+    const api = client(async () => new Response(new Uint8Array(32_769), {
+      headers: { "content-type": "application/json" },
+    }));
+    await expect(api.send(selfAssessmentRequest())).rejects.toThrow(/exceeds the supported size/);
+  });
+
+  it("rejects unexpected response content types", async () => {
+    const api = client(async () => new Response("<html>proxy error</html>", {
+      headers: { "content-type": "text/html" },
+    }));
+    await expect(api.send(selfAssessmentRequest())).rejects.toThrow(/content type/);
+  });
 });
