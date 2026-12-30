@@ -1,49 +1,18 @@
 -- Dedicated Nova service identity and fenced mailbox claim/reply operations.
 -- Nova receives only bounded deliveries through SECURITY DEFINER functions.
+-- Machine roles are preprovisioned by db/provision/axiom-mailbox-roles.sql.
 BEGIN;
 
-DO $role_create$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_runtime') THEN
-    CREATE ROLE ed_nova_mailbox_runtime NOLOGIN NOINHERIT
-      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_login') THEN
-    CREATE ROLE ed_nova_mailbox_login LOGIN INHERIT
-      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-  END IF;
-END;
-$role_create$;
-
--- Establish the intended Nova LOGIN -> runtime edge before removing the
--- migration creator's temporary ADMIN OPTION membership.
-GRANT ed_nova_mailbox_runtime TO ed_nova_mailbox_login;
-
--- Remove temporary creator memberships regardless of the role that granted them.
-DO $revoke_nova_creator_memberships$
-DECLARE
-  membership_edge record;
-BEGIN
-  FOR membership_edge IN
-    SELECT DISTINCT granted_role.rolname AS role_name, grantor_role.rolname AS grantor_name
-    FROM pg_auth_members AS membership
-    JOIN pg_roles AS member_role ON member_role.oid = membership.member
-    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
-    JOIN pg_roles AS grantor_role ON grantor_role.oid = membership.grantor
-    WHERE member_role.rolname = current_user
-      AND granted_role.rolname IN ('ed_nova_mailbox_runtime', 'ed_nova_mailbox_login')
-  LOOP
-    EXECUTE format(
-      'REVOKE %I FROM CURRENT_USER GRANTED BY %I',
-      membership_edge.role_name,
-      membership_edge.grantor_name
-    );
-  END LOOP;
-END;
-$revoke_nova_creator_memberships$;
-
 DO $role_preconditions$
+DECLARE
+  unexpected_memberships text;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_runtime')
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_login')
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_axiom_mailbox_owner') THEN
+    RAISE EXCEPTION 'Axiom/Nova mailbox roles must be provisioned before migration 0035';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('ed_nova_mailbox_runtime', 'ed_nova_mailbox_login')
@@ -51,45 +20,67 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Nova mailbox roles must not have elevated PostgreSQL attributes';
   END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname = 'ed_nova_mailbox_runtime' AND rolcanlogin
+    WHERE rolname = 'ed_nova_mailbox_runtime'
+      AND (rolcanlogin OR rolinherit)
   ) OR NOT EXISTS (
-    SELECT 1 FROM pg_roles WHERE rolname = 'ed_nova_mailbox_login' AND rolcanlogin
-  ) THEN
-    RAISE EXCEPTION 'Nova mailbox runtime must be NOLOGIN and Nova mailbox login must be LOGIN';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members m
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-    WHERE member_role.rolname = 'ed_nova_mailbox_login'
-      AND granted_role.rolname <> 'ed_nova_mailbox_runtime'
-  ) THEN
-    RAISE EXCEPTION 'Nova mailbox login has unexpected PostgreSQL role memberships';
-  END IF;
-  IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE (rolname = 'ed_nova_mailbox_runtime' AND rolinherit)
-       OR (rolname = 'ed_nova_mailbox_login' AND NOT rolinherit)
+    WHERE rolname = 'ed_nova_mailbox_login' AND rolcanlogin AND rolinherit
   ) THEN
-    RAISE EXCEPTION 'Nova mailbox runtime must be NOINHERIT and login must be INHERIT';
+    RAISE EXCEPTION 'Nova runtime must be NOLOGIN NOINHERIT and Nova login must be LOGIN INHERIT';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members m
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-    WHERE member_role.rolname = 'ed_nova_mailbox_runtime'
-       OR granted_role.rolname = 'ed_nova_mailbox_login'
-       OR (granted_role.rolname = 'ed_nova_mailbox_runtime' AND member_role.rolname <> 'ed_nova_mailbox_login')
-       OR (member_role.rolname = 'ed_nova_mailbox_login' AND granted_role.rolname <> 'ed_nova_mailbox_runtime')
+
+  IF NOT pg_has_role(current_user, 'ed_axiom_mailbox_owner', 'MEMBER')
+     OR NOT EXISTS (
+       SELECT 1
+       FROM pg_auth_members AS membership
+       JOIN pg_roles AS member_role ON member_role.oid = membership.member
+       JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+       WHERE member_role.rolname = current_user
+         AND granted_role.rolname = 'ed_axiom_mailbox_owner'
+         AND membership.admin_option
+         AND NOT membership.inherit_option
+         AND membership.set_option
+     ) THEN
+    RAISE EXCEPTION 'Migration identity requires SET-only ADMIN membership in ed_axiom_mailbox_owner';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS member_role ON member_role.oid = membership.member
+    JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    WHERE member_role.rolname = 'ed_nova_mailbox_login'
+      AND granted_role.rolname = 'ed_nova_mailbox_runtime'
+      AND NOT membership.admin_option
+      AND membership.inherit_option
+      AND membership.set_option
   ) THEN
-    RAISE EXCEPTION 'Nova mailbox roles have unexpected direct or transitive role memberships';
+    RAISE EXCEPTION 'Nova login must inherit only its dedicated runtime role';
+  END IF;
+
+  SELECT string_agg(
+    member_role.rolname || ' -> ' || granted_role.rolname,
+    ', ' ORDER BY member_role.rolname, granted_role.rolname
+  )
+  INTO unexpected_memberships
+  FROM pg_auth_members AS membership
+  JOIN pg_roles AS member_role ON member_role.oid = membership.member
+  JOIN pg_roles AS granted_role ON granted_role.oid = membership.roleid
+  WHERE member_role.rolname IN ('ed_nova_mailbox_runtime', 'ed_nova_mailbox_login', 'ed_axiom_mailbox_owner')
+     OR (granted_role.rolname = 'ed_axiom_mailbox_owner' AND member_role.rolname <> current_user)
+     OR granted_role.rolname = 'ed_nova_mailbox_login'
+     OR (granted_role.rolname = 'ed_nova_mailbox_runtime' AND member_role.rolname <> 'ed_nova_mailbox_login')
+     OR (member_role.rolname = 'ed_nova_mailbox_login' AND granted_role.rolname <> 'ed_nova_mailbox_runtime');
+
+  IF unexpected_memberships IS NOT NULL THEN
+    RAISE EXCEPTION 'Nova mailbox roles have unexpected direct or transitive role memberships: %', unexpected_memberships;
   END IF;
 END;
 $role_preconditions$;
 
-GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
 GRANT USAGE ON SCHEMA axiom_private TO ed_nova_mailbox_runtime;
 
