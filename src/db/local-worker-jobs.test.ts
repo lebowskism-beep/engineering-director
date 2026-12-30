@@ -741,11 +741,12 @@ describe("local worker job enqueue", () => {
     expect(query).toHaveBeenCalledTimes(4);
   });
 
-  it("refuses a second active job even when a different grant is supplied", async () => {
+  it("refuses a second active job even when a different grant and snapshot are supplied", async () => {
     const responses = enqueueResponses([{
       jobId: "66000000-0000-4000-8000-000000000006",
       status: "leased",
       grantId: "88000000-0000-4000-8000-000000000008",
+      snapshotId: "bb000000-0000-4000-8000-00000000000b",
     }]);
     const { client, query } = clientWith(responses);
     await expect(enqueueLocalWorkerJob(client, input))
