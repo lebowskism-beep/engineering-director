@@ -59,6 +59,12 @@ describe("proactive contact policy", () => {
     expect(evaluate({ signal: { ...signal, title: "" } })).toEqual({ deliver: false, reason: "invalid_signal_or_preferences" });
   });
 
+  it("validates and defaults the quiet-hours timezone", () => {
+    expect(ProactivePreferencesSchema.parse({}).timezone).toBe("UTC");
+    expect(ProactivePreferencesSchema.safeParse({ timezone: "Mars/Olympus" }).success).toBe(false);
+    expect(ProactivePreferencesSchema.safeParse({ timezone: "America/Chicago" }).success).toBe(true);
+  });
+
   it("enforces daily caps and quiet hours across midnight", () => {
     expect(evaluate({ deliveriesInRollingDay: 3 })).toEqual({ deliver: false, reason: "daily_limit" });
     expect(evaluate({ localMinuteOfDay: 23 * 60 })).toEqual({ deliver: false, reason: "quiet_hours" });
