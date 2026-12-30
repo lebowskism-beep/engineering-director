@@ -57,8 +57,6 @@ function payload(overrides: Record<string, unknown> = {}) {
     turnId,
     idempotencyKey: "nova-turn-1",
     userMessage: "Help me plan the next implementation step.",
-    projectId: null,
-    context: [],
     ...overrides,
   };
 }
