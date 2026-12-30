@@ -167,7 +167,7 @@ export function createProviderPoolModelSelection(
   });
   if (decision.status !== "selected" || !decision.selected) {
     const reasons = decision.exclusions.map((entry) => `${entry.modelId}: ${entry.reasons.join(",")}`).join("; ");
-    throw new Error(`No proven coder is currently eligible for this task step. Checkpoint ${request.taskStep.checkpointId} is preserved; no provider call was made. ${reasons}`);
+    throw new Error(`No benchmark-admitted model is currently eligible for this task step. Checkpoint ${request.taskStep.checkpointId} is preserved; no provider call was made. ${reasons}`);
   }
   const route = {
     provider: decision.selected.provider as ProviderPoolId,
