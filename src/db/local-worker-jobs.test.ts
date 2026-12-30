@@ -281,6 +281,7 @@ describe("local worker job lease renewal", () => {
       { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: 1_800_000_015_000 }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
     ]);
     await expect(renewLocalWorkerJobLease(client, identity))
       .rejects.toThrow("must renew together");
