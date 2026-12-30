@@ -175,6 +175,7 @@ export async function appendChatMessage(
     tenantId: string;
     workspaceId: string;
     conversationId: string;
+    userSubject: string;
     turnId: string;
     role: ChatMessage["role"];
     content: string;
@@ -185,6 +186,7 @@ export async function appendChatMessage(
   requireUuid(input.tenantId, "tenantId");
   requireUuid(input.workspaceId, "workspaceId");
   requireUuid(input.conversationId, "conversationId");
+  requireText(input.userSubject, 255);
   requireUuid(input.turnId, "turnId");
   requireText(input.content, 24_000);
   if (!["user", "assistant", "system"].includes(input.role)) {
@@ -201,9 +203,9 @@ export async function appendChatMessage(
   const conversationResult = await client.query(
     `SELECT id FROM app.chat_conversations
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
-       AND id = $3::uuid AND status = 'active'
+       AND id = $3::uuid AND created_by_subject = $4 AND status = 'active'
      FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.conversationId],
+    [input.tenantId, input.workspaceId, input.conversationId, input.userSubject],
   );
   if (conversationResult.rowCount !== 1) throw new ChatConversationError("not_found");
 
