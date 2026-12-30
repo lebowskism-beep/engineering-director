@@ -75,7 +75,7 @@ BEGIN
     JOIN pg_roles granted_role ON granted_role.oid = m.roleid
     WHERE member_role.rolname IN ('ed_migration_ci', 'postgres')
       AND granted_role.rolname = 'ed_axiom_mailbox_owner'
-      AND m.admin_option
+      AND NOT m.admin_option
       AND NOT m.inherit_option
       AND m.set_option
   ) THEN
