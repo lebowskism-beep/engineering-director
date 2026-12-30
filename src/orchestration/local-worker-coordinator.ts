@@ -27,7 +27,6 @@ export async function dispatchLocalWorkerOrchestrationTask(
   input: {
     tenantId: string;
     workspaceId: string;
-    orchestrationId: string;
     taskId: string;
     snapshotId: string;
     executionGrantId: string;
@@ -40,7 +39,6 @@ export async function dispatchLocalWorkerOrchestrationTask(
   if (
     !isValidTenantId(input.tenantId) ||
     !isValidTenantId(input.workspaceId) ||
-    !UUID.test(input.orchestrationId) ||
     !UUID.test(input.taskId) ||
     !UUID.test(input.snapshotId) ||
     !UUID.test(input.executionGrantId) ||
@@ -52,12 +50,24 @@ export async function dispatchLocalWorkerOrchestrationTask(
     throw new Error("Local-worker orchestration dispatch identity is invalid.");
   }
 
+  const taskIdentity = await client.query(
+    `SELECT orchestration_id::text AS "orchestrationId"
+     FROM app.agent_tasks
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
+    [input.tenantId, input.workspaceId, input.taskId],
+  );
+  const discovered = taskIdentity.rows[0] as { orchestrationId?: unknown } | undefined;
+  if (typeof discovered?.orchestrationId !== "string" || !UUID.test(discovered.orchestrationId)) {
+    return { kind: "not-runnable", reason: "task-terminal" };
+  }
+  const orchestrationId = discovered.orchestrationId;
+
   const orchestrationResult = await client.query(
     `SELECT status, max_concurrency AS "maxConcurrency"
      FROM app.agent_orchestrations
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
      FOR UPDATE`,
-    [input.tenantId, input.workspaceId, input.orchestrationId],
+    [input.tenantId, input.workspaceId, orchestrationId],
   );
   const orchestration = orchestrationResult.rows[0] as {
     status?: unknown;
@@ -114,7 +124,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
        AND task.orchestration_id = $3::uuid
        AND task.id = $4::uuid
      FOR UPDATE OF task`,
-    [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+    [input.tenantId, input.workspaceId, orchestrationId, input.taskId],
   );
   const task = taskResult.rows[0] as {
     taskId?: unknown;
@@ -162,7 +172,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
        AND orchestration_id = $3::uuid
        AND id <> $4::uuid
        AND status IN ('running', 'ready')`,
-    [input.tenantId, input.workspaceId, input.orchestrationId, input.taskId],
+    [input.tenantId, input.workspaceId, orchestrationId, input.taskId],
   );
   const activeCount = Number(activeResult.rows[0]?.count ?? 0);
   const maxConcurrency = Number(orchestration.maxConcurrency);
@@ -170,7 +180,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
     throw new Error("Orchestration concurrency accounting returned an invalid count.");
   }
   if (activeCount >= maxConcurrency) {
-    return { kind: "capacity-full", taskId: input.taskId, orchestrationId: input.orchestrationId };
+    return { kind: "capacity-full", taskId: input.taskId, orchestrationId };
   }
 
   if (task.status === "queued") {
@@ -219,7 +229,7 @@ export async function dispatchLocalWorkerOrchestrationTask(
        AND id = $3::uuid
        AND status IN ('queued', 'running')
      RETURNING id`,
-    [input.tenantId, input.workspaceId, input.orchestrationId],
+    [input.tenantId, input.workspaceId, orchestrationId],
   );
   if (orchestrationStarted.rowCount !== 1) {
     throw new Error("The orchestration could not record its local-worker dispatch transition.");
@@ -228,8 +238,9 @@ export async function dispatchLocalWorkerOrchestrationTask(
   return {
     kind: "queued",
     taskId: input.taskId,
-    orchestrationId: input.orchestrationId,
+    orchestrationId,
     jobId: queued.jobId,
     jobStatus: queued.status,
+    existing: queued.kind === "existing",
   };
 }
