@@ -3,7 +3,6 @@
 -- only the public key and active-state flags for the requested runtime/key.
 BEGIN;
 
-GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 SET ROLE ed_axiom_mailbox_owner;
 
 CREATE FUNCTION axiom_private.lookup_runtime_key(
