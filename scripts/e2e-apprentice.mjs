@@ -394,7 +394,7 @@ try {
     await museum.getByRole("navigation", { name: "Museum galleries" }).getByRole("button", { name: /Natural History/ }).click();
     await museum.getByText("Explore the story of life on Earth.").waitFor();
     await museum.getByRole("button", { name: /Guided Tours/ }).click();
-    await museum.getByText("Atrium Discovery Tour", { exact: true }).waitFor();
+    await museum.getByText("Atrium Tour Preview", { exact: true }).waitFor();
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
     await directory.waitFor();
