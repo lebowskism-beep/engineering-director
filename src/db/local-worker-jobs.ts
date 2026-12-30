@@ -14,6 +14,7 @@ interface LockedLocalWorkerJobContext {
   orchestration: Record<string, unknown>;
   workspace: Record<string, unknown>;
   task: Record<string, unknown>;
+  snapshot: Record<string, unknown>;
   grant: Record<string, unknown>;
   worker: Record<string, unknown>;
   job: Record<string, unknown>;
@@ -103,6 +104,28 @@ async function lockLocalWorkerJobContext(
   const task = taskResult.rows[0] as Record<string, unknown> | undefined;
   if (!task) return null;
 
+  const snapshotResult = await client.query(
+    `SELECT snapshot.id::text AS "snapshotId",
+            snapshot.status,
+            snapshot.workspace_revision AS "workspaceRevision",
+            snapshot.source_commit AS "repositoryCommit",
+            snapshot.archive_sha256 AS "snapshotSha256",
+            snapshot.byte_count AS "snapshotBytes",
+            snapshot.file_count AS "snapshotFiles",
+            workspace.revision AS "currentWorkspaceRevision"
+     FROM app.workspace_snapshots AS snapshot
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = snapshot.tenant_id
+      AND workspace.id = snapshot.workspace_id
+     WHERE snapshot.tenant_id = $1::uuid
+       AND snapshot.workspace_id = $2::uuid
+       AND snapshot.id = $3::uuid
+     FOR SHARE OF snapshot`,
+    [input.tenantId, input.workspaceId, identity.snapshotId],
+  );
+  const snapshot = snapshotResult.rows[0] as Record<string, unknown> | undefined;
+  if (!snapshot) return null;
+
   const grantResult = await client.query(
     `SELECT id::text AS "grantId",
             orchestration_id::text AS "orchestrationId",
@@ -115,7 +138,8 @@ async function lockLocalWorkerJobContext(
             granted_by_subject AS "grantedBySubject",
             consumed_at AS "consumedAt",
             revoked_at AS "revokedAt",
-            expires_at AS "expiresAt"
+            expires_at AS "expiresAt",
+            (expires_at > now()) AS "grantUnexpired"
      FROM app.local_worker_execution_grants
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
      FOR UPDATE`,
@@ -139,6 +163,7 @@ async function lockLocalWorkerJobContext(
             orchestration_id::text AS "orchestrationId",
             task_id::text AS "taskId",
             execution_grant_id::text AS "executionGrantId",
+            execution_grant_actor_subject AS "executionGrantActorSubject",
             snapshot_id::text AS "snapshotId",
             snapshot_sha256 AS "snapshotSha256",
             workspace_revision AS "workspaceRevision",
@@ -172,7 +197,7 @@ async function lockLocalWorkerJobContext(
     grant.taskId !== identity.taskId
   ) return null;
 
-  return { orchestration, workspace, task, grant, worker, job };
+  return { orchestration, workspace, task, snapshot, grant, worker, job };
 }
 
 export interface ClaimedLocalWorkerJob {
