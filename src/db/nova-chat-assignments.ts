@@ -275,3 +275,48 @@ export async function completeNovaChatAssignment(
   if (updated.rowCount !== 1) throw new NovaChatAssignmentStoreError("lease_lost");
   return { assignment: fromRow(updated.rows[0] as Record<string, unknown>), created: true };
 }
+
+
+/** User cancellation invalidates any outstanding claim token under the same row lock used by completion. */
+export async function cancelNovaChatAssignment(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    assignmentId: string;
+    userSubject: string;
+  },
+): Promise<{ assignment: StoredNovaChatAssignment; cancelled: boolean }> {
+  for (const value of [input.tenantId, input.workspaceId, input.assignmentId]) requireUuid(value);
+  requireText(input.userSubject, 255);
+  const locked = await client.query(
+    `SELECT ${RETURNING}
+     FROM app.nova_chat_assignments
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+       AND id = $3::uuid AND created_by_subject = $4
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.assignmentId, input.userSubject],
+  );
+  if (locked.rowCount !== 1) throw new NovaChatAssignmentStoreError("not_found");
+  const assignment = fromRow(locked.rows[0] as Record<string, unknown>);
+  if (assignment.status === "cancelled") return { assignment, cancelled: false };
+  if (assignment.status === "completed") throw new NovaChatAssignmentStoreError("conflict");
+  if (assignment.status === "expired" || Date.parse(assignment.expiresAt) <= Date.now()) {
+    throw new NovaChatAssignmentStoreError("expired");
+  }
+  if (assignment.status !== "pending" && assignment.status !== "claimed") {
+    throw new NovaChatAssignmentStoreError("conflict");
+  }
+  const updated = await client.query(
+    `UPDATE app.nova_chat_assignments
+     SET status = 'cancelled', claim_token_sha256 = NULL,
+         lease_expires_at = NULL, updated_at = now()
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
+       AND id = $3::uuid AND created_by_subject = $4
+       AND status IN ('pending', 'claimed') AND expires_at > now()
+     RETURNING ${RETURNING}`,
+    [input.tenantId, input.workspaceId, input.assignmentId, input.userSubject],
+  );
+  if (updated.rowCount !== 1) throw new NovaChatAssignmentStoreError("conflict");
+  return { assignment: fromRow(updated.rows[0] as Record<string, unknown>), cancelled: true };
+}

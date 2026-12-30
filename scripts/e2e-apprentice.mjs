@@ -8,6 +8,7 @@ const failures = [];
 async function installAuthAndAppMocks(page, signedIn) {
   const chatConversations = [];
   const chatMessages = [];
+  let nextConversationId = 1;
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const known = pathname.startsWith("/api/auth/")
@@ -29,13 +30,14 @@ async function installAuthAndAppMocks(page, signedIn) {
       return;
     }
     if (route.request().method() === "POST") {
+      const now = new Date().toISOString();
       const conversation = {
-        id: "66000000-0000-4000-8000-000000000006",
+        id: `66000000-0000-4000-8000-${String(nextConversationId++).padStart(12, "0")}`,
         title: "New conversation",
         status: "active",
         nextSequence: 1,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
       chatConversations.unshift(conversation);
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ conversation }) });
@@ -44,9 +46,36 @@ async function installAuthAndAppMocks(page, signedIn) {
     await route.fulfill({ status: 405, contentType: "application/json", body: JSON.stringify({ error: "Unsupported method" }) });
   });
   await page.route("**/api/chat/messages**", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages: chatMessages }) });
+    const conversationId = new URL(route.request().url()).searchParams.get("conversationId");
+    const messages = chatMessages.filter((message) => message.conversationId === conversationId);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages }) });
   });
-  await page.route("**/api/chat/handoff", async (route) => {
+  await page.route("**/api/chat/handoff**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      const assignmentId = new URL(route.request().url()).searchParams.get("assignmentId");
+      const pendingMessage = [...chatMessages].reverse().find((message) =>
+        message.role === "user" && message.provenance?.assignmentId === assignmentId);
+      if (!pendingMessage) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Assignment not found" }) });
+        return;
+      }
+      chatMessages.push({
+        id: "77000000-0000-4000-8000-000000000008",
+        conversationId: pendingMessage.conversationId,
+        sequence: chatMessages.length + 1,
+        turnId: pendingMessage.turnId,
+        role: "assistant",
+        content: "You cancelled this Nova handoff.",
+        provenance: { source: "nova-chat-handoff", outcome: "cancelled", assignmentId },
+        createdAt: new Date().toISOString(),
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ assignmentId, status: "cancelled", cancelled: true }),
+      });
+      return;
+    }
     const request = route.request().postDataJSON();
     chatMessages.push({
       id: "77000000-0000-4000-8000-000000000007",
@@ -55,7 +84,7 @@ async function installAuthAndAppMocks(page, signedIn) {
       turnId: request.turnId,
       role: "user",
       content: request.userMessage,
-      provenance: { source: "nova-chat-handoff" },
+      provenance: { source: "nova-chat-handoff", assignmentId: request.assignmentId, expiresAt: request.expiresAt },
       createdAt: new Date().toISOString(),
     });
     await route.fulfill({
@@ -238,16 +267,24 @@ try {
     await askNova.click();
     await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
     await desktop.getByText(/waiting for an explicitly approved ChatGPT MCP connection/i).waitFor();
+    await desktop.getByRole("button", { name: "Cancel Nova request" }).click();
+    await desktop.getByText("You cancelled this Nova handoff.", { exact: true }).waitFor();
   });
 
-  await check("sidebar new chat focuses the composer", async () => {
+  await check("sidebar new chat creates a second durable conversation and history restores the prior transcript", async () => {
     await desktop.getByRole("button", { name: /New chat/ }).click();
     await desktop.waitForFunction(() => {
       const composer = document.querySelector(".composer textarea");
-      return composer instanceof HTMLTextAreaElement && document.activeElement === composer;
-    }, null, { timeout: 3_000 });
-    const focused = await desktop.locator(".composer textarea").evaluate((element) => element === document.activeElement);
-    assert.equal(focused, true);
+      const selector = document.querySelector('select[aria-label="Conversation history"]');
+      return composer instanceof HTMLTextAreaElement && document.activeElement === composer &&
+        selector instanceof HTMLSelectElement && selector.options.length === 2;
+    }, null, { timeout: 5_000 });
+    const selector = desktop.getByRole("combobox", { name: "Conversation history" });
+    assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000002");
+    await selector.selectOption("66000000-0000-4000-8000-000000000001");
+    await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
+    await desktop.getByText("You cancelled this Nova handoff.", { exact: true }).waitFor();
+    assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000001");
   });
 
   await check("navigation anchors reach projects and activity", async () => {

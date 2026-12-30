@@ -55,31 +55,43 @@ A build, generated source tree, completed task list, mocked test, or agent asser
 ### Pull requests and exact revisions
 - PR #44, visual workspace overhaul: open, draft, unmerged; head `a00981ea0713850aa7c61db6cb48cfc2fa6c6663`.
 - PR #45, durable workspace conversations: open, draft, unmerged; head `21fb1acb005ddd28f0fb141e662bfb741a5ac4ba`.
-- PR #46, Nova chat assignment transport: open, draft, unmerged; current head is recorded by the live PR metadata. The latest identity-consistency repair aligns the durable assignment row ID with the immutable contract ID and adds a database constraint plus regression assertions.
-- PR #44 has not been changed or merged by this work. PR #45 and #46 remain unmerged.
+- PR #46, authenticated Nova chat handoff, durable history, and cancellation: open, draft, unmerged; tested application head `bad64f854c8d5d0662fe9680c2baf7339a219ce4`.
+- PR #44, #45, and #46 remain unmerged. No production deployment or migration was performed.
 
-### PR #46 evidence
-- An earlier E2E workflow on pre-repair head `a68869eafe7f4a743b1708cfd6a00424cd026b05` was cancelled when the branch advanced. Its production build had started but browser journeys did not run.
-- The latest branch head includes a fix for a discovered assignment identity mismatch: the database row ID now uses the immutable contract assignment ID, and migration 0031 checks that the row and payload identities agree. A focused unit assertion and SQL migration assertion were added.
-- **No exact-head CI or E2E pass is claimed for the latest repaired commit.** New workflow runs must complete on the exact current PR head before this slice is considered CI-verified.
-- CI/E2E mocks verify UI and API behavior. They do not prove a real ChatGPT MCP client connected or answered.
-- Migration 0031 and its tests run only in CI's disposable database. No production migration was applied.
-- No deployment, merge, spend, or credential change occurred.
+### PR #46 exact-head evidence
+- **CI passed** on `bad64f854c8d5d0662fe9680c2baf7339a219ce4`: [run #5014](https://github.com/lebowskism-beep/engineering-director/actions/runs/52743146543).
+- **Desktop/mobile E2E passed** on the same exact head: [run #1651](https://github.com/lebowskism-beep/engineering-director/actions/runs/52743146548).
+- E2E evidence artifact: `apprentice-ui-e2e-evidence`, 822,958 bytes, SHA-256 `6394f15837279a997955ce8dc6cf5228392f22bfd41d0ea764e90e92d7284cf3`; expires 2027-01-13.
+- CI passed dependency/license checks, migrations 0001–0031, restricted-role migration verification, forced RLS/tenant isolation, concurrent quota reservation, migration dry-run safety, typecheck, unit tests, S3-compatible storage integration, local mock-Qwen/OpenCode protocol smoke test, Eve and Next.js builds, portable Docker image build, OAuth page verification, self-hosted health/security smoke test, durable Postgres Workflow evaluation, and process-restart recovery.
+- E2E passed production build/startup and the checked desktop/mobile browser journeys, including durable Nova handoff pending state, cancellation, persisted cancellation transcript, creating a second conversation, switching conversation history, and restoring the prior transcript. These tests establish the tested browser journeys only; they are not physical-device acceptance or proof of a real ChatGPT session.
+
+### PR #46 security and correctness changes
+- Durable assignment row identity is aligned with the immutable assignment contract; migration 0031 checks row/payload identity consistency.
+- Handoff creation is restricted to a first-party signed-in user with an active explicit `nova.chat` grant. An OAuth client cannot create a first-party user handoff.
+- Handoff user messages and project context redact common credential patterns. Repository context strips URL credentials, query parameters, and fragments before it is sent.
+- Non-completed outcomes such as blocked/failed/awaiting-input are persisted as readable transcript status messages with the outcome recorded in provenance.
+- If multiple distinct OAuth clients have active `nova.chat` grants in the same workspace, handoff creation rejects the ambiguous selection before writing the user message or assignment.
+- The UI loads the latest active durable conversation, exposes a conversation-history selector, and restores the selected conversation's messages from the server. Browser E2E verifies switching back to a previous Nova transcript.
+- A first-party user can cancel their own pending/claimed Nova assignment. Cancellation locks the assignment row, changes status to cancelled, clears the lease token and expiry, and appends a durable cancellation status in the same transaction. Repeated cancellation is idempotent; completed or expired assignments cannot be cancelled.
+- Assignment tests cover bounded free-only creation, identical idempotent retry, identity/scope mismatch rejection, exact user/client listing, one-time claims, reclaiming an expired lease with a rotated token, rejection of a stale token after reclaim, rejection when the lease expires before completion write, result submission only under a current lease, cancellation, repeated cancellation, and completed/expired cancellation rejection.
+- MCP tests cover authenticated discovery, exact capability checks, workspace scoping, bounded requests, durable result append, non-completed outcomes, refusal to claim after grant revocation, and denial of claims outside the authenticated workspace.
+- CI applies migration 0031 only to disposable test databases. No production migration was applied.
+- The tests use mocks for ChatGPT client behavior. **A real approved ChatGPT MCP OAuth round trip has not been performed.** Do not describe Nova as connected until that round trip succeeds with the explicitly authorized free client.
+- No paid inference, external spend, credential change, merge, or deployment occurred.
 
 ### Known blocking gaps
-1. Complete PR #46 exact-head CI, fix failures, and rerun on the resulting exact head.
-2. Perform an authorized real MCP OAuth round trip only after the user configures the free/approved client; until then, pending state is the honest result.
-3. Complete durable chat lifecycle: reconnect/reload, assistant response rendering, failure/expiry/retry, cancellation, and conversation ownership tests across browser and mobile.
-4. Validate that context sent to Nova is minimal, scoped, immutable, and correctly redacted; review assignment leases, grants, replay, and revocation.
-5. Complete worker key lifecycle/pairing CLI, real Linux host/daemon/image validation, concurrency/rate limits, and full queue-to-result E2E.
-6. Complete live Preview app startup, request-level authorization, storage integrity/restore, and rollback only under the applicable explicit release authorization.
+1. Perform a real, explicitly authorized ChatGPT MCP OAuth round trip and verify claim, reply, transcript refresh, and provenance. Keep the free-only/no-paid-fallback rule.
+2. Complete the remaining assignment lifecycle matrix: full replay/retry behavior under real client retries and live concurrent cancellation/claim/complete races. Existing tests cover grant revocation, cross-workspace denial, expiry/reclaim, stale-token rejection, lease checks, and cancellation state transitions.
+3. Complete real multi-device durable transcript validation and conversation management, including rename/archive controls and meaningful conversation titles. Current UI supports selecting among active conversations and restores their saved Nova messages.
+4. Complete the autonomous engineering lifecycle: approved brief intake, planning, bounded parallel execution, local worker pairing, recovery, repair/regression, independent review, and delivery.
+5. Complete worker key lifecycle/pairing CLI, real Linux host/daemon/image validation, concurrency/rate limits, and queue-to-result E2E.
+6. Complete live Preview request-level authorization, storage integrity/restore, backup/restore, operator documentation, and release gates.
 7. Complete Android physical-device and signed private-release acceptance.
-8. Complete local vision model and screenshot workflow on a real configured local model.
-9. Complete the first-use artifact pipeline for each promised deliverable class, with independent artifact verification.
-10. Implement and accept the Daedala worker adapter before advertising 3D capability.
-11. Complete video/audio pipelines before advertising those as finished deliverable classes.
-12. Complete training compiler/exercise evidence if the learning track remains in the product scope.
-13. Complete independent security review, backup/restore, operator docs, and release-readiness evidence.
+8. Complete the first-use artifact pipeline for each promised deliverable class, with artifact bytes/digests, attested launch, independent primary-journey verification, and user validation where required.
+9. Implement and accept the Daedala worker adapter before advertising 3D capability.
+10. Complete video/audio pipelines before advertising those as finished deliverable classes.
+11. Complete training compiler/exercise evidence if the learning track remains in product scope.
+12. Complete independent security review and full authority-boundary verification.
 
 ## Work sequencing rule
 
