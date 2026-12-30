@@ -4,9 +4,9 @@ import { createPublicKey } from "node:crypto";
 import { open } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import {
-  createAxiomRuntimeKeyMaterial,
-  loadAxiomRuntimePrivateKey,
-} from "../src/axiom/runtime-key-store.ts";
+  createLocalWorkerKeyMaterial,
+  loadLocalWorkerPrivateKey,
+} from "../src/sandbox/local-worker-key-store.ts";
 import {
   axiomRuntimePublicKeyFingerprint,
   signAxiomRuntimePairingChallenge,
@@ -114,12 +114,12 @@ async function main() {
     if (parsed.values.size !== 1 || !parsed.values.has("--path")) {
       throw new Error("keygen requires exactly --path with an absolute file path.");
     }
-    const result = await createAxiomRuntimeKeyMaterial({ privateKeyPath: parsed.values.get("--path") });
+    const result = await createLocalWorkerKeyMaterial({ privateKeyPath: parsed.values.get("--path") });
     process.stdout.write(JSON.stringify({
       keyId: result.keyId,
       privateKeyPath: result.privateKeyPath,
       publicKeyPem: result.publicKeyPem,
-      fingerprintSha256: result.fingerprintSha256,
+      fingerprintSha256: axiomRuntimePublicKeyFingerprint(result.publicKeyPem),
     }, null, 2) + "\n");
     return;
   }
@@ -128,7 +128,7 @@ async function main() {
     if (parsed.values.size !== 2 || !parsed.values.has("--key") || !parsed.values.has("--challenge-file")) {
       throw new Error("sign-pairing requires exactly --key and --challenge-file.");
     }
-    const privateKey = await loadAxiomRuntimePrivateKey(parsed.values.get("--key"));
+    const privateKey = await loadLocalWorkerPrivateKey(parsed.values.get("--key"));
     const challenge = await readChallengeFile(parsed.values.get("--challenge-file"));
     const publicKeyPem = createPublicKey(privateKey)
       .export({ type: "spki", format: "pem" }).toString();
