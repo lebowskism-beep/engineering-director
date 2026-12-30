@@ -9,6 +9,9 @@ import {
 } from "../../../src/db/workspace-transaction.js";
 import type { DatabaseTransactionClient } from "../../../src/db/transaction.js";
 import { listProjectArtifacts } from "../../../src/db/project-artifacts.js";
+import { claimNovaChatAssignment, completeNovaChatAssignment } from "../../../src/db/nova-chat-assignments.js";
+import { appendChatMessage } from "../../../src/db/chat-conversations.js";
+import { NovaChatAssignmentSchema, validateNovaChatResult } from "../../../src/orchestration/nova-chat-contract.js";
 import { createDurableOrchestrationStore } from "../../../src/orchestration/durable-orchestration-store.js";
 import {
   readBoundedRequestText,
@@ -75,7 +78,7 @@ async function requireCapability(
   identity: McpIdentity,
   tenantId: string,
   workspaceId: string,
-  capability: "project.read" | "task.read" | "artifact.read",
+  capability: "project.read" | "task.read" | "artifact.read" | "nova.chat",
 ): Promise<void> {
   if (!identity.oauthClientId) throw new ExternalAgentGrantRequiredError();
   const granted = await hasActiveExternalAgentGrant(client, {
@@ -264,6 +267,88 @@ function createApprenticeMcpServer(identity: McpIdentity, scope: McpScope): McpS
             createdAt: artifact.createdAt,
           })),
         });
+      } catch (error) {
+        return toolFailure(error);
+      }
+    },
+  );
+
+
+  server.registerTool(
+    "claim_nova_chat_assignment",
+    {
+      description: "Claim one pending Nova chat assignment created by the authenticated user in this workspace. Requires the explicit nova.chat grant. Returns bounded project context, a one-time lease token, and expiry. No model is invoked and no paid inference is used.",
+      inputSchema: z.object({
+        assignmentId: z.string().uuid(),
+      }),
+    },
+    async ({ assignmentId }) => {
+      try {
+        const claimed = await withAuthenticatedWorkspaceTransaction(scope, async (client, access) => {
+          await requireCapability(client, identity, access.tenantId, scope.workspaceId, "nova.chat");
+          return claimNovaChatAssignment(client, {
+            tenantId: access.tenantId,
+            workspaceId: scope.workspaceId,
+            assignmentId,
+            oauthClientId: identity.oauthClientId!,
+          });
+        });
+        return toolSuccess(claimed);
+      } catch (error) {
+        return toolFailure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "submit_nova_chat_result",
+    {
+      description: "Submit the result for a claimed Nova chat assignment. Requires the same approved OAuth client, explicit nova.chat grant, and current one-time lease token. Validates assignment, turn, expiry, context references, response bounds, and free-only provider provenance, then appends the assistant response to the durable transcript atomically.",
+      inputSchema: z.object({
+        assignmentId: z.string().uuid(),
+        claimToken: z.string().min(32).max(128),
+        result: z.record(z.string(), z.unknown()),
+      }),
+    },
+    async ({ assignmentId, claimToken, result }) => {
+      try {
+        const completed = await withAuthenticatedWorkspaceTransaction(scope, async (client, access) => {
+          await requireCapability(client, identity, access.tenantId, scope.workspaceId, "nova.chat");
+          const completion = await completeNovaChatAssignment(client, {
+            tenantId: access.tenantId,
+            workspaceId: scope.workspaceId,
+            assignmentId,
+            oauthClientId: identity.oauthClientId!,
+            claimToken,
+            resultPayload: result,
+          });
+          const assignment = NovaChatAssignmentSchema.parse(completion.assignment.requestPayload);
+          const validated = validateNovaChatResult(assignment, result);
+          if (completion.created) {
+            await appendChatMessage(client, {
+              tenantId: access.tenantId,
+              workspaceId: scope.workspaceId,
+              conversationId: assignment.conversationId,
+              userSubject: scope.userSubject,
+              turnId: assignment.turnId,
+              role: "assistant",
+              content: validated.assistantMessage,
+              idempotencyKey: `nova:${assignment.assignmentId}`,
+              provenance: {
+                assignmentId: assignment.assignmentId,
+                provider: validated.provenance.provider,
+                model: validated.provenance.model,
+                transport: validated.provenance.transport,
+                billingPolicy: validated.provenance.billingPolicy,
+                executionClaim: validated.provenance.executionClaim,
+                completedAt: validated.completedAt,
+                contextReferencesUsed: validated.contextReferencesUsed,
+              },
+            });
+          }
+          return { assignment: completion.assignment, result: validated, created: completion.created };
+        });
+        return toolSuccess(completed);
       } catch (error) {
         return toolFailure(error);
       }
