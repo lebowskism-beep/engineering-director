@@ -10,7 +10,7 @@ describe("agent model catalog", () => {
     expect(getAgentModelDisclosure("openai/gpt-oss-120b")).toContain("Secondary fallback only");
     expect(FREE_AGENT_MODELS.every((model) => model.provider === "Groq" && model.billing === "free-api" && model.operatingMode === "bounded-sessions")).toBe(true);
     expect(FREE_AGENT_MODELS.every((model) => model.quota === GROQ_FREE_PLAN_QUOTA)).toBe(true);
-    expect(getAgentModelCapabilities("qwen/qwen3.8-27b")).toEqual({ contextWindowTokens: 131_072, maxOutputTokens: 16_384, reasoning: true, toolCalling: true, vision: true, maxImagesPerRequest: 3 });
+    expect(getAgentModelCapabilities("qwen/qwen3.8-27b")).toEqual({ contextWindowTokens: 131_072, maxOutputTokens: 16_384, reasoning: true, toolCalling: true, parallelToolCalling: true, vision: true, maxImagesPerRequest: 3, sourceUrl: "https://console.groq.com/docs/model/qwen/qwen3.8-27b", verifiedAt: "2026-12-30" });
     expect(getAgentModelCapabilities("openai/gpt-oss-120b")).toBeNull();
     expect(GROQ_FREE_PLAN_QUOTA).toEqual({ requestsPerMinute: 10, requestsPerDay: 100, tokensPerMinute: 8_000, tokensPerDay: 200_000 });
     expect(isFreeAgentModel("nvidia/nemotron-3.5-lightning:free")).toBe(false);
