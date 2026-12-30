@@ -473,6 +473,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
           {activeView === "home" ? (
             <div className="home-workspace">
               <svg className="home-hero-art" viewBox="0 0 1400 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="/axiom-visuals.svg#hero" /></svg>
+              <div className="hero-celestial-events" aria-hidden="true">
+                <span className="hero-meteor hero-meteor-idle" />
+                <span className="hero-meteor hero-meteor-shower meteor-one" />
+                <span className="hero-meteor hero-meteor-shower meteor-two" />
+                <span className="hero-meteor hero-meteor-shower meteor-three" />
+                <span className="hero-meteor hero-meteor-shower meteor-four" />
+                <span className="hero-meteor hero-meteor-shower meteor-five" />
+                <span className="hero-meteor hero-meteor-shower meteor-six" />
+                <span className="hero-meteor hero-meteor-shower meteor-seven" />
+              </div>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
               {workspaceId ? (
                 <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
