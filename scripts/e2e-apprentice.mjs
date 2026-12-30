@@ -421,10 +421,10 @@ try {
     await browserPanel.getByText("Gems & Minerals", { exact: true }).waitFor();
     await browserPanel.getByRole("button", { name: "Browse this collection" }).click();
     await museum.getByText(/Gems & Minerals collection area selected/).waitFor();
-    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
     await museum.getByRole("region", { name: "Browse the museum" }).getByRole("button", { name: /Aerobatics & Precision Flight/ }).click();
     await museum.getByText(/Route identified .* Aviation & Space wing arrival/).waitFor();
-    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
     await museum.getByRole("button", { name: "Close museum browser" }).click();
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
