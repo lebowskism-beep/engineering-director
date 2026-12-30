@@ -285,6 +285,7 @@ try {
     const composition = await desktop.evaluate(() => {
       const heading = document.querySelector(".home-heading");
       const hero = document.querySelector(".home-hero-art");
+      const celestial = document.querySelector(".hero-celestial-events");
       const chat = document.querySelector(".chat-panel");
       const brand = document.querySelector(".sidebar-brand");
       const headingRect = heading?.getBoundingClientRect();
@@ -293,6 +294,8 @@ try {
         headingCentered: getComputedStyle(heading).textAlign === "center",
         heroVisible: hero instanceof SVGElement && hero.getBoundingClientRect().width > 0,
         heroHasReference: hero?.querySelector("use")?.getAttribute("href") === "/axiom-visuals.svg#hero",
+        meteorLayerVisible: celestial instanceof HTMLElement && celestial.querySelectorAll(".hero-meteor").length === 8,
+        idleMeteorAnimation: getComputedStyle(celestial.querySelector(".hero-meteor-idle")).animationName,
         chatCentered: !!headingRect && !!chatRect && Math.abs((headingRect.left + headingRect.right) / 2 - (chatRect.left + chatRect.right) / 2) < 2,
         brandLabel: brand?.textContent?.trim(),
       };
@@ -300,8 +303,25 @@ try {
     assert.equal(composition.headingCentered, true);
     assert.equal(composition.heroVisible, true);
     assert.equal(composition.heroHasReference, true);
+    assert.equal(composition.meteorLayerVisible, true);
+    assert.equal(composition.idleMeteorAnimation, "axiom-idle-shooting-star");
     assert.equal(composition.chatCentered, true);
     assert.equal(composition.brandLabel, "Axiom");
+    await check("meteor shower activates during agent work and respects reduced motion", async () => {
+      const chat = desktop.locator(".chat-panel");
+      await chat.evaluate(element => element.classList.add("agent-working"));
+      const active = await desktop.locator(".hero-meteor-shower").first().evaluate(element => ({
+        display: getComputedStyle(element).display,
+        animation: getComputedStyle(element).animationName,
+      }));
+      assert.equal(active.display, "block");
+      assert.equal(active.animation, "axiom-meteor-flight");
+      await desktop.emulateMedia({ reducedMotion: "reduce" });
+      const reduced = await desktop.locator(".hero-meteor-shower").first().evaluate(element => getComputedStyle(element).display);
+      assert.equal(reduced, "none");
+      await desktop.emulateMedia({ reducedMotion: "no-preference" });
+      await chat.evaluate(element => element.classList.remove("agent-working"));
+    });
   });
 
   await check("desktop product identity and navigation", async () => {
