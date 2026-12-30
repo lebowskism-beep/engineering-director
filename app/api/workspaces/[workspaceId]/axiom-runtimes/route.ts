@@ -222,8 +222,9 @@ export async function POST(
             row.tenantId !== access.tenantId || row.workspaceId !== access.workspaceId ||
             typeof row.approvedBySubject !== "string" ||
             row.keyId !== input.keyId ||
-            typeof row.publicKeyPem !== "string" ||
-            typeof row.fingerprintSha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.fingerprintSha256) ||
+            typeof row.publicKeyPem !== "string" || row.publicKeyPem !== canonicalPublicKey ||
+            typeof row.fingerprintSha256 !== "string" || row.fingerprintSha256 !== fingerprintSha256 ||
+            !/^[0-9a-f]{64}$/.test(row.fingerprintSha256) ||
             !(row.challengeBytes instanceof Uint8Array) ||
             typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
             typeof row.runtimeStatus !== "string" || !["pending", "active", "paused", "revoked"].includes(row.runtimeStatus) ||
