@@ -52,6 +52,7 @@ DECLARE
   rejected boolean := false;
 BEGIN
   payload_value := jsonb_build_object(
+    'grantId', grant_id::text,
     'protocolVersion', 1,
     'messageType', 'self_assessment_request',
     'correlationId', correlation_id::text,
@@ -69,7 +70,7 @@ BEGIN
     runtime_id, 'test-key', request_id,
     'AAAAAAAAAAAAAAAAAAAAAA', repeat('b', 64), grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('c', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
   );
 
   IF first_message IS NULL OR NOT created_value OR replayed_value THEN
@@ -82,7 +83,7 @@ BEGIN
     runtime_id, 'test-key', request_id,
     'AAAAAAAAAAAAAAAAAAAAAA', repeat('b', 64), grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('c', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
   );
 
   IF second_message <> first_message OR created_value OR NOT replayed_value THEN
@@ -96,7 +97,7 @@ BEGIN
     '99000000-0000-4000-8000-000000000042',
     'BBBBBBBBBBBBBBBBBBBBBB', repeat('d', 64), grant_id,
     correlation_id, idempotency_key,
-    convert_to(payload_text, 'UTF8'), payload_value, repeat('c', 64)
+    convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
   );
 
   IF second_message <> first_message OR created_value OR NOT replayed_value THEN
@@ -109,7 +110,7 @@ BEGIN
       '99000000-0000-4000-8000-000000000043',
       'CCCCCCCCCCCCCCCCCCCCCC', repeat('e', 64), grant_id,
       correlation_id, idempotency_key,
-      convert_to(payload_text || ' ', 'UTF8'), payload_value, repeat('c', 64)
+      convert_to(payload_text || ' ', 'UTF8'), payload_value, repeat('e', 64)
     );
   EXCEPTION WHEN OTHERS THEN
     rejected := true;
