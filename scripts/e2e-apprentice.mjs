@@ -135,6 +135,25 @@ async function installAuthAndAppMocks(page, signedIn) {
   const localWorkers = [{ workerId: "55000000-0000-4000-8000-000000000006", label: "WSL2 test worker", keyId: "e2e-key-01", publicKeyFingerprint: "0123456789abcdef".repeat(4), capabilities: ["node_builtin_tests"], status: "active", pairedAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null }];
   await page.route("**/api/workspaces**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/workers/pairing-challenges") && route.request().method() === "POST") {
+      const request = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ challenge: {
+        challengeId: "55000000-0000-4000-8000-000000000007",
+        tenantId: "tenant-e2e",
+        workspaceId: "workspace-e2e",
+        actorSubject: "e2e-owner",
+        keyId: "e2e-paired-key",
+        challenge: "A".repeat(43),
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      } }) });
+      return;
+    }
+    if (pathname.includes("/workers/pairing-challenges/") && route.request().method() === "POST") {
+      const worker = { workerId: "55000000-0000-4000-8000-000000000008", label: "New WSL2 machine", keyId: "e2e-paired-key", publicKeyFingerprint: "fedcba9876543210".repeat(4), capabilities: ["node_builtin_tests"], status: "active", pairedAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null };
+      localWorkers.push(worker);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ worker }) });
+      return;
+    }
     if (pathname.endsWith("/workers") && route.request().method() === "GET") {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ workers: localWorkers }) });
       return;
@@ -283,6 +302,22 @@ try {
   await desktop.locator(".settings-advanced > details > summary").click();
   await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
   await desktop.locator(".local-worker-manager").waitFor({ state: "visible" });
+
+  await check("proof-of-possession local worker pairing wizard", async () => {
+    const panel = desktop.locator(".local-worker-manager");
+    await panel.getByText("Pair a machine you control").click();
+    const form = panel.locator(".local-worker-pairing-form");
+    await form.getByLabel("Machine label").fill("New WSL2 machine");
+    await form.getByLabel("Ed25519 public key").fill("-----BEGIN PUBLIC KEY-----\\nE2E-PUBLIC-KEY\\n-----END PUBLIC KEY-----");
+    await form.getByRole("button", { name: "Create pairing challenge" }).click();
+    const challenge = panel.getByLabel("Pairing challenge JSON");
+    await challenge.waitFor();
+    assert.match(await challenge.inputValue(), /55000000-0000-4000-8000-000000000007/);
+    await panel.getByLabel("Signature from the local operator command").fill("A".repeat(86));
+    await panel.getByRole("button", { name: "Complete pairing" }).click();
+    await panel.getByRole("status").filter({ hasText: "Worker paired" }).waitFor();
+    await panel.getByText("New WSL2 machine").waitFor();
+  });
 
   await check("local worker status controls and permanent revocation", async () => {
     const panel = desktop.locator(".local-worker-manager");
