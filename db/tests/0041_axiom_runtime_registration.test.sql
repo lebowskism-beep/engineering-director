@@ -109,6 +109,8 @@ BEGIN
      OR result_row.challenge_bytes <> decode(repeat('12', 32), 'hex')
      OR result_row.expires_at <= clock_timestamp()
      OR result_row.expires_at > clock_timestamp() + interval '5 minutes'
+     OR result_row.runtime_status <> 'pending'
+     OR result_row.challenge_status <> 'pending'
      OR result_row.replayed THEN
     RAISE EXCEPTION 'Axiom runtime registration did not return its exact operator-bound challenge';
   END IF;
@@ -158,6 +160,8 @@ BEGIN
      OR (SELECT runtime_id FROM registration_replay) <> (SELECT runtime_id FROM registration_result)
      OR (SELECT challenge_id FROM registration_replay) <> (SELECT challenge_id FROM registration_result)
      OR (SELECT challenge_bytes FROM registration_replay) <> (SELECT challenge_bytes FROM registration_result)
+     OR (SELECT runtime_status FROM registration_replay) <> 'pending'
+     OR (SELECT challenge_status FROM registration_replay) <> 'pending'
      OR NOT (SELECT replayed FROM registration_replay)
      OR (SELECT count(*) FROM axiom_private.operator_audit_events) <> 2 THEN
     RAISE EXCEPTION 'Axiom registration replay created duplicate runtime/challenge/audit effects';
