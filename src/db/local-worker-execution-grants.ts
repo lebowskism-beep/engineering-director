@@ -109,6 +109,20 @@ export async function grantLocalWorkerTaskExecution(
     throw new Error("The task is unavailable for explicit local execution approval.");
   }
 
+  const activeJob = await client.query(
+    `SELECT id
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND task_id = $3::uuid
+       AND status IN ('queued', 'leased')
+     LIMIT 1`,
+    [input.tenantId, input.workspaceId, input.taskId],
+  );
+  if (activeJob.rowCount > 0) {
+    throw new Error("The orchestration task already has an active local worker job.");
+  }
+
   const snapshotResult = await client.query(
     `SELECT snapshot.id::text AS "snapshotId", snapshot.status,
             snapshot.workspace_revision::text AS "workspaceRevision",
