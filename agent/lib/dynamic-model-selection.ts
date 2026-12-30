@@ -18,16 +18,15 @@ interface AgentModelSelectionContext {
 
 export function inferAgentTaskTier(input: unknown): AgentTaskTier {
   const text = (typeof input === "string" ? input : JSON.stringify(input ?? "")).slice(0, 32_000);
-  // High-consequence reasoning wins over implementation verbs in mixed requests.
-  if (/\b(architect(?:ure)?|design|security|threat model|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning|strategy|prove|formal|mathematical|investigate|diagnos|multi.?step|comprehensive plan|review critically)\b/i.test(text)) {
+  const taskType = classifyTaskStep(text, "tier-classifier-checkpoint").taskType;
+  // Research, planning, evaluation and debugging benefit from deliberate reasoning.
+  if (["plan-architect", "research", "analysis", "planning", "debug", "review-adversarial"].includes(taskType) ||
+      /\b(security|threat model|prove|formal|mathematical|complex reasoning|multi.?step)\b/i.test(text)) {
     return "reasoning";
   }
-  if (/\b(implement|build|write code|create (?:an? )?(?:app|application|website|game|feature|service)|add feature|fix bug|refactor|test suite|patch|migrate)\b/i.test(text)) {
-    return "workhorse";
-  }
-  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect|translate|rewrite|define|quick question|what is|who is|when is|list briefly)\b/i.test(text)) {
-    return "small";
-  }
+  if (["implement", "test-write"].includes(taskType)) return "workhorse";
+  if (["summarize-compact", "classify-route"].includes(taskType)) return "small";
+  // Conversation, creative work and learning use the compact tier unless complexity above overrides.
   return "compact";
 }
 
