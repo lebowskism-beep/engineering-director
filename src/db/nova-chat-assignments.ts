@@ -94,7 +94,9 @@ export async function createNovaChatAssignment(
   if (typeof input.requestPayload !== "object" || input.requestPayload === null || Array.isArray(input.requestPayload)) {
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
-  const assignmentContract = NovaChatAssignmentSchema.parse(input.requestPayload);
+  const parsedAssignment = NovaChatAssignmentSchema.safeParse(input.requestPayload);
+  if (!parsedAssignment.success) throw new NovaChatAssignmentStoreError("invalid_input");
+  const assignmentContract = parsedAssignment.data;
   if (assignmentContract.tenantId !== input.tenantId || assignmentContract.workspaceId !== input.workspaceId ||
       assignmentContract.conversationId !== input.conversationId || assignmentContract.turnId !== input.turnId ||
       assignmentContract.idempotencyKey !== input.idempotencyKey || assignmentContract.laneId !== "nova-chat" ||
@@ -253,7 +255,9 @@ export async function completeNovaChatAssignment(
   if (row.status !== "claimed" || row.claimTokenSha256 !== claimHash) {
     throw new NovaChatAssignmentStoreError("lease_lost");
   }
-  const assignmentContract = NovaChatAssignmentSchema.parse(row.requestPayload);
+  const parsedAssignment = NovaChatAssignmentSchema.safeParse(row.requestPayload);
+  if (!parsedAssignment.success) throw new NovaChatAssignmentStoreError("invalid_input");
+  const assignmentContract = parsedAssignment.data;
   const validatedResult = validateNovaChatResult(assignmentContract, input.resultPayload);
   const validatedPayload = digest(validatedResult);
   const updated = await client.query(
