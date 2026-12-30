@@ -91,8 +91,37 @@ function validateKeyId(value: string): void {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error("Axiom key ID is invalid.");
 }
 
+async function readBoundedResponse(response: Response): Promise<Uint8Array> {
+  const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") throw new Error("Axiom API returned an unexpected content type.");
+  if (!response.body) throw new Error("Axiom API returned an empty response stream.");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > RESPONSE_LIMIT_BYTES) {
+        await reader.cancel();
+        throw new Error("Axiom API response exceeds the supported size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 function parseResponseBytes(bytes: Uint8Array): unknown {
-  if (bytes.byteLength > RESPONSE_LIMIT_BYTES) throw new Error("Axiom API response exceeds the supported size.");
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -245,7 +274,7 @@ export class AxiomRuntimeClient {
       body: Buffer.from(body),
       signal: AbortSignal.timeout(15_000),
     });
-    const responseBytes = new Uint8Array(await response.arrayBuffer());
+    const responseBytes = await readBoundedResponse(response);
     const value = parseResponseBytes(responseBytes);
     if (!response.ok) {
       const message = record(value);
