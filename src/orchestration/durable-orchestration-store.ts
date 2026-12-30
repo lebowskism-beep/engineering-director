@@ -260,7 +260,7 @@ function mapTask(row: TaskRow): OrchestrationTask {
     retryable: row.retryable,
     idempotencyKey: row.idempotencyKey,
     modelPolicy: row.modelPolicy,
-    executionTarget: row.executionTarget,
+    executionTarget: row.executionTarget ?? "provider",
     ...(row.assignedProvider && row.assignedModel
       ? { assignedModel: { provider: row.assignedProvider, model: row.assignedModel } }
       : {}),
