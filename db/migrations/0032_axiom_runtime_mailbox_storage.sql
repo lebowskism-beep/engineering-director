@@ -19,6 +19,10 @@ BEGIN
 END;
 $role_create$;
 
+-- Establish the intended LOGIN -> runtime edge while the creator still has
+-- the temporary ADMIN OPTION supplied during role provisioning.
+GRANT ed_axiom_runtime TO ed_axiom_login;
+
 -- Remove temporary creator memberships regardless of the role that granted them.
 -- CREATEROLE can receive ADMIN OPTION edges whose recorded grantor is the
 -- cluster administrator, so a default REVOKE by CURRENT_USER is insufficient.
@@ -101,7 +105,6 @@ BEGIN
 END;
 $role_preconditions$;
 
-GRANT ed_axiom_runtime TO ed_axiom_login;
 GRANT ed_axiom_mailbox_owner TO CURRENT_USER;
 
 CREATE SCHEMA axiom_private AUTHORIZATION ed_axiom_mailbox_owner;
