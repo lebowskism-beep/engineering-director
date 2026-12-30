@@ -406,3 +406,24 @@ An exhibit is not accepted until reviewers can verify:
 - Keyboard, touch, screen-reader-relevant labels, contrast, text scaling, captions/transcripts where applicable, and reduced-motion behavior are tested.
 - The visitor can reset and reproduce the experiment, and its data/provenance are retained correctly.
 - The Museum's educational UI remains isolated from the regular Holodeck Simulator.
+
+## 16. Real-world appearance and photogrammetry-first asset policy
+
+The visual standard across the Museum is **real, or convincingly realistic**. The default presentation must not look like a toy, low-detail game prototype, cartoon, generic low-poly scene, or abstract placeholder. Stylization is permitted only as an explicitly selected teaching mode when it improves comprehension, and it must never be confused with the real specimen, historical record, or scientific result.
+
+- Prefer genuine, rights-cleared photogrammetry, structured-light scans, LiDAR, CT/MRI-derived geometry where appropriate and authorized, museum specimen scans, and authoritative geospatial/terrain datasets when they are fit for the intended purpose.
+- Photogrammetry is an encouraged first-class acquisition method for specimens, fossils, rocks, artifacts, buildings, landscapes, machinery, and environmental settings. Preserve source imagery/scan provenance, capture conditions, scale calibration, coordinate reference, processing history, mesh quality, texture resolution, and known reconstruction gaps.
+- Use photogrammetry only where source rights, consent, privacy, cultural heritage restrictions, and safety permit. Do not expose protected collection locations or sensitive archaeological/fossil coordinates.
+- When scans are unavailable or incomplete, use physically based procedural modeling, CAD/BIM, anatomically or scientifically constrained reconstruction, and high-quality artist-authored assets. Match real dimensions, topology, materials, surface response, wear, and environmental context as supported by evidence.
+- Clearly distinguish scanned/measured geometry, CAD/engineering geometry, scientifically reconstructed geometry, procedural synthesis, and artistic interpretation in provenance metadata. A realistic-looking asset is not automatically an accurate specimen or engineering model.
+- Maintain multiple representations where necessary: high-detail render mesh, optimized LODs, collision mesh, watertight/manifold engineering geometry where required, and solver-specific representations. Never silently substitute a decimated render mesh for measurement-grade geometry.
+- Use physically based materials and calibrated scale/lighting where possible. Skin, feathers, fur, scales, stone, minerals, metal, glass, water, vegetation, soil, ice, clouds, and atmospheric effects must respond believably to light and viewing conditions.
+- Preserve photographic texture detail without baking incorrect lighting or shadows into materials. Avoid obvious tiling, stretching, seams, floating geometry, clipping, texture blur, z-fighting, and implausible material response.
+- Optimize with streaming, level of detail, texture residency, instancing, and background processing while retaining close-up quality. The first-run experience must not require an unbounded download or paid cloud rendering.
+- Historical reconstructions must communicate what is directly evidenced and what is inferred. For extinct animals, ancient environments, historical apparatus, and incomplete specimens, show uncertainty and competing reconstructions where relevant rather than presenting one speculative reconstruction as settled fact.
+
+### 16.1 Visual acceptance
+
+Every featured exhibit must pass documented visual review at close-up, interaction distance, and gallery-wide scale. Review includes geometry, scale, texture fidelity, materials, lighting, shadows, reflections, transparency, animation, motion, accessibility, and performance on the declared target hardware. Compare against licensed reference photographs, scans, drawings, measured dimensions, or authoritative imagery. Record the reference and the reviewer.
+
+A placeholder, primitive proxy, untextured gray model, or obviously synthetic low-detail asset may be used during development only. It cannot pass exhibit acceptance or be presented as finished content. Where realism is impossible because evidence is incomplete, communicate the uncertainty clearly and use the best-supported representation available.
