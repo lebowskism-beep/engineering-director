@@ -41,6 +41,7 @@ export async function GET(
                   fingerprint_sha256 AS "fingerprintSha256",
                   status,
                   created_at::text AS "createdAt",
+                  retired_at::text AS "retiredAt",
                   revoked_at::text AS "revokedAt"
            FROM axiom_private.operator_list_runtime_keys($1::uuid, $2::uuid, $3::uuid)`,
           [access.tenantId, access.workspaceId, runtimeId],
@@ -53,7 +54,8 @@ export async function GET(
           if (typeof row.keyId !== "string" || typeof row.fingerprintSha256 !== "string" ||
               !/^[0-9a-f]{64}$/.test(row.fingerprintSha256) ||
               typeof row.status !== "string" || !["pending", "active", "retired", "revoked"].includes(row.status) ||
-              typeof row.createdAt !== "string") {
+              typeof row.createdAt !== "string" ||
+              (row.retiredAt !== null && row.retiredAt !== undefined && typeof row.retiredAt !== "string")) {
             throw new Error("Axiom key status returned an invalid row.");
           }
           return {
@@ -61,6 +63,7 @@ export async function GET(
             fingerprintSha256: row.fingerprintSha256,
             status: row.status,
             createdAt: row.createdAt,
+            retiredAt: row.retiredAt,
             revokedAt: row.revokedAt,
           };
         });
