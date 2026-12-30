@@ -125,7 +125,7 @@ export async function POST(request: Request): Promise<Response> {
           if (typeof run.id !== "string" || typeof run.status !== "string") continue;
           const projectName = typeof run.projectName === "string" ? run.projectName.slice(0, 160) : "Project";
           const objective = typeof run.objective === "string" ? run.objective.slice(0, 1_500) : "Objective not recorded.";
-          const summary = `Recent project: ${projectName}. Objective: ${objective}. Status: ${run.status}.`;
+          const summary = `Recent project: ${projectName}. Objective: ${objective} Status: ${run.status}.`;
           context.push({
             kind: "task-summary",
             referenceId: `project-run:${run.id}`,
