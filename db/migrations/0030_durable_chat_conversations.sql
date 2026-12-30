@@ -61,6 +61,10 @@ RESET ROLE;
 CREATE POLICY ed_runtime_chat_conversations_read ON app.chat_conversations
   FOR SELECT TO ed_runtime
   USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
+CREATE POLICY ed_runtime_chat_conversations_update ON app.chat_conversations
+  FOR UPDATE TO ed_runtime
+  USING (app_private.context_allows_workspace(tenant_id, workspace_id) AND status = 'active')
+  WITH CHECK (app_private.context_allows_workspace(tenant_id, workspace_id) AND status = 'active');
 CREATE POLICY ed_runtime_chat_conversations_insert ON app.chat_conversations
   FOR INSERT TO ed_runtime
   WITH CHECK (
@@ -85,6 +89,7 @@ CREATE POLICY ed_runtime_chat_messages_insert ON app.chat_messages
 
 REVOKE ALL ON app.chat_conversations, app.chat_messages FROM PUBLIC, ed_runtime;
 GRANT SELECT, INSERT ON app.chat_conversations TO ed_runtime;
+GRANT UPDATE (next_sequence, updated_at) ON app.chat_conversations TO ed_runtime;
 GRANT SELECT, INSERT ON app.chat_messages TO ed_runtime;
 
 SET ROLE ed_table_owner;
