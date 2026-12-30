@@ -696,7 +696,7 @@ describe("local worker job enqueue", () => {
 
   it("returns an existing task/snapshot job without consuming the grant again", async () => {
     const existingJobId = "66000000-0000-4000-8000-000000000006";
-    const { client, query } = clientWith(enqueueResponses([{ jobId: existingJobId, status: "leased", grantId: executionGrantId }]));
+    const { client, query } = clientWith(enqueueResponses([{ jobId: existingJobId, status: "leased", grantId: executionGrantId, snapshotId, capability: "node_builtin_tests" }]));
     await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
       kind: "existing",
       jobId: existingJobId,
