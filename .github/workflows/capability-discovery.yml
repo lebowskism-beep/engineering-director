@@ -1,0 +1,37 @@
+name: Axiom Capability Discovery
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: axiom-capability-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    name: Discover AI ecosystem releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run discovery contract tests
+        run: node --test scripts/capability-discovery.test.mjs
+      - name: Collect release metadata
+        run: node scripts/capability-discovery.mjs artifacts/capability-discovery.json
+      - name: Publish discovery report
+        uses: actions/upload-artifact@v4
+        with:
+          name: axiom-capability-discovery-${{ github.run_id }}
+          path: artifacts/capability-discovery.json
+          if-no-files-found: error
+          retention-days: 30

@@ -442,6 +442,16 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
           </button>
+          <button type="button" onClick={() => { setActiveView("home"); window.requestAnimationFrame(() => window.dispatchEvent(new Event("apprentice:open-history"))); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z" /><path d="M8 9h8M8 12h5" /></svg> Chats
+          </button>
+          <button type="button" onClick={() => { setActiveView("settings"); window.requestAnimationFrame(() => document.getElementById("settings-projects")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3Z" /><path d="M3 6V4h7l2 2" /></svg> Projects
+          </button>
+          <button type="button" onClick={() => { setActiveView("settings"); window.requestAnimationFrame(() => document.getElementById("settings-tools")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg> Tools
+          </button>
+          <a href="/museum" aria-label="Open Axiom Universal Museum"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 14.5 9.5 22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z" /></svg> Museum</a>
           <button className={activeView === "settings" ? "active" : ""} type="button" onClick={() => setActiveView("settings")} aria-current={activeView === "settings" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" /></svg> Settings
           </button>
@@ -464,18 +474,15 @@ function WorkspaceDashboard({ email }: { email: string }) {
           {activeView === "home" ? (
             <div className="home-workspace">
               <svg className="home-hero-art" viewBox="0 0 1400 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="/axiom-visuals.svg#hero" /></svg>
-              <div className="home-heading">
-                <p className="eyebrow">YOUR SPACE TO THINK, CREATE & BUILD</p>
-                <h1>What would you like to work on?</h1>
-                <p className="muted">Bring an idea, a question, or a project. Axiom helps you take it from first thought to finished work.</p>
-                {workspaceId && workspaces.length > 1 && (
-                  <label className="home-project-select">Working in
-                    <select aria-label="Active project" value={workspaceId} onChange={(event) => selectWorkspace(event.target.value)}>
-                      {workspaces.map((item) => <option key={item.workspaceId} value={item.workspaceId}>{item.repositoryUrl.replace("https://github.com/", "")}</option>)}
-                    </select>
-                  </label>
-                )}
-                {workspaceId && workspaces.length === 1 && <p className="home-project-context">Working in <strong>{workspaces[0]?.repositoryUrl.replace("https://github.com/", "")}</strong></p>}
+              <div className="hero-celestial-events" aria-hidden="true">
+                <span className="hero-meteor hero-meteor-idle" />
+                <span className="hero-meteor hero-meteor-shower meteor-one" />
+                <span className="hero-meteor hero-meteor-shower meteor-two" />
+                <span className="hero-meteor hero-meteor-shower meteor-three" />
+                <span className="hero-meteor hero-meteor-shower meteor-four" />
+                <span className="hero-meteor hero-meteor-shower meteor-five" />
+                <span className="hero-meteor hero-meteor-shower meteor-six" />
+                <span className="hero-meteor hero-meteor-shower meteor-seven" />
               </div>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
               {workspaceId ? (
@@ -498,20 +505,27 @@ function WorkspaceDashboard({ email }: { email: string }) {
           ) : (
             <div className="settings-content">
               <div className="settings-heading">
-                <div><p className="eyebrow">PREFERENCES & WORKSPACES</p><h1>Settings</h1><p className="muted">Manage your projects, model preference, organization, and connected tools.</p></div>
+                <div><p className="eyebrow">YOUR AXIOM WORKSPACE</p><h1>Settings</h1><p className="muted">Everything is here when you need it. Start with the basics, explore advanced controls anytime.</p></div>
               </div>
+              <nav className="settings-tabs" aria-label="Settings sections">
+                <a href="#settings-model">Basics</a>
+                <a href="#settings-projects">Projects</a>
+                {workspaceId && <a href="#settings-tools">Tools & activity</a>}
+              </nav>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
-              <section className="settings-section">
-                <div className="settings-section-heading"><div><h2>AI model</h2><p className="muted">Choose your preferred free model. Axiom will not fall back to paid inference.</p></div></div>
-                <label className="settings-model-select">Preferred model
-                  <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
-                    <option value="">Automatic / not selected</option>
-                    {FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-                  </select>
-                  <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
-                </label>
+              <section className="settings-section" id="settings-model">
+                <details className="settings-model-details">
+                  <summary><span><strong>Model preferences</strong><small>Optional. Axiom automatically chooses an eligible free model by default.</small></span><span className="settings-advanced-toggle">Customize</span></summary>
+                  <label className="settings-model-select">Preferred model
+                    <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+                      <option value="">Automatic / not selected</option>
+                      {FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                    </select>
+                    <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
+                  </label>
+                </details>
               </section>
-              <section className="settings-section">
+              <section className="settings-section" id="settings-projects">
                 <div className="settings-section-heading">
                   <div><h2>Projects</h2><p className="muted">Connect repositories and choose which project opens in your workspace.</p></div>
                   <button className="primary-button compact" type="button" onClick={() => setShowCreator((value) => !value)}>Add project</button>
@@ -539,15 +553,25 @@ function WorkspaceDashboard({ email }: { email: string }) {
                 {showOrganizationCreator && <OrganizationCreator onCreated={(nextTenants, createdTenantId) => { setTenants(nextTenants); setTenantId(createdTenantId); setWorkspaceId(""); setWorkspaces([]); setShowOrganizationCreator(false); setShowCreator(false); }} onCancel={() => setShowOrganizationCreator(false)} />}
               </section>
               {workspaceId && (
-                <section className="settings-section">
-                  <div className="settings-section-heading"><div><h2>Connected tools & activity</h2><p className="muted">Manage external agent access and inspect project execution.</p></div></div>
-                  {(() => {
-                    const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
-                    return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
-                      ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
-                      : null;
-                  })()}
-                  <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
+                <section className="settings-section settings-advanced" id="settings-tools">
+                  <details>
+                    <summary className="settings-advanced-summary">
+                      <span><strong>Advanced tools & activity</strong><small>Connected agents, permissions, execution history, and project operations.</small></span>
+                      <span className="settings-advanced-toggle">Show details</span>
+                    </summary>
+                    <div className="settings-advanced-content">
+                      {(() => {
+                        const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
+                        return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
+                          ? <>
+                            <LocalWorkerManager tenantId={tenantId} workspaceId={workspaceId} />
+                            <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                          </>
+                          : null;
+                      })()}
+                      <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
+                    </div>
+                  </details>
                 </section>
               )}
             </div>
@@ -558,6 +582,200 @@ function WorkspaceDashboard({ email }: { email: string }) {
   );
 }
 
+
+
+type LocalWorkerView = {
+  workerId: string;
+  label: string;
+  keyId: string;
+  publicKeyFingerprint: string;
+  capabilities: string[];
+  status: "active" | "paused" | "revoked";
+  pairedAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+};
+
+function LocalWorkerManager({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [workers, setWorkers] = useState<LocalWorkerView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [pairLabel, setPairLabel] = useState("");
+  const [publicKeyPem, setPublicKeyPem] = useState("");
+  const [pairingChallenge, setPairingChallenge] = useState<{
+    challengeId: string; tenantId: string; workspaceId: string; actorSubject: string;
+    keyId: string; challenge: string; expiresAt: number;
+  } | null>(null);
+  const [pairingSignature, setPairingSignature] = useState("");
+  const [pairingPending, setPairingPending] = useState(false);
+  const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/workers`;
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ workers?: LocalWorkerView[] }>(endpoint, {}, tenantId);
+      if (!Array.isArray(result.workers)) throw new Error("The local-worker response was invalid.");
+      setWorkers(result.workers);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Paired workers could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [endpoint, tenantId]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function createPairingChallenge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPairingPending(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest<{ challenge?: NonNullable<typeof pairingChallenge> }>(`${endpoint}/pairing-challenges`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label: pairLabel.trim(), publicKeyPem: publicKeyPem.trim() }),
+      }, tenantId);
+      if (!result.challenge || result.challenge.workspaceId !== workspaceId || !Number.isSafeInteger(result.challenge.expiresAt)) {
+        throw new Error("The pairing challenge response was invalid.");
+      }
+      setPairingChallenge(result.challenge);
+      setPairingSignature("");
+      setMessage("Challenge created. Sign it locally with the private key, then submit the signature below.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The pairing challenge could not be created.");
+    } finally {
+      setPairingPending(false);
+    }
+  }
+
+  async function completePairing() {
+    if (!pairingChallenge || !/^[A-Za-z0-9_-]{86}$/.test(pairingSignature.trim())) {
+      setError("Enter the 86-character Ed25519 pairing signature.");
+      return;
+    }
+    if (pairingChallenge.expiresAt <= Date.now()) {
+      setError("This pairing challenge has expired. Create a new one.");
+      setPairingChallenge(null);
+      return;
+    }
+    setPairingPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ worker: LocalWorkerView }>(`${endpoint}/pairing-challenges/${encodeURIComponent(pairingChallenge.challengeId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ signature: pairingSignature.trim() }),
+      }, tenantId);
+      setPairingChallenge(null);
+      setPairingSignature("");
+      setPairLabel("");
+      setPublicKeyPem("");
+      setMessage("Worker paired. It has only the node_builtin_tests capability and is not started automatically.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The worker could not be paired.");
+    } finally {
+      setPairingPending(false);
+    }
+  }
+
+  async function updateWorker(worker: LocalWorkerView, action: "pause" | "resume" | "revoke") {
+    if (action === "revoke" && !window.confirm(`Permanently revoke worker “${worker.label}”? This cannot be undone.`)) return;
+    setBusyId(worker.workerId);
+    setError("");
+    setMessage("");
+    try {
+      if (action === "revoke") {
+        await apiRequest(`${endpoint}/${encodeURIComponent(worker.workerId)}`, { method: "DELETE" }, tenantId);
+      } else {
+        await apiRequest(`${endpoint}/${encodeURIComponent(worker.workerId)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ status: action === "pause" ? "paused" : "active" }),
+        }, tenantId);
+      }
+      setMessage(action === "revoke" ? "Worker revoked. It can no longer authenticate." : action === "pause" ? "Worker paused. New jobs and lease renewals are blocked." : "Worker resumed.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The worker could not be updated.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="local-worker-manager" aria-labelledby="local-worker-manager-title">
+      <div className="section-title">
+        <div><p className="eyebrow">ZERO-COST LOCAL EXECUTION</p><h3 id="local-worker-manager-title">Paired local workers</h3></div>
+        <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
+      </div>
+      <p className="muted">Workers run on machines you control. Pairing uses a short-lived proof-of-possession challenge. Private keys stay on the operator machine; this browser receives only the public key and one-time signature.</p>
+      <details className="local-worker-pairing">
+        <summary>Pair a machine you control</summary>
+        <ol className="local-worker-pairing-steps">
+          <li>On the Linux/WSL2 machine, run <code>node scripts/local-worker-operator.mjs keygen --path /absolute/path/axiom-worker.key</code>.</li>
+          <li>Paste the generated <strong>publicKeyPem</strong> below. Never paste or upload the private key.</li>
+          <li>Save the challenge JSON, then run <code>node scripts/local-worker-operator.mjs sign-pairing --key /absolute/path/axiom-worker.key --challenge-file ./worker-pairing-challenge.json</code>.</li>
+          <li>Paste the returned signature to complete pairing. The worker is not started automatically.</li>
+        </ol>
+        <form className="local-worker-pairing-form" onSubmit={(event) => void createPairingChallenge(event)}>
+          <label>Machine label
+            <input value={pairLabel} onChange={(event) => setPairLabel(event.target.value)} required maxLength={80} autoComplete="off" placeholder="e.g. ROG G16 · WSL2" />
+          </label>
+          <label>Ed25519 public key
+            <textarea value={publicKeyPem} onChange={(event) => setPublicKeyPem(event.target.value)} required maxLength={512} rows={4} spellCheck={false} placeholder="-----BEGIN PUBLIC KEY-----" />
+          </label>
+          <button className="primary-button compact" type="submit" disabled={pairingPending || !pairLabel.trim() || !publicKeyPem.trim()}>
+            {pairingPending ? "Creating challenge…" : "Create pairing challenge"}
+          </button>
+        </form>
+        {pairingChallenge && (
+          <div className="local-worker-challenge">
+            <div><strong>One-time challenge</strong><small>Expires {new Date(pairingChallenge.expiresAt).toLocaleTimeString()}</small></div>
+            <textarea aria-label="Pairing challenge JSON" readOnly rows={7} value={JSON.stringify(pairingChallenge, null, 2)} onFocus={(event) => event.currentTarget.select()} />
+            <button className="quiet-button" type="button" onClick={() => void navigator.clipboard.writeText(JSON.stringify(pairingChallenge, null, 2)).then(() => setMessage("Challenge JSON copied."), () => setError("Clipboard access failed. Select and copy the challenge JSON manually."))}>Copy challenge JSON</button>
+            <label>Signature from the local operator command
+              <input value={pairingSignature} onChange={(event) => setPairingSignature(event.target.value)} maxLength={86} autoComplete="off" spellCheck={false} placeholder="86-character Ed25519 signature" />
+            </label>
+            <button className="primary-button compact" type="button" onClick={() => void completePairing()} disabled={pairingPending || pairingSignature.trim().length !== 86}>
+              {pairingPending ? "Verifying proof…" : "Complete pairing"}
+            </button>
+          </div>
+        )}
+      </details>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="form-success" role="status">{message}</p>}
+      <div className="local-worker-list" aria-live="polite">
+        {loading ? <p className="muted activity-empty">Loading paired workers…</p> : workers.length === 0 ? (
+          <p className="muted activity-empty">No local workers are paired to this workspace.</p>
+        ) : workers.map((worker) => (
+          <article className="local-worker-row" key={worker.workerId}>
+            <div className="local-worker-copy">
+              <strong>{worker.label}</strong>
+              <span className={`local-worker-status local-worker-status-${worker.status}`}>{worker.status}</span>
+              <small>Key fingerprint · SHA-256 · {worker.publicKeyFingerprint.match(/.{1,4}/g)?.join(":") ?? worker.publicKeyFingerprint}</small>
+              <small>Capabilities · {worker.capabilities.join(" · ") || "none"}</small>
+              <small>Paired {activityTime(worker.pairedAt)} · Last seen {worker.lastSeenAt ? activityTime(worker.lastSeenAt) : "Never"}</small>
+            </div>
+            {worker.status !== "revoked" && (
+              <div className="local-worker-actions">
+                <button className="quiet-button" type="button" disabled={busyId === worker.workerId} onClick={() => void updateWorker(worker, worker.status === "active" ? "pause" : "resume")}>
+                  {busyId === worker.workerId ? "Updating…" : worker.status === "active" ? "Pause" : "Resume"}
+                </button>
+                <button className="danger-button" type="button" disabled={busyId === worker.workerId} onClick={() => void updateWorker(worker, "revoke")}>Revoke</button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control" | "nova.chat";
 type ExternalAgentGrantView = {
@@ -1345,6 +1563,8 @@ function AgentConversation({
   const [visionPending, setVisionPending] = useState(false);
   const [durableConversationId, setDurableConversationId] = useState<string | null>(null);
   const [durableConversations, setDurableConversations] = useState<DurableChatConversation[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
   const [durableMessages, setDurableMessages] = useState<DurableChatMessage[]>([]);
   const [durableChatError, setDurableChatError] = useState("");
   const [novaPending, setNovaPending] = useState(false);
@@ -1740,7 +1960,8 @@ function AgentConversation({
       setScreenshots([]);
       setSendError("");
       setDurableChatError("");
-    } catch {
+    } catch (reason) {
+      console.error("Axiom could not start a new durable conversation.", reason);
       setSendError("A new conversation could not be started.");
     } finally {
       setFocusComposerAfterNewSession(true);
@@ -1768,20 +1989,59 @@ function AgentConversation({
 
   useEffect(() => {
     const handleNewSession = () => {
-      if (!busy) void startNewSession();
-      else setFocusComposerAfterNewSession(true);
+      // A new durable conversation is independent of the current Eve turn.
+      // newSession() detaches this UI from the prior server session; it must
+      // not be suppressed merely because the prior session is busy/resuming.
+      void startNewSession();
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
-    return () => window.removeEventListener("apprentice:new-session", handleNewSession);
+    const openHistory = () => {
+      setHistoryOpen(true);
+      window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chat-history-search")?.focus());
+    };
+    window.addEventListener("apprentice:open-history", openHistory);
+    return () => {
+      window.removeEventListener("apprentice:new-session", handleNewSession);
+      window.removeEventListener("apprentice:open-history", openHistory);
+    };
   }, [busy, startNewSession]);
 
   return (
     <section className={busy ? "chat-panel agent-working" : "chat-panel"} id="chat">
+      <div className="home-heading">
+        <p className="eyebrow">THINK BROADLY. BUILD ANYTHING.</p>
+        <h1>What would you like to work on?</h1>
+        <p className="muted">Think broadly. Build anything. Finish what matters.</p>
+      </div>
+      {historyOpen && (
+        <section className="chat-history-drawer" id="chat-history-drawer" aria-label="Your conversations">
+          <div className="chat-history-drawer-heading">
+            <div><p className="eyebrow">YOUR SPACE</p><h3>Recent chats</h3></div>
+            <button className="primary-button compact" type="button" disabled={busy || novaSending || novaCancelling} onClick={() => { setHistoryOpen(false); void startNewSession(); }}>+ New chat</button>
+          </div>
+          <label className="chat-history-search-label">
+            <span className="sr-only">Search conversations</span>
+            <input className="chat-history-search" type="search" placeholder="Search your chats…" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
+          </label>
+          <div className="chat-history-list" role="list">
+            {durableConversations.filter((item) => item.status === "active" && item.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).map((conversation) => (
+              <button className={conversation.id === durableConversationId ? "chat-history-item selected" : "chat-history-item"} type="button" role="listitem" data-conversation-id={conversation.id} key={conversation.id} disabled={novaSending || novaCancelling} onClick={() => { selectDurableConversation(conversation.id); setHistoryOpen(false); }}>
+                <span className="chat-history-item-icon" aria-hidden="true">✧</span>
+                <span className="chat-history-item-copy"><strong>{conversation.title || "New conversation"}</strong><small>{new Date(conversation.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small></span>
+                {conversation.id === durableConversationId && <span className="chat-history-current">Open</span>}
+              </button>
+            ))}
+            {durableConversations.filter((item) => item.status === "active" && item.title.toLowerCase().includes(historyQuery.trim().toLowerCase())).length === 0 && (
+              <p className="chat-history-empty">{historyQuery ? "No chats match that search." : "Your conversations will appear here."}</p>
+            )}
+          </div>
+        </section>
+      )}
       <div className="chat-heading">
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
-          <label className="chat-model-select"><span>Conversation history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
+          <button className="quiet-button chat-history-toggle" type="button" aria-expanded={historyOpen} aria-controls="chat-history-drawer" onClick={() => setHistoryOpen((value) => !value)}>Chats <span aria-hidden="true">{historyOpen ? "▴" : "▾"}</span></button>
           {activeModelId && <span className="status-pill">Using {activeModelLabel ?? activeModelId}</span>}
           {activeModelDisclosure && <span className="chat-model-description">{activeModelDisclosure}</span>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>

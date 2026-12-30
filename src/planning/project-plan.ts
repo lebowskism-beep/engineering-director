@@ -66,6 +66,28 @@ const DEFAULT_PHASES: ProjectPlanPhase[] = [
   },
 ];
 
+const GAME_DEVELOPMENT_PHASES: ProjectPlanPhase[] = [
+  { name: "1. Reconnaissance and brief", tasks: ["Record the core fantasy, genre, audience, target platforms, controls, accessibility needs, visual/audio direction, and measurable definition of done.", "Inspect the repository, engine, current build, assets, licenses, dependencies, and project state; separate facts from assumptions."], acceptanceCriteria: ["The game brief, target environment, scope, constraints, and acceptance criteria are recorded.", "Existing project state and recovery options are understood."] },
+  { name: "2. Technical and project audit", tasks: ["Audit engine/version, scenes, scripts, dependencies, build settings, input, rendering, save data, networking, and platform configuration.", "Record fragile systems, technical debt, performance risks, licensing concerns, known defects, and a reproducible baseline."], acceptanceCriteria: ["Architecture, risks, known-good baseline, and safe recovery path are documented.", "Baseline build and relevant tests have observed results."] },
+  { name: "3. Stabilize the foundation", tasks: ["Resolve project structure, configuration, dependency, architecture, and build-pipeline blockers.", "Define system interfaces and establish versioned checkpoints before material changes."], acceptanceCriteria: ["The project opens and builds reproducibly in the declared environment.", "Foundation tests pass and working systems are preserved."] },
+  { name: "4. Complete the core gameplay loop", tasks: ["Implement the minimum complete loop: input, player actions, game rules, feedback, win/lose/progression, restart, and required save/load.", "Greybox before expensive polish and keep the game playable at each milestone."], acceptanceCriteria: ["A player can launch, understand, play, complete or fail, and restart the core loop without developer intervention."] },
+  { name: "5. Gameplay feel and direction", tasks: ["Tune controls, responsiveness, camera, physics, animation timing, difficulty, pacing, readability, and accessibility.", "Run structured playtest scenarios and record observed friction and design decisions."], acceptanceCriteria: ["The core loop meets defined feel and usability criteria.", "Unresolved playtest issues have severity and disposition."] },
+  { name: "6. Visual and audio production", tasks: ["Produce the approved art direction, environments, characters/props, lighting, materials, VFX, animation, UI, sound, and music.", "Use Blender for 3D production and GIMP for raster/compositing/texture work; retain editable sources and validate assets in the target engine."], acceptanceCriteria: ["Representative gameplay scenes meet the approved visual/audio direction.", "Assets import and behave correctly in the target engine with provenance recorded."] },
+  { name: "7. Performance optimization", tasks: ["Profile CPU, GPU, memory, frame time, loading, draw calls, shader cost, asset size, and networking on target hardware.", "Optimize measured bottlenecks and test supported lower-end configurations where applicable."], acceptanceCriteria: ["Explicit target performance and resource budgets are met or deviations are documented.", "Optimization is supported by before/after measurements."] },
+  { name: "8. Comprehensive QA", tasks: ["Execute gameplay, UI, input, accessibility, save/load, progression, transitions, audio, graphics, offline/network, and platform-specific tests as applicable.", "Exercise edge cases, interruptions, disconnects, low storage, long sessions, and recovery."], acceptanceCriteria: ["The applicable QA matrix has observed results.", "Release-blocking defects are fixed; remaining defects are documented with severity and reproduction steps."] },
+  { name: "9. Regression testing", tasks: ["Re-run unit, integration, gameplay, automation, performance, and end-to-end suites after material changes.", "Test the exact release-candidate commit and packaged artifact, not a nearby development state."], acceptanceCriteria: ["No known release-blocking regression remains.", "Evidence is tied to the exact commit and artifact digest."] },
+  { name: "10. Release readiness", tasks: ["Review content completeness, licensing, privacy, security, platform requirements, accessibility, save migration, and distribution requirements.", "Prepare release notes, controls/tutorial guidance, known issues, recovery plan, and reproducible build instructions."], acceptanceCriteria: ["The release checklist is complete.", "Publication, store submission, production deployment, spending, and irreversible actions remain approval-gated."] },
+  { name: "11. Final build and distribution", tasks: ["Produce the runnable package, editable project/source, required assets, and clear launch instructions; record versions, exact commit, bytes, SHA-256, logs, and test evidence.", "Install or launch the packaged artifact in a clean/representative target environment and exercise the primary player journey from first launch."], acceptanceCriteria: ["The packaged game works as designed on first use in the declared target environment.", "If physical-device or user validation remains, status is awaiting_user_validation rather than delivered."] },
+];
+
+function isGameDevelopmentRequest(input: ProjectPlanInput): boolean {
+  const text = [input.projectName, input.objective, ...input.constraints].join(" ");
+  const engineTarget = /\b(unity|unreal|godot)\b/i.test(text);
+  const gameProductionTerm = /\b(video game|gameplay|playable game|playable prototype|game loop|level design|game mechanics|quest system|npc|multiplayer game|platformer|roguelike|rpg|fps)\b/i.test(text);
+  const explicitGameAction = /\b(build|create|develop|make|design|prototype|implement)\b/i.test(text) && /\b(game|games)\b/i.test(text);
+  return engineTarget || gameProductionTerm || (explicitGameAction && !/\bgame theory\b/i.test(text));
+}
+
 function validateAndNormalizePhases(phases: ProjectPlanPhase[]): ProjectPlanPhase[] {
   if (!Array.isArray(phases) || phases.length < 1 || phases.length > 20) {
     throw new Error("A project plan must contain between 1 and 20 ordered phases.");
@@ -109,7 +131,8 @@ export function createProjectPlan(input: ProjectPlanInput): ProjectPlan {
     throw new Error("Project name, objective, and repository are required.");
   }
   const repository = parseRepositoryTarget(input.repository).canonical;
-  const phases = validateAndNormalizePhases(input.phases ?? DEFAULT_PHASES);
+  const defaultPhases = isGameDevelopmentRequest(input) ? GAME_DEVELOPMENT_PHASES : DEFAULT_PHASES;
+  const phases = validateAndNormalizePhases(input.phases ?? defaultPhases);
   return {
     projectName, objective, repository,
     assumptions: [

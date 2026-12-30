@@ -68,6 +68,52 @@ describe("createProjectPlan", () => {
     })).toThrow("exceeds the durable orchestration limit of 200 tasks");
   });
 
+  it("uses the complete 11-stage production workflow for game projects by default", () => {
+    const plan = createProjectPlan({
+      projectName: "Last Cast",
+      objective: "Build a playable 3D fishing game in Unity",
+      repository: "acme/last-cast",
+      constraints: ["$0-only execution"],
+    });
+    expect(plan.phases).toHaveLength(11);
+    expect(plan.phases.map((phase) => phase.name)).toEqual([
+      "1. Reconnaissance and brief",
+      "2. Technical and project audit",
+      "3. Stabilize the foundation",
+      "4. Complete the core gameplay loop",
+      "5. Gameplay feel and direction",
+      "6. Visual and audio production",
+      "7. Performance optimization",
+      "8. Comprehensive QA",
+      "9. Regression testing",
+      "10. Release readiness",
+      "11. Final build and distribution",
+    ]);
+    expect(plan.phases[10]?.acceptanceCriteria).toContain(
+      "The packaged game works as designed on first use in the declared target environment.",
+    );
+  });
+
+  it("keeps the compact default workflow for non-game projects", () => {
+    const plan = createProjectPlan({
+      projectName: "Dashboard",
+      objective: "Build an analytics dashboard",
+      repository: "acme/dashboard",
+      constraints: [],
+    });
+    expect(plan.phases).toHaveLength(3);
+  });
+
+  it("does not mistake game theory projects for video game production", () => {
+    const plan = createProjectPlan({
+      projectName: "Game Theory Dashboard",
+      objective: "Build an analytics dashboard for game theory research",
+      repository: "acme/game-theory",
+      constraints: [],
+    });
+    expect(plan.phases).toHaveLength(3);
+  });
+
   it("rejects a non-GitHub repository URL", () => {
     expect(() => createProjectPlan({
       projectName: "Example",

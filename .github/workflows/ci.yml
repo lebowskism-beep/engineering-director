@@ -57,6 +57,10 @@ jobs:
         run: pnpm audit:licenses
       - name: Test dependency license policy classification
         run: pnpm test:license-policy
+      - name: Test AI capability discovery contract
+        run: pnpm test:capability-discovery
+      - name: Test local worker operator key and pairing commands
+        run: pnpm test:local-worker-operator
       - name: Upload dependency license inventory
         uses: actions/upload-artifact@v7
         with:

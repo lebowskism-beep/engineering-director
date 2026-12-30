@@ -42,6 +42,8 @@ describe("createProjectPlanOrchestrationInput", () => {
     });
     expect(input.projectRun?.planSnapshot).toMatchObject({ repository: "acme/dashboard" });
     expect(input.projectRun?.acceptanceCriteria).toContain("Repository structure and current behavior are understood.");
+    expect(input.projectRun?.acceptanceCriteria).toContain("Plan safety gate: Do not deploy");
+    expect(input.projectRun?.acceptanceCriteria).toContain("Plan safety gate: No production deployment without explicit human authorization.");
     expect(input.tasks.every((task) =>
       task.orchestrationId === input.id &&
       task.tenantId === options.tenantId &&
@@ -67,6 +69,20 @@ describe("createProjectPlanOrchestrationInput", () => {
 
     expect(input.tasks.find((task) => task.objective.includes("Obtain independent review"))?.role)
       .toBe("independent-reviewer");
+    expect(input.tasks.find((task) => task.objective.includes("Implement"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Obtain independent review"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Add or update tests"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
+      .not.toContain("long-context");
+    expect(input.tasks.find((task) => task.objective.includes("Identify architecture"))?.role)
+      .toBe("architect");
+    expect(input.tasks.find((task) => task.objective.includes("Identify architecture"))?.modelPolicy.requiredCapabilities)
+      .toEqual(expect.arrayContaining(["text", "long-context"]));
     expect(input.tasks.every((task) =>
       task.modelPolicy.billingClass === "free-only" &&
       task.modelPolicy.privacyClass === "project-confidential",

@@ -20,12 +20,33 @@ export interface ProjectPlanOrchestrationOptions {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function requiredCapabilitiesForRole(role: SpecialistRole): TaskModelPolicy["requiredCapabilities"] {
+  switch (role) {
+    case "developer":
+    case "refactoring-specialist":
+    case "debugger":
+      return ["coding", "tools"];
+    case "test-engineer":
+    case "security-engineer":
+    case "independent-reviewer":
+      return ["coding", "tools"];
+    case "release-engineer":
+      return ["tools"];
+    case "architect":
+      return ["text", "long-context"];
+    case "researcher":
+      return ["text"];
+  }
+}
+
 function resolveRole(phaseName: string, taskDescription: string): SpecialistRole {
   const task = taskDescription.toLowerCase();
   if (/independent review|review implementation|review diff/.test(task)) return "independent-reviewer";
-  if (/test|validate|verification|smoke/.test(task)) return "test-engineer";
   if (/security|threat|permission|authorization/.test(task)) return "security-engineer";
+  // Architecture discovery tasks often mention test commands as an inspection
+  // target. Resolve their primary purpose before the broader test-task matcher.
   if (/architecture|module boundaries|repository structure/.test(task)) return "architect";
+  if (/test|validate|verification|smoke/.test(task)) return "test-engineer";
   if (/inspect|research|identify/.test(task)) return "researcher";
   if (/release|deploy|delivery/.test(task)) return "release-engineer";
   if (/refactor/.test(task)) return "refactoring-specialist";
@@ -106,12 +127,17 @@ export function createProjectPlanOrchestrationInput(
           new TextEncoder().encode(JSON.stringify(acceptanceCriteria)).byteLength > 10_000) {
         throw new Error("Combined phase criteria and plan safety gates exceed durable task limits.");
       }
+      const role = resolveRole(phase.name, description);
+      const requiredCapabilities = [...new Set([
+        ...options.modelPolicy.requiredCapabilities,
+        ...requiredCapabilitiesForRole(role),
+      ])];
       tasks.push({
         id,
         orchestrationId,
         tenantId: options.tenantId,
         projectId: options.workspaceId,
-        role: resolveRole(phase.name, description),
+        role,
         objective: `[${phase.name}] ${description}`,
         acceptanceCriteria,
         dependencies: [...previousPhaseTaskIds],
@@ -122,7 +148,7 @@ export function createProjectPlanOrchestrationInput(
         idempotencyKey: `${options.planVersion}:task:${index++}`,
         modelPolicy: {
           ...options.modelPolicy,
-          requiredCapabilities: [...options.modelPolicy.requiredCapabilities],
+          requiredCapabilities,
         },
       });
     }
@@ -133,7 +159,10 @@ export function createProjectPlanOrchestrationInput(
     throw new Error("Project plan exceeds the durable orchestration limit of 200 tasks.");
   }
 
-  const projectAcceptanceCriteria = [...new Set(plan.phases.flatMap((phase) => phase.acceptanceCriteria))];
+  const projectAcceptanceCriteria = [...new Set([
+    ...plan.phases.flatMap((phase) => phase.acceptanceCriteria),
+    ...safetyAcceptanceCriteria,
+  ])];
   if (projectAcceptanceCriteria.length < 1 || projectAcceptanceCriteria.length > 200 ||
       new TextEncoder().encode(JSON.stringify(projectAcceptanceCriteria)).byteLength > 16_384) {
     throw new Error("Project-run acceptance criteria exceed durable storage bounds.");

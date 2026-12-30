@@ -132,8 +132,44 @@ async function installAuthAndAppMocks(page, signedIn) {
     });
   });
   const externalAgentGrants = [];
+  const localWorkers = [{ workerId: "55000000-0000-4000-8000-000000000006", label: "WSL2 test worker", keyId: "e2e-key-01", publicKeyFingerprint: "0123456789abcdef".repeat(4), capabilities: ["node_builtin_tests"], status: "active", pairedAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null }];
   await page.route("**/api/workspaces**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/workers/pairing-challenges") && route.request().method() === "POST") {
+      const request = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ challenge: {
+        challengeId: "55000000-0000-4000-8000-000000000007",
+        tenantId: "tenant-e2e",
+        workspaceId: "workspace-e2e",
+        actorSubject: "e2e-owner",
+        keyId: "e2e-paired-key",
+        challenge: "A".repeat(43),
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      } }) });
+      return;
+    }
+    if (pathname.includes("/workers/pairing-challenges/") && route.request().method() === "POST") {
+      const worker = { workerId: "55000000-0000-4000-8000-000000000008", label: "New WSL2 machine", keyId: "e2e-paired-key", publicKeyFingerprint: "fedcba9876543210".repeat(4), capabilities: ["node_builtin_tests"], status: "active", pairedAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null };
+      localWorkers.push(worker);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ worker }) });
+      return;
+    }
+    if (pathname.endsWith("/workers") && route.request().method() === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ workers: localWorkers }) });
+      return;
+    }
+    if (pathname.includes("/workers/") && route.request().method() === "PATCH") {
+      const worker = localWorkers.find((item) => pathname.endsWith(item.workerId));
+      if (worker) worker.status = route.request().postDataJSON().status;
+      await route.fulfill({ status: worker ? 200 : 404, contentType: "application/json", body: JSON.stringify(worker ? { workerId: worker.workerId, status: worker.status } : { error: "Not found" }) });
+      return;
+    }
+    if (pathname.includes("/workers/") && route.request().method() === "DELETE") {
+      const worker = localWorkers.find((item) => pathname.endsWith(item.workerId));
+      if (worker) { worker.status = "revoked"; worker.revokedAt = new Date().toISOString(); }
+      await route.fulfill({ status: worker ? 200 : 404, contentType: "application/json", body: JSON.stringify(worker ? { workerId: worker.workerId, status: "revoked" } : { error: "Not found" }) });
+      return;
+    }
     if (pathname.endsWith("/external-agent-grants")) {
       if (route.request().method() === "GET") {
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: externalAgentGrants }) });
@@ -186,9 +222,55 @@ async function installAuthAndAppMocks(page, signedIn) {
     contentType: "application/json",
     body: JSON.stringify({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false }),
   }));
-  await page.route("**/eve/**", route => route.fulfill({
-    status: 503, contentType: "application/json", body: JSON.stringify({ error: "E2E agent transport intentionally stubbed" }),
-  }));
+  // Mock Eve's documented HTTP session contract rather than returning a
+  // generic empty object. useEveAgent creates a new server session at
+  // POST /eve/v1/session and retires the prior session through its /end route.
+  // The UI's durable-chat test must exercise that lifecycle without inference.
+  let nextEveSessionId = 1;
+  await page.route("**/eve/**", async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === "POST" && pathname === "/eve/v1/session") {
+      const sessionId = `eve-e2e-session-${nextEveSessionId++}`;
+      // Eve's documented POST /session contract returns 202 with the
+      // sessionId in the JSON body and x-eve-session-id response header.
+      await route.fulfill({
+        status: 202,
+        headers: { "content-type": "application/json", "x-eve-session-id": sessionId },
+        body: JSON.stringify({ ok: true, sessionId }),
+      });
+      return;
+    }
+    if (request.method() === "POST" && /^\/eve\/v1\/session\/[^/]+\/(end|reset)$/.test(pathname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+    if (request.method() === "GET" && pathname === "/eve/v1/health") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, status: "ready", workflowId: "e2e" }),
+      });
+      return;
+    }
+    if (request.method() === "GET" && /^\/eve\/v1\/session\/[^/]+\/stream$/.test(pathname)) {
+      await route.fulfill({
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" },
+        body: "",
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 501,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Unexpected Eve request in E2E mock", method: request.method(), pathname }),
+    });
+  });
 }
 
 async function check(name, fn) {
@@ -203,13 +285,54 @@ async function check(name, fn) {
 
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  desktop.on("pageerror", (error) => console.error(`BROWSER PAGEERROR: ${error.message}`));
+  desktop.on("console", (message) => console.error(`BROWSER CONSOLE ${message.type()}: ${message.text()}`));
+  desktop.on("requestfailed", (request) => console.error(`BROWSER REQUEST FAILED: ${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}`));
+  desktop.on("response", (response) => {
+    if (response.status() >= 400) console.error(`BROWSER HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
+  });
   await installAuthAndAppMocks(desktop, true);
   await desktop.goto(baseURL, { waitUntil: "networkidle" });
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
   await desktop.getByRole("button", { name: "Settings", exact: true }).click();
   const desktopProject = desktop.locator(".settings-project-row").first();
   await desktopProject.getByRole("button", { name: "Use project" }).click();
+  // Connected-agent controls are intentionally disclosure-gated under
+  // Advanced tools & activity. Open the disclosure before asserting visibility.
+  await desktop.locator(".settings-advanced > details > summary").click();
   await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
+  await desktop.locator(".local-worker-manager").waitFor({ state: "visible" });
+
+  await check("proof-of-possession local worker pairing wizard", async () => {
+    const panel = desktop.locator(".local-worker-manager");
+    await panel.getByText("Pair a machine you control").click();
+    const form = panel.locator(".local-worker-pairing-form");
+    await form.getByLabel("Machine label").fill("New WSL2 machine");
+    await form.getByLabel("Ed25519 public key").fill("-----BEGIN PUBLIC KEY-----\\nE2E-PUBLIC-KEY\\n-----END PUBLIC KEY-----");
+    await form.getByRole("button", { name: "Create pairing challenge" }).click();
+    const challenge = panel.getByLabel("Pairing challenge JSON");
+    await challenge.waitFor();
+    assert.match(await challenge.inputValue(), /55000000-0000-4000-8000-000000000007/);
+    await panel.getByLabel("Signature from the local operator command").fill("A".repeat(86));
+    await panel.getByRole("button", { name: "Complete pairing" }).click();
+    await panel.getByRole("status").filter({ hasText: "Worker paired" }).waitFor();
+    await panel.getByText("New WSL2 machine").waitFor();
+  });
+
+  await check("local worker status controls and permanent revocation", async () => {
+    const panel = desktop.locator(".local-worker-manager");
+    const worker = panel.locator(".local-worker-row").first();
+    await worker.getByText("WSL2 test worker").waitFor();
+    await worker.getByText(/SHA-256/).waitFor();
+    await worker.getByRole("button", { name: "Pause" }).click();
+    await worker.getByText("paused", { exact: true }).waitFor();
+    await worker.getByRole("button", { name: "Resume" }).click();
+    await worker.getByText("active", { exact: true }).waitFor();
+    desktop.once("dialog", (dialog) => dialog.accept());
+    await worker.getByRole("button", { name: "Revoke" }).click();
+    await worker.getByText("revoked", { exact: true }).waitFor();
+    assert.equal(await worker.getByRole("button", { name: "Revoke" }).count(), 0);
+  });
 
   await check("workspace-scoped external-agent grant and revocation", async () => {
     const panel = desktop.locator(".external-agent-access");
@@ -230,6 +353,7 @@ try {
     const composition = await desktop.evaluate(() => {
       const heading = document.querySelector(".home-heading");
       const hero = document.querySelector(".home-hero-art");
+      const celestial = document.querySelector(".hero-celestial-events");
       const chat = document.querySelector(".chat-panel");
       const brand = document.querySelector(".sidebar-brand");
       const headingRect = heading?.getBoundingClientRect();
@@ -238,6 +362,8 @@ try {
         headingCentered: getComputedStyle(heading).textAlign === "center",
         heroVisible: hero instanceof SVGElement && hero.getBoundingClientRect().width > 0,
         heroHasReference: hero?.querySelector("use")?.getAttribute("href") === "/axiom-visuals.svg#hero",
+        meteorLayerVisible: celestial instanceof HTMLElement && celestial.querySelectorAll(".hero-meteor").length === 8,
+        idleMeteorAnimation: getComputedStyle(celestial.querySelector(".hero-meteor-idle")).animationName,
         chatCentered: !!headingRect && !!chatRect && Math.abs((headingRect.left + headingRect.right) / 2 - (chatRect.left + chatRect.right) / 2) < 2,
         brandLabel: brand?.textContent?.trim(),
       };
@@ -245,8 +371,25 @@ try {
     assert.equal(composition.headingCentered, true);
     assert.equal(composition.heroVisible, true);
     assert.equal(composition.heroHasReference, true);
+    assert.equal(composition.meteorLayerVisible, true);
+    assert.equal(composition.idleMeteorAnimation, "axiom-idle-shooting-star");
     assert.equal(composition.chatCentered, true);
     assert.equal(composition.brandLabel, "Axiom");
+    await check("meteor shower activates during agent work and respects reduced motion", async () => {
+      const chat = desktop.locator(".chat-panel");
+      await chat.evaluate(element => element.classList.add("agent-working"));
+      const active = await desktop.locator(".hero-meteor-shower").first().evaluate(element => ({
+        display: getComputedStyle(element).display,
+        animation: getComputedStyle(element).animationName,
+      }));
+      assert.equal(active.display, "block");
+      assert.equal(active.animation, "axiom-meteor-flight");
+      await desktop.emulateMedia({ reducedMotion: "reduce" });
+      const reduced = await desktop.locator(".hero-meteor-shower").first().evaluate(element => getComputedStyle(element).display);
+      assert.equal(reduced, "none");
+      await desktop.emulateMedia({ reducedMotion: "no-preference" });
+      await chat.evaluate(element => element.classList.remove("agent-working"));
+    });
   });
 
   await check("desktop product identity and navigation", async () => {
@@ -284,23 +427,110 @@ try {
     await desktop.getByRole("button", { name: /New chat/ }).click();
     await desktop.waitForFunction(() => {
       const composer = document.querySelector(".composer textarea");
-      const selector = document.querySelector('select[aria-label="Conversation history"]');
-      return composer instanceof HTMLTextAreaElement && document.activeElement === composer &&
-        selector instanceof HTMLSelectElement && selector.options.length === 2;
+      return composer instanceof HTMLTextAreaElement && document.activeElement === composer;
     }, null, { timeout: 5_000 });
-    const selector = desktop.getByRole("combobox", { name: "Conversation history" });
-    assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000002");
-    await selector.selectOption("66000000-0000-4000-8000-000000000001");
+    await desktop.locator("button.chat-history-toggle").click();
+    const historyItems = desktop.locator(".chat-history-item");
+    await desktop.waitForFunction(() => document.querySelectorAll(".chat-history-item").length === 2, null, { timeout: 5_000 });
+    assert.equal(await historyItems.count(), 2, "new chat should add exactly one durable conversation");
+    assert.equal(await desktop.locator('[data-conversation-id="66000000-0000-4000-8000-000000000002"]').count(), 1);
+    await desktop.locator('[data-conversation-id="66000000-0000-4000-8000-000000000001"]').click();
     await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
     await desktop.getByText("You cancelled this Nova handoff.", { exact: true }).waitFor();
-    assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000001");
+    assert.equal(await desktop.locator('[data-conversation-id="66000000-0000-4000-8000-000000000001"]').count(), 0, "history drawer should close after selecting a conversation");
   });
-
   await check("settings navigation preserves the selected project", async () => {
     await desktop.getByRole("button", { name: "Settings", exact: true }).click();
     await desktop.locator(".settings-project-row").first().getByText("Current project").waitFor();
     await desktop.getByRole("button", { name: "Home" }).click();
     await desktop.locator("#chat").waitFor({ state: "visible" });
+  });
+
+  const museum = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const museumErrors = [];
+  museum.on("pageerror", error => museumErrors.push(error.message));
+  await museum.goto(`${baseURL}/museum`, { waitUntil: "networkidle" });
+  await check("Universal Museum renders a live WebGL atrium and its visitor interface", async () => {
+    const canvas = museum.locator("canvas.museum-world");
+    await canvas.waitFor({ state: "visible" });
+    const renderer = await canvas.evaluate(element => {
+      const canvasElement = element;
+      return { width: canvasElement.width, height: canvasElement.height, webgl: Boolean(canvasElement.getContext("webgl")) };
+    });
+    assert.ok(renderer.width > 0 && renderer.height > 0, `museum canvas has no drawing buffer: ${JSON.stringify(renderer)}`);
+    assert.equal(renderer.webgl, true, "museum must create a real WebGL context");
+    await museum.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Natural History/ }).click();
+    await museum.getByText("Natural History collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
+    await museum.getByRole("button", { name: /Take a Tour/ }).click();
+    await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
+    await museum.getByRole("button", { name: "Next stop" }).click();
+    await museum.getByText(/Curated Museum Tour · 2 of 5/).waitFor();
+    await museum.getByText(/Aviation & Space wing arrival/).waitFor();
+    await museum.getByRole("button", { name: "Previous stop" }).click();
+    await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
+    await museum.getByText(/Natural History wing arrival/).waitFor();
+    await museum.getByRole("button", { name: "End tour" }).click();
+    const destination = museum.getByRole("search").getByLabel("Where would you like to go?");
+    await destination.fill("take me to the aviation exhibit about aerobatics");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Aviation & Space wing arrival for Aerobatics & Precision Flight. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
+    await destination.fill("Let's go to the Fabergé egg exhibit");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Arts & Design wing arrival for The Fabergé Eggs. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
+    await destination.fill("Let's see the egyptology exhibit");
+    await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
+    await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
+    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
+    const mapPanel = museum.getByRole("dialog", { name: "Universal Museum · Destination Map" });
+    await mapPanel.waitFor();
+    await mapPanel.getByText(/conceptual orientation map/).waitFor();
+    await mapPanel.press("Escape");
+    await mapPanel.waitFor({ state: "detached" });
+    await museum.getByRole("button", { name: "MUSEUM MAP", exact: true }).click();
+    await mapPanel.getByRole("button", { name: /Gems & Minerals/ }).click();
+    await museum.getByText(/Route identified .* Gems & Minerals wing arrival/).waitFor();
+    await mapPanel.waitFor({ state: "detached" });
+
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
+    const browserPanel = museum.getByRole("region", { name: "Browse the museum" });
+    await browserPanel.waitFor();
+    await browserPanel.getByText("Mathematics & Computing", { exact: true }).waitFor();
+    await browserPanel.getByLabel("Find a collection or subject").fill("mineral");
+    await browserPanel.getByText("Gems & Minerals", { exact: true }).waitFor();
+    await browserPanel.getByRole("button", { name: "Browse this collection" }).click();
+    await museum.getByText(/Gems & Minerals collection area selected/).waitFor();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
+    await museum.getByRole("region", { name: "Browse the museum" }).getByRole("button", { name: /Aerobatics & Precision Flight/ }).click();
+    await museum.getByText(/Route identified .* Aviation & Space wing arrival/).waitFor();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
+    await museum.getByRole("button", { name: "Close museum browser" }).click();
+    await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
+    const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
+    await directory.waitFor();
+    const museumShell = museum.locator(".museum-shell");
+    await directory.getByRole("button", { name: "Larger text" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-large-text/);
+    await directory.getByRole("button", { name: "High contrast" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-high-contrast/);
+    await directory.getByRole("button", { name: "Reduce motion" }).click();
+    assert.match(await museumShell.getAttribute("class"), /museum-reduced-motion/);
+    await directory.getByRole("button", { name: /Human History & Archaeology/ }).click();
+    await museum.getByText("Human History & Archaeology collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
+    assert.equal(await directory.count(), 0, "selecting a gallery should close the text-first directory");
+
+    assert.deepEqual(museumErrors, [], "museum must not throw browser runtime errors");
+    await museum.screenshot({ path: "artifacts/axiom-museum-desktop.png", fullPage: true });
+  });
+
+  const museumMobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await museumMobile.goto(`${baseURL}/museum`, { waitUntil: "networkidle" });
+  await check("Universal Museum remains usable on a mobile viewport", async () => {
+    await museumMobile.locator("canvas.museum-world").waitFor({ state: "visible" });
+    await museumMobile.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Gems & Minerals/ }).click();
+    await museumMobile.getByText("Gems & Minerals collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
+    const dimensions = await museumMobile.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+    assert.ok(dimensions.document <= dimensions.viewport, `museum mobile horizontal overflow: ${JSON.stringify(dimensions)}`);
+    await museumMobile.screenshot({ path: "artifacts/axiom-museum-mobile.png", fullPage: true });
   });
 
   await check("desktop screenshot evidence", async () => {
