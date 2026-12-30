@@ -509,3 +509,16 @@ For every game-development request, follow `docs/GAME-DEVELOPMENT-WORKFLOW.md` a
 - Integrate GIMP and Blender through the approved local-first adapters in `docs/CREATIVE-TOOLS-GIMP-BLENDER.md`; do not claim desktop integration until real discovery, execution, round-trip, and acceptance tests pass.
 - A game is delivered only when the exact packaged artifact is reopened/launched in the declared environment and the primary player journey is exercised successfully. Capture artifact bytes/hash, exact commit, engine/tool versions, test evidence, and limitations. If physical device/user validation remains, use `awaiting_user_validation`.
 - Axiom remains accountable for the integrated game even when bounded work is delegated. Respect global $0-only, security, privacy, and user approval boundaries.
+
+
+## Axiom Universal Museum reference-locked visual acceptance
+
+The user-approved reference is the Library asset **Axiom Universal Museum Atrium.png**. Treat it as the strict visual baseline, not loose inspiration. Preserve the reference composition and recognizable content: AXIOM / UNIVERSAL MUSEUM identity at upper left; suspended illuminated Earth with orbital rings as the central focal point; soaring glass-and-steel atrium and curved upper galleries; suspended vintage aircraft on the left and space shuttle / rocket exhibit on the right; central dinosaur skeleton on a landscaped plinth; Natural History, Aviation & Space, Science & Physics, and Gems & Minerals gallery portals; fossil skull at left, amethyst geode at right, aquarium with marine life, glossy reflective plaza, visitor scale, dark starfield/space ceiling, cool blue architectural lighting with warm highlights; left category rail, welcome/guide card, map, bottom exploration actions, and museum highlight card.
+
+- Do not materially redesign, omit, or replace these signature elements without explicit user approval.
+- Match the reference's camera composition, architectural proportions, material palette, lighting, visual density, typography hierarchy, and polished finish at comparable camera angles.
+- Build the scene as actual navigable 3D geometry and renderer-backed UI. Never use the concept image as a flat background or claim it is the 3D implementation.
+- Use the exact reference image for side-by-side visual review. Capture comparable runtime screenshots and record visual deviations by category: architecture, focal objects, gallery portals, lighting/materials, composition, and interface.
+- The initial WebGL atrium route is a prototype foundation only. Its procedural primitives and approximate exhibit silhouettes are not final photorealistic assets and do not pass the reference visual acceptance gate.
+- Continue through asset acquisition/creation, PBR materials, environment lighting, realistic Earth surface, accurate fossil/aircraft/spacecraft/crystal/aquarium assets, visitor scale, navigation, accessibility, responsive performance, and real interaction.
+- Do not declare the museum visually complete until the running 3D experience has passed side-by-side review and visitor journey acceptance on target desktop and mobile environments.
