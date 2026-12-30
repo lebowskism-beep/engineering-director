@@ -58,11 +58,16 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Axiom mailbox owner/runtime must be NOINHERIT and login must be INHERIT';
   END IF;
-  SELECT string_agg(member_role.rolname || ' -> ' || granted_role.rolname, ', ' ORDER BY member_role.rolname, granted_role.rolname)
+  SELECT string_agg(
+    member_role.rolname || ' -> ' || granted_role.rolname ||
+    ' (grantor=' || grantor_role.rolname || ', admin=' || m.admin_option::text || ')',
+    ', ' ORDER BY member_role.rolname, granted_role.rolname
+  )
   INTO unexpected_memberships
   FROM pg_auth_members m
   JOIN pg_roles member_role ON member_role.oid = m.member
   JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+  JOIN pg_roles grantor_role ON grantor_role.oid = m.grantor
   WHERE member_role.rolname = 'ed_axiom_mailbox_owner'
      OR granted_role.rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_login')
      OR member_role.rolname = 'ed_axiom_runtime'
