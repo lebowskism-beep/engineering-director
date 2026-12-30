@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   appendChatMessage: vi.fn(),
   createNovaChatAssignment: vi.fn(),
   cancelNovaChatAssignment: vi.fn(),
-  cancelNovaChatAssignment: vi.fn(),
   workspaceRepositoryUrl: "https://github.com/example/apprentice",
 }));
 
