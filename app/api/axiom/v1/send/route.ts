@@ -1,10 +1,5 @@
-import { createPublicKey } from "node:crypto";
-import {
-  axiomRequestBodySha256,
-  verifyAxiomRuntimeRequest,
-  type SignedAxiomRuntimeRequest,
-} from "../../../../../src/axiom/runtime-auth.js";
 import { parseAxiomSelfAssessmentRequest } from "../../../../../src/axiom/runtime-protocol.js";
+import { authenticateAxiomRuntimeHttpRequest } from "../../../../../src/axiom/runtime-http-auth.js";
 import { withAxiomDatabaseTransaction } from "../../../../../src/db/transaction.js";
 import {
   readBoundedRequestText,
@@ -15,21 +10,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ROUTE_PATH = "/api/axiom/v1/send";
-const HEADER = {
-  runtimeId: "x-axiom-runtime-id",
-  keyId: "x-axiom-key-id",
-  requestId: "x-axiom-request-id",
-  timestamp: "x-axiom-timestamp",
-  nonce: "x-axiom-nonce",
-  bodySha256: "x-axiom-body-sha256",
-  signature: "x-axiom-signature",
-} as const;
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const NONCE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
-const SHA256_PATTERN = /^[0-9a-f]{64}$/;
-const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -38,21 +18,8 @@ function privateJson(body: unknown, init: ResponseInit = {}): Response {
   return Response.json(body, { ...init, headers });
 }
 
-function rejected(): Response {
-  return privateJson({ error: "Axiom runtime authentication failed." }, { status: 401 });
-}
-
 /** Accepts a signed, grant-bound Axiom message and atomically stores its Nova delivery. */
 export async function POST(request: Request): Promise<Response> {
-  const url = new URL(request.url);
-  if (
-    request.method !== "POST" ||
-    url.pathname !== ROUTE_PATH ||
-    url.search !== "" ||
-    url.hash !== ""
-  ) {
-    return privateJson({ error: "The request target is invalid." }, { status: 404 });
-  }
   const contentType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (contentType !== "application/json") {
     return privateJson({ error: "A JSON request is required." }, { status: 415 });
@@ -69,23 +36,16 @@ export async function POST(request: Request): Promise<Response> {
   }
   const body = Buffer.from(bodyText, "utf8");
 
-  const values = Object.fromEntries(
-    Object.entries(HEADER).map(([key, header]) => [key, request.headers.get(header) ?? ""]),
-  );
-  if (
-    !UUID_PATTERN.test(values.runtimeId) ||
-    !KEY_ID_PATTERN.test(values.keyId) ||
-    !UUID_PATTERN.test(values.requestId) ||
-    !/^\d{10,16}$/.test(values.timestamp) ||
-    !NONCE_PATTERN.test(values.nonce) ||
-    !SHA256_PATTERN.test(values.bodySha256) ||
-    !SIGNATURE_PATTERN.test(values.signature)
-  ) {
-    return rejected();
+  const authentication = await authenticateAxiomRuntimeHttpRequest(request, body, ROUTE_PATH);
+  if (!authentication.ok) {
+    if (authentication.reason === "invalid_target") {
+      return privateJson({ error: "The request target is invalid." }, { status: 404 });
+    }
+    if (authentication.reason === "unavailable") {
+      return privateJson({ error: "Axiom authentication is temporarily unavailable." }, { status: 503 });
+    }
+    return privateJson({ error: "Axiom runtime authentication failed." }, { status: 401 });
   }
-
-  const timestamp = Number(values.timestamp);
-  if (!Number.isSafeInteger(timestamp)) return rejected();
 
   let message;
   try {
@@ -94,47 +54,8 @@ export async function POST(request: Request): Promise<Response> {
     return privateJson({ error: "The Axiom message does not match protocol version 1." }, { status: 400 });
   }
 
-  const signed: SignedAxiomRuntimeRequest = {
-    runtimeId: values.runtimeId,
-    keyId: values.keyId,
-    requestId: values.requestId,
-    timestamp,
-    nonce: values.nonce,
-    method: "POST",
-    path: ROUTE_PATH,
-    bodySha256: values.bodySha256,
-    signature: values.signature,
-  };
-  if (axiomRequestBodySha256(body) !== values.bodySha256) return rejected();
-
+  const identity = authentication.identity;
   try {
-    const keyResult = await withAxiomDatabaseTransaction((client) =>
-      client.query(
-        "SELECT runtime_status AS \"runtimeStatus\", key_status AS \"keyStatus\", public_key_pem AS \"publicKeyPem\" FROM axiom_private.lookup_runtime_key($1::uuid, $2)",
-        [values.runtimeId, values.keyId],
-      ),
-    );
-    const key = keyResult.rows[0] as Record<string, unknown> | undefined;
-    if (
-      !key ||
-      key.runtimeStatus !== "active" ||
-      key.keyStatus !== "active" ||
-      typeof key.publicKeyPem !== "string"
-    ) {
-      return rejected();
-    }
-
-    let publicKey;
-    try {
-      publicKey = createPublicKey(key.publicKeyPem);
-    } catch {
-      return rejected();
-    }
-    if (publicKey.asymmetricKeyType !== "ed25519" ||
-        !verifyAxiomRuntimeRequest({ ...signed, body }, { publicKey })) {
-      return rejected();
-    }
-
     const result = await withAxiomDatabaseTransaction((client) =>
       client.query(
         `SELECT message_id::text AS "messageId", created, replayed
@@ -143,17 +64,17 @@ export async function POST(request: Request): Promise<Response> {
            $7::uuid, $8::uuid, $9::bytea, $10::jsonb, $11::text
          )`,
         [
-          values.runtimeId,
-          values.keyId,
-          values.requestId,
-          values.nonce,
-          values.bodySha256,
+          identity.runtimeId,
+          identity.keyId,
+          identity.requestId,
+          identity.nonce,
+          identity.bodySha256,
           message.grantId,
           message.correlationId,
           message.idempotencyKey,
           body,
           message,
-          values.bodySha256,
+          identity.bodySha256,
         ],
       ),
     );
