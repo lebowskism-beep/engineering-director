@@ -12,6 +12,7 @@ import {
   randomUUID,
 } from "node:crypto";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
 import { localWorkerPublicKeyFingerprint } from "./local-worker-pairing.js";
 
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -39,10 +40,10 @@ function validateKeyId(keyId: string): void {
 async function requirePrivateDirectory(directory: string, create: boolean): Promise<void> {
   if (create) await mkdir(directory, { recursive: true, mode: 0o700 });
   const info = await lstat(directory);
-  if (!info.isDirectory() || info.isSymbolicLink()) {
+  if (!info.isDirectory() || info.isSymbolicLink() || await realpath(directory) !== directory) {
     throw new Error("Local worker key directory must be a real directory, not a symbolic link.");
   }
-  if ((info.mode & 0o077) !== 0) {
+  if ((info.mode & 0o077) !== 0 || (typeof process.getuid === "function" && info.uid !== process.getuid())) {
     throw new Error("Local worker key directory permissions must be owner-only (0700).");
   }
 }
@@ -122,7 +123,7 @@ export async function loadLocalWorkerPrivateKey(privateKeyPathInput: string) {
   await requirePrivateDirectory(directory, false);
 
   const before = await lstat(privateKeyPath);
-  if (!before.isFile() || before.isSymbolicLink() || before.size < 1 || before.size > MAX_PRIVATE_KEY_BYTES) {
+  if (!before.isFile() || before.isSymbolicLink() || before.size < 1 || before.size > MAX_PRIVATE_KEY_BYTES ||\n      (typeof process.getuid === "function" && before.uid !== process.getuid())) {
     throw new Error("Local worker private key file is invalid.");
   }
   if ((before.mode & 0o077) !== 0) {
@@ -132,7 +133,7 @@ export async function loadLocalWorkerPrivateKey(privateKeyPathInput: string) {
   const handle = await open(privateKeyPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     const opened = await handle.stat();
-    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||\n        (typeof process.getuid === "function" && opened.uid !== process.getuid()) ||
         (opened.mode & 0o077) !== 0 || opened.size !== before.size) {
       throw new Error("Local worker private key changed while it was being opened.");
     }
