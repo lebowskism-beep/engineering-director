@@ -29,8 +29,9 @@ function requiredCapabilitiesForRole(role: SpecialistRole): TaskModelPolicy["req
     case "test-engineer":
     case "security-engineer":
     case "independent-reviewer":
+      return ["coding", "tools"];
     case "release-engineer":
-      return ["tools", ...(role === "security-engineer" || role === "independent-reviewer" ? ["coding" as const] : [])];
+      return ["tools"];
     case "architect":
       return ["text", "long-context"];
     case "researcher":
