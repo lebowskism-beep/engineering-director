@@ -395,6 +395,13 @@ try {
     await museum.getByText("Explore the story of life on Earth.").waitFor();
     await museum.getByRole("button", { name: /Guided Tours/ }).click();
     await museum.getByText("Atrium Discovery Tour", { exact: true }).waitFor();
+    await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
+    const directory = museum.getByRole("region", { name: "Accessible museum directory" });
+    await directory.waitFor();
+    await directory.getByRole("button", { name: /Human Civilization/ }).click();
+    await museum.getByText("Human Civilization gallery selected. Explore the atrium and its exhibits.").waitFor();
+    assert.equal(await directory.count(), 0, "selecting a gallery should close the text-first directory");
+
     assert.deepEqual(museumErrors, [], "museum must not throw browser runtime errors");
     await museum.screenshot({ path: "artifacts/axiom-museum-desktop.png", fullPage: true });
   });
