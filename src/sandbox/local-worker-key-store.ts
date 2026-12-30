@@ -123,7 +123,8 @@ export async function loadLocalWorkerPrivateKey(privateKeyPathInput: string) {
   await requirePrivateDirectory(directory, false);
 
   const before = await lstat(privateKeyPath);
-  if (!before.isFile() || before.isSymbolicLink() || before.size < 1 || before.size > MAX_PRIVATE_KEY_BYTES ||\n      (typeof process.getuid === "function" && before.uid !== process.getuid())) {
+  if (!before.isFile() || before.isSymbolicLink() || before.size < 1 || before.size > MAX_PRIVATE_KEY_BYTES ||
+      (typeof process.getuid === "function" && before.uid !== process.getuid())) {
     throw new Error("Local worker private key file is invalid.");
   }
   if ((before.mode & 0o077) !== 0) {
@@ -133,7 +134,8 @@ export async function loadLocalWorkerPrivateKey(privateKeyPathInput: string) {
   const handle = await open(privateKeyPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     const opened = await handle.stat();
-    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||\n        (typeof process.getuid === "function" && opened.uid !== process.getuid()) ||
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||
+        (typeof process.getuid === "function" && opened.uid !== process.getuid()) ||
         (opened.mode & 0o077) !== 0 || opened.size !== before.size) {
       throw new Error("Local worker private key changed while it was being opened.");
     }
