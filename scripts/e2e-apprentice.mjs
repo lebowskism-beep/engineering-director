@@ -397,8 +397,10 @@ try {
     await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
     await museum.getByRole("button", { name: "Next stop" }).click();
     await museum.getByText(/Curated Museum Tour · 2 of 5/).waitFor();
+    await museum.getByText(/Aviation & Space wing arrival/).waitFor();
     await museum.getByRole("button", { name: "Previous stop" }).click();
     await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
+    await museum.getByText(/Natural History wing arrival/).waitFor();
     await museum.getByRole("button", { name: "End tour" }).click();
     const destination = museum.getByRole("search").getByLabel("Where would you like to go?");
     await destination.fill("take me to the aviation exhibit about aerobatics");
