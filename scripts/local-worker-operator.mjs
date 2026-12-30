@@ -80,7 +80,6 @@ async function main() {
     const result = await createLocalWorkerKeyMaterial({ privateKeyPath: parsed.values.get("--path") });
     process.stdout.write(JSON.stringify({
       privateKeyPath: result.privateKeyPath,
-      keyId: result.keyId,
       publicKeyPem: result.publicKeyPem,
       publicKeyFingerprintSha256: result.publicKeyFingerprint,
     }, null, 2) + "\n");
