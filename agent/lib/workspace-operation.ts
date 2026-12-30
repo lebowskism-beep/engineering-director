@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
 import {
   getWorkspaceDatabaseRevision,
@@ -126,6 +127,11 @@ export async function beginWorkspaceOperation(
   let registeredSessionId: string | null = null;
   try {
     claim = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+      if (kind === "write_workspace_file" || kind === "stage_repository_file") {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "patch.submit");
+      } else if (kind === "workspace_snapshot" || kind === "workspace_restore") {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.control");
+      }
       const session = await findRegisteredAgentSession(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
