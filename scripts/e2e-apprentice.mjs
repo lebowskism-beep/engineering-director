@@ -386,7 +386,7 @@ try {
     const canvas = museum.locator("canvas.museum-world");
     await canvas.waitFor({ state: "visible" });
     const renderer = await canvas.evaluate(element => {
-      const canvasElement = element as HTMLCanvasElement;
+      const canvasElement = element;
       return { width: canvasElement.width, height: canvasElement.height, webgl: Boolean(canvasElement.getContext("webgl")) };
     });
     assert.ok(renderer.width > 0 && renderer.height > 0, `museum canvas has no drawing buffer: ${JSON.stringify(renderer)}`);
