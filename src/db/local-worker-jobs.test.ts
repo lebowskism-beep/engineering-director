@@ -448,6 +448,66 @@ describe("leased worker snapshot access", () => {
   });
 });
 
+describe("local worker job cancellation", () => {
+  const cancellation = { tenantId, workspaceId, jobId, actorSubject: "verified-owner" };
+
+  it("cancels a queued job and releases its ready task back to queued", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ workerId: null }], rowCount: 1 },
+      ...parentContextRows({
+        task: { status: "ready", leaseOwner: null, leaseToken: null, leaseExpiresAt: null },
+        job: {
+          status: "queued", leaseWorkerId: null, leaseStartedAt: null,
+          leaseExpiresAt: null, taskLeaseToken: null, taskAttemptNumber: null,
+          leaseLive: false, taskLeaseMatches: false,
+        },
+      }),
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: taskId }], rowCount: 1 },
+      { rows: [{ status: "queued" }], rowCount: 1 },
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rows: [{ id: "audit-event" }], rowCount: 1 },
+    ]);
+    await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
+    expect(query).toHaveBeenCalledTimes(13);
+    expect(query.mock.calls[1]?.[0]).toContain("SELECT orchestration_id");
+    expect(query.mock.calls[8]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'queued'");
+    expect(query.mock.calls[12]?.[0]).toContain("worker.job_cancelled");
+  });
+
+  it("fences the matching running task and attempt when cancelling a leased job", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ workerId }], rowCount: 1 },
+      ...parentContextRows(),
+      { rows: [{ attemptId: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
+      { rows: [{ id: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: taskId }], rowCount: 1 },
+      { rows: [{ status: "failed" }], rowCount: 1 },
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rows: [{ id: "audit-event" }], rowCount: 1 },
+    ]);
+    await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
+    expect(query).toHaveBeenCalledTimes(16);
+    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[10]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[11]?.[0]).toContain("SET status = 'timed-out'");
+  });
+
+  it("returns not found or already-terminal without mutating unrelated state", async () => {
+    const missing = clientWith([{ rows: [], rowCount: 0 }]);
+    await expect(cancelLocalWorkerJob(missing.client, cancellation)).resolves.toEqual({ kind: "not-found" });
+
+    const terminal = clientWith([
+      { rows: [{ workerId: null }], rowCount: 1 },
+      ...parentContextRows({ job: { status: "passed" } }),
+    ]);
+    await expect(cancelLocalWorkerJob(terminal.client, cancellation)).resolves.toEqual({ kind: "already-terminal" });
+    expect(terminal.query).toHaveBeenCalledTimes(9);
+  });
+});
+
 describe("expired local worker lease recovery", () => {
   const candidate = {
     jobId,
