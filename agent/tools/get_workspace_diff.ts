@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { authorizeExternalAgentRepositoryRead } from "../lib/external-agent-repository-access.js";
 import { z } from "zod";
 import { readRepositoryFile } from "../../src/github/github-readonly.js";
 import { getWorkspaceDiff } from "../../src/sandbox/workspace-diff.js";
@@ -18,6 +19,7 @@ export default defineTool({
   async execute({ repository, path }, ctx) {
     const target = workspaceFilePath(repository, path);
     await requireCallerWorkspaceRepository(ctx, target.repository);
+    await authorizeExternalAgentRepositoryRead(ctx, target.repository);
     const fileRecord = getWorkspaceFileRecord(target.repository, path);
     if (!fileRecord) {
       throw new Error("The file must be staged or created in the workspace before a diff can be generated.");

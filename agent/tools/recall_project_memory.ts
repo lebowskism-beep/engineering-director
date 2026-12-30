@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { createProjectMemoryStore } from "../../src/intelligence/project-memory-store.js";
 import { rankProjectMemory } from "../../src/intelligence/project-memory-search.js";
@@ -20,7 +21,10 @@ export default defineTool({
           tenantId: caller.tenantId,
           workspaceId: caller.workspaceId,
         },
-        (client) => work(client),
+        async (client) => {
+          await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
+          return work(client);
+        },
       ),
     );
     const records = await store.retrieve({

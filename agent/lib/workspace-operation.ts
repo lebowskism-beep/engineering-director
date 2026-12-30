@@ -359,6 +359,7 @@ export async function withWorkspaceSnapshotLock<T>(
     throw new Error("An active workspace member with write access is required to run project code.");
   }
   return withAuthenticatedWorkspaceTransaction(databaseScope, async (client, access) => {
+    await requireExternalAgentGrantIfNeeded(ctx, caller, client, "patch.submit");
     if (access.role === "viewer") {
       throw new Error("An active workspace member with write access is required to run project code.");
     }

@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { authorizeExternalAgentRepositoryRead } from "../lib/external-agent-repository-access.js";
 import { z } from "zod";
 import { workspaceFilePath } from "../../src/sandbox/workspace-path.js";
 import { getWorkspaceRevision } from "../lib/workspace-revisions.js";
@@ -11,6 +12,7 @@ export default defineTool({
   }),
   async execute({ repository }, ctx) {
     const canonicalRepository = workspaceFilePath(repository, "README.md").repository;
+    await authorizeExternalAgentRepositoryRead(ctx, canonicalRepository);
     const state = getWorkspaceRevision(canonicalRepository);
     const databaseState = await getCallerWorkspaceDatabaseRevisionState(ctx);
     if (canonicalRepository !== databaseState.repository) {
