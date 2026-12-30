@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { constants as fsConstants } from "node:fs";
+import { createPublicKey } from "node:crypto";
 import { open } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import {
@@ -63,7 +64,7 @@ async function readChallengeFile(pathInput) {
     }
     const allowed = new Set([
       "approvedBySubject", "challenge", "challengeId", "expiresAt", "fingerprintSha256",
-      "keyId", "replayed", "runtimeId", "tenantId", "workspaceId",
+      "keyId", "replayed", "runtimeId", "status", "tenantId", "workspaceId",
     ]);
     if (Object.keys(value).some((key) => !allowed.has(key))) {
       throw new Error("Pairing challenge JSON contains unsupported fields.");
@@ -79,6 +80,9 @@ async function readChallengeFile(pathInput) {
       (typeof value.expiresAt !== "string" && typeof value.expiresAt !== "number")
     ) {
       throw new Error("Pairing challenge JSON does not match the Axiom runtime challenge contract.");
+    }
+    if (value.status !== undefined && value.status !== "pending") {
+      throw new Error("Pairing challenge is not pending and cannot be signed.");
     }
     const expiresAt = typeof value.expiresAt === "number" ? value.expiresAt : Date.parse(value.expiresAt);
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 5 * 60 * 1000) {
@@ -126,7 +130,7 @@ async function main() {
     }
     const privateKey = await loadAxiomRuntimePrivateKey(parsed.values.get("--key"));
     const challenge = await readChallengeFile(parsed.values.get("--challenge-file"));
-    const publicKeyPem = (await import("node:crypto")).createPublicKey(privateKey)
+    const publicKeyPem = createPublicKey(privateKey)
       .export({ type: "spki", format: "pem" }).toString();
     const fingerprint = axiomRuntimePublicKeyFingerprint(publicKeyPem);
     if (challenge.fingerprintSha256 !== undefined && challenge.fingerprintSha256 !== fingerprint) {
