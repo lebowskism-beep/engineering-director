@@ -85,17 +85,12 @@ export async function createNovaChatAssignment(
     correlationId: string;
     idempotencyKey: string;
     requestPayload: Record<string, unknown>;
-    expiresInMs?: number;
   },
 ): Promise<{ assignment: StoredNovaChatAssignment; created: boolean }> {
   for (const value of [input.tenantId, input.workspaceId, input.conversationId, input.turnId, input.correlationId]) requireUuid(value);
   requireText(input.userSubject, 255);
   requireText(input.oauthClientId, 255);
   requireText(input.idempotencyKey, 200);
-  const expiresInMs = input.expiresInMs ?? 15 * 60_000;
-  if (!Number.isSafeInteger(expiresInMs) || expiresInMs < 60_000 || expiresInMs > 24 * 60 * 60_000) {
-    throw new NovaChatAssignmentStoreError("invalid_input");
-  }
   if (typeof input.requestPayload !== "object" || input.requestPayload === null || Array.isArray(input.requestPayload)) {
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
@@ -104,6 +99,10 @@ export async function createNovaChatAssignment(
       assignmentContract.conversationId !== input.conversationId || assignmentContract.turnId !== input.turnId ||
       assignmentContract.idempotencyKey !== input.idempotencyKey || assignmentContract.laneId !== "nova-chat" ||
       assignmentContract.billingPolicy !== "free-only") {
+    throw new NovaChatAssignmentStoreError("invalid_input");
+  }
+  const expiresAtMs = Date.parse(assignmentContract.expiresAt);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now() || expiresAtMs > Date.now() + 24 * 60 * 60_000) {
     throw new NovaChatAssignmentStoreError("invalid_input");
   }
   const payload = digest(assignmentContract);
@@ -115,13 +114,13 @@ export async function createNovaChatAssignment(
        request_sha256, request_payload, expires_at
      ) VALUES (
        $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::uuid, $8::uuid,
-       $9, $10, $11::jsonb, now() + ($12::bigint * interval '1 millisecond')
+       $9, $10, $11::jsonb, $12::timestamptz
      )
      ON CONFLICT (tenant_id, conversation_id, idempotency_key) DO NOTHING
      RETURNING ${RETURNING}`,
     [id, input.tenantId, input.workspaceId, input.conversationId, input.userSubject,
       input.oauthClientId, input.turnId, input.correlationId, input.idempotencyKey,
-      payload.sha256, payload.json, expiresInMs],
+      payload.sha256, payload.json, assignmentContract.expiresAt],
   );
   if (inserted.rowCount === 1) {
     return { assignment: fromRow(inserted.rows[0] as Record<string, unknown>), created: true };
