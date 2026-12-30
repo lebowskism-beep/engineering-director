@@ -198,6 +198,14 @@ export function parseAxiomSelfAssessmentRequest(
   return AxiomSelfAssessmentRequestSchema.parse(parseMessageBytes(raw));
 }
 
+export function parseAxiomPollRequest(raw: Uint8Array): AxiomPollRequest {
+  return AxiomPollRequestSchema.parse(parseMessageBytes(raw));
+}
+
+export function parseAxiomAckRequest(raw: Uint8Array): AxiomAckRequest {
+  return AxiomAckRequestSchema.parse(parseMessageBytes(raw));
+}
+
 export function parseAxiomSelfAssessmentResponse(
   raw: Uint8Array,
 ): AxiomSelfAssessmentResponse {
