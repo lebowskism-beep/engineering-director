@@ -26,7 +26,7 @@ async function seedFixture(label) {
     idempotency: randomUUID(),
   };
   const { publicKey } = generateKeyPairSync("ed25519");
-  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString().trimEnd();
   const payload = Buffer.from("{}", "utf8");
   const payloadHash = createHash("sha256").update(payload).digest("hex");
   try {
