@@ -792,3 +792,108 @@ The Universal Museum must not be described as world-class merely because its spe
 - First-run end-to-end acceptance in declared target environments, with artifact hashes, test evidence, known limitations, and independent review.
 
 A missing or unverified gate must remain explicitly incomplete. The ambition is world-class; the claim must be earned through demonstrated quality.
+
+## 21. Fully interactive 3D museum building and visitor tours
+
+The Universal Museum must provide a persistent, navigable 3D museum environment that visitors can physically explore in real time. This is a core product experience, not a decorative landing-page animation or a video walkthrough. The 3D museum is the spatial home of the institution and connects its galleries, exhibits, learning experiences, and collection records.
+
+### 21.1 Museum architecture and spatial identity
+
+- Create a memorable central entrance and grand atrium that communicates the scale, quality, and identity of a world-class digital institution.
+- Organize the building into legible wings, floors, galleries, special exhibition spaces, laboratories, theaters, observatories, archives, gardens, courtyards, and orientation areas.
+- Use coherent architectural design, realistic materials, convincing lighting, acoustics, signage, wayfinding, scale, and environmental detail.
+- Give each major wing a distinct architectural character appropriate to its subject while preserving a unified institutional identity.
+- Provide welcoming entrances, clear sightlines, visible destinations, accessible routes, seating/rest areas, quiet spaces, and orientation landmarks.
+- Support future expansion through modular gallery and wing architecture. New museum content should be placeable without redesigning the entire building.
+- Offer curated exterior and interior views, including a building overview/map, floor plans, and accessible non-3D directory.
+
+### 21.2 Visitor movement and interaction
+
+Support multiple navigation modes with consistent behavior:
+- First-person walking with keyboard/mouse, touch, and supported controller input.
+- Third-person exploration where it improves orientation and comfort.
+- Point-and-click navigation and accessible route following.
+- Teleport/instant travel for visitors who prefer it or cannot use continuous movement.
+- Guided automatic tours with visitor-controlled pause, resume, skip, and exit.
+- Optional fly-through or overview mode for spatial orientation, clearly separated from normal walking.
+- Adjustable movement speed, turning sensitivity, camera height, field of view, and interaction distance.
+- Optional seated mode, reduced-motion mode, snap turning, comfort vignette where appropriate, and no forced camera movement.
+- Collision-aware navigation, ramps/elevators, doorways, stairs with accessible alternatives, and no trapping or inaccessible dead ends.
+- Visitors can always return to the atrium, map, directory, or previous location.
+
+Do not require VR hardware. VR may be an optional later capability after comfort, accessibility, performance, and safety validation on supported devices.
+
+### 21.3 Interactive exhibit discovery
+
+- Visitors can approach an exhibit and receive a clear, accessible interaction prompt.
+- Interactions can open an exhibit in place, expand a focused 3D inspection view, or transition into a dedicated experiment/laboratory without losing the visitor's place in the museum.
+- Support object rotation, zoom, inspection hotspots, exploded views, cutaways, scale comparisons, audio narration, captions, source records, and linked exhibits where relevant.
+- Keep educational overlays and explanatory cards within the Museum experience; do not leak this presentation into the ordinary Holodeck workspace.
+- Allow visitors to bookmark exhibits, save a tour, resume a visit, and return to recently visited objects with privacy-respecting controls.
+- Each spatial exhibit location links to a stable exhibit ID and versioned content record, never to fragile hard-coded UI coordinates alone.
+
+### 21.4 Tours and routes
+
+Provide several complementary tour experiences:
+- Curated introductory tours for first-time visitors.
+- Themed tours such as dinosaurs, gems and minerals, aviation, space exploration, ancient civilizations, oceans, engineering, and art.
+- Cross-disciplinary tours connecting one question or object across multiple wings.
+- Age-aware family, school, independent learner, university, and researcher pathways without restricting access to knowledge.
+- Short visits, comprehensive tours, accessible routes, quiet routes, and custom visitor-created itineraries.
+- Timed special exhibitions and temporary installations with clear opening/closing and archive states.
+- Search-driven tours: a visitor asks a question or chooses a topic and receives a route through relevant spaces and exhibits.
+- Tours can include narration, contextual waypoints, questions, experiments, optional deeper dives, and a final collection of visited exhibits.
+
+Tour routing should account for actual navigable paths, accessibility constraints, current exhibit availability, estimated duration, and visitor-selected preferences. Never claim a route is accessible unless it has been checked against the route's accessibility metadata.
+
+### 21.5 Spatial guide and conversational curator
+
+- Provide an optional museum guide that can explain the building, answer visitor questions, identify nearby exhibits, suggest related destinations, and adapt explanations to the visitor's chosen depth.
+- The guide may support text and audio interaction where available, with captions and transcripts.
+- Responses about exhibit facts must draw from the museum's cited knowledge records and clearly distinguish sourced facts, interpretation, uncertainty, and speculation.
+- The guide can construct a tour from a visitor's interests and explain why each stop is included.
+- Visitors remain in control: no forced conversation, unsolicited audio, automatic route changes, or interruption of an experiment.
+- Do not claim a live human curator or real-time AI capability unless the corresponding service and transport are actually operational.
+
+### 21.6 Spatial authoring and curatorial tools
+
+- Authorized curators can place, move, group, label, and version exhibit anchors and spatial installations through supported authoring tools.
+- Gallery layouts, navigation meshes, accessibility routes, signage, lighting profiles, and tour waypoints are data-driven and version-controlled.
+- Exhibit placement references stable IDs, source/provenance records, rights status, and content versions.
+- Support preview, review, staged publication, rollback, and validation of layout changes.
+- Validate collision, pathfinding, accessibility, sightlines, performance, asset loading, and exhibit links before publishing a gallery revision.
+- Do not let untrusted content or automated ingestion directly publish arbitrary executable scene behavior.
+
+### 21.7 Technical architecture and performance
+
+- Use a persistent museum spatial model with stable IDs for buildings, floors, rooms, routes, exhibit anchors, interactables, and assets.
+- Keep the museum's spatial shell separate from the underlying Holodeck's general-purpose creation/simulation interface, while sharing approved rendering, asset, scene, provenance, and physics services.
+- Evaluate renderer and geospatial technologies against target devices and the existing stack before committing to a mandatory engine. The 3D museum must not be dependent on an unverified candidate integration.
+- Stream galleries and assets progressively, use LOD, occlusion culling, instancing, texture residency, and bounded caching, and avoid loading the entire museum at once.
+- Establish performance budgets for entry, atrium, gallery transitions, object inspection, and low-end supported mobile devices.
+- Provide graceful fallback to a 2D floor map, directory, accessible exhibit list, and focused exhibit viewer when full 3D rendering is unavailable.
+- Preserve visitor location and tour progress safely across navigation and supported sessions without unnecessary tracking.
+
+### 21.8 Safety, accessibility, and visitor privacy
+
+- No inaccessible mandatory routes, motion traps, forced camera movement, flashing effects, or audio-only instructions.
+- Support keyboard, mouse, touch, controller, screen readers, captions, transcripts, adjustable text, contrast, reduced motion, non-hover interaction, and audio description.
+- Provide alternatives to first-person navigation for visitors with motion sensitivity, motor, vision, hearing, or cognitive access needs.
+- Avoid collecting precise movement histories unless necessary and explicitly disclosed; provide clear controls for saved visits and personalization.
+- Apply child-safe interaction defaults, privacy minimization, and no unsolicited external contact.
+- No public user-generated scene or exhibit content is published without moderation, rights checks, and security review.
+
+### 21.9 3D tour acceptance gates
+
+The 3D museum tour is not accepted as functional until a first-time visitor can:
+1. Enter the museum and understand its layout without prior instructions.
+2. Navigate the atrium and reach multiple distinct galleries.
+3. Walk or use an accessible alternative route without becoming stuck.
+4. Approach an exhibit, interact with it, inspect its content, and open its deeper experience.
+5. Follow a curated tour, pause, resume, skip a stop, and return to the atrium.
+6. Search for a subject and navigate to a relevant exhibit.
+7. Preserve and resume a saved tour or visit where the visitor has enabled that feature.
+8. Use the experience on declared desktop and mobile target devices, including a graceful low-capability fallback.
+9. Complete representative journeys with accessibility checks, performance measurements, and no broken exhibit anchors or nonfunctional controls.
+
+Acceptance requires a real renderer-backed, navigable 3D environment and tested visitor journeys. A static mockup, video, screenshot, unconnected 3D scene, or design document alone does not satisfy this requirement.
