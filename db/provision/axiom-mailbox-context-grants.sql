@@ -52,7 +52,7 @@ BEGIN
     AND membership.user_subject = subject_value
     AND membership.status = 'active'
   FOR SHARE;
-  IF membership_role NOT IN ('owner', 'admin') THEN
+  IF NOT FOUND OR membership_role NOT IN ('owner', 'admin') THEN
     RETURN NULL;
   END IF;
 
