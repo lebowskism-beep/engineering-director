@@ -98,8 +98,7 @@ CREATE TABLE axiom_private.runtime_keys (
     OR (status <> 'revoked' AND revoked_at IS NULL)
   )
 );
-CREATE UNIQUE INDEX runtime_keys_one_active_per_runtime
-  ON axiom_private.runtime_keys(runtime_id) WHERE status = 'active';
+-- Multiple active keys are allowed during an operator-approved rotation overlap.
 
 CREATE TABLE axiom_private.workspace_grants (
   grant_id uuid PRIMARY KEY,
@@ -123,6 +122,7 @@ CREATE TABLE axiom_private.workspace_grants (
     (status = 'revoked' AND revoked_at IS NOT NULL)
     OR (status <> 'revoked' AND revoked_at IS NULL)
   ),
+  UNIQUE (grant_id, runtime_id),
   UNIQUE (grant_id, runtime_id, tenant_id, workspace_id)
 );
 CREATE INDEX workspace_grants_runtime_status_idx
@@ -141,6 +141,7 @@ CREATE TABLE axiom_private.messages (
   correlation_id uuid NOT NULL,
   idempotency_key uuid NOT NULL,
   schema_version integer NOT NULL CHECK (schema_version = 1),
+  payload_bytes bytea NOT NULL CHECK (octet_length(payload_bytes) BETWEEN 2 AND 16384),
   payload jsonb NOT NULL CHECK (
     jsonb_typeof(payload) = 'object'
     AND octet_length(payload::text) <= 16384
@@ -152,6 +153,9 @@ CREATE TABLE axiom_private.messages (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (grant_id, sender_runtime_id, tenant_id, workspace_id)
+    REFERENCES axiom_private.workspace_grants(grant_id, runtime_id, tenant_id, workspace_id)
+    DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (grant_id, recipient_runtime_id, tenant_id, workspace_id)
     REFERENCES axiom_private.workspace_grants(grant_id, runtime_id, tenant_id, workspace_id)
     DEFERRABLE INITIALLY IMMEDIATE,
   CHECK (
@@ -174,7 +178,7 @@ CREATE TABLE axiom_private.deliveries (
   delivery_id uuid PRIMARY KEY,
   message_id uuid NOT NULL UNIQUE REFERENCES axiom_private.messages(message_id) ON DELETE RESTRICT,
   recipient_runtime_id uuid NOT NULL REFERENCES axiom_private.runtime_registry(runtime_id) ON DELETE RESTRICT,
-  grant_id uuid NOT NULL REFERENCES axiom_private.workspace_grants(grant_id) ON DELETE RESTRICT,
+  grant_id uuid NOT NULL,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'leased', 'acked', 'rejected', 'cancelled', 'expired')),
   lease_token_sha256 text CHECK (lease_token_sha256 IS NULL OR lease_token_sha256 ~ '^[0-9a-f]{64}$'),
@@ -183,6 +187,8 @@ CREATE TABLE axiom_private.deliveries (
   lease_expires_at timestamptz,
   completed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (grant_id, recipient_runtime_id)
+    REFERENCES axiom_private.workspace_grants(grant_id, runtime_id) ON DELETE RESTRICT,
   CHECK (
     (status = 'pending' AND lease_token_sha256 IS NULL AND lease_expires_at IS NULL AND completed_at IS NULL)
     OR (status = 'leased' AND lease_token_sha256 IS NOT NULL AND lease_expires_at IS NOT NULL AND completed_at IS NULL)
