@@ -715,9 +715,12 @@ export async function renewLocalWorkerJobLease(
   const nextExpiryResult = await client.query(
     `SELECT
        floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "currentLeaseExpiresAt",
-       floor(extract(epoch FROM LEAST(
-         now() + ($4::integer * interval '1 millisecond'),
-         lease_started_at + (max_runtime_ms * interval '1 millisecond')
+       floor(extract(epoch FROM GREATEST(
+         lease_expires_at,
+         LEAST(
+           now() + ($4::integer * interval '1 millisecond'),
+           lease_started_at + (max_runtime_ms * interval '1 millisecond')
+         )
        )) * 1000)::bigint AS "nextLeaseExpiresAt"
      FROM app.local_worker_jobs
      WHERE tenant_id = $1::uuid
