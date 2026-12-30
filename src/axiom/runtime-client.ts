@@ -330,6 +330,11 @@ export class AxiomRuntimeClient {
       signal,
     });
 
+    const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+    if (contentType !== "application/json") {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error("Axiom API returned an unexpected content type.");
+    }
     const responseBytes = await readBoundedResponse(response, this.maxResponseBytes);
     const parsed = parseJsonBytes(responseBytes);
     if (!response.ok) {
