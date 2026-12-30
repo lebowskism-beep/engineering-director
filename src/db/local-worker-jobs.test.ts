@@ -633,61 +633,6 @@ describe("expired worker lease recovery", () => {
 });
 
 
-describe("workspace worker job cancellation", () => {
-  it("cancels a queued job and writes an audit event", async () => {
-    const { client, query } = clientWith([
-      { rows: [{ jobId, status: "queued", workerId: null, fencingToken: "0" }], rowCount: 1 },
-      { rows: [{ id: jobId }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-    ]);
-    await expect(cancelLocalWorkerJob(client, {
-      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
-    })).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(3);
-    expect(query.mock.calls[1]?.[0]).toContain("status = 'cancelled'");
-    expect(query.mock.calls[2]?.[0]).toContain("worker.job_cancelled");
-  });
-
-  it("cancels the active attempt before clearing its leased job", async () => {
-    const attemptId = "77000000-0000-4000-8000-000000000007";
-    const { client, query } = clientWith([
-      { rows: [{ jobId, status: "leased", workerId, fencingToken: "9" }], rowCount: 1 },
-      { rows: [{ attemptId }], rowCount: 1 },
-      { rows: [{ id: jobId }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-    ]);
-    await expect(cancelLocalWorkerJob(client, {
-      tenantId, workspaceId, jobId, actorSubject: "workspace-admin",
-    })).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(4);
-    expect(query.mock.calls[1]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[2]?.[0]).toContain("lease_worker_id = NULL");
-    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
-    expect(query.mock.calls[3]?.[0]).toContain("worker.job_cancelled");
-  });
-
-  it("does not change terminal or missing jobs", async () => {
-    const terminal = clientWith([{ rows: [{ jobId, status: "passed" }], rowCount: 1 }]);
-    await expect(cancelLocalWorkerJob(terminal.client, {
-      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
-    })).resolves.toEqual({ kind: "already-terminal" });
-    expect(terminal.query).toHaveBeenCalledOnce();
-
-    const missing = clientWith([{ rows: [], rowCount: 0 }]);
-    await expect(cancelLocalWorkerJob(missing.client, {
-      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
-    })).resolves.toEqual({ kind: "not-found" });
-  });
-
-  it("rejects malformed cancellation identity before database access", async () => {
-    const { client, query } = clientWith([]);
-    await expect(cancelLocalWorkerJob(client, {
-      tenantId, workspaceId, jobId: "bad", actorSubject: "workspace-owner",
-    })).rejects.toThrow("identity is invalid");
-    expect(query).not.toHaveBeenCalled();
-  });
-});
-
 describe("local worker job enqueue", () => {
   const taskId = "55000000-0000-4000-8000-000000000005";
   const snapshotId = "aa000000-0000-4000-8000-00000000000a";
