@@ -46,7 +46,7 @@ export interface TaskBenchmarkEvidence {
   taskScores: Partial<Record<EngineeringTaskType, number>>;
   toolCallingPassed: boolean;
   structuredOutputPassed: boolean;
-  plantedDefectFixPassed: boolean;
+  plantedDefectFixPassed?: boolean;
   measuredAt: string;
 }
 
@@ -313,7 +313,7 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
   const benchmark = candidate.benchmark;
   if (!candidate.freeAndAttested) reasons.push("free-cost-attestation-or-credentials-missing");
   if (!candidate.allowedDataClasses.includes(step.dataClass)) reasons.push("data-class-not-permitted");
-  if (candidate.safetySpecialized) reasons.push("safety-specialized-model-not-general-coder");
+  if (candidate.safetySpecialized) reasons.push("safety-specialized-model-not-general-purpose");
   if (step.requirements.toolCalling && !candidate.supportsToolCalling) reasons.push("tool-calling-unsupported");
   if (step.requirements.structuredOutput && !candidate.supportsStructuredOutput) reasons.push("structured-output-unsupported");
   if (step.requirements.streaming && !candidate.supportsStreaming) reasons.push("streaming-unsupported");
