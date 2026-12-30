@@ -24,6 +24,12 @@ function request(): Request {
   });
 }
 
+function cookieRequest(): Request {
+  return new Request(`https://engineering-director.test/api/workspaces/${workspaceId}/axiom-runtimes/${runtimeId}/keys`, {
+    headers: { cookie: "neon-auth-session=test" },
+  });
+}
+
 describe("Axiom runtime key status route", () => {
   beforeEach(() => {
     mockAuthenticate.mockReset().mockResolvedValue({ userSubject: "verified-owner" });
@@ -37,6 +43,13 @@ describe("Axiom runtime key status route", () => {
     mockWorkspaceTransaction.mockReset().mockImplementation(async (_scope, work) =>
       work({ query: mockQuery }, { tenantId, workspaceId, userSubject: "verified-owner", role: "owner", status: "active" }),
     );
+  });
+
+  it("allows cookie-authenticated key reads when browsers omit Origin", async () => {
+    const response = await GET(cookieRequest(), { params: Promise.resolve({ workspaceId, runtimeId }) });
+    expect(response.status).toBe(200);
+    expect(mockAuthenticate).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it("returns only public key metadata for the exact runtime", async () => {
