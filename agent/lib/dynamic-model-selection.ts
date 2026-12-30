@@ -18,6 +18,7 @@ interface AgentModelSelectionContext {
 
 export function inferAgentTaskTier(input: unknown): AgentTaskTier {
   const text = (typeof input === "string" ? input : JSON.stringify(input ?? "")).slice(0, 32_000);
+  if (/\b(what is|who is|when is|where is|why is|quick question|list briefly)\b/i.test(text)) return "small";
   const taskType = classifyTaskStep(text, "tier-classifier-checkpoint").taskType;
   // Research, planning, evaluation and debugging benefit from deliberate reasoning.
   if (["plan-architect", "research", "analysis", "planning", "debug", "review-adversarial"].includes(taskType) ||
