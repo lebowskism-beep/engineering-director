@@ -16,16 +16,17 @@ interface AgentModelSelectionContext {
   turn?: { id?: string; input?: unknown } | null;
 }
 
-function inferAgentTaskTier(input: unknown): AgentTaskTier {
-  const text = typeof input === "string" ? input : JSON.stringify(input ?? "");
-  if (/\b(architect(?:ure)?|design|security|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning)\b/i.test(text)) {
+export function inferAgentTaskTier(input: unknown): AgentTaskTier {
+  const text = (typeof input === "string" ? input : JSON.stringify(input ?? "")).slice(0, 32_000);
+  // High-consequence reasoning wins over implementation verbs in mixed requests.
+  if (/\b(architect(?:ure)?|design|security|threat model|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning|strategy|prove|formal|mathematical|investigate|diagnos|multi.?step|comprehensive plan|review critically)\b/i.test(text)) {
     return "reasoning";
   }
-  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect)\b/i.test(text)) {
-    return "small";
-  }
-  if (/\b(implement|build|write|create|add|fix|refactor|test|change|update|patch)\b/i.test(text)) {
+  if (/\b(implement|build|write code|create (?:an? )?(?:app|application|website|game|feature|service)|add feature|fix bug|refactor|test suite|patch|migrate)\b/i.test(text)) {
     return "workhorse";
+  }
+  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect|translate|rewrite|define|quick question|what is|who is|when is|list briefly)\b/i.test(text)) {
+    return "small";
   }
   return "compact";
 }
