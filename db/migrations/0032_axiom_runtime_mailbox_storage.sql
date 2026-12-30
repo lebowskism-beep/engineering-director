@@ -46,6 +46,25 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Axiom login has unexpected PostgreSQL role memberships';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE (rolname IN ('ed_axiom_mailbox_owner', 'ed_axiom_runtime') AND rolinherit)
+       OR (rolname = 'ed_axiom_login' AND NOT rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'Axiom mailbox owner/runtime must be NOINHERIT and login must be INHERIT';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname = 'ed_axiom_mailbox_owner'
+       OR granted_role.rolname = 'ed_axiom_mailbox_owner'
+       OR member_role.rolname = 'ed_axiom_runtime'
+       OR (granted_role.rolname = 'ed_axiom_runtime' AND member_role.rolname <> 'ed_axiom_login')
+       OR (member_role.rolname = 'ed_axiom_login' AND granted_role.rolname <> 'ed_axiom_runtime')
+  ) THEN
+    RAISE EXCEPTION 'Axiom mailbox roles have unexpected direct or transitive role memberships';
+  END IF;
 END;
 $role_preconditions$;
 
