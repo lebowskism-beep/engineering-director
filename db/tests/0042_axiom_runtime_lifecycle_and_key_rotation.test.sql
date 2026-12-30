@@ -100,7 +100,11 @@ SELECT * FROM axiom_private.operator_complete_pairing_challenge(
 
 DO $assert_initial_runtime_active$
 BEGIN
-  IF (SELECT status FROM axiom_private.runtime_registry
+  IF (SELECT runtime_status
+      FROM axiom_private.operator_list_workspace_runtime_status(
+        '14000000-0000-4000-8000-000000000042',
+        '24000000-0000-4000-8000-000000000042'
+      )
       WHERE runtime_id = (SELECT runtime_id FROM lifecycle_registration)) <> 'active' THEN
     RAISE EXCEPTION 'Initial Axiom pairing did not activate runtime';
   END IF;
