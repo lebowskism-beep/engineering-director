@@ -39,3 +39,8 @@ No MCP write, cancel, publish, deployment, or approval tool is included in the f
 - Request-size, origin, method, and content-type rejection tests.
 - No session affinity or cross-request in-memory identity assumptions.
 - Exact-head TypeScript, unit, database migration/RLS, and desktop/mobile E2E CI pass.
+
+
+## Lockfile bootstrap result
+
+The SDK dependency resolution completed successfully on 2026-12-30. Generated lockfile commit: `aa535212509f4dff380d2347535b7fda72deaa66`. The temporary branch-only bootstrap workflow is removed after use; all subsequent installs use the committed frozen lockfile.
