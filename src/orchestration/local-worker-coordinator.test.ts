@@ -89,6 +89,18 @@ describe("dispatchLocalWorkerOrchestrationTask", () => {
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
+  it("rejects a worker retry budget above the orchestration task's remaining attempts", async () => {
+    const client = clientWith([
+      [{ status: "running", maxConcurrency: 2 }],
+      [{ status: "active" }],
+      [{ taskId, status: "queued", executionTarget: "local_worker", attemptCount: 1, maxAttempts: 2, dependenciesSucceeded: true }],
+    ], [1, 1, 1]);
+    await expect(dispatchLocalWorkerOrchestrationTask(client, { ...input(), maxAttempts: 2 }))
+      .rejects.toThrow(/cannot exceed the task's remaining attempt budget/);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect((client as unknown as { query: ReturnType<typeof vi.fn> }).query).toHaveBeenCalledTimes(3);
+  });
+
   it("does not reserve a task when the shared orchestration concurrency budget is full", async () => {
     const client = clientWith([
       [{ status: "running", maxConcurrency: 1 }],
