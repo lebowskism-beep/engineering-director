@@ -78,7 +78,7 @@ function validateRoute(method: string, path: string): asserts method is "POST" {
     path.includes("\\") ||
     path.includes("//") ||
     path.split("/").some((segment) => segment === "." || segment === "..") ||
-    !/^\/api\/axiom\/v1\/(send|poll|ack|status)$/.test(path)
+    !/^\/api\/axiom\/v1\/(send|poll|ack|renew|status)$/.test(path)
   ) {
     throw new Error("Axiom request path is invalid.");
   }
