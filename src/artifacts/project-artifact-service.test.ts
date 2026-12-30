@@ -102,8 +102,10 @@ describe("project artifact service", () => {
 
     expect(result).toEqual(manifest);
     expect(repository.reserve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      ...scope,
-      userSubject: undefined,
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      orchestrationId: scope.orchestrationId,
+      taskId: null,
       byteSize: body.byteLength,
       sha256: digest,
       createdBySubject: scope.userSubject,

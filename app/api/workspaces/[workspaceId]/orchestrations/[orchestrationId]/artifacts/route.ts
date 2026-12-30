@@ -1,10 +1,12 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth.js";
 import { WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
+import { ProjectArtifactRepositoryError } from "../../../../../../../src/db/project-artifacts.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
 import { MAX_PROJECT_ARTIFACT_BYTES } from "../../../../../../../src/artifacts/project-artifact-contract.js";
 import {
   listProjectRunArtifacts,
   loadProjectArtifact,
+  ProjectArtifactNotFoundError,
   ProjectArtifactStorageError,
   uploadProjectArtifact,
 } from "../../../../../../../src/artifacts/project-artifact-service.js";
@@ -118,6 +120,11 @@ function mapFailure(error: unknown): Response {
   if (error instanceof TenantSelectionError) {
     const status = error.code === "tenant_selection_required" ? 409 : error.code === "invalid_tenant" ? 400 : 403;
     return privateJson({ error: error.message, code: error.code }, status);
+  }
+  if (error instanceof ProjectArtifactNotFoundError) return privateJson({ error: error.message }, 404);
+  if (error instanceof ProjectArtifactRepositoryError) {
+    const status = error.code === "project_run_not_found" || error.code === "artifact_not_found" ? 404 : 400;
+    return privateJson({ error: error.message }, status);
   }
   if (error instanceof ProjectArtifactStorageError) return privateJson({ error: error.message }, 503);
   return privateJson({ error: "The artifact operation could not be completed." }, 503);

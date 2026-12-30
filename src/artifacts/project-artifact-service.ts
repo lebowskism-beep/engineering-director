@@ -41,6 +41,13 @@ export interface UploadProjectArtifactInput extends Omit<CreateProjectArtifactUp
   signal?: AbortSignal;
 }
 
+export class ProjectArtifactNotFoundError extends Error {
+  constructor() {
+    super("The requested artifact was not found.");
+    this.name = "ProjectArtifactNotFoundError";
+  }
+}
+
 export class ProjectArtifactStorageError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -203,7 +210,7 @@ export async function loadProjectArtifact(
     { tenantId: input.tenantId, workspaceId: input.workspaceId, userSubject: input.userSubject },
     (client) => active.repository.get(client, input),
   );
-  if (!manifest) throw new ProjectArtifactStorageError("The requested artifact was not found.");
+  if (!manifest) throw new ProjectArtifactNotFoundError();
   const stored = await active.storage.getArtifact(manifest.storage.objectKey);
   if (
     !stored || stored.contentLength !== manifest.byteSize ||
