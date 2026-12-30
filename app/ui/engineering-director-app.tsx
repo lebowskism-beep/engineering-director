@@ -445,10 +445,10 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <button type="button" onClick={() => { setActiveView("home"); window.requestAnimationFrame(() => window.dispatchEvent(new Event("apprentice:open-history"))); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z" /><path d="M8 9h8M8 12h5" /></svg> Chats
           </button>
-          <button type="button" onClick={() => setActiveView("settings")}>
+          <button type="button" onClick={() => { setActiveView("settings"); window.requestAnimationFrame(() => document.getElementById("settings-projects")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3Z" /><path d="M3 6V4h7l2 2" /></svg> Projects
           </button>
-          <button type="button" onClick={() => setActiveView("settings")}>
+          <button type="button" onClick={() => { setActiveView("settings"); window.requestAnimationFrame(() => document.getElementById("settings-tools")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg> Tools
           </button>
           <button className={activeView === "settings" ? "active" : ""} type="button" onClick={() => setActiveView("settings")} aria-current={activeView === "settings" ? "page" : undefined}>
@@ -1788,7 +1788,6 @@ function AgentConversation({
       setHistoryOpen(true);
       window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chat-history-search")?.focus());
     };
-    window.addEventListener("apprentice:new-session", handleNewSession);
     window.addEventListener("apprentice:open-history", openHistory);
     return () => {
       window.removeEventListener("apprentice:new-session", handleNewSession);
