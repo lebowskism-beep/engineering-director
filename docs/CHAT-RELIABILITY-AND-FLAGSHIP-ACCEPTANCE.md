@@ -127,3 +127,28 @@ A task is not complete because the model answered, code compiled, or CI passed. 
 - User retains overall authority; routine bounded self-repair remains authorized only for a reported Apprentice defect.
 - Keep PRs draft/unmerged until explicitly approved.
 - Do not claim instant, reliable, flagship-equivalent, or finished-product behavior until the corresponding measurements and live acceptance evidence exist.
+
+## Token efficiency acceptance
+
+The objective is maximum useful task completion per token, not maximum token consumption. Token savings must never remove required reasoning, safety checks, tool results, or independent acceptance evidence.
+
+For every model call, Apprentice should:
+- Build a relevant context pack from the current brief, constraints, applicable repository facts, decisions, and open issues. Deduplicate repeated instructions and omit unrelated conversation history.
+- Reuse stable prefixes and provider prompt caching where supported; keep variable task data after stable instructions.
+- Retrieve only missing source ranges and send focused diffs for review. Do not repeatedly transmit unchanged repository files or full logs.
+- Allocate context to task evidence first, reserve room for tool responses and recovery, and avoid filling unused context with irrelevant history.
+- Choose reasoning effort, model tier, and output budget according to task complexity and consequence. Use high effort for hard architecture/debug/security/review tasks; low effort for routine transformations. Output caps must be sufficient for the complete answer or patch.
+- Prefer deterministic local computation and tool calls over extra model calls when equivalent. Batch independent reads, but sequence dependent operations.
+- Persist compact, provenance-linked checkpoints between stages so resumed work does not replay the whole transcript.
+- Record provider-reported input, output, cached, and reasoning token usage where available, along with latency, model, task outcome, and quota reservation. Mark estimates separately from provider-reported values.
+- Compare completion rate, defect rate, review findings, latency, and useful outcomes per token. A smaller prompt is not an improvement if it increases retries, regressions, or incomplete delivery.
+
+Required reporting:
+- Input/output/cached/reasoning tokens by model and task when the provider exposes them.
+- Estimated versus provider-reported token counts and reservation error.
+- Useful task completion per 1,000 tokens, with benchmark version and outcome definition.
+- Repeated-context ratio and avoidable retry rate.
+- Context utilization and truncation/compaction events.
+- No paid inference, hidden overage, or automatic paid fallback. On free-quota exhaustion, checkpoint and pause.
+
+Acceptance gate: demonstrate through a versioned benchmark suite that context packing and routing reduce token consumption or increase successful task completion per token without degrading correctness, security, or first-run acceptance. Do not claim token efficiency from prompt length alone.
