@@ -5,6 +5,7 @@ import {
   parseAxiomSelfAssessmentResponse,
   AxiomPollRequestSchema,
   AxiomAckRequestSchema,
+  AxiomRenewRequestSchema,
   type AxiomSelfAssessmentRequest,
   type AxiomSelfAssessmentResponse,
 } from "./runtime-protocol.js";
@@ -68,6 +69,22 @@ describe("Axiom self-assessment message protocol", () => {
       leaseToken: "01234567-89ab-cdef-0123-456789abcdef01234567-89ab-cdef-0123-456789abcdef",
       fencingGeneration: 2,
     })).toMatchObject({ messageType: "ack_request", fencingGeneration: 2 });
+  });
+
+  it("validates bounded lease-renewal requests", () => {
+    expect(AxiomRenewRequestSchema.parse({
+      grantId: request.grantId, protocolVersion: 1,
+      messageType: "lease_renew_request",
+      deliveryId: "40000000-0000-4000-8000-000000000004",
+      leaseToken: "01234567-89ab-cdef-0123-456789abcdef01234567-89ab-cdef-0123-456789abcdef",
+      fencingGeneration: 2, leaseSeconds: 120,
+    })).toMatchObject({ messageType: "lease_renew_request", leaseSeconds: 120 });
+    expect(() => AxiomRenewRequestSchema.parse({
+      grantId: request.grantId, protocolVersion: 1,
+      messageType: "lease_renew_request",
+      deliveryId: "40000000-0000-4000-8000-000000000004",
+      leaseToken: "short", fencingGeneration: 0, leaseSeconds: 301,
+    })).toThrow();
   });
 
   it("rejects out-of-range poll leases and malformed acknowledgement fences", () => {
