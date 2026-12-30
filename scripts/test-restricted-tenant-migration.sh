@@ -143,6 +143,12 @@ apply_boundary_and_rls_proof() {
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0029_external_agent_grants.test.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+    PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/tests/0014_signed_tenant_rls_boundary.test.sql
 }
 
