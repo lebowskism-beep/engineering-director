@@ -307,12 +307,14 @@ async function fenceQueuedLocalWorkerJob(
       [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, errorCode],
     );
   }
-  await refreshOrchestrationStatus(
-    client,
-    input.tenantId,
-    input.workspaceId,
-    String(orchestration.id ?? job.orchestrationId),
-  );
+  if (["queued", "running"].includes(String(orchestration.status))) {
+    await refreshOrchestrationStatus(
+      client,
+      input.tenantId,
+      input.workspaceId,
+      String(orchestration.id ?? job.orchestrationId),
+    );
+  }
 }
 
 export async function claimLocalWorkerJob(
@@ -1427,7 +1429,7 @@ export async function cancelLocalWorkerJob(
     );
     taskChanged = taskUpdate.rowCount === 1;
   }
-  if (taskChanged) {
+  if (taskChanged && ["queued", "running"].includes(String(orchestration.status))) {
     await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, String(orchestration.id ?? job.orchestrationId));
   }
 
