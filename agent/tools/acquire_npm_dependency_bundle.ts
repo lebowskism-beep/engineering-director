@@ -1,5 +1,6 @@
 import { isVercelExecutionProviderEnabled } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
+import { ALLOW_METERED_EXECUTION, assertMeteredExecutionAllowed, denyMeteredExecution } from "../../src/security/spend-policy.js";
 import { z } from "zod";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
 import {
@@ -63,6 +64,7 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
+      if (!ALLOW_METERED_EXECUTION) return denyMeteredExecution("Vercel Sandbox npm dependency acquisition");
       if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
         return { type: "denied", reason: "This approved workflow requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
@@ -90,7 +92,8 @@ export default defineTool({
     },
     prompt: ({ input }) => approvalPrompt(input),
   },
-  async execute({ repository, commitSha, planId }, ctx) {
+  async execute({repository, commitSha, planId }, ctx) {
+    assertMeteredExecutionAllowed("Vercel Sandbox npm dependency acquisition");
     if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
       throw new Error("npm dependency acquisition requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }

@@ -628,3 +628,83 @@ export async function getLatestCommittedWorkspaceSnapshot(
   }
   return { snapshot, repository, currentWorkspaceRevision };
 }
+
+
+/** Resolves one exact committed checkpoint for a paired worker; never follows latest_checkpoint_id. */
+export async function getCommittedWorkspaceSnapshotById(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    snapshotId: string;
+    userSubject: string;
+  },
+): Promise<{
+  snapshot: WorkspaceSnapshotRecord;
+  repository: string;
+  currentWorkspaceRevision: number;
+}> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !isValidTenantId(input.snapshotId) ||
+    input.userSubject.length < 1 ||
+    input.userSubject.length > 255 ||
+    /[\\u0000-\\u001f\\u007f]/.test(input.userSubject)
+  ) {
+    throw new WorkspaceSnapshotError("invalid_input", "Worker snapshot lookup input is invalid.");
+  }
+
+  const result = await client.query(
+    `SELECT ${QUALIFIED_SNAPSHOT_COLUMNS},
+            workspace.repository_url AS repository,
+            workspace.revision::text AS "currentWorkspaceRevision",
+            membership.role AS "memberRole"
+     FROM app.workspace_snapshots AS snapshot
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = snapshot.tenant_id
+      AND workspace.id = snapshot.workspace_id
+     INNER JOIN app.tenant_memberships AS membership
+       ON membership.tenant_id = workspace.tenant_id
+      AND membership.user_subject = $4
+     INNER JOIN app.tenants AS tenant
+       ON tenant.id = workspace.tenant_id
+     WHERE snapshot.tenant_id = $1::uuid
+       AND snapshot.workspace_id = $2::uuid
+       AND snapshot.id = $3::uuid
+       AND snapshot.status = 'committed'
+       AND workspace.status = 'active'
+       AND membership.status = 'active'
+       AND tenant.status = 'active'
+     FOR SHARE OF snapshot, workspace, membership, tenant`,
+    [input.tenantId, input.workspaceId, input.snapshotId, input.userSubject],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) {
+    throw new WorkspaceSnapshotError("snapshot_not_found", "The exact committed worker snapshot is not available.");
+  }
+  if (row.memberRole === "viewer") {
+    throw new WorkspaceSnapshotError("not_authorized", "An active workspace member with write access is required for worker snapshot retrieval.");
+  }
+
+  let repository: string;
+  try {
+    repository = parseRepositoryTarget(String(row.repository)).canonical;
+  } catch {
+    throw new WorkspaceSnapshotError("workspace_not_found", "The registered workspace repository is invalid.");
+  }
+  const snapshot = toRecord(row);
+  if (
+    snapshot.id !== input.snapshotId ||
+    snapshot.workspaceId !== input.workspaceId ||
+    snapshot.tenantId !== input.tenantId ||
+    snapshot.status !== "committed"
+  ) {
+    throw new Error("Worker snapshot ownership or lifecycle state does not match its database scope.");
+  }
+  const currentWorkspaceRevision = Number(row.currentWorkspaceRevision);
+  if (!Number.isSafeInteger(currentWorkspaceRevision) || currentWorkspaceRevision < 0) {
+    throw new Error("The current workspace revision is invalid.");
+  }
+  return { snapshot, repository, currentWorkspaceRevision };
+}

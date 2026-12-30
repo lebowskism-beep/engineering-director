@@ -129,3 +129,20 @@ export function getExecutionProvider(): ExecutionProvider {
   }
   return vercelExecutionProvider;
 }
+
+/**
+ * Hosted sandbox execution is prohibited by the standing zero-spend policy,
+ * including included/free-tier quotas. Keep the legacy selector fail-closed
+ * so an environment flag cannot silently re-enable hosted compute.
+ */
+export function isVercelHobbySandboxEnabled(
+  _value: string | undefined = process.env.ENGINEERING_DIRECTOR_HOBBY_SANDBOX,
+): boolean {
+  return false;
+}
+
+export function getHobbyExecutionProvider(): ExecutionProvider {
+  throw new Error(
+    "Bob modeling is unavailable until it is moved to the paired local-worker runtime. Hosted Vercel sandboxes are prohibited by Apprentice's zero-spend policy.",
+  );
+}

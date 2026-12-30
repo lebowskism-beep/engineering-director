@@ -10,7 +10,7 @@ export default function OAuthCallbackPage() {
   useEffect(() => {
     const destination = buildNativeOAuthCallback(window.location.search);
     if (!destination) {
-      setError("The authorization response is incomplete or invalid. Return to Engineering Director and try again.");
+      setError("The authorization response is incomplete or invalid. Return to Apprentice and try again.");
       window.history.replaceState({}, "", window.location.pathname);
       return;
     }
@@ -24,12 +24,13 @@ export default function OAuthCallbackPage() {
   return (
     <main className="oauth-page">
       <section className="oauth-card callback-status">
-        <p className="eyebrow">ENGINEERING DIRECTOR</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
+        <p className="eyebrow">APPRENTICE</p>
         <h1>{error ? "Authorization could not continue" : "Returning to the app…"}</h1>
         {error ? <p className="oauth-error" role="alert">{error}</p> : (
           <>
             <p className="muted">Your authorization response is being handed back to the native app.</p>
-            {appUrl && <p><a href={appUrl}>Return to Engineering Director</a></p>}
+            {appUrl && <p><a href={appUrl}>Return to Apprentice</a></p>}
           </>
         )}
       </section>

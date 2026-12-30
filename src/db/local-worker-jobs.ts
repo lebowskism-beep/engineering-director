@@ -1,0 +1,1134 @@
+import { createHash, randomUUID } from "node:crypto";
+import { LocalWorkerJobSchema, type LocalWorkerResult } from "../sandbox/local-worker-protocol.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+import { isValidTenantId } from "./tenant-memberships.js";
+import { localWorkerExecutionTaskDigest } from "./local-worker-execution-grants.js";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const INITIAL_LEASE_MS = 15_000;
+const HEARTBEAT_INTERVAL_MS = 5_000;
+
+export interface ClaimedLocalWorkerJob {
+  protocolVersion: 1;
+  jobId: string;
+  attemptId: string;
+  workerId: string;
+  tenantId: string;
+  workspaceId: string;
+  taskDigest: string;
+  snapshotId: string;
+  workspaceRevision: number;
+  repositoryCommit: string | null;
+  capability: "node_builtin_tests";
+  snapshotSha256: string;
+  snapshotBytes: number;
+  snapshotFiles: number;
+  fencingToken: string;
+  issuedAt: number;
+  leaseExpiresAt: number;
+  heartbeatIntervalMs: number;
+  maxRuntimeMs: number;
+}
+
+export type ClaimLocalWorkerJobResult =
+  | { kind: "claimed"; job: ClaimedLocalWorkerJob }
+  | { kind: "no-job" }
+  | { kind: "worker-inactive" };
+
+/**
+ * Claims one queued job under the worker's paired-owner tenant context.
+ * The worker row is locked before the queue row so pause/revoke and claim
+ * serialize. SKIP LOCKED prevents two workers from claiming the same job.
+ */
+export async function claimLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: { workerId: string; tenantId: string; workspaceId: string },
+): Promise<ClaimLocalWorkerJobResult> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId)
+  ) {
+    throw new Error("Worker claim identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
+  if (
+    worker?.status !== "active" ||
+    worker.workspaceStatus !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) {
+    return { kind: "worker-inactive" };
+  }
+
+  // Every authenticated poll also reconciles a bounded number of expired leases.
+  // This keeps recovery durable without introducing a paid queue or scheduler.
+  await recoverExpiredLocalWorkerJobs(client, {
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    limit: 25,
+  });
+
+  const candidateResult = await client.query(
+    `SELECT id::text AS "jobId"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND status = 'queued'
+       AND capability = 'node_builtin_tests'
+       AND execution_grant_id IS NOT NULL
+       AND available_at <= now()
+       AND attempt_count < max_attempts
+     ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC
+     LIMIT 1
+     FOR UPDATE SKIP LOCKED`,
+    [input.tenantId, input.workspaceId],
+  );
+  const candidate = candidateResult.rows[0] as { jobId?: unknown } | undefined;
+  if (typeof candidate?.jobId !== "string" || !UUID_PATTERN.test(candidate.jobId)) {
+    return { kind: "no-job" };
+  }
+
+  const attemptId = randomUUID();
+  const leasedResult = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = 'leased',
+         attempt_count = attempt_count + 1,
+         fencing_token = fencing_token + 1,
+         lease_worker_id = $4::uuid,
+         lease_expires_at = now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond')
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'queued'
+     RETURNING
+       id::text AS "jobId",
+       tenant_id::text AS "tenantId",
+       workspace_id::text AS "workspaceId",
+       task_digest AS "taskDigest",
+       snapshot_id::text AS "snapshotId",
+       workspace_revision AS "workspaceRevision",
+       repository_commit AS "repositoryCommit",
+       capability,
+       snapshot_sha256 AS "snapshotSha256",
+       snapshot_bytes AS "snapshotBytes",
+       snapshot_files AS "snapshotFiles",
+       fencing_token::text AS "fencingToken",
+       floor(extract(epoch FROM lease_started_at) * 1000)::bigint AS "issuedAt",
+       floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "leaseExpiresAt",
+       max_runtime_ms AS "maxRuntimeMs"`,
+    [input.tenantId, input.workspaceId, candidate.jobId, input.workerId, INITIAL_LEASE_MS],
+  );
+  const leased = leasedResult.rows[0] as Record<string, unknown> | undefined;
+  if (!leased || leasedResult.rowCount !== 1) {
+    throw new Error("The selected worker job could not be leased.");
+  }
+
+  const attemptResult = await client.query(
+    `INSERT INTO app.local_worker_job_attempts (
+       id, tenant_id, workspace_id, job_id, worker_id,
+       attempt_number, fencing_token, lease_expires_at
+     )
+     SELECT $1::uuid, tenant_id, workspace_id, id, lease_worker_id,
+            attempt_count, fencing_token, lease_expires_at
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $2::uuid
+       AND workspace_id = $3::uuid
+       AND id = $4::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $5::uuid
+     RETURNING id::text AS "attemptId"`,
+    [attemptId, input.tenantId, input.workspaceId, candidate.jobId, input.workerId],
+  );
+  if (attemptResult.rowCount !== 1) {
+    throw new Error("The worker job attempt could not be recorded.");
+  }
+
+  const number = (value: unknown, field: string): number => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error(`Claimed worker job has invalid ${field}.`);
+    return parsed;
+  };
+  const string = (value: unknown, field: string): string => {
+    if (typeof value !== "string") throw new Error(`Claimed worker job has invalid ${field}.`);
+    return value;
+  };
+  const nullableString = (value: unknown): string | null =>
+    value === null || value === undefined ? null : string(value, "repositoryCommit");
+
+  const response = {
+    kind: "claimed" as const,
+    job: {
+      protocolVersion: 1,
+      jobId: string(leased.jobId, "jobId"),
+      attemptId,
+      workerId: input.workerId,
+      tenantId: string(leased.tenantId, "tenantId"),
+      workspaceId: string(leased.workspaceId, "workspaceId"),
+      taskDigest: string(leased.taskDigest, "taskDigest"),
+      snapshotId: string(leased.snapshotId, "snapshotId"),
+      workspaceRevision: number(leased.workspaceRevision, "workspaceRevision"),
+      repositoryCommit: nullableString(leased.repositoryCommit),
+      capability: "node_builtin_tests",
+      snapshotSha256: string(leased.snapshotSha256, "snapshotSha256"),
+      snapshotBytes: number(leased.snapshotBytes, "snapshotBytes"),
+      snapshotFiles: number(leased.snapshotFiles, "snapshotFiles"),
+      fencingToken: string(leased.fencingToken, "fencingToken"),
+      issuedAt: number(leased.issuedAt, "issuedAt"),
+      leaseExpiresAt: number(leased.leaseExpiresAt, "leaseExpiresAt"),
+      heartbeatIntervalMs: Math.max(1_000, Math.min(HEARTBEAT_INTERVAL_MS, Math.floor((number(leased.leaseExpiresAt, "leaseExpiresAt") - number(leased.issuedAt, "issuedAt")) / 3))),
+      maxRuntimeMs: number(leased.maxRuntimeMs, "maxRuntimeMs"),
+    },
+  };
+  const validatedJob = LocalWorkerJobSchema.parse(response.job);
+  return { kind: "claimed", job: validatedJob };
+}
+
+
+export type RenewLocalWorkerJobLeaseResult =
+  | { kind: "renewed"; leaseExpiresAt: number }
+  | { kind: "runtime-limit"; leaseExpiresAt: number }
+  | { kind: "stale" };
+
+/**
+ * Extends only the exact live job/attempt/fencing tuple. The new expiry is
+ * capped at the immutable lease-start plus max_runtime_ms boundary.
+ */
+export async function renewLocalWorkerJobLease(
+  client: DatabaseTransactionClient,
+  input: {
+    workerId: string;
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    attemptId: string;
+    fencingToken: string;
+  },
+): Promise<RenewLocalWorkerJobLeaseResult> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    !UUID_PATTERN.test(input.attemptId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
+  ) {
+    throw new Error("Worker lease renewal identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
+  if (
+    worker?.status !== "active" ||
+    worker.workspaceStatus !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) {
+    return { kind: "stale" };
+  }
+
+  const selected = await client.query(
+    `SELECT
+       floor(extract(epoch FROM job.lease_expires_at) * 1000)::bigint AS "currentLeaseExpiresAt",
+       floor(extract(epoch FROM LEAST(
+         now() + interval '15 seconds',
+         job.lease_started_at + (job.max_runtime_ms * interval '1 millisecond')
+       )) * 1000)::bigint AS "nextLeaseExpiresAt"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.id = $3::uuid
+       AND job.status = 'leased'
+       AND job.lease_worker_id = $4::uuid
+       AND job.fencing_token = $5::bigint
+       AND job.lease_expires_at > now()
+       AND attempt.id = $6::uuid
+       AND attempt.worker_id = $4::uuid
+       AND attempt.fencing_token = $5::bigint
+       AND attempt.status = 'leased'
+       AND attempt.lease_expires_at = job.lease_expires_at
+     FOR UPDATE OF job, attempt`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
+  );
+  const lease = selected.rows[0] as { currentLeaseExpiresAt?: unknown; nextLeaseExpiresAt?: unknown } | undefined;
+  if (!lease) return { kind: "stale" };
+
+  const currentExpiry = Number(lease.currentLeaseExpiresAt);
+  const nextExpiry = Number(lease.nextLeaseExpiresAt);
+  if (
+    !Number.isSafeInteger(currentExpiry) || currentExpiry <= 0 ||
+    !Number.isSafeInteger(nextExpiry) || nextExpiry <= 0
+  ) {
+    throw new Error("Worker lease renewal returned invalid timestamps.");
+  }
+  if (nextExpiry <= currentExpiry) {
+    return { kind: "runtime-limit", leaseExpiresAt: currentExpiry };
+  }
+
+  const updatedJob = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET lease_expires_at = to_timestamp($7::numeric / 1000)
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $4::uuid
+       AND fencing_token = $5::bigint
+       AND lease_expires_at > now()
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+  );
+  if (updatedJob.rowCount !== 1) return { kind: "stale" };
+
+  const updatedAttempt = await client.query(
+    `UPDATE app.local_worker_job_attempts
+     SET lease_expires_at = to_timestamp($7::numeric / 1000)
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND worker_id = $4::uuid
+       AND fencing_token = $5::bigint
+       AND id = $6::uuid
+       AND status = 'leased'
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId, nextExpiry],
+  );
+  if (updatedAttempt.rowCount !== 1) {
+    throw new Error("The matching worker attempt lease could not be renewed.");
+  }
+
+  return { kind: "renewed", leaseExpiresAt: nextExpiry };
+}
+
+
+export type SubmitLocalWorkerJobResult =
+  | { kind: "accepted"; resultId: string }
+  | { kind: "stale" };
+
+/**
+ * Appends a result only for the currently leased attempt and fencing token.
+ * Result insertion, attempt completion and job completion share one DB
+ * transaction; immutable evidence is written before either terminal state.
+ */
+export async function submitLocalWorkerJobResult(
+  client: DatabaseTransactionClient,
+  input: {
+    workerId: string;
+    tenantId: string;
+    workspaceId: string;
+    result: LocalWorkerResult;
+  },
+): Promise<SubmitLocalWorkerJobResult> {
+  const result = input.result;
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    result.workerId !== input.workerId
+  ) {
+    throw new Error("Worker result identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown } | undefined;
+  // A paused worker may finish its already leased attempt. A revoked worker
+  // may not submit new evidence. Workspace suspension blocks all completion.
+  if (
+    (worker?.status !== "active" && worker?.status !== "paused") ||
+    worker.workspaceStatus !== "active"
+  ) {
+    return { kind: "stale" };
+  }
+
+  const canonicalResult = JSON.stringify(result);
+  const resultSha256 = createHash("sha256").update(canonicalResult, "utf8").digest("hex");
+
+  // A result acknowledgement can be lost after the transaction commits.
+  // Accept an exact replay of the already-recorded immutable result so the
+  // worker can safely retry without rerunning the job or creating duplicates.
+  const priorResult = await client.query(
+    `SELECT result.id::text AS "resultId", attempt.result_sha256 AS "resultSha256"
+     FROM app.local_worker_job_results AS result
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = result.tenant_id
+      AND attempt.workspace_id = result.workspace_id
+      AND attempt.job_id = result.job_id
+      AND attempt.id = result.attempt_id
+     WHERE result.tenant_id = $1::uuid
+       AND result.workspace_id = $2::uuid
+       AND result.job_id = $3::uuid
+       AND result.attempt_id = $4::uuid
+       AND result.worker_id = $5::uuid
+       AND result.fencing_token = $6::bigint
+     FOR UPDATE OF attempt`,
+    [input.tenantId, input.workspaceId, result.jobId, result.attemptId, input.workerId, result.fencingToken],
+  );
+  if (priorResult.rowCount === 1) {
+    const prior = priorResult.rows[0] as { resultId?: unknown; resultSha256?: unknown };
+    if (typeof prior.resultId === "string" && prior.resultSha256 === resultSha256) {
+      return { kind: "accepted", resultId: prior.resultId };
+    }
+    return { kind: "stale" };
+  }
+
+  const leaseResult = await client.query(
+    `SELECT
+       job.capability,
+       job.snapshot_sha256 AS "snapshotSha256",
+       job.lease_expires_at AS "leaseExpiresAt"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.id = $3::uuid
+       AND job.status = 'leased'
+       AND job.lease_worker_id = $4::uuid
+       AND job.fencing_token = $5::bigint
+       AND job.lease_expires_at > now()
+       AND attempt.id = $6::uuid
+       AND attempt.worker_id = $4::uuid
+       AND attempt.fencing_token = $5::bigint
+       AND attempt.status = 'leased'
+       AND attempt.lease_expires_at = job.lease_expires_at
+     FOR UPDATE OF job, attempt`,
+    [input.tenantId, input.workspaceId, result.jobId, input.workerId, result.fencingToken, result.attemptId],
+  );
+  const lease = leaseResult.rows[0] as {
+    capability?: unknown;
+    snapshotSha256?: unknown;
+  } | undefined;
+  if (
+    !lease ||
+    lease.capability !== result.capability ||
+    lease.snapshotSha256 !== result.snapshotSha256
+  ) {
+    return { kind: "stale" };
+  }
+
+  const resultId = randomUUID();
+  const inserted = await client.query(
+    `INSERT INTO app.local_worker_job_results (
+       id, tenant_id, workspace_id, job_id, attempt_id, worker_id,
+       fencing_token, capability, status, exit_code, snapshot_sha256,
+       duration_ms, runtime_id, stdout, stderr, artifacts
+     ) VALUES (
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+       $7::bigint, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb
+     )
+     RETURNING id::text AS "resultId"`,
+    [
+      resultId, input.tenantId, input.workspaceId, result.jobId, result.attemptId,
+      input.workerId, result.fencingToken, result.capability, result.status,
+      result.exitCode, result.snapshotSha256, result.durationMs, result.runtimeId,
+      result.stdout, result.stderr, JSON.stringify(result.artifacts),
+    ],
+  );
+  if (inserted.rowCount !== 1) {
+    throw new Error("The immutable worker result could not be recorded.");
+  }
+
+  const completedAt = new Date().toISOString();
+  const attemptUpdate = await client.query(
+    `UPDATE app.local_worker_job_attempts
+     SET status = $7,
+         completed_at = $8::timestamptz,
+         result_sha256 = $9
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND id = $4::uuid
+       AND worker_id = $5::uuid
+       AND fencing_token = $6::bigint
+       AND status = 'leased'
+     RETURNING id`,
+    [
+      input.tenantId, input.workspaceId, result.jobId, result.attemptId,
+      input.workerId, result.fencingToken, result.status,
+      completedAt, resultSha256,
+    ],
+  );
+  if (attemptUpdate.rowCount !== 1) {
+    throw new Error("The matching worker attempt could not be completed.");
+  }
+
+  const jobUpdate = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = $7,
+         lease_worker_id = NULL,
+         lease_expires_at = NULL,
+         completed_at = $8::timestamptz,
+         error_code = CASE WHEN $7 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status = 'leased'
+       AND lease_worker_id = $4::uuid
+       AND fencing_token = $5::bigint
+       AND EXISTS (
+         SELECT 1 FROM app.local_worker_job_attempts attempt
+         WHERE attempt.tenant_id = $1::uuid
+           AND attempt.workspace_id = $2::uuid
+           AND attempt.job_id = $3::uuid
+           AND attempt.id = $6::uuid
+           AND attempt.status = $7
+       )
+     RETURNING id`,
+    [
+      input.tenantId, input.workspaceId, result.jobId, input.workerId,
+      result.fencingToken, result.attemptId, result.status, completedAt,
+    ],
+  );
+  if (jobUpdate.rowCount !== 1) {
+    throw new Error("The matching worker job could not be completed.");
+  }
+
+  return { kind: "accepted", resultId };
+}
+
+
+export interface LeasedLocalWorkerSnapshot {
+  snapshotId: string;
+  snapshotSha256: string;
+  snapshotBytes: number;
+  snapshotFiles: number;
+}
+
+/** Resolves the exact snapshot only for the worker's current live attempt. */
+export async function getLeasedLocalWorkerSnapshot(
+  client: DatabaseTransactionClient,
+  input: {
+    workerId: string;
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    attemptId: string;
+    fencingToken: string;
+  },
+): Promise<LeasedLocalWorkerSnapshot | null> {
+  if (
+    !UUID_PATTERN.test(input.workerId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    !UUID_PATTERN.test(input.attemptId) ||
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
+  ) {
+    throw new Error("Worker snapshot transfer identity is invalid.");
+  }
+
+  const workerResult = await client.query(
+    `SELECT worker.status, workspace.status AS "workspaceStatus"
+     FROM app.local_workers AS worker
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = worker.tenant_id
+      AND workspace.id = worker.workspace_id
+     WHERE worker.tenant_id = $1::uuid
+       AND worker.workspace_id = $2::uuid
+       AND worker.id = $3::uuid
+     FOR UPDATE OF worker, workspace`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown } | undefined;
+  if (worker?.status !== "active" || worker.workspaceStatus !== "active") return null;
+
+  const result = await client.query(
+    `SELECT
+       job.snapshot_id::text AS "snapshotId",
+       job.snapshot_sha256 AS "snapshotSha256",
+       job.snapshot_bytes AS "snapshotBytes",
+       job.snapshot_files AS "snapshotFiles"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.id = $3::uuid
+       AND job.status = 'leased'
+       AND job.lease_worker_id = $4::uuid
+       AND job.fencing_token = $5::bigint
+       AND job.lease_expires_at > now()
+       AND attempt.id = $6::uuid
+       AND attempt.worker_id = $4::uuid
+       AND attempt.fencing_token = $5::bigint
+       AND attempt.status = 'leased'
+       AND attempt.lease_expires_at = job.lease_expires_at
+     FOR UPDATE OF job, attempt`,
+    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
+  );
+  const row = result.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const snapshotBytes = Number(row.snapshotBytes);
+  const snapshotFiles = Number(row.snapshotFiles);
+  if (
+    typeof row.snapshotId !== "string" || !UUID_PATTERN.test(row.snapshotId) ||
+    typeof row.snapshotSha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.snapshotSha256) ||
+    !Number.isSafeInteger(snapshotBytes) || snapshotBytes < 1 || snapshotBytes > 20_000_000 ||
+    !Number.isSafeInteger(snapshotFiles) || snapshotFiles < 1 || snapshotFiles > 400
+  ) {
+    throw new Error("The leased worker snapshot metadata is invalid.");
+  }
+  return { snapshotId: row.snapshotId, snapshotSha256: row.snapshotSha256, snapshotBytes, snapshotFiles };
+}
+
+
+
+export interface RecoverExpiredLocalWorkerJobsResult {
+  recovered: number;
+  requeued: number;
+  exhausted: number;
+}
+
+/**
+ * Reconciles expired leases in bounded batches. The old attempt is made
+ * terminal before the job is requeued, satisfying the database state machine.
+ * Jobs at their retry ceiling are cancelled with an explicit exhaustion code
+ * rather than left permanently queued and unclaimable.
+ */
+export async function recoverExpiredLocalWorkerJobs(
+  client: DatabaseTransactionClient,
+  input: { tenantId: string; workspaceId: string; limit?: number },
+): Promise<RecoverExpiredLocalWorkerJobsResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    (input.limit !== undefined &&
+      (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 100))
+  ) {
+    throw new Error("Worker lease recovery scope or batch limit is invalid.");
+  }
+  const limit = input.limit ?? 25;
+  const candidates = await client.query(
+    `SELECT
+       job.id::text AS "jobId",
+       job.lease_worker_id::text AS "workerId",
+       job.fencing_token::text AS "fencingToken",
+       job.attempt_count AS "attemptCount",
+       job.max_attempts AS "maxAttempts",
+       attempt.id::text AS "attemptId",
+       worker.paired_by_subject AS "actorSubject"
+     FROM app.local_worker_jobs AS job
+     INNER JOIN app.local_worker_job_attempts AS attempt
+       ON attempt.tenant_id = job.tenant_id
+      AND attempt.workspace_id = job.workspace_id
+      AND attempt.job_id = job.id
+      AND attempt.worker_id = job.lease_worker_id
+      AND attempt.fencing_token = job.fencing_token
+      AND attempt.status = 'leased'
+      AND attempt.lease_expires_at = job.lease_expires_at
+     INNER JOIN app.local_workers AS worker
+       ON worker.tenant_id = job.tenant_id
+      AND worker.workspace_id = job.workspace_id
+      AND worker.id = job.lease_worker_id
+     WHERE job.tenant_id = $1::uuid
+       AND job.workspace_id = $2::uuid
+       AND job.status = 'leased'
+       AND job.lease_expires_at <= now()
+     ORDER BY job.lease_expires_at ASC, job.id ASC
+     LIMIT $3
+     FOR UPDATE OF job, attempt SKIP LOCKED`,
+    [input.tenantId, input.workspaceId, limit],
+  );
+
+  let requeued = 0;
+  let exhausted = 0;
+  for (const raw of candidates.rows as Array<Record<string, unknown>>) {
+    const jobId = raw.jobId;
+    const workerId = raw.workerId;
+    const attemptId = raw.attemptId;
+    const actorSubject = raw.actorSubject;
+    const fencingToken = raw.fencingToken;
+    const attemptCount = Number(raw.attemptCount);
+    const maxAttempts = Number(raw.maxAttempts);
+    if (
+      typeof jobId !== "string" || !UUID_PATTERN.test(jobId) ||
+      typeof workerId !== "string" || !UUID_PATTERN.test(workerId) ||
+      typeof attemptId !== "string" || !UUID_PATTERN.test(attemptId) ||
+      typeof actorSubject !== "string" || actorSubject.length < 1 ||
+      typeof fencingToken !== "string" || !/^[1-9][0-9]{0,18}$/.test(fencingToken) ||
+      !Number.isSafeInteger(attemptCount) || attemptCount < 1 ||
+      !Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || attemptCount > maxAttempts
+    ) {
+      throw new Error("Expired worker lease metadata is invalid.");
+    }
+
+    const attemptsExhausted = attemptCount >= maxAttempts;
+    const nextAttemptStatus = attemptsExhausted ? "cancelled" : "expired";
+    const nextJobStatus = attemptsExhausted ? "cancelled" : "queued";
+    const attemptUpdate = await client.query(
+      `UPDATE app.local_worker_job_attempts
+       SET status = $7, completed_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND job_id = $3::uuid
+         AND id = $4::uuid
+         AND worker_id = $5::uuid
+         AND fencing_token = $6::bigint
+         AND status = 'leased'
+       RETURNING id`,
+      [input.tenantId, input.workspaceId, jobId, attemptId, workerId, fencingToken, nextAttemptStatus],
+    );
+    if (attemptUpdate.rowCount !== 1) {
+      throw new Error("The expired worker attempt could not be finalized.");
+    }
+
+    const jobUpdate = await client.query(
+      `UPDATE app.local_worker_jobs
+       SET status = $7,
+           lease_worker_id = NULL,
+           lease_started_at = NULL,
+           lease_expires_at = NULL,
+           completed_at = CASE WHEN $7 = 'cancelled' THEN now() ELSE NULL END,
+           error_code = $8
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND id = $3::uuid
+         AND status = 'leased'
+         AND lease_worker_id = $4::uuid
+         AND fencing_token = $5::bigint
+         AND lease_expires_at <= now()
+         AND EXISTS (
+           SELECT 1 FROM app.local_worker_job_attempts attempt
+           WHERE attempt.tenant_id = $1::uuid
+             AND attempt.workspace_id = $2::uuid
+             AND attempt.job_id = $3::uuid
+             AND attempt.id = $6::uuid
+             AND attempt.status = $9
+         )
+       RETURNING id`,
+      [
+        input.tenantId, input.workspaceId, jobId, workerId, fencingToken, attemptId,
+        nextJobStatus,
+        attemptsExhausted ? "worker_attempts_exhausted" : "worker_lease_expired",
+        nextAttemptStatus,
+      ],
+    );
+    if (jobUpdate.rowCount !== 1) {
+      throw new Error("The expired worker job could not be reconciled.");
+    }
+
+    await client.query(
+      `INSERT INTO app.audit_events (
+         tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+       ) VALUES (
+         $1::uuid, $2, $3::uuid, 'worker.job_lease_expired',
+         $4::jsonb, now()
+       )`,
+      [
+        input.tenantId,
+        actorSubject,
+        input.workspaceId,
+        JSON.stringify({
+          jobId,
+          attemptId,
+          previousFencingToken: fencingToken,
+          nextStatus: nextJobStatus,
+          attemptsExhausted,
+        }),
+      ],
+    );
+
+    if (attemptsExhausted) exhausted += 1;
+    else requeued += 1;
+  }
+
+  return { recovered: requeued + exhausted, requeued, exhausted };
+}
+
+
+export type CancelLocalWorkerJobResult =
+  | { kind: "cancelled" }
+  | { kind: "already-terminal" }
+  | { kind: "not-found" };
+
+/** Cancels one workspace job and its active attempt with a durable audit event. */
+export async function cancelLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    jobId: string;
+    actorSubject: string;
+  },
+): Promise<CancelLocalWorkerJobResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !UUID_PATTERN.test(input.jobId) ||
+    typeof input.actorSubject !== "string" ||
+    input.actorSubject.length < 1 ||
+    input.actorSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(input.actorSubject)
+  ) {
+    throw new Error("Worker job cancellation identity is invalid.");
+  }
+
+  const selected = await client.query(
+    `SELECT id::text AS "jobId", status, lease_worker_id::text AS "workerId",
+            fencing_token::text AS "fencingToken"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  const job = selected.rows[0] as {
+    jobId?: unknown; status?: unknown; workerId?: unknown; fencingToken?: unknown;
+  } | undefined;
+  if (!job) return { kind: "not-found" };
+  if (job.status !== "queued" && job.status !== "leased") {
+    return { kind: "already-terminal" };
+  }
+
+  let cancelledAttemptId: string | null = null;
+  if (job.status === "leased") {
+    const attempt = await client.query(
+      `UPDATE app.local_worker_job_attempts
+       SET status = 'cancelled', completed_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND job_id = $3::uuid
+         AND worker_id = $4::uuid
+         AND fencing_token = $5::bigint
+         AND status = 'leased'
+       RETURNING id::text AS "attemptId"`,
+      [input.tenantId, input.workspaceId, input.jobId, job.workerId, job.fencingToken],
+    );
+    if (attempt.rowCount !== 1) {
+      throw new Error("The active worker attempt could not be cancelled.");
+    }
+    const row = attempt.rows[0] as { attemptId?: unknown } | undefined;
+    if (typeof row?.attemptId !== "string") {
+      throw new Error("The cancelled worker attempt identity is invalid.");
+    }
+    cancelledAttemptId = row.attemptId;
+  }
+
+  const updated = await client.query(
+    `UPDATE app.local_worker_jobs
+     SET status = 'cancelled',
+         lease_worker_id = NULL,
+         lease_started_at = NULL,
+         lease_expires_at = NULL,
+         completed_at = now(),
+         error_code = 'cancelled_by_workspace_owner'
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND status IN ('queued', 'leased')
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  if (updated.rowCount !== 1) {
+    throw new Error("The worker job could not be cancelled.");
+  }
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'worker.job_cancelled', $4::jsonb, now()
+     )`,
+    [
+      input.tenantId,
+      input.actorSubject,
+      input.workspaceId,
+      JSON.stringify({
+        jobId: input.jobId,
+        previousStatus: job.status,
+        workerId: typeof job.workerId === "string" ? job.workerId : null,
+        attemptId: cancelledAttemptId,
+        fencingToken: typeof job.fencingToken === "string" ? job.fencingToken : null,
+      }),
+    ],
+  );
+  return { kind: "cancelled" };
+}
+
+
+export type EnqueueLocalWorkerJobResult =
+  | { kind: "queued"; jobId: string; status: "queued" }
+  | { kind: "existing"; jobId: string; status: "queued" | "leased" | "passed" | "failed" | "blocked" | "cancelled" };
+
+/**
+ * Enqueues a fixed Node built-in test capability for an existing, user-authorized
+ * orchestration task and an exact committed snapshot. The caller must already
+ * have authenticated workspace write authority and established tenant RLS context.
+ */
+export async function enqueueLocalWorkerJob(
+  client: DatabaseTransactionClient,
+  input: {
+    tenantId: string;
+    workspaceId: string;
+    taskId: string;
+    snapshotId: string;
+    executionGrantId: string;
+    actorSubject: string;
+    maxAttempts?: number;
+    maxRuntimeMs?: number;
+    priority?: number;
+  },
+): Promise<EnqueueLocalWorkerJobResult> {
+  if (
+    !isValidTenantId(input.tenantId) ||
+    !isValidTenantId(input.workspaceId) ||
+    !UUID_PATTERN.test(input.taskId) ||
+    !UUID_PATTERN.test(input.snapshotId) ||
+    !UUID_PATTERN.test(input.executionGrantId) ||
+    typeof input.actorSubject !== "string" ||
+    input.actorSubject.length < 1 ||
+    input.actorSubject.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(input.actorSubject) ||
+    (input.maxAttempts !== undefined && (!Number.isSafeInteger(input.maxAttempts) || input.maxAttempts < 1 || input.maxAttempts > 10)) ||
+    (input.maxRuntimeMs !== undefined && (!Number.isSafeInteger(input.maxRuntimeMs) || input.maxRuntimeMs < 5_000 || input.maxRuntimeMs > 60_000)) ||
+    (input.priority !== undefined && (!Number.isSafeInteger(input.priority) || input.priority < -100 || input.priority > 100))
+  ) {
+    throw new Error("Worker job enqueue identity or execution bounds are invalid.");
+  }
+
+  const taskResult = await client.query(
+    `SELECT
+       task.id::text AS "taskId",
+       task.orchestration_id::text AS "orchestrationId",
+       task.status,
+       task.objective,
+       task.acceptance_criteria AS "acceptanceCriteria",
+       task.idempotency_key AS "idempotencyKey"
+     FROM app.agent_tasks AS task
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = task.tenant_id
+      AND workspace.id = task.workspace_id
+     WHERE task.tenant_id = $1::uuid
+       AND task.workspace_id = $2::uuid
+       AND task.id = $3::uuid
+       AND task.status IN ('queued', 'ready')
+       AND workspace.status = 'active'
+     FOR UPDATE OF task, workspace`,
+    [input.tenantId, input.workspaceId, input.taskId],
+  );
+  const task = taskResult.rows[0] as Record<string, unknown> | undefined;
+  if (!task) throw new Error("The authorized orchestration task is unavailable or not runnable.");
+  if (
+    typeof task.taskId !== "string" ||
+    !UUID_PATTERN.test(task.taskId) ||
+    typeof task.orchestrationId !== "string" ||
+    !UUID_PATTERN.test(task.orchestrationId) ||
+    typeof task.objective !== "string" ||
+    task.objective.length > 12_000 ||
+    !Array.isArray(task.acceptanceCriteria) ||
+    typeof task.idempotencyKey !== "string"
+  ) {
+    throw new Error("The orchestration task provenance is invalid.");
+  }
+
+  const snapshotResult = await client.query(
+    `SELECT
+       snapshot.id::text AS "snapshotId",
+       snapshot.status,
+       snapshot.workspace_revision::text AS "workspaceRevision",
+       snapshot.source_commit AS "repositoryCommit",
+       snapshot.archive_sha256 AS "snapshotSha256",
+       snapshot.byte_count::text AS "snapshotBytes",
+       snapshot.file_count AS "snapshotFiles",
+       workspace.revision::text AS "currentWorkspaceRevision"
+     FROM app.workspace_snapshots AS snapshot
+     INNER JOIN app.workspaces AS workspace
+       ON workspace.tenant_id = snapshot.tenant_id
+      AND workspace.id = snapshot.workspace_id
+     WHERE snapshot.tenant_id = $1::uuid
+       AND snapshot.workspace_id = $2::uuid
+       AND snapshot.id = $3::uuid
+       AND workspace.status = 'active'
+     FOR SHARE OF snapshot, workspace`,
+    [input.tenantId, input.workspaceId, input.snapshotId],
+  );
+  const snapshot = snapshotResult.rows[0] as Record<string, unknown> | undefined;
+  const workspaceRevision = Number(snapshot?.workspaceRevision);
+  const currentWorkspaceRevision = Number(snapshot?.currentWorkspaceRevision);
+  const snapshotBytes = Number(snapshot?.snapshotBytes);
+  const snapshotFiles = Number(snapshot?.snapshotFiles);
+  if (
+    !snapshot ||
+    snapshot.snapshotId !== input.snapshotId ||
+    snapshot.status !== "committed" ||
+    !Number.isSafeInteger(workspaceRevision) ||
+    workspaceRevision < 0 ||
+    workspaceRevision !== currentWorkspaceRevision ||
+    !Number.isSafeInteger(snapshotBytes) ||
+    snapshotBytes < 1 || snapshotBytes > 20_000_000 ||
+    !Number.isSafeInteger(snapshotFiles) ||
+    snapshotFiles < 1 || snapshotFiles > 400 ||
+    typeof snapshot.snapshotSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(snapshot.snapshotSha256) ||
+    !(snapshot.repositoryCommit === null ||
+      (typeof snapshot.repositoryCommit === "string" && /^[0-9a-f]{40}$/.test(snapshot.repositoryCommit)))
+  ) {
+    throw new Error("The worker job requires an exact committed snapshot of the current workspace revision.");
+  }
+
+  const taskDigest = localWorkerExecutionTaskDigest({
+    taskId: task.taskId as string,
+    orchestrationId: task.orchestrationId as string,
+    objective: task.objective as string,
+    acceptanceCriteria: task.acceptanceCriteria,
+    idempotencyKey: task.idempotencyKey as string,
+    snapshotId: input.snapshotId,
+    snapshotSha256: snapshot.snapshotSha256 as string,
+    workspaceRevision,
+  });
+
+  // The task row lock serializes duplicate enqueue requests for this task.
+  const existingResult = await client.query(
+    `SELECT id::text AS "jobId", status
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND task_id = $3::uuid
+       AND snapshot_id = $4::uuid
+       AND capability = 'node_builtin_tests'
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+  );
+  const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
+  if (existing) {
+    if (
+      typeof existing.jobId !== "string" ||
+      !UUID_PATTERN.test(existing.jobId) ||
+      !["queued", "leased", "passed", "failed", "blocked", "cancelled"].includes(String(existing.status))
+    ) {
+      throw new Error("The existing worker job record is invalid.");
+    }
+    return {
+      kind: "existing",
+      jobId: existing.jobId,
+      status: existing.status as EnqueueLocalWorkerJobResult["status"],
+    };
+  }
+
+  const grantResult = await client.query(
+    `SELECT id::text AS "grantId"
+     FROM app.local_worker_execution_grants
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND id = $3::uuid
+       AND orchestration_id = $4::uuid
+       AND task_id = $5::uuid
+       AND snapshot_id = $6::uuid
+       AND snapshot_sha256 = $7
+       AND workspace_revision = $8::bigint
+       AND capability = 'node_builtin_tests'
+       AND task_digest = $9
+       AND expires_at > now()
+       AND consumed_at IS NULL
+       AND revoked_at IS NULL
+       AND granted_by_subject = $10
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject],
+  );
+  if (grantResult.rowCount !== 1) {
+    throw new Error("A current, unused task-specific execution grant is required.");
+  }
+
+  const consumedGrant = await client.query(
+    `UPDATE app.local_worker_execution_grants
+     SET consumed_at = now()
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+     RETURNING id`,
+    [input.tenantId, input.workspaceId, input.executionGrantId],
+  );
+  if (consumedGrant.rowCount !== 1) {
+    throw new Error("The task execution grant was already consumed or revoked.");
+  }
+
+  const jobId = randomUUID();
+  const inserted = await client.query(
+    `INSERT INTO app.local_worker_jobs (
+       id, tenant_id, workspace_id, orchestration_id, task_id, snapshot_id, execution_grant_id,
+       execution_grant_actor_subject, capability, task_digest, workspace_revision, repository_commit,
+       snapshot_sha256, snapshot_bytes, snapshot_files, priority,
+       max_attempts, max_runtime_ms
+     ) VALUES (
+       $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid,
+       $8, 'node_builtin_tests', $9, $10::bigint, $11, $12, $13, $14, $15, $16, $17
+     )
+     RETURNING id::text AS "jobId", status`,
+    [
+      jobId, input.tenantId, input.workspaceId, task.orchestrationId, input.taskId, input.snapshotId, input.executionGrantId,
+      input.actorSubject, taskDigest, workspaceRevision, snapshot.repositoryCommit, snapshot.snapshotSha256,
+      snapshotBytes, snapshotFiles, input.priority ?? 0, input.maxAttempts ?? 2, input.maxRuntimeMs ?? 60_000,
+    ],
+  );
+  const created = inserted.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
+  if (inserted.rowCount !== 1 || created?.jobId !== jobId || created.status !== "queued") {
+    throw new Error("The local worker job could not be durably queued.");
+  }
+
+  await client.query(
+    `INSERT INTO app.audit_events (
+       tenant_id, actor_subject, workspace_id, event_type, details, occurred_at
+     ) VALUES (
+       $1::uuid, $2, $3::uuid, 'worker.job_queued', $4::jsonb, now()
+     )`,
+    [
+      input.tenantId,
+      input.actorSubject,
+      input.workspaceId,
+      JSON.stringify({
+        jobId,
+        executionGrantId: input.executionGrantId,
+        orchestrationId: task.orchestrationId,
+        taskId: input.taskId,
+        snapshotId: input.snapshotId,
+        capability: "node_builtin_tests",
+        taskDigest,
+      }),
+    ],
+  );
+
+  return { kind: "queued", jobId, status: "queued" };
+}

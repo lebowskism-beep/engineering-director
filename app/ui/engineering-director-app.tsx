@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type UIEvent } from "react";
 import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import type { ClientSessionState, SessionStreamEvent } from "eve/client";
@@ -112,11 +112,11 @@ function AuthScreen() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
-        <p className="eyebrow">AUTODEV</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
+        <p className="eyebrow">APPRENTICE</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
-        <p className="muted">A software engineering agent that plans, builds, tests, and explains its work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. AutoDev never stores your password.</p>
+        <p className="muted">A thoughtful AI workspace for questions, ideas, and real project work.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -414,8 +414,33 @@ function WorkspaceDashboard({ email }: { email: string }) {
 
   return (
     <main className="app-shell">
+      <aside className="app-sidebar" aria-label="Primary navigation">
+        <a className="sidebar-brand" href="/" aria-label="Apprentice home">
+          <span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span>
+          <span>Apprentice</span>
+        </a>
+        <button className="sidebar-new-chat" type="button" disabled={!workspaceId} onClick={() => {
+          window.dispatchEvent(new Event("apprentice:new-session"));
+        }}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat
+        </button>
+        <nav className="sidebar-nav" aria-label="Workspace sections">
+          {workspaceId
+            ? <a href="#chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" /></svg> Chat</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◌</span> Chat</span>}
+          <a href="#projects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg> Projects</a>
+          {workspaceId
+            ? <a href="#activity"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></svg> Activity</a>
+            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◷</span> Activity</span>}
+        </nav>
+        <div className="sidebar-bottom">
+          <span className="sidebar-status-dot" aria-hidden="true" />
+          <span>Connected workspace</span>
+        </div>
+      </aside>
+      <div className="app-main">
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="AutoDev home"><span className="brand-mark small"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><span>AutoDev</span></a>
+        <div className="topbar-context"><span>Workspace</span><span className="topbar-divider">/</span><span>Assistant</span></div>
         <div className="account-area">
           <span className="account-email">{email}</span>
           <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
@@ -425,9 +450,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
         {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
         <div className="dashboard-heading">
           <div>
-            <p className="eyebrow">YOUR DEVELOPMENT SPACE</p>
-            <h1>What are we building?</h1>
-            <p className="muted">Connect a repository, choose a workspace, and give your engineering agent a task.</p>
+            <p className="eyebrow">YOUR WORKSPACE</p>
+            <h1>A workspace for your next idea.</h1>
+            <p className="muted">Bring a question, connect a project, or ask Apprentice to help you move work forward.</p>
           </div>
           <div className="heading-actions">
             {tenants.length > 1 && (
@@ -458,7 +483,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
         )}
         {error && <p className="form-error banner-error" role="alert">{error}</p>}
         {workspaceId ? (
-          <section className="workspace-selected">
+          <section className="workspace-selected" id="projects">
             <div className="workspace-selected-head">
               <div>
                 <p className="eyebrow">ACTIVE WORKSPACE</p>
@@ -472,11 +497,17 @@ function WorkspaceDashboard({ email }: { email: string }) {
               </div>
             </div>
             {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
+            {(() => {
+              const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
+              return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
+                ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                : null;
+            })()}
             <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
             <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
           </section>
         ) : (
-          <section className="workspace-grid">
+          <section className="workspace-grid" id="projects">
             <div className="workspace-list">
               <div className="section-title">
                 <div><p className="eyebrow">PROJECT WORKSPACES</p><h2>{selectedTenant?.name ?? "Your organization"}</h2></div>
@@ -484,9 +515,9 @@ function WorkspaceDashboard({ email }: { email: string }) {
               </div>
               {loadingWorkspaces ? <p className="muted">Loading workspaces…</p> : workspaces.length === 0 ? (
                 <div className="empty-state">
-                  <div className="empty-icon">⌘</div>
-                  <h3>Your first project starts here.</h3>
-                  <p className="muted">Connect a GitHub repository to give your agent a codebase to understand and improve.</p>
+                  <div className="empty-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></div>
+                  <h3>Connect a project to begin.</h3>
+                  <p className="muted">Connect a GitHub repository so Apprentice can understand and work with your project.</p>
                   <button className="primary-button" type="button" onClick={() => setShowCreator(true)}>Connect repository</button>
                 </div>
               ) : (
@@ -494,7 +525,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
                   {workspaces.map((workspace) => (
                     <div className="workspace-row" key={workspace.workspaceId}>
                       <button className="workspace-item" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
-                        <span className="repo-icon">⌘</span>
+                        <span className="repo-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></span>
                         <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
                         <span className="item-arrow">→</span>
                       </button>
@@ -517,7 +548,167 @@ function WorkspaceDashboard({ email }: { email: string }) {
           </section>
         )}
       </section>
+      </div>
     </main>
+  );
+}
+
+
+type ExternalAgentCapability = "project.read" | "task.read" | "artifact.read" | "patch.submit" | "project.control";
+type ExternalAgentGrantView = {
+  grantId: string;
+  oauthClientId: string;
+  capabilities: ExternalAgentCapability[];
+  expiresAt: number;
+  revokedAt: number | null;
+};
+const EXTERNAL_AGENT_CAPABILITY_OPTIONS: { value: ExternalAgentCapability; label: string; description: string }[] = [
+  { value: "project.read", label: "Project status", description: "Read project plans, status, and task activity." },
+  { value: "task.read", label: "Task details", description: "Read task-level information exposed by approved tools." },
+  { value: "artifact.read", label: "Deliverables", description: "List and download project artifacts." },
+  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Apprentice review." },
+  { value: "project.control", label: "Project controls", description: "Request project control actions such as cancellation." },
+];
+
+function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
+  const [grants, setGrants] = useState<ExternalAgentGrantView[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [capabilities, setCapabilities] = useState<ExternalAgentCapability[]>(["project.read"]);
+  const [expiryDays, setExpiryDays] = useState("7");
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/external-agent-grants`;
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ grants?: ExternalAgentGrantView[] }>(endpoint, {}, tenantId);
+      if (!Array.isArray(result.grants)) throw new Error("The connected-agent access response was invalid.");
+      setGrants(result.grants);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Connected-agent access could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [endpoint, tenantId]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  function toggleCapability(value: ExternalAgentCapability) {
+    setCapabilities((current) => current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value]);
+  }
+
+  async function createGrant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ grant: ExternalAgentGrantView }>(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          oauthClientId: clientId.trim(),
+          capabilities,
+          expiresInMs: Number(expiryDays) * 24 * 60 * 60 * 1000,
+        }),
+      }, tenantId);
+      setClientId("");
+      setCapabilities(["project.read"]);
+      setExpiryDays("7");
+      setMessage("Access granted. The connected application is limited to the permissions selected above.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The access grant could not be created.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function revokeGrant(grantId: string) {
+    setRevokingId(grantId);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest<{ revoked: boolean }>(`${endpoint}/${encodeURIComponent(grantId)}`, { method: "DELETE" }, tenantId);
+      setMessage("Access revoked. Future requests using this grant will be denied.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The access grant could not be revoked.");
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  return (
+    <section className="external-agent-access" aria-labelledby="external-agent-access-title">
+      <div className="section-title">
+        <div>
+          <p className="eyebrow">CONNECTED APPLICATIONS</p>
+          <h3 id="external-agent-access-title">External-agent access</h3>
+        </div>
+        <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
+      </div>
+      <p className="muted">Approve only OAuth client IDs configured as trusted by this Apprentice deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
+      <form className="external-agent-grant-form" onSubmit={(event) => void createGrant(event)}>
+        <label>
+          Approved OAuth client ID
+          <input value={clientId} onChange={(event) => setClientId(event.target.value)} required maxLength={255} autoComplete="off" spellCheck={false} placeholder="Client ID from your OAuth provider" />
+        </label>
+        <fieldset className="external-agent-capabilities">
+          <legend>Permissions</legend>
+          {EXTERNAL_AGENT_CAPABILITY_OPTIONS.map((option) => (
+            <label className="external-agent-capability" key={option.value}>
+              <input type="checkbox" checked={capabilities.includes(option.value)} onChange={() => toggleCapability(option.value)} />
+              <span><strong>{option.label}</strong><small>{option.description}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <label>
+          Grant duration
+          <select value={expiryDays} onChange={(event) => setExpiryDays(event.target.value)}>
+            <option value="1">1 day</option>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </label>
+        <button className="primary-button compact" type="submit" disabled={pending || !clientId.trim() || capabilities.length === 0}>
+          {pending ? "Granting access…" : "Grant access"}
+        </button>
+      </form>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="form-success" role="status">{message}</p>}
+      <div className="external-agent-grant-list">
+        <h4>Existing grants</h4>
+        {loading ? <p className="muted activity-empty">Loading access grants…</p> : grants.length === 0 ? (
+          <p className="muted activity-empty">No external-agent grants have been created by your account in this workspace.</p>
+        ) : grants.map((grant) => {
+          const expired = grant.expiresAt <= Date.now();
+          const status = grant.revokedAt !== null ? "Revoked" : expired ? "Expired" : "Active";
+          return (
+            <article className="external-agent-grant" key={grant.grantId}>
+              <div className="external-agent-grant-copy">
+                <strong>{grant.oauthClientId}</strong>
+                <small>{status} · expires {new Date(grant.expiresAt).toLocaleString()}</small>
+                <small>{grant.capabilities.join(" · ")}</small>
+              </div>
+              {status === "Active" && (
+                <button className="danger-button" type="button" disabled={revokingId === grant.grantId} onClick={() => void revokeGrant(grant.grantId)}>
+                  {revokingId === grant.grantId ? "Revoking…" : "Revoke"}
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -531,6 +722,7 @@ type WorkspaceOrchestrationTask = {
 
 type WorkspaceOrchestration = {
   id: string;
+  projectName: string | null;
   status: "queued" | "ready" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled";
   createdAt: string;
   startedAt?: string;
@@ -538,6 +730,40 @@ type WorkspaceOrchestration = {
   taskCount: number;
   tasks: WorkspaceOrchestrationTask[];
   tasksTruncated: boolean;
+};
+
+type ProjectArtifact = {
+  artifactId: string;
+  artifactName: string;
+  version: number;
+  filename: string;
+  mediaType: string;
+  byteSize: number;
+  sha256: string;
+  acceptanceStatus: "pending" | "passed" | "failed" | "accepted_with_exception";
+  createdAt: string;
+};
+
+type DurableProjectRun = {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  projectName: string;
+  objective: string;
+  brief: Record<string, unknown>;
+  planSnapshot: Record<string, unknown>;
+  acceptanceCriteria: string[];
+  requestKey: string;
+  sourceRevision: string | null;
+  planVersion: string;
+  status: string;
+  maxConcurrency: number;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  activityEvents: Array<{ id: string; eventType: "orchestration.created" | "orchestration.status_changed"; actorKind: "system"; fromStatus: string | null; toStatus: string; summary: string; occurredAt: string }>;
 };
 
 type WorkspaceActivityEvent = {
@@ -729,6 +955,242 @@ function ActivityTimeline({
   );
 }
 
+function ProjectRunDetails({ tenantId, workspaceId, orchestrationId }: {
+  tenantId: string;
+  workspaceId: string;
+  orchestrationId: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [projectRun, setProjectRun] = useState<DurableProjectRun | null>(null);
+  const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [artifactsLoading, setArtifactsLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [artifactError, setArtifactError] = useState("");
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    const controller = new AbortController();
+    setLoading(true);
+    apiRequest<{ projectRun: DurableProjectRun }>(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}`,
+      { signal: controller.signal },
+      tenantId,
+    ).then((result) => {
+      if (!active) return;
+      setProjectRun(result.projectRun);
+      setError("");
+    }).catch((reason) => {
+      if (active && !controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : "Project brief is unavailable.");
+      }
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [expanded, orchestrationId, tenantId, workspaceId]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    const controller = new AbortController();
+    setArtifactsLoading(true);
+    apiRequest<{ artifacts: ProjectArtifact[] }>(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}/artifacts`,
+      { signal: controller.signal },
+      tenantId,
+    ).then((result) => {
+      if (!active) return;
+      setArtifacts(result.artifacts);
+      setArtifactError("");
+    }).catch((reason) => {
+      if (active && !controller.signal.aborted) {
+        setArtifactError(reason instanceof Error ? reason.message : "Project artifacts are unavailable.");
+      }
+    }).finally(() => {
+      if (active) setArtifactsLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [expanded, orchestrationId, tenantId, workspaceId]);
+
+  async function downloadArtifact(artifact: ProjectArtifact) {
+    setDownloadingId(artifact.artifactId);
+    setArtifactError("");
+    try {
+      const token = await accessToken();
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}/artifacts?artifactId=${encodeURIComponent(artifact.artifactId)}`,
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-engineering-director-tenant": tenantId,
+          },
+          cache: "no-store",
+        },
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error ?? "Artifact download failed.");
+      }
+      const blob = await response.blob();
+      if (blob.size !== artifact.byteSize) throw new Error("Downloaded artifact size did not match its manifest.");
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = artifact.filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    } catch (reason) {
+      setArtifactError(reason instanceof Error ? reason.message : "Artifact download failed.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  return (
+    <div className="orchestration-activity">
+      <button
+        className="activity-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span>Project brief, plan and deliverables</span>
+        <span className="activity-toggle-meta">{expanded ? "Hide" : "View"}</span>
+      </button>
+      {expanded && (
+        <div className="activity-panel">
+          {loading && <p className="muted activity-empty">Loading saved project brief…</p>}
+          {error && <p className="orchestration-error" role="status">{error}</p>}
+          {projectRun && (
+            <div className="project-run-details">
+              <h4>{projectRun.projectName}</h4>
+              <p>{projectRun.objective}</p>
+              <p className="activity-event-meta">
+                Plan {projectRun.planVersion} · concurrency {projectRun.maxConcurrency}
+                {projectRun.sourceRevision ? ` · source ${projectRun.sourceRevision.slice(0, 12)}` : ""}
+              </p>
+              <h5>Project lifecycle</h5>
+              {projectRun.activityEvents.length === 0 ? <p>No lifecycle events have been recorded.</p> : (
+                <ol className="project-run-events">
+                  {projectRun.activityEvents.map((event) => (
+                    <li key={event.id}><span>{event.summary}</span><time dateTime={event.occurredAt}>{activityTime(event.occurredAt)}</time></li>
+                  ))}
+                </ol>
+              )}
+              <h5>Acceptance criteria</h5>
+              <ul>
+                {projectRun.acceptanceCriteria.map((criterion, index) => (
+                  <li key={`${index}:${criterion}`}>{criterion}</li>
+                ))}
+              </ul>
+              <h5>Saved execution plan</h5>
+              <pre className="project-run-plan">{JSON.stringify(projectRun.planSnapshot, null, 2)}</pre>
+            </div>
+          )}
+          <section className="project-artifacts" aria-label="Project deliverables">
+            <h5>Deliverables</h5>
+            {artifactsLoading && <p className="muted activity-empty">Loading verified artifacts…</p>}
+            {artifactError && <p className="orchestration-error" role="status">{artifactError}</p>}
+            {!artifactsLoading && artifacts.length === 0 && !artifactError && (
+              <p className="muted activity-empty">No finalized deliverables have been published for this run.</p>
+            )}
+            {artifacts.length > 0 && (
+              <ul className="project-artifact-list">
+                {artifacts.map((artifact) => (
+                  <li key={artifact.artifactId} className="project-artifact-item">
+                    <div>
+                      <strong>{artifact.filename}</strong>
+                      <p className="activity-event-meta">
+                        {artifact.artifactName} · v{artifact.version} · {artifact.mediaType} · {Math.ceil(artifact.byteSize / 1024)} KB
+                      </p>
+                      <p className="activity-event-meta">
+                        SHA-256: <code>{artifact.sha256}</code>
+                      </p>
+                      <p className="activity-event-meta">
+                        Acceptance: {artifact.acceptanceStatus.replaceAll("_", " ")}
+                      </p>
+                    </div>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      disabled={downloadingId !== null}
+                      onClick={() => void downloadArtifact(artifact)}
+                    >
+                      {downloadingId === artifact.artifactId ? "Downloading…" : "Download"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjectRunControls({ tenantId, workspaceId, orchestrationId, projectName, status }: {
+  tenantId: string;
+  workspaceId: string;
+  orchestrationId: string;
+  projectName: string;
+  status: WorkspaceOrchestration["status"];
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [cancelled, setCancelled] = useState(false);
+  if (cancelled) return <p className="activity-event-meta" role="status">{message}</p>;
+  if (!["queued", "ready", "running", "waiting_for_approval"].includes(status)) return null;
+
+  async function cancel() {
+    if (pending || !window.confirm(
+      `Cancel "${projectName}"? Pending tasks will be cancelled and active worker leases revoked. Completed task records will remain.`,
+    )) return;
+    setPending(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest<{ status: string; cancelledTaskCount: number }>(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/orchestrations/${encodeURIComponent(orchestrationId)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "cancel" }),
+        },
+        tenantId,
+      );
+      setMessage(`Cancelled. ${result.cancelledTaskCount} active task(s) stopped.`);
+      setCancelled(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The project run could not be cancelled.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="project-run-controls">
+      <button className="quiet-button" type="button" disabled={pending} onClick={() => void cancel()}>
+        {pending ? "Cancelling…" : "Cancel project"}
+      </button>
+      {message && <p className="activity-event-meta" role="status">{message}</p>}
+      {error && <p className="orchestration-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
   const [orchestrations, setOrchestrations] = useState<WorkspaceOrchestration[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -769,7 +1231,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   }, [tenantId, workspaceId]);
 
   return (
-    <section className="orchestration-monitor" aria-label="Durable project work">
+    <section className="orchestration-monitor" id="activity" aria-label="Durable project work">
       <div className="orchestration-monitor-heading">
         <div>
           <p className="eyebrow">WORK QUEUE</p>
@@ -814,6 +1276,18 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
                     ? "Dependency-ready and waiting for a worker. No agent execution has started."
                     : "Persisted and waiting for dependencies or a worker. No agent execution has started."}
                 </p>
+              )}
+              {orchestration.projectName && (
+                <ProjectRunDetails tenantId={tenantId} workspaceId={workspaceId} orchestrationId={orchestration.id} />
+              )}
+              {orchestration.projectName && (
+                <ProjectRunControls
+                  tenantId={tenantId}
+                  workspaceId={workspaceId}
+                  orchestrationId={orchestration.id}
+                  projectName={orchestration.projectName}
+                  status={orchestration.status}
+                />
               )}
               <ActivityTimeline tenantId={tenantId} workspaceId={workspaceId} orchestration={orchestration} />
             </article>
@@ -869,6 +1343,7 @@ function AgentConversation({
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
+  const [focusComposerAfterNewSession, setFocusComposerAfterNewSession] = useState(false);
   const [screenshots, setScreenshots] = useState<ScreenshotDraft[]>([]);
   const [visionPending, setVisionPending] = useState(false);
   const chatHistoryRef = useRef<HTMLDivElement | null>(null);
@@ -1011,15 +1486,42 @@ function AgentConversation({
     }
   }
 
-  async function startNewSession() {
-    await agent.newSession();
-    window.localStorage.removeItem(storageKey);
-  }
+  const startNewSession = useCallback(async () => {
+    try {
+      await agent.newSession();
+      window.localStorage.removeItem(storageKey);
+      setDraft("");
+      setScreenshots([]);
+      setSendError("");
+    } catch {
+      setSendError("A new conversation could not be started.");
+    } finally {
+      setFocusComposerAfterNewSession(true);
+    }
+  }, [agent, storageKey]);
+
+  useEffect(() => {
+    if (!focusComposerAfterNewSession) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+      setFocusComposerAfterNewSession(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusComposerAfterNewSession, agent.session]);
+
+  useEffect(() => {
+    const handleNewSession = () => {
+      if (!busy) void startNewSession();
+      else setFocusComposerAfterNewSession(true);
+    };
+    window.addEventListener("apprentice:new-session", handleNewSession);
+    return () => window.removeEventListener("apprentice:new-session", handleNewSession);
+  }, [busy, startNewSession]);
 
   return (
-    <section className="chat-panel">
+    <section className="chat-panel" id="chat">
       <div className="chat-heading">
-        <div><p className="eyebrow">ENGINEERING SESSION</p><h3>Talk to your agent</h3></div>
+        <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
@@ -1032,9 +1534,10 @@ function AgentConversation({
       <div ref={chatHistoryRef} className="chat-history" aria-live="polite" onScroll={handleChatScroll}>
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
-            <span className="welcome-orb">ED</span>
-            <h3>Your engineering partner is ready.</h3>
-            <p>Start with a goal. The agent will inspect the repository, explain what it finds, and propose a plan before making changes.</p>
+            <span className="welcome-orb"><img src="/apprentice-mark.svg" alt="" /></span>
+            <p className="eyebrow">APPRENTICE</p>
+            <h3>What would you like to work on?</h3>
+            <p>Start with a question or a goal. Apprentice can help you think through ideas, work with your project, and explain the steps it takes.</p>
             <div className="starter-prompts">
               <button type="button" onClick={() => setDraft("Inspect this repository and explain its architecture, current state, and biggest risks.")}>Understand this codebase</button>
               <button type="button" onClick={() => setDraft("Review this project for bugs, security risks, and missing tests. Do not change files yet.")}>Review for problems</button>
@@ -1043,7 +1546,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "AUTODEV"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "APPRENTICE"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
@@ -1065,7 +1568,7 @@ function AgentConversation({
       </div>
       {sendError && <p className="form-error chat-error" role="alert">{sendError}</p>}
       <form className="composer" onSubmit={send}>
-        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Describe what you want to build, fix, or understand…" disabled={busy} />
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={8000} rows={3} placeholder="Ask a question or describe what you want to accomplish…" disabled={busy} />
         <div className="screenshot-attachments">
           <label className="quiet-button">
             Attach screenshots
@@ -1093,7 +1596,7 @@ function AgentConversation({
           </div>
         )}
         <div className="composer-footer">
-          <span className="muted">The agent will explain its plan and ask before consequential actions.</span>
+          <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
             <button className="primary-button" type="submit" disabled={busy || (!draft.trim() && screenshots.length === 0)}>Send message ↗</button>
@@ -1107,7 +1610,7 @@ function AgentConversation({
 export function EngineeringDirectorApp() {
   const session = authClient.useSession();
   if (session.isPending) {
-    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
+    return <div className="center-state"><span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span><p>Connecting your account…</p></div>;
   }
   if (!session.data?.user) return <AuthScreen />;
   return <WorkspaceDashboard email={session.data.user.email} />;

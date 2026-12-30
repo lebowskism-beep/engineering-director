@@ -13,6 +13,9 @@ export interface ProjectPlanOrchestrationOptions {
   modelPolicy: TaskModelPolicy;
   maxAttempts?: number;
   idFactory?: () => string;
+  /** Caller-supplied retry key for the user's project-run creation request. */
+  projectRunIdempotencyKey?: string;
+  sourceRevision?: string;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -130,9 +133,37 @@ export function createProjectPlanOrchestrationInput(
     throw new Error("Project plan exceeds the durable orchestration limit of 200 tasks.");
   }
 
+  const projectAcceptanceCriteria = [...new Set(plan.phases.flatMap((phase) => phase.acceptanceCriteria))];
+  if (projectAcceptanceCriteria.length < 1 || projectAcceptanceCriteria.length > 200 ||
+      new TextEncoder().encode(JSON.stringify(projectAcceptanceCriteria)).byteLength > 16_384) {
+    throw new Error("Project-run acceptance criteria exceed durable storage bounds.");
+  }
+
   return {
     id: orchestrationId,
     tenantId: options.tenantId,
+    projectRun: {
+      projectName: plan.projectName,
+      objective: plan.objective,
+      brief: {
+        projectName: plan.projectName,
+        objective: plan.objective,
+        repository: plan.repository,
+        assumptions: plan.assumptions,
+        safetyGates: plan.safetyGates,
+      },
+      planSnapshot: {
+        projectName: plan.projectName,
+        objective: plan.objective,
+        repository: plan.repository,
+        phases: plan.phases,
+        assumptions: plan.assumptions,
+        safetyGates: plan.safetyGates,
+      },
+      acceptanceCriteria: projectAcceptanceCriteria,
+      idempotencyKey: options.projectRunIdempotencyKey ?? orchestrationId,
+      sourceRevision: options.sourceRevision ?? null,
+    },
     workspaceId: options.workspaceId,
     userSubject: options.userSubject,
     maxConcurrency: options.maxConcurrency,

@@ -26,6 +26,9 @@ import {
   withWorkspaceSnapshotLock,
 } from "../lib/workspace-operation.js";
 import { isWorkspaceRevisionCurrent } from "../lib/workspace-revisions.js";
+import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
+import { createProjectMemoryStore } from "../../src/intelligence/project-memory-store.js";
+import { createVerifiedDraftPullRequestMemory } from "../../src/intelligence/workspace-event-memory.js";
 
 const inputSchema = z.object({
   repository: z.string().min(1).max(300),
@@ -214,9 +217,42 @@ export default defineTool({
       pullRequestBody: input.pullRequestBody,
       files: snapshot.files,
     });
+
+    let memoryCapture: "saved" | "failed" = "failed";
+    try {
+      const memory = createVerifiedDraftPullRequestMemory({
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+        repository,
+        sourceCommitSha: snapshot.sourceCommit,
+        result,
+      });
+      const store = createProjectMemoryStore((work) =>
+        withAuthenticatedWorkspaceTransaction(
+          {
+            userSubject: caller.userSubject,
+            tenantId: caller.tenantId,
+            workspaceId: caller.workspaceId,
+          },
+          (client) => work(client),
+        ),
+      );
+      await store.append({
+        tenantId: caller.tenantId,
+        workspaceId: caller.workspaceId,
+        userSubject: caller.userSubject,
+        record: memory,
+      });
+      memoryCapture = "saved";
+    } catch {
+      // Publishing already succeeded. A memory-store outage must not misreport
+      // or roll back the GitHub result; surface the capture failure explicitly.
+    }
+
     return {
       status: "published" as const,
       ...result,
+      memoryCapture,
       workspaceRevision: input.workspaceRevision,
       workspaceDatabaseRevision: input.workspaceDatabaseRevision,
       message: "The draft pull request is open. AutoDev has not merged it or deployed it.",

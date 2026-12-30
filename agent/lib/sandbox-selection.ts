@@ -1,3 +1,5 @@
+import { ALLOW_METERED_EXECUTION } from "../../src/security/spend-policy.js";
+
 export type SessionSandboxProvider = "local" | "vercel" | "sprites";
 
 /**
@@ -19,6 +21,11 @@ export function resolveSessionSandboxProvider(
   // JustBash is an in-process interpreter with a virtual filesystem. It does
   // not provision a hosted microVM and is safe to select explicitly on Vercel.
   if (value === "local") return "local";
+  if (value === "sprites" || value === "vercel") {
+    if (!ALLOW_METERED_EXECUTION) {
+      throw new Error("Remote Sprites and Vercel session sandboxes are disabled by Apprentice's zero-spend policy.");
+    }
+  }
   if (value === "sprites") return "sprites";
   if (value === "vercel") {
     if (!deployed) {

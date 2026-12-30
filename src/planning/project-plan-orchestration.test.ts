@@ -15,6 +15,8 @@ const options = {
   workspaceId: "22222222-2222-4222-8222-222222222222",
   userSubject: "user@example.test",
   planVersion: "plan-v1",
+  projectRunIdempotencyKey: "request-brief-001",
+  sourceRevision: "abc123",
   maxConcurrency: 3,
   modelPolicy: {
     requiredCapabilities: ["text"],
@@ -32,6 +34,14 @@ describe("createProjectPlanOrchestrationInput", () => {
     });
 
     expect(input.tasks).toHaveLength(9);
+    expect(input.projectRun).toMatchObject({
+      projectName: "Example",
+      objective: "Deliver a dashboard",
+      idempotencyKey: "request-brief-001",
+      sourceRevision: "abc123",
+    });
+    expect(input.projectRun?.planSnapshot).toMatchObject({ repository: "acme/dashboard" });
+    expect(input.projectRun?.acceptanceCriteria).toContain("Repository structure and current behavior are understood.");
     expect(input.tasks.every((task) =>
       task.orchestrationId === input.id &&
       task.tenantId === options.tenantId &&
@@ -66,6 +76,58 @@ describe("createProjectPlanOrchestrationInput", () => {
       task.acceptanceCriteria.includes("Plan safety gate: No production deployment without explicit human authorization."),
     )).toBe(true);
     expect(new Set(input.tasks.map((task) => task.idempotencyKey)).size).toBe(input.tasks.length);
+  });
+
+  it("preserves agent-selected phase order and parallelizes independent tasks within each phase", () => {
+    const customPlan = createProjectPlan({
+      projectName: "Dependency-aware plan",
+      objective: "Deliver a secure feature",
+      repository: "acme/dashboard",
+      constraints: ["No paid execution"],
+      phases: [
+        {
+          name: "Establish foundations",
+          tasks: ["Inspect tenant boundary", "Map current data flow"],
+          acceptanceCriteria: ["Security and data flow are understood"],
+        },
+        {
+          name: "Implement",
+          tasks: ["Add server-side authorization", "Add UI integration"],
+          acceptanceCriteria: ["Feature works behind the verified boundary"],
+        },
+        {
+          name: "Verify",
+          tasks: ["Add regression tests", "Run browser E2E"],
+          acceptanceCriteria: ["All required checks pass"],
+        },
+      ],
+    });
+    let sequence = 0;
+    const input = createProjectPlanOrchestrationInput(customPlan, {
+      ...options,
+      idFactory: () => "00000000-0000-4000-8000-" + String(++sequence).padStart(12, "0"),
+    });
+    const phases = [
+      input.tasks.slice(0, 2),
+      input.tasks.slice(2, 4),
+      input.tasks.slice(4, 6),
+    ];
+    expect(phases[0]!.every((task) => task.dependencies.length === 0)).toBe(true);
+    expect(phases[1]!.every((task) =>
+      task.dependencies.length === 2 && phases[0]!.every((prior) => task.dependencies.includes(prior.id)),
+    )).toBe(true);
+    expect(phases[2]!.every((task) =>
+      task.dependencies.length === 2 && phases[1]!.every((prior) => task.dependencies.includes(prior.id)),
+    )).toBe(true);
+    expect(phases[1]![0]!.dependencies).not.toContain(phases[1]![1]!.id);
+    expect(input.tasks.map((task) => task.objective)).toEqual([
+      "[Establish foundations] Inspect tenant boundary",
+      "[Establish foundations] Map current data flow",
+      "[Implement] Add server-side authorization",
+      "[Implement] Add UI integration",
+      "[Verify] Add regression tests",
+      "[Verify] Run browser E2E",
+    ]);
   });
 
   it("requires an explicit model policy and valid concurrency", () => {

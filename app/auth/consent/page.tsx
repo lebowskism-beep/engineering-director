@@ -65,7 +65,8 @@ export default function OAuthConsentPage() {
   return (
     <main className="oauth-page">
       <section className="oauth-card" aria-labelledby="consent-title">
-        <p className="eyebrow">ENGINEERING DIRECTOR</p>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
+        <p className="eyebrow">APPRENTICE</p>
         <h1 id="consent-title">Authorize access?</h1>
         {error ? (
           <p className="oauth-error" role="alert">{error}</p>

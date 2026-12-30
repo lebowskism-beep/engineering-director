@@ -5,11 +5,13 @@ const mocks = vi.hoisted(() => ({
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   WorkspaceAccessError: class WorkspaceAccessError extends Error {},
   query: vi.fn(),
+  hasActiveExternalAgentGrant: vi.fn(),
 }));
 
 vi.mock("../../../../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
+vi.mock("../../../../../../../src/db/external-agent-grants", () => ({ hasActiveExternalAgentGrant: mocks.hasActiveExternalAgentGrant }));
 vi.mock("../../../../../../../src/db/workspace-transaction", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
   WorkspaceAccessError: mocks.WorkspaceAccessError,
@@ -40,6 +42,7 @@ describe("GET orchestration task activity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(true);
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM app.agent_orchestrations")) return { rows: [{ id: orchestrationId }], rowCount: 1 };
       return { rows: [{
@@ -70,6 +73,17 @@ describe("GET orchestration task activity", () => {
     expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
       { userSubject, tenantId, workspaceId }, expect.any(Function),
     );
+  });
+
+  it("requires a user-approved task.read grant before exposing task activity", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-client" });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(403);
+    expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(expect.anything(), {
+      tenantId, workspaceId, actorSubject: userSubject, oauthClientId: "approved-client", capability: "task.read",
+    });
+    expect(mocks.query).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated requests before database access", async () => {

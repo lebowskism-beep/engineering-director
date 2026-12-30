@@ -11,16 +11,19 @@ export interface PersistProjectPlanInput {
   planVersion: string;
   maxConcurrency: number;
   modelPolicy: TaskModelPolicy;
+  projectRunIdempotencyKey: string;
   store: Pick<DurableOrchestrationStore, "create">;
   idFactory?: () => string;
 }
 
 export interface PersistedProjectPlan {
   orchestrationId: string;
+  requestKey: string;
   taskCount: number;
   phaseCount: number;
-  status: "queued";
-  executionStarted: false;
+  status: string;
+  executionStarted: boolean;
+  replayed: boolean;
 }
 
 /**
@@ -37,16 +40,19 @@ export async function persistProjectPlanAsOrchestration(
     planVersion: input.planVersion,
     maxConcurrency: input.maxConcurrency,
     modelPolicy: input.modelPolicy,
+    projectRunIdempotencyKey: input.projectRunIdempotencyKey,
     ...(input.idFactory ? { idFactory: input.idFactory } : {}),
   });
 
-  await input.store.create(orchestration);
+  const persisted = await input.store.create(orchestration);
 
   return {
-    orchestrationId: orchestration.id,
+    orchestrationId: persisted.orchestrationId,
+    requestKey: input.projectRunIdempotencyKey,
+    replayed: !persisted.created,
     taskCount: orchestration.tasks.length,
     phaseCount: input.plan.phases.length,
-    status: "queued",
-    executionStarted: false,
+    status: persisted.status,
+    executionStarted: persisted.status !== "queued" && persisted.status !== "waiting_for_approval",
   };
 }

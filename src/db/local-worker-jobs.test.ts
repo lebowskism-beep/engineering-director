@@ -1,0 +1,620 @@
+import { describe, expect, it, vi } from "vitest";
+import { cancelLocalWorkerJob, claimLocalWorkerJob, enqueueLocalWorkerJob, getLeasedLocalWorkerSnapshot, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+const workerId = "33000000-0000-4000-8000-000000000003";
+const tenantId = "11000000-0000-4000-8000-000000000001";
+const workspaceId = "22000000-0000-4000-8000-000000000002";
+const jobId = "66000000-0000-4000-8000-000000000006";
+
+function clientWith(responses: Array<{ rows?: unknown[]; rowCount?: number | null }>) {
+  const queue = [...responses];
+  const query = vi.fn(async (_sql: string, _values?: unknown[]) => {
+    const next = queue.shift();
+    if (!next) throw new Error("Unexpected query.");
+    if (_sql.includes("INSERT INTO app.local_worker_jobs")) {
+      return { rows: [{ jobId: String(_values?.[0]), status: "queued" }], rowCount: 1 };
+    }
+    return { rows: next.rows ?? [], rowCount: next.rowCount ?? 0 };
+  });
+  return { client: { query, release: vi.fn() } as unknown as DatabaseTransactionClient, query };
+}
+
+describe("local worker job claim", () => {
+  it("locks the active worker, claims one queued job with SKIP LOCKED and records a fenced attempt", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ jobId }], rowCount: 1 },
+      {
+        rows: [{
+          jobId, tenantId, workspaceId,
+          taskDigest: "a".repeat(64),
+          snapshotId: "aa000000-0000-4000-8000-00000000000a",
+          workspaceRevision: 7,
+          repositoryCommit: "b".repeat(40),
+          capability: "node_builtin_tests",
+          snapshotSha256: "c".repeat(64),
+          snapshotBytes: 128,
+          snapshotFiles: 2,
+          fencingToken: "9",
+          issuedAt: 1_800_000_000_000,
+          leaseExpiresAt: 1_800_000_015_000,
+          maxRuntimeMs: 60_000,
+        }],
+        rowCount: 1,
+      },
+      { rows: [{ attemptId: "77000000-0000-4000-8000-000000000007" }], rowCount: 1 },
+    ]);
+
+    const result = await claimLocalWorkerJob(client, { workerId, tenantId, workspaceId });
+    expect(result).toMatchObject({
+      kind: "claimed",
+      job: {
+        protocolVersion: 1,
+        jobId, workerId, tenantId, workspaceId,
+        taskDigest: "a".repeat(64),
+        snapshotId: "aa000000-0000-4000-8000-00000000000a",
+        fencingToken: "9",
+        heartbeatIntervalMs: 5_000,
+        maxRuntimeMs: 60_000,
+      },
+    });
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[1]?.[0]).toContain("SELECT");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.status = 'leased'");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(query.mock.calls[2]?.[0]).toContain("execution_grant_id IS NOT NULL");
+    expect(query.mock.calls[3]?.[0]).toContain("fencing_token = fencing_token + 1");
+    expect(query.mock.calls[3]?.[0]).toContain("lease_expires_at = now()");
+    expect(query.mock.calls[4]?.[0]).toContain("INSERT INTO app.local_worker_job_attempts");
+  });
+
+  it("fits the initial lease and heartbeat inside a short total-runtime ceiling", async () => {
+    const issuedAt = 1_800_000_000_000;
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ jobId }], rowCount: 1 },
+      {
+        rows: [{
+          jobId, tenantId, workspaceId,
+          taskDigest: "a".repeat(64),
+          snapshotId: "aa000000-0000-4000-8000-00000000000a",
+          workspaceRevision: 7,
+          repositoryCommit: null,
+          capability: "node_builtin_tests",
+          snapshotSha256: "c".repeat(64),
+          snapshotBytes: 128,
+          snapshotFiles: 2,
+          fencingToken: "10",
+          issuedAt,
+          leaseExpiresAt: issuedAt + 5_000,
+          maxRuntimeMs: 5_000,
+        }],
+        rowCount: 1,
+      },
+      { rows: [{ attemptId: "77000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+    ]);
+    const result = await claimLocalWorkerJob(client, { workerId, tenantId, workspaceId });
+    expect(result).toMatchObject({
+      kind: "claimed",
+      job: {
+        heartbeatIntervalMs: 1_666,
+        maxRuntimeMs: 5_000,
+        leaseExpiresAt: issuedAt + 5_000,
+      },
+    });
+    expect(query.mock.calls[3]?.[0]).toContain("LEAST($5::integer, max_runtime_ms)");
+  });
+
+  it("does not claim work for a paused, revoked or incapable worker", async () => {
+    const { client, query } = clientWith([{
+      rows: [{ status: "paused", capabilities: ["node_builtin_tests"] }],
+      rowCount: 1,
+    }]);
+    await expect(claimLocalWorkerJob(client, { workerId, tenantId, workspaceId }))
+      .resolves.toEqual({ kind: "worker-inactive" });
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("returns no-job without touching queue state when no job is available", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(claimLocalWorkerJob(client, { workerId, tenantId, workspaceId }))
+      .resolves.toEqual({ kind: "no-job" });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects malformed worker scope before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(claimLocalWorkerJob(client, { workerId: "invalid", tenantId, workspaceId }))
+      .rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("local worker job lease renewal", () => {
+  const identity = {
+    workerId,
+    tenantId,
+    workspaceId,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+  };
+
+  it("renews the matching active job and attempt under one fencing token", async () => {
+    const nextExpiry = 1_800_000_015_000;
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: identity.attemptId }], rowCount: 1 },
+    ]);
+    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
+      kind: "renewed",
+      leaseExpiresAt: nextExpiry,
+    });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.fencing_token = $5::bigint");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
+    expect(query.mock.calls[2]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[3]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+  });
+
+  it("stops renewal at the immutable total-runtime ceiling", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_060_000, nextLeaseExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
+    ]);
+    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
+      kind: "runtime-limit",
+      leaseExpiresAt: 1_800_000_060_000,
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a paused worker before inspecting or changing its lease", async () => {
+    const { client, query } = clientWith([{
+      rows: [{ status: "paused", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }],
+      rowCount: 1,
+    }]);
+    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("rejects malformed fencing identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(renewLocalWorkerJobLease(client, { ...identity, fencingToken: "0" }))
+      .rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("rolls back if the matching attempt cannot be renewed", async () => {
+    const { client } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active", capabilities: ["node_builtin_tests"] }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: 1_800_000_015_000 }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(renewLocalWorkerJobLease(client, identity))
+      .rejects.toThrow("matching worker attempt lease could not be renewed");
+  });
+});
+
+
+describe("local worker job result submission", () => {
+  const workerResult = {
+    protocolVersion: 1 as const,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    workerId,
+    fencingToken: "9007199254740993",
+    capability: "node_builtin_tests" as const,
+    status: "passed" as const,
+    exitCode: 0,
+    snapshotSha256: "c".repeat(64),
+    durationMs: 1500,
+    runtimeId: "oci:sha256:runtime",
+    stdout: "tests passed",
+    stderr: "",
+    artifacts: [],
+  };
+
+  it("records immutable result evidence before completing the attempt and job", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toMatchObject({ kind: "accepted" });
+    expect(query).toHaveBeenCalledTimes(6);
+    expect(query.mock.calls[2]?.[1]?.[4]).toBe("9007199254740993");
+    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
+    expect(query.mock.calls[3]?.[1]?.[6]).toBe("9007199254740993");
+    expect(query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(query.mock.calls[5]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[5]?.[0]).not.toContain("lease_started_at = NULL");
+  });
+
+  it("allows an already leased attempt to report while its worker is paused", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toMatchObject({ kind: "accepted" });
+  });
+
+  it("rejects a revoked worker before looking up the lease", async () => {
+    const { client, query } = clientWith([{
+      rows: [{ status: "revoked", workspaceStatus: "active" }],
+      rowCount: 1,
+    }]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a stale fencing token or mismatched snapshot", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns the original acknowledgement for an exact replay after a lost response", async () => {
+    const { createHash } = await import("node:crypto");
+    const resultSha256 = createHash("sha256").update(JSON.stringify(workerResult), "utf8").digest("hex");
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008", resultSha256 }], rowCount: 1 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "accepted", resultId: "88000000-0000-4000-8000-000000000008" });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.result_sha256");
+  });
+
+  it("fails the transaction if a terminal job update cannot follow the recorded attempt", async () => {
+    const { client } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
+      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).rejects.toThrow("matching worker job could not be completed");
+  });
+});
+
+
+describe("leased worker snapshot access", () => {
+  const identity = {
+    workerId,
+    tenantId,
+    workspaceId,
+    jobId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+  };
+
+  it("returns only the exact committed snapshot bound to the live attempt", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [{
+        snapshotId: "aa000000-0000-4000-8000-00000000000a",
+        snapshotSha256: "c".repeat(64),
+        snapshotBytes: 128,
+        snapshotFiles: 2,
+      }], rowCount: 1 },
+    ]);
+    await expect(getLeasedLocalWorkerSnapshot(client, identity)).resolves.toEqual({
+      snapshotId: "aa000000-0000-4000-8000-00000000000a",
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: 128,
+      snapshotFiles: 2,
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.fencing_token = $5::bigint");
+    expect(query.mock.calls[1]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
+  });
+
+  it("rejects paused workers and expired or stale attempts", async () => {
+    const paused = clientWith([{ rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 }]);
+    await expect(getLeasedLocalWorkerSnapshot(paused.client, identity)).resolves.toBeNull();
+    expect(paused.query).toHaveBeenCalledOnce();
+
+    const expired = clientWith([
+      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(getLeasedLocalWorkerSnapshot(expired.client, identity)).resolves.toBeNull();
+  });
+
+  it("rejects malformed transfer identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(getLeasedLocalWorkerSnapshot(client, { ...identity, fencingToken: "0" }))
+      .rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+
+
+describe("expired local worker lease recovery", () => {
+  const candidate = {
+    jobId,
+    workerId,
+    fencingToken: "9",
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    actorSubject: "paired-owner",
+  };
+
+  it("expires the old attempt before requeueing and audits the recovery", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ ...candidate, attemptCount: 1, maxAttempts: 3 }], rowCount: 1 },
+      { rows: [{ id: candidate.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF job, attempt SKIP LOCKED");
+    expect(query.mock.calls[1]?.[1]?.[6]).toBe("expired");
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("queued");
+    expect(query.mock.calls[3]?.[0]).toContain("worker.job_lease_expired");
+  });
+
+  it("terminates jobs at their retry ceiling instead of leaving unclaimable queue entries", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ ...candidate, attemptCount: 3, maxAttempts: 3 }], rowCount: 1 },
+      { rows: [{ id: candidate.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 0, exhausted: 1 });
+    expect(query.mock.calls[1]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[1]?.[7]).toBe("worker_attempts_exhausted");
+  });
+
+  it("rejects an invalid batch limit before database access", async () => {
+    const { client, query } = clientWith([]);
+    const { recoverExpiredLocalWorkerJobs } = await import("./local-worker-jobs.js");
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 101 }))
+      .rejects.toThrow("scope or batch limit is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("expired worker lease recovery", () => {
+  const expired = {
+    jobId,
+    workerId,
+    attemptId: "77000000-0000-4000-8000-000000000007",
+    fencingToken: "9",
+    attemptCount: 1,
+    maxAttempts: 2,
+    actorSubject: "paired-owner",
+  };
+
+  it("expires the old attempt, clears lease start, and requeues within the retry budget", async () => {
+    const { client, query } = clientWith([
+      { rows: [expired], rowCount: 1 },
+      { rows: [{ id: expired.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId }))
+      .resolves.toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[1]?.[0]).toContain("status = $7, completed_at = now()");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
+    expect(query.mock.calls[2]?.[0]).toContain("completed_at = CASE WHEN $7 = 'cancelled' THEN now() ELSE NULL END");
+    expect(query.mock.calls[3]?.[0]).toContain("worker.job_lease_expired");
+  });
+
+  it("cancels a job after its final permitted attempt", async () => {
+    const exhaustedJob = { ...expired, attemptCount: 2, maxAttempts: 2 };
+    const { client, query } = clientWith([
+      { rows: [exhaustedJob], rowCount: 1 },
+      { rows: [{ id: exhaustedJob.attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 1 }))
+      .resolves.toEqual({ recovered: 1, requeued: 0, exhausted: 1 });
+    expect(query.mock.calls[2]?.[1]?.[6]).toBe("cancelled");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
+  });
+
+  it("rejects invalid recovery batch limits before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(recoverExpiredLocalWorkerJobs(client, { tenantId, workspaceId, limit: 101 }))
+      .rejects.toThrow("scope or batch limit is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("workspace worker job cancellation", () => {
+  it("cancels a queued job and writes an audit event", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ jobId, status: "queued", workerId: null, fencingToken: "0" }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(cancelLocalWorkerJob(client, {
+      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
+    })).resolves.toEqual({ kind: "cancelled" });
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[1]?.[0]).toContain("status = 'cancelled'");
+    expect(query.mock.calls[2]?.[0]).toContain("worker.job_cancelled");
+  });
+
+  it("cancels the active attempt before clearing its leased job", async () => {
+    const attemptId = "77000000-0000-4000-8000-000000000007";
+    const { client, query } = clientWith([
+      { rows: [{ jobId, status: "leased", workerId, fencingToken: "9" }], rowCount: 1 },
+      { rows: [{ attemptId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(cancelLocalWorkerJob(client, {
+      tenantId, workspaceId, jobId, actorSubject: "workspace-admin",
+    })).resolves.toEqual({ kind: "cancelled" });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(query.mock.calls[1]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_worker_id = NULL");
+    expect(query.mock.calls[2]?.[0]).toContain("lease_started_at = NULL");
+    expect(query.mock.calls[3]?.[0]).toContain("worker.job_cancelled");
+  });
+
+  it("does not change terminal or missing jobs", async () => {
+    const terminal = clientWith([{ rows: [{ jobId, status: "passed" }], rowCount: 1 }]);
+    await expect(cancelLocalWorkerJob(terminal.client, {
+      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
+    })).resolves.toEqual({ kind: "already-terminal" });
+    expect(terminal.query).toHaveBeenCalledOnce();
+
+    const missing = clientWith([{ rows: [], rowCount: 0 }]);
+    await expect(cancelLocalWorkerJob(missing.client, {
+      tenantId, workspaceId, jobId, actorSubject: "workspace-owner",
+    })).resolves.toEqual({ kind: "not-found" });
+  });
+
+  it("rejects malformed cancellation identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(cancelLocalWorkerJob(client, {
+      tenantId, workspaceId, jobId: "bad", actorSubject: "workspace-owner",
+    })).rejects.toThrow("identity is invalid");
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("local worker job enqueue", () => {
+  const taskId = "55000000-0000-4000-8000-000000000005";
+  const snapshotId = "aa000000-0000-4000-8000-00000000000a";
+  const actorSubject = "owner@example.test";
+  const executionGrantId = "77000000-0000-4000-8000-000000000007";
+  const input = { tenantId, workspaceId, taskId, snapshotId, executionGrantId, actorSubject };
+
+  function enqueueResponses(existingRows: unknown[] = []) {
+    return [
+      { rows: [{
+        taskId,
+        orchestrationId: "44000000-0000-4000-8000-000000000004",
+        status: "ready",
+        objective: "Run the bounded Node.js test suite.",
+        acceptanceCriteria: ["All tests pass."],
+        idempotencyKey: "task-test-run-1",
+      }], rowCount: 1 },
+      { rows: [{
+        snapshotId,
+        status: "committed",
+        workspaceRevision: "12",
+        repositoryCommit: "b".repeat(40),
+        snapshotSha256: "c".repeat(64),
+        snapshotBytes: "128",
+        snapshotFiles: 2,
+        currentWorkspaceRevision: "12",
+      }], rowCount: 1 },
+      { rows: existingRows, rowCount: existingRows.length },
+      { rows: [{ grantId: executionGrantId }], rowCount: 1 },
+      { rows: [{ id: executionGrantId }], rowCount: 1 },
+    ];
+  }
+
+  it("queues a task only against the exact committed current workspace snapshot", async () => {
+    const { client, query } = clientWith([
+      ...enqueueResponses(),
+      { rows: [{ jobId: "66000000-0000-4000-8000-000000000006", status: "queued" }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    const queued = await enqueueLocalWorkerJob(client, input);
+    expect(queued).toMatchObject({ kind: "queued", status: "queued" });
+    expect(queued.jobId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(query).toHaveBeenCalledTimes(7);
+    expect(query.mock.calls[0]?.[0]).toContain("FOR UPDATE OF task, workspace");
+    expect(query.mock.calls[1]?.[0]).toContain("FOR SHARE OF snapshot, workspace");
+    expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[3]?.[0]).toContain("granted_by_subject = $10");
+    expect(query.mock.calls[3]?.[1]?.[9]).toBe(actorSubject);
+    expect(query.mock.calls[5]?.[0]).toContain("execution_grant_actor_subject");
+    expect(query.mock.calls[5]?.[1]?.[7]).toBe(actorSubject);
+    expect(query.mock.calls[4]?.[0]).toContain("SET consumed_at = now()");
+    expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_jobs");
+    expect(query.mock.calls[5]?.[1]?.[8]).toMatch(/^[0-9a-f]{64}$/);
+    expect(query.mock.calls[6]?.[0]).toContain("'worker.job_queued'");
+    expect(query.mock.calls[6]?.[1]?.[3]).toContain(executionGrantId);
+  });
+
+  it("returns the existing task/snapshot job without creating duplicates", async () => {
+    const existingJobId = "66000000-0000-4000-8000-000000000006";
+    const { client, query } = clientWith(enqueueResponses([{ jobId: existingJobId, status: "leased" }]));
+    await expect(enqueueLocalWorkerJob(client, input)).resolves.toEqual({
+      kind: "existing",
+      jobId: existingJobId,
+      status: "leased",
+    });
+    expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects a stale snapshot before attempting to queue work", async () => {
+    const responses = enqueueResponses();
+    responses[1] = { rows: [{
+      snapshotId,
+      status: "committed",
+      workspaceRevision: "11",
+      repositoryCommit: "b".repeat(40),
+      snapshotSha256: "c".repeat(64),
+      snapshotBytes: "128",
+      snapshotFiles: 2,
+      currentWorkspaceRevision: "12",
+    }], rowCount: 1 };
+    const { client, query } = clientWith(responses);
+    await expect(enqueueLocalWorkerJob(client, input))
+      .rejects.toThrow(/exact committed snapshot/);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed task identity before database access", async () => {
+    const { client, query } = clientWith([]);
+    await expect(enqueueLocalWorkerJob(client, { ...input, taskId: "invalid" }))
+      .rejects.toThrow(/enqueue identity/);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+

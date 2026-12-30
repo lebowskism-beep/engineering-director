@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { defineTool } from "eve/tools";
+import { ALLOW_METERED_EXECUTION, assertMeteredExecutionAllowed, denyMeteredExecution } from "../../src/security/spend-policy.js";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import {
@@ -9,6 +10,7 @@ import {
 import type { SpritesExecProcess } from "../../src/sandbox/sprites/exec-process-adapter.js";
 import { SPRITES_WORKSPACE_ROOT } from "../providers/sprites-sandbox.js";
 import { environment } from "../sandbox.js";
+import { requireBuildAuthorization } from "../lib/workspace-authorization.js";
 
 const inputSchema = z.object({
   command: z.string().min(1).max(32 * 1024),
@@ -85,6 +87,7 @@ export default defineTool({
   inputSchema,
   approval: {
     request: ({ toolInput }) => {
+      if (!ALLOW_METERED_EXECUTION) return denyMeteredExecution("Sprites command execution");
       if (process.env.ENGINEERING_DIRECTOR_SANDBOX_PROVIDER !== "sprites") {
         return { type: "denied", reason: "Durable command execution is available only with the opt-in Sprites sandbox." };
       }
@@ -120,7 +123,9 @@ export default defineTool({
     ].join("\n"),
   },
   async execute(input, ctx) {
+    assertMeteredExecutionAllowed("Sprites command execution");
     const caller = requireWorkspaceCaller(ctx);
+    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
     // Revalidate membership and workspace access in the same signed transaction
     // immediately before provider access. The caller identity comes only from
     // Eve's verified workspace context, never from tool input.

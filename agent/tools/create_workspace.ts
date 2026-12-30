@@ -5,6 +5,7 @@ import { requireTenantCaller } from "../../src/auth/tenant-caller.js";
 import { createWorkspaceForUser } from "../../src/db/workspace-provisioning.js";
 import { withAuthenticatedTenantTransaction } from "../../src/db/tenant-transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
+import { bindCreatedWorkspaceBuildGrant, requireBuildAuthorization } from "../lib/workspace-authorization.js";
 
 export default defineTool({
   description:
@@ -15,6 +16,7 @@ export default defineTool({
   async execute(input, ctx) {
     const caller = requireTenantCaller(ctx);
     const target = parseRepositoryTarget(input.repository);
+    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `repository:${target.canonical}`, "create_workspace_files");
     const requestKey = `session-workspace-${createHash("sha256")
       .update(`${ctx.session.id}\0${target.canonical}`, "utf8")
       .digest("hex")}`;
@@ -28,6 +30,8 @@ export default defineTool({
         repository: target.canonical,
       }),
     );
+
+    bindCreatedWorkspaceBuildGrant(target.canonical, workspace.workspaceId, `${caller.tenantId}:${caller.userSubject}`);
 
     return {
       status: workspace.status,

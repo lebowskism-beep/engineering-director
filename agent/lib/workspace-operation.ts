@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SessionContext } from "eve/context";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
 import { findRegisteredAgentSession } from "../../src/db/agent-sessions.js";
 import {
   getWorkspaceDatabaseRevision,
@@ -14,6 +15,9 @@ import {
 } from "../../src/db/operations.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { parseRepositoryTarget } from "../../src/security/repository-target.js";
+import { requireBuildAuthorization } from "./workspace-authorization.js";
+import { requireSelfRepairAuthorization } from "./self-repair-authorization.js";
+import type { SelfRepairGrant } from "../../src/intelligence/self-repair-authorization.js";
 
 const WORKSPACE_MUTATION_LEASE_MS = 5 * 60 * 1000;
 
@@ -53,11 +57,64 @@ export type WorkspaceOperation =
  * call; a new model-issued call receives a distinct operation key.
  */
 export async function beginWorkspaceOperation(
-  ctx: SessionContext & { callId: string },
+  ctx: SessionContext & { callId: string; messages?: readonly unknown[] },
   kind: "write_workspace_file" | "stage_repository_file" | "workspace_snapshot" | "workspace_restore",
   payload: unknown,
 ): Promise<WorkspaceOperation> {
   const caller = requireWorkspaceCaller(ctx);
+  if (kind === "write_workspace_file" || kind === "stage_repository_file") {
+    const requestedRepository = typeof payload === "object" && payload !== null &&
+      "repository" in payload && typeof payload.repository === "string"
+      ? payload.repository : null;
+    if (!requestedRepository) throw new Error("A repository-bound workspace mutation is required.");
+    await requireCallerWorkspaceRepository(ctx, requestedRepository);
+  }
+  let selfRepairGrant: SelfRepairGrant | null = null;
+  let selfRepairTargetPath: string | null = null;
+  if (kind === "write_workspace_file" || kind === "stage_repository_file") {
+    if (!ctx.messages) {
+      throw new Error("Eve conversation history is unavailable. Workspace writes are denied.");
+    }
+    const authorization = {
+      sessionId: ctx.session.id,
+      messages: ctx.messages,
+      actorId: `${caller.tenantId}:${caller.userSubject}`,
+      resourceScope: `workspace:${caller.workspaceId}`,
+      action: "modify_workspace_files" as const,
+    };
+    try {
+      requireBuildAuthorization(
+        authorization.sessionId,
+        authorization.messages,
+        authorization.actorId,
+        authorization.resourceScope,
+        authorization.action,
+      );
+    } catch (buildAuthorizationError) {
+      try {
+        const targetPath = typeof payload === "object" && payload !== null &&
+          "path" in payload && typeof payload.path === "string"
+          ? payload.path
+          : undefined;
+        selfRepairGrant = requireSelfRepairAuthorization({ ...authorization, targetPath });
+        selfRepairTargetPath = targetPath ?? null;
+      } catch (repairAuthorizationError) {
+        if (
+          repairAuthorizationError instanceof Error &&
+          repairAuthorizationError.message.includes("outside the self-repair file policy")
+        ) throw repairAuthorizationError;
+        throw buildAuthorizationError;
+      }
+    }
+  }
+  // Defense in depth: the trusted repair grant and the operation payload must
+  // identify the same exact file before a durable write operation is claimed.
+  if (
+    selfRepairGrant &&
+    (!selfRepairTargetPath || selfRepairGrant.targetPath !== selfRepairTargetPath)
+  ) {
+    throw new Error("The self-repair grant does not authorize this exact workspace file.");
+  }
   const databaseScope = {
     userSubject: caller.userSubject,
     tenantId: caller.tenantId,
@@ -74,8 +131,14 @@ export async function beginWorkspaceOperation(
   const operationKey = sha256(`${ctx.session.id}\u0000${ctx.callId}\u0000${kind}`);
 
   let claim: Awaited<ReturnType<typeof claimOperation>>;
+  let registeredSessionId: string | null = null;
   try {
     claim = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+      if (kind === "write_workspace_file" || kind === "stage_repository_file") {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "patch.submit");
+      } else if (kind === "workspace_snapshot" || kind === "workspace_restore") {
+        await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.control");
+      }
       const session = await findRegisteredAgentSession(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
@@ -85,7 +148,8 @@ export async function beginWorkspaceOperation(
       if (!session) {
         throw new Error("Register this Eve session to the active workspace before writing files.");
       }
-      return claimOperation(client, {
+      registeredSessionId = session.id;
+      const operation = await claimOperation(client, {
         tenantId: caller.tenantId,
         workspaceId: caller.workspaceId,
         userSubject: caller.userSubject,
@@ -96,6 +160,34 @@ export async function beginWorkspaceOperation(
         approvalId: null,
         leaseDurationMs: WORKSPACE_MUTATION_LEASE_MS,
       });
+      if (selfRepairGrant && operation.status === "claimed") {
+        await client.query(
+          `INSERT INTO app.audit_events (
+             tenant_id, actor_subject, session_id, workspace_id, operation_id,
+             event_type, details
+           ) VALUES (
+             $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+             'workspace.self_repair_write_authorized',
+             jsonb_build_object(
+               'taskId', $6,
+               'reportSha256', $7,
+               'targetPath', $8,
+               'action', 'modify_workspace_files'
+             )
+           )`,
+          [
+            caller.tenantId,
+            caller.userSubject,
+            session.id,
+            caller.workspaceId,
+            operation.operationId,
+            selfRepairGrant.taskId,
+            sha256(selfRepairGrant.reportSummary),
+            selfRepairTargetPath,
+          ],
+        );
+      }
+      return operation;
     });
   } catch (error) {
     const databaseCode = typeof error === "object" && error !== null && "code" in error
@@ -126,6 +218,10 @@ export async function beginWorkspaceOperation(
     throw new Error(messages[claim.status]);
   }
 
+  if (!registeredSessionId) {
+    throw new Error("The registered Eve session identity could not be verified for this workspace operation.");
+  }
+  const auditSessionId = registeredSessionId;
   const fence: OperationFenceInput = {
     tenantId: caller.tenantId,
     workspaceId: caller.workspaceId,
@@ -144,13 +240,35 @@ export async function beginWorkspaceOperation(
       requireFenceStatus(result);
     },
     async complete(result) {
-      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, (client) =>
-        completeOperation(client, {
+      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+        const finalized = await completeOperation(client, {
           ...fence,
           outcome: "succeeded",
           resultRef: result,
-        }),
-      );
+        });
+        if (selfRepairGrant && finalized.status === "completed") {
+          await client.query(
+            `INSERT INTO app.audit_events (
+               tenant_id, actor_subject, session_id, workspace_id, operation_id,
+               event_type, details
+             ) VALUES (
+               $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+               'workspace.self_repair_write_completed',
+               jsonb_build_object(
+                 'taskId', $6,
+                 'reportSha256', $7,
+                 'targetPath', $8,
+                 'action', 'modify_workspace_files',
+                 'outcome', 'succeeded'
+               )
+             )`,
+            [caller.tenantId, caller.userSubject, auditSessionId, caller.workspaceId,
+              claim.operationId, selfRepairGrant.taskId, sha256(selfRepairGrant.reportSummary),
+              selfRepairTargetPath],
+          );
+        }
+        return finalized;
+      });
       if (
         outcome.status !== "completed" &&
         !(outcome.status === "terminal" && outcome.terminalStatus === "succeeded")
@@ -159,13 +277,36 @@ export async function beginWorkspaceOperation(
       }
     },
     async fail(errorCode = "workspace_mutation_failed") {
-      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, (client) =>
-        completeOperation(client, {
+      const outcome = await withAuthenticatedWorkspaceTransaction(databaseScope, async (client) => {
+        const finalized = await completeOperation(client, {
           ...fence,
           outcome: "failed",
           errorCode,
-        }),
-      );
+        });
+        if (selfRepairGrant && finalized.status === "completed") {
+          await client.query(
+            `INSERT INTO app.audit_events (
+               tenant_id, actor_subject, session_id, workspace_id, operation_id,
+               event_type, details
+             ) VALUES (
+               $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid,
+               'workspace.self_repair_write_failed',
+               jsonb_build_object(
+                 'taskId', $6,
+                 'reportSha256', $7,
+                 'targetPath', $8,
+                 'action', 'modify_workspace_files',
+                 'outcome', 'failed',
+                 'errorCode', $9
+               )
+             )`,
+            [caller.tenantId, caller.userSubject, auditSessionId, caller.workspaceId,
+              claim.operationId, selfRepairGrant.taskId, sha256(selfRepairGrant.reportSummary),
+              selfRepairTargetPath, errorCode],
+          );
+        }
+        return finalized;
+      });
       if (
         outcome.status !== "completed" &&
         !(outcome.status === "terminal" && outcome.terminalStatus === "failed")
@@ -218,6 +359,7 @@ export async function withWorkspaceSnapshotLock<T>(
     throw new Error("An active workspace member with write access is required to run project code.");
   }
   return withAuthenticatedWorkspaceTransaction(databaseScope, async (client, access) => {
+    await requireExternalAgentGrantIfNeeded(ctx, caller, client, "patch.submit");
     if (access.role === "viewer") {
       throw new Error("An active workspace member with write access is required to run project code.");
     }

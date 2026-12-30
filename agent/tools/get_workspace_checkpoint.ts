@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import {
   getLatestCommittedWorkspaceSnapshot,
@@ -22,11 +23,14 @@ export default defineTool({
     try {
       const latest = await withAuthenticatedWorkspaceTransaction(
         { userSubject: caller.userSubject, tenantId: caller.tenantId, workspaceId: caller.workspaceId },
-        (client) => getLatestCommittedWorkspaceSnapshot(client, {
+        async (client) => {
+          await requireExternalAgentGrantIfNeeded(ctx, caller, client, "project.read");
+          return getLatestCommittedWorkspaceSnapshot(client, {
           tenantId: caller.tenantId,
           workspaceId: caller.workspaceId,
           userSubject: caller.userSubject,
-        }),
+          });
+        },
       );
       if (latest.repository !== repositoryState.repository) {
         throw new Error("The latest checkpoint does not match the selected workspace repository.");

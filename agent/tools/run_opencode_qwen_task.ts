@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { defineTool } from "eve/tools";
+import { assertMeteredExecutionAllowed } from "../../src/security/spend-policy.js";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../../src/sandbox/workspace-path.js";
 import { validateWorkspaceProvenance } from "../../src/sandbox/workspace-provenance.js";
 import type { SnapshotFileInput } from "../../src/sandbox/workspace-snapshot-archive.js";
+import { requireBuildAuthorization } from "../lib/workspace-authorization.js";
 import {
   OPENCODE_QWEN_TASK_BUDGET_TARGET_USD,
   OPENCODE_QWEN_MODEL_REFERENCE,
@@ -57,6 +59,7 @@ function approvedPaths(repository: string): string[] {
 }
 
 function assertFeatureGates(): void {
+  assertMeteredExecutionAllowed("OpenCode/Qwen inference and Vercel Sandbox");
   if (process.env.VERCEL !== "1") {
     throw new Error("OpenCode with Qwen is available only in the configured hosted runtime.");
   }
@@ -132,6 +135,7 @@ export default defineTool({
   async execute(input, ctx) {
     assertFeatureGates();
     const caller = requireWorkspaceCaller(ctx);
+    requireBuildAuthorization(ctx.session.id, ctx.messages, `${caller.tenantId}:${caller.userSubject}`, `workspace:${caller.workspaceId}`, "modify_workspace_files");
     if (caller.tenantRole === "viewer") {
       throw new Error("An active workspace member with write access is required to run a coding task.");
     }

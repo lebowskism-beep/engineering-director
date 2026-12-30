@@ -9,11 +9,13 @@ const mocks = vi.hoisted(() => ({
     constructor(code: string, message: string) { super(message); this.code = code; }
   },
   query: vi.fn(),
+  hasActiveExternalAgentGrant: vi.fn(),
 }));
 
 vi.mock("../../../../../src/auth/neon-managed-auth", () => ({
   authenticateNeonUser: mocks.authenticateNeonUser,
 }));
+vi.mock("../../../../../src/db/external-agent-grants", () => ({ hasActiveExternalAgentGrant: mocks.hasActiveExternalAgentGrant }));
 vi.mock("../../../../../src/db/workspace-transaction", () => ({
   withAuthenticatedWorkspaceTransaction: mocks.withAuthenticatedWorkspaceTransaction,
   WorkspaceAccessError: mocks.WorkspaceAccessError,
@@ -40,8 +42,10 @@ describe("GET workspace orchestrations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(true);
     mocks.query.mockResolvedValue({ rows: [{
       id: "30000000-0000-4000-8000-000000000003",
+      projectName: "Project Alpha",
       status: "queued",
       createdAt: "2026-12-24T12:00:00.000Z",
       startedAt: null,
@@ -69,6 +73,7 @@ describe("GET workspace orchestrations", () => {
     const payload = await response.json();
     expect(payload.orchestrations[0]).toMatchObject({
       id: "30000000-0000-4000-8000-000000000003",
+      projectName: "Project Alpha",
       status: "queued",
       taskCount: 1,
       tasks: [{ role: "architect", status: "queued", attemptCount: 0, maxAttempts: 2 }],
@@ -157,6 +162,17 @@ describe("GET workspace orchestrations", () => {
     await expect(response.json()).resolves.toMatchObject({
       orchestrations: [{ status: "queued", tasks: [{ status: "queued" }] }],
     });
+  });
+
+  it("requires a user-approved project.read grant for external OAuth clients", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-client" });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
+    const response = await GET(makeRequest(), context);
+    expect(response.status).toBe(403);
+    expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(expect.anything(), {
+      tenantId, workspaceId, actorSubject: userSubject, oauthClientId: "approved-client", capability: "project.read",
+    });
+    expect(mocks.query).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated requests before database access", async () => {

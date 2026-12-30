@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isValidTenantId } from "../db/tenant-memberships.js";
 import { findWorkspaceAccess, getWorkspaceDatabaseRevisionState } from "../db/workspaces.js";
 import type { DatabaseTransactionClient } from "../db/transaction.js";
@@ -25,6 +26,16 @@ export interface CreateOrchestrationInput {
   maxConcurrency: number;
   planVersion: string;
   tasks: OrchestrationTask[];
+  /** Optional first-class project-run metadata persisted with the task graph in one transaction. */
+  projectRun?: {
+    projectName: string;
+    objective: string;
+    brief: Record<string, unknown>;
+    planSnapshot: Record<string, unknown>;
+    acceptanceCriteria: string[];
+    idempotencyKey: string;
+    sourceRevision?: string | null;
+  };
   /** Optional transactional guard used when creating work against a stable repository snapshot. */
   expectedRepository?: string;
   requireStableWorkspace?: boolean;
@@ -79,8 +90,77 @@ export interface RenewTaskLeaseInput {
   leaseDurationMs?: number;
 }
 
+export interface GetProjectRunInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+}
+
+export interface CancelProjectRunInput {
+  orchestrationId: string;
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+}
+
+export type CancelProjectRunResult =
+  | { kind: "cancelled"; cancelledTaskCount: number }
+  | { kind: "already-terminal"; status: string }
+  | { kind: "not-found" };
+
+export interface ListProjectRunsInput {
+  tenantId: string;
+  workspaceId: string;
+  userSubject: string;
+  limit: number;
+}
+
+export interface ProjectRunSummary {
+  id: string;
+  projectName: string;
+  objective: string;
+  status: string;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface ProjectRunRecord {
+  id: string;
+  tenantId: string;
+  workspaceId: string;
+  projectName: string;
+  objective: string;
+  brief: Record<string, unknown>;
+  planSnapshot: Record<string, unknown>;
+  acceptanceCriteria: string[];
+  requestKey: string;
+  sourceRevision: string | null;
+  planVersion: string;
+  status: string;
+  maxConcurrency: number;
+  taskCounts: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface CreateOrchestrationResult {
+  orchestrationId: string;
+  created: boolean;
+  status: string;
+}
+
 export interface DurableOrchestrationStore {
-  create(input: CreateOrchestrationInput): Promise<void>;
+  /** Creates a run or returns the existing run for an identical idempotency key and payload. */
+  create(input: CreateOrchestrationInput): Promise<CreateOrchestrationResult>;
+  getProjectRun(input: GetProjectRunInput): Promise<ProjectRunRecord | null>;
+  listProjectRuns(input: ListProjectRunsInput): Promise<ProjectRunSummary[]>;
+  cancelProjectRun(input: CancelProjectRunInput): Promise<CancelProjectRunResult>;
   claimReadyTasks(input: ClaimReadyTasksInput): Promise<OrchestrationTask[]>;
   transitionTask(input: TransitionOrchestrationTaskInput): Promise<OrchestrationTask | null>;
   retryTask(input: RetryOrchestrationTaskInput): Promise<OrchestrationTask | null>;
@@ -113,6 +193,40 @@ interface TaskRow {
 const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
   "succeeded", "failed", "blocked", "cancelled", "timed-out",
 ]);
+
+function canonicalizeForFingerprint(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeForFingerprint);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => [key, canonicalizeForFingerprint(item)]),
+    );
+  }
+  return value;
+}
+
+function createProjectRunFingerprint(input: CreateOrchestrationInput): string {
+  if (!input.projectRun) throw new Error("Project-run metadata is required for fingerprinting.");
+  const taskIndexes = new Map(input.tasks.map((task, index) => [task.id, index]));
+  const canonicalPayload = canonicalizeForFingerprint({
+    planVersion: input.planVersion,
+    maxConcurrency: input.maxConcurrency,
+    projectRun: input.projectRun,
+    tasks: input.tasks.map((task) => ({
+      role: task.role,
+      objective: task.objective,
+      acceptanceCriteria: task.acceptanceCriteria,
+      dependencies: task.dependencies.map((id) => taskIndexes.get(id)).sort((a, b) => (a ?? -1) - (b ?? -1)),
+      maxAttempts: task.maxAttempts,
+      retryable: task.retryable,
+      idempotencyKey: task.idempotencyKey,
+      modelPolicy: task.modelPolicy,
+      assignedModel: task.assignedModel ?? null,
+    })),
+  });
+  return createHash("sha256").update(JSON.stringify(canonicalPayload)).digest("hex");
+}
 
 function validateScope(tenantId: string, workspaceId: string, userSubject: string): void {
   if (!isValidTenantId(tenantId) || !isValidTenantId(workspaceId)) {
@@ -241,7 +355,257 @@ export function createDurableOrchestrationStore(
   withTransaction: OrchestrationTransactionRunner,
 ): DurableOrchestrationStore {
   return {
-    async create(input): Promise<void> {
+    async cancelProjectRun(input): Promise<CancelProjectRunResult> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) {
+        throw new Error("Orchestration ID must be a UUID.");
+      }
+      return withTransaction(async (client) => {
+        await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        const selected = await client.query(
+          `SELECT status
+           FROM app.agent_orchestrations
+           WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+           FOR UPDATE`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const current = selected.rows[0] as { status?: unknown } | undefined;
+        if (!current || typeof current.status !== "string") return { kind: "not-found" };
+        if (!["queued", "running", "waiting_for_approval"].includes(current.status)) {
+          return { kind: "already-terminal", status: current.status };
+        }
+
+        // The database trigger records a user actor only when this transaction
+        // also carries a matching, verified signed workspace identity.
+        await client.query(
+          "SELECT set_config('app.orchestration_actor_kind', 'user', true)",
+        );
+        const cancelled = await client.query(
+          `UPDATE app.agent_tasks
+           SET status = 'cancelled',
+               error_code = 'cancelled_by_user',
+               lease_owner = NULL,
+               lease_token = NULL,
+               lease_expires_at = NULL,
+               completed_at = now(),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND orchestration_id = $3::uuid
+             AND status IN ('queued', 'ready', 'running', 'waiting-for-approval')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const updated = await client.query(
+          `UPDATE app.agent_orchestrations
+           SET status = 'cancelled',
+               completed_at = COALESCE(completed_at, now()),
+               updated_at = now()
+           WHERE tenant_id = $1::uuid
+             AND workspace_id = $2::uuid
+             AND id = $3::uuid
+             AND status IN ('queued', 'running', 'waiting_for_approval')`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        if (updated.rowCount !== 1) {
+          const latest = await client.query(
+            `SELECT status FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
+            [input.tenantId, input.workspaceId, input.orchestrationId],
+          );
+          const latestStatus = (latest.rows[0] as { status?: unknown } | undefined)?.status;
+          return typeof latestStatus === "string"
+            ? { kind: "already-terminal", status: latestStatus }
+            : { kind: "not-found" };
+        }
+        return { kind: "cancelled", cancelledTaskCount: cancelled.rowCount ?? 0 };
+      });
+    },
+
+    async listProjectRuns(input): Promise<ProjectRunSummary[]> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20) {
+        throw new Error("Project-run list limit must be an integer between 1 and 20.");
+      }
+      return withTransaction(async (client) => {
+        const access = await findWorkspaceAccess(
+          client, input.tenantId, input.workspaceId, input.userSubject,
+        );
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required to read project runs.");
+        }
+        const result = await client.query(
+          `SELECT
+             orchestration.id::text AS id,
+             orchestration.tenant_id::text AS "tenantId",
+             orchestration.workspace_id::text AS "workspaceId",
+             orchestration.project_name AS "projectName",
+             orchestration.objective,
+             orchestration.status,
+             orchestration.created_at::text AS "createdAt",
+             orchestration.updated_at::text AS "updatedAt",
+             orchestration.started_at::text AS "startedAt",
+             orchestration.completed_at::text AS "completedAt",
+             COALESCE((
+               SELECT jsonb_object_agg(counts.status, counts.total)
+               FROM (
+                 SELECT task.status, count(*)::integer AS total
+                 FROM app.agent_tasks AS task
+                 WHERE task.tenant_id = orchestration.tenant_id
+                   AND task.workspace_id = orchestration.workspace_id
+                   AND task.orchestration_id = orchestration.id
+                 GROUP BY task.status
+               ) AS counts
+             ), '{}'::jsonb) AS "taskCounts"
+           FROM app.agent_orchestrations AS orchestration
+           WHERE orchestration.tenant_id = $1::uuid
+             AND orchestration.workspace_id = $2::uuid
+             AND orchestration.project_name IS NOT NULL
+           ORDER BY orchestration.updated_at DESC, orchestration.id ASC
+           LIMIT $3
+           FOR SHARE OF orchestration`,
+          [input.tenantId, input.workspaceId, input.limit],
+        );
+        return result.rows.map((value) => {
+          const row = value as Record<string, unknown>;
+          if (
+            typeof row.id !== "string" || !isValidTenantId(row.id) ||
+            row.tenantId !== input.tenantId ||
+            row.workspaceId !== input.workspaceId ||
+            typeof row.projectName !== "string" ||
+            typeof row.objective !== "string" ||
+            typeof row.status !== "string" ||
+            typeof row.createdAt !== "string" ||
+            typeof row.updatedAt !== "string" ||
+            !row.taskCounts || typeof row.taskCounts !== "object" ||
+            Array.isArray(row.taskCounts)
+          ) {
+            throw new Error("Project-run listing returned an invalid durable record.");
+          }
+          const taskCounts: Record<string, number> = {};
+          for (const [status, count] of Object.entries(row.taskCounts as Record<string, unknown>)) {
+            if (!Number.isInteger(count) || (count as number) < 0) {
+              throw new Error("Project-run task counts are invalid.");
+            }
+            taskCounts[status] = count as number;
+          }
+          return {
+            id: row.id,
+            projectName: row.projectName,
+            objective: row.objective,
+            status: row.status,
+            taskCounts,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            startedAt: typeof row.startedAt === "string" ? row.startedAt : null,
+            completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+          };
+        });
+      });
+    },
+
+    async getProjectRun(input): Promise<ProjectRunRecord | null> {
+      validateScope(input.tenantId, input.workspaceId, input.userSubject);
+      if (!isValidTenantId(input.orchestrationId)) {
+        throw new Error("Orchestration ID must be a UUID.");
+      }
+      return withTransaction(async (client) => {
+        const access = await findWorkspaceAccess(
+          client, input.tenantId, input.workspaceId, input.userSubject,
+        );
+        if (!access || access.status !== "active") {
+          throw new Error("An active workspace membership is required to read project runs.");
+        }
+        const result = await client.query(
+          `SELECT
+             orchestration.id::text AS id,
+             orchestration.tenant_id::text AS "tenantId",
+             orchestration.workspace_id::text AS "workspaceId",
+             orchestration.project_name AS "projectName",
+             orchestration.objective,
+             orchestration.project_brief AS brief,
+             orchestration.plan_snapshot AS "planSnapshot",
+             orchestration.acceptance_criteria AS "acceptanceCriteria",
+             orchestration.request_key AS "requestKey",
+             orchestration.source_revision AS "sourceRevision",
+             orchestration.plan_version AS "planVersion",
+             orchestration.status,
+             orchestration.max_concurrency AS "maxConcurrency",
+             orchestration.created_at::text AS "createdAt",
+             orchestration.updated_at::text AS "updatedAt",
+             orchestration.started_at::text AS "startedAt",
+             orchestration.completed_at::text AS "completedAt",
+             COALESCE((
+               SELECT jsonb_object_agg(counts.status, counts.total)
+               FROM (
+                 SELECT task.status, count(*)::integer AS total
+                 FROM app.agent_tasks AS task
+                 WHERE task.tenant_id = orchestration.tenant_id
+                   AND task.workspace_id = orchestration.workspace_id
+                   AND task.orchestration_id = orchestration.id
+                 GROUP BY task.status
+               ) AS counts
+             ), '{}'::jsonb) AS "taskCounts"
+           FROM app.agent_orchestrations AS orchestration
+           WHERE orchestration.tenant_id = $1::uuid
+             AND orchestration.workspace_id = $2::uuid
+             AND orchestration.id = $3::uuid
+             AND orchestration.project_name IS NOT NULL
+           FOR SHARE OF orchestration`,
+          [input.tenantId, input.workspaceId, input.orchestrationId],
+        );
+        const row = result.rows[0] as Record<string, unknown> | undefined;
+        if (!row) return null;
+        if (
+          row.id !== input.orchestrationId ||
+          row.tenantId !== input.tenantId ||
+          row.workspaceId !== input.workspaceId ||
+          typeof row.projectName !== "string" ||
+          typeof row.objective !== "string" ||
+          !row.brief || typeof row.brief !== "object" || Array.isArray(row.brief) ||
+          !row.planSnapshot || typeof row.planSnapshot !== "object" || Array.isArray(row.planSnapshot) ||
+          !Array.isArray(row.acceptanceCriteria) ||
+          typeof row.requestKey !== "string" ||
+          typeof row.planVersion !== "string" ||
+          typeof row.status !== "string" ||
+          !Number.isInteger(row.maxConcurrency) || (row.maxConcurrency as number) < 1 ||
+          (row.maxConcurrency as number) > 32 ||
+          row.acceptanceCriteria.some((criterion) => typeof criterion !== "string") ||
+          !row.taskCounts || typeof row.taskCounts !== "object" || Array.isArray(row.taskCounts) ||
+          typeof row.createdAt !== "string" || typeof row.updatedAt !== "string"
+        ) {
+          throw new Error("Project-run retrieval returned an invalid durable record.");
+        }
+        const taskCounts: Record<string, number> = {};
+        for (const [status, count] of Object.entries(row.taskCounts as Record<string, unknown>)) {
+          if (!Number.isInteger(count) || (count as number) < 0) {
+            throw new Error("Project-run task counts are invalid.");
+          }
+          taskCounts[status] = count as number;
+        }
+        return {
+          id: row.id,
+          tenantId: row.tenantId,
+          workspaceId: row.workspaceId,
+          projectName: row.projectName,
+          objective: row.objective,
+          brief: row.brief as Record<string, unknown>,
+          planSnapshot: row.planSnapshot as Record<string, unknown>,
+          acceptanceCriteria: row.acceptanceCriteria as string[],
+          requestKey: row.requestKey,
+          sourceRevision: typeof row.sourceRevision === "string" ? row.sourceRevision : null,
+          planVersion: row.planVersion,
+          status: row.status,
+          maxConcurrency: Number(row.maxConcurrency),
+          taskCounts,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          startedAt: typeof row.startedAt === "string" ? row.startedAt : null,
+          completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+        };
+      });
+    },
+
+    async create(input): Promise<CreateOrchestrationResult> {
       validateScope(input.tenantId, input.workspaceId, input.userSubject);
       if (!isValidTenantId(input.id)) throw new Error("Orchestration ID must be a UUID.");
       if (
@@ -263,6 +627,26 @@ export function createDurableOrchestrationStore(
       if (input.expectedRepository !== undefined &&
           (typeof input.expectedRepository !== "string" || input.expectedRepository.trim().length === 0 || input.expectedRepository.length > 300)) {
         throw new Error("Expected repository is invalid.");
+      }
+      if (input.projectRun) {
+        const run = input.projectRun;
+        const briefBytes = new TextEncoder().encode(JSON.stringify(run.brief)).byteLength;
+        const planBytes = new TextEncoder().encode(JSON.stringify(run.planSnapshot)).byteLength;
+        const criteriaBytes = new TextEncoder().encode(JSON.stringify(run.acceptanceCriteria)).byteLength;
+        if (
+          typeof run.projectName !== "string" || !run.projectName.trim() || run.projectName.length > 160 ||
+          typeof run.objective !== "string" || !run.objective.trim() || run.objective.length > 4000 ||
+          !run.brief || typeof run.brief !== "object" || Array.isArray(run.brief) || briefBytes > 32_768 ||
+          !run.planSnapshot || typeof run.planSnapshot !== "object" || Array.isArray(run.planSnapshot) || planBytes > 65_536 ||
+          !Array.isArray(run.acceptanceCriteria) || run.acceptanceCriteria.length < 1 ||
+          run.acceptanceCriteria.length > 200 || criteriaBytes > 16_384 ||
+          run.acceptanceCriteria.some((item) => typeof item !== "string" || !item.trim() || item.length > 1000) ||
+          typeof run.idempotencyKey !== "string" || !run.idempotencyKey.trim() || run.idempotencyKey.length > 200 ||
+          (run.sourceRevision !== undefined && run.sourceRevision !== null &&
+            (typeof run.sourceRevision !== "string" || !run.sourceRevision.trim() || run.sourceRevision.length > 200))
+        ) {
+          throw new Error("Project-run metadata is invalid or exceeds its durable storage bounds.");
+        }
       }
       const graph: TaskGraph = { tasks: input.tasks };
       const graphErrors = validateTaskGraph(graph);
@@ -300,8 +684,32 @@ export function createDurableOrchestrationStore(
         idempotencyKeys.add(task.idempotencyKey);
       }
 
-      await withTransaction(async (client) => {
+      const requestFingerprint = input.projectRun ? createProjectRunFingerprint(input) : null;
+      return withTransaction(async (client) => {
         await requireWorkspaceWriteAccess(client, input.tenantId, input.workspaceId, input.userSubject);
+        if (input.projectRun && requestFingerprint) {
+          const existing = await client.query(
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint", status
+             FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid
+               AND workspace_id = $2::uuid
+               AND request_key = $3
+             FOR SHARE`,
+            [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
+          );
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown; status?: unknown } | undefined;
+          if (typeof row?.id === "string") {
+            if (row.requestFingerprint !== requestFingerprint) {
+              throw new Error(row.requestFingerprint == null
+                ? "This request key belongs to a legacy project run without a fingerprint; safe replay cannot be verified."
+                : "This project-run idempotency key was already used for a different plan.");
+            }
+            if (typeof row.status !== "string") {
+              throw new Error("Existing project-run status is invalid.");
+            }
+            return { orchestrationId: row.id, created: false, status: row.status };
+          }
+        }
         if (input.requireStableWorkspace === true) {
           // This row lock and the inserts share one transaction. Workspace
           // operation acquisition cannot race between the stability check and
@@ -316,13 +724,66 @@ export function createDurableOrchestrationStore(
             throw new Error("The plan repository must match the selected workspace repository.");
           }
         }
-        await client.query(
+        const orchestrationInsert = await client.query(
           `INSERT INTO app.agent_orchestrations (
              id, tenant_id, workspace_id, requested_by_subject,
-             status, max_concurrency, plan_version
-           ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6)`,
-          [input.id, input.tenantId, input.workspaceId, input.userSubject, input.maxConcurrency, input.planVersion],
+             status, max_concurrency, plan_version,
+             project_name, objective, project_brief, plan_snapshot,
+             acceptance_criteria, request_key, source_revision, request_fingerprint
+           ) VALUES (
+             $1::uuid, $2::uuid, $3::uuid, $4, 'queued', $5, $6,
+             $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14
+           )
+           ON CONFLICT (tenant_id, workspace_id, request_key)
+             WHERE request_key IS NOT NULL
+           DO NOTHING
+           RETURNING id::text AS id`,
+          [
+            input.id, input.tenantId, input.workspaceId, input.userSubject,
+            input.maxConcurrency, input.planVersion,
+            input.projectRun?.projectName ?? null,
+            input.projectRun?.objective ?? null,
+            input.projectRun ? JSON.stringify(input.projectRun.brief) : null,
+            input.projectRun ? JSON.stringify(input.projectRun.planSnapshot) : null,
+            input.projectRun ? JSON.stringify(input.projectRun.acceptanceCriteria) : null,
+            input.projectRun?.idempotencyKey ?? null,
+            input.projectRun?.sourceRevision ?? null,
+            requestFingerprint,
+          ],
         );
+        const returnedId = (orchestrationInsert.rows[0] as { id?: unknown } | undefined)?.id;
+        const insertedId = typeof returnedId === "string"
+          ? returnedId
+          : orchestrationInsert.rowCount === 1
+            ? input.id
+            : undefined;
+        if (typeof insertedId !== "string") {
+          if (!input.projectRun || !requestFingerprint) {
+            throw new Error("Orchestration insert did not return its identifier.");
+          }
+          const existing = await client.query(
+            `SELECT id::text AS id, request_fingerprint AS "requestFingerprint", status
+             FROM app.agent_orchestrations
+             WHERE tenant_id = $1::uuid
+               AND workspace_id = $2::uuid
+               AND request_key = $3
+             FOR SHARE`,
+            [input.tenantId, input.workspaceId, input.projectRun.idempotencyKey],
+          );
+          const row = existing.rows[0] as { id?: unknown; requestFingerprint?: unknown; status?: unknown } | undefined;
+          if (typeof row?.id !== "string") {
+            throw new Error("Idempotency conflict could not be resolved to an existing project run.");
+          }
+          if (row.requestFingerprint !== requestFingerprint) {
+            throw new Error(row.requestFingerprint == null
+                ? "This request key belongs to a legacy project run without a fingerprint; safe replay cannot be verified."
+                : "This project-run idempotency key was already used for a different plan.");
+          }
+          if (typeof row.status !== "string") {
+            throw new Error("Existing project-run status is invalid.");
+          }
+          return { orchestrationId: row.id, created: false, status: row.status };
+        }
         for (const task of input.tasks) {
           await client.query(
             `INSERT INTO app.agent_tasks (
@@ -351,6 +812,7 @@ export function createDurableOrchestrationStore(
             );
           }
         }
+        return { orchestrationId: insertedId, created: true, status: "queued" };
       });
     },
 

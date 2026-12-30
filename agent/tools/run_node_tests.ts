@@ -3,6 +3,7 @@ import {
   isVercelExecutionProviderEnabled,
 } from "../../src/sandbox/execution-provider.js";
 import { defineTool } from "eve/tools";
+import { ALLOW_METERED_EXECUTION, assertMeteredExecutionAllowed, denyMeteredExecution } from "../../src/security/spend-policy.js";
 import { z } from "zod";
 import {
   isSensitiveWorkspacePath,
@@ -65,6 +66,7 @@ export default defineTool({
   }),
   approval: {
     request: ({ toolInput }) => {
+      if (!ALLOW_METERED_EXECUTION) return denyMeteredExecution("Vercel Sandbox Node test execution");
       if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
         return { type: "denied", reason: "Isolated Node test execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime." };
       }
@@ -106,6 +108,7 @@ export default defineTool({
     },
   },
   async execute({ repository, workspaceRevision, workspaceDatabaseRevision }, ctx) {
+    assertMeteredExecutionAllowed("Vercel Sandbox Node test execution");
     if (process.env.VERCEL !== "1" || !isVercelExecutionProviderEnabled()) {
       throw new Error("Isolated Node test execution requires the explicitly enabled metered Vercel Sandbox provider in the hosted runtime.");
     }

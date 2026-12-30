@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:3000";
+const browser = await chromium.launch({ headless: true });
+const failures = [];
+
+async function installAuthAndAppMocks(page, signedIn) {
+  await page.route("**/api/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const known = pathname.startsWith("/api/auth/")
+      || pathname === "/api/tenants"
+      || pathname === "/api/workspaces"
+      || pathname.startsWith("/api/workspaces/")
+      || pathname === "/api/local-model/status"
+      || pathname === "/api/preferences/model";
+    if (known) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
+  await page.route("**/api/auth/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/get-session")) {
+      const now = new Date().toISOString();
+      const user = signedIn ? {
+        id: "e2e-user",
+        email: "apprentice-e2e@example.test",
+        name: "Apprentice Tester",
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      } : null;
+      const session = signedIn ? {
+        id: "e2e-session",
+        userId: "e2e-user",
+        token: "e2e-session-token",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        createdAt: now,
+        updatedAt: now,
+      } : null;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ session, user }) });
+      return;
+    }
+    if (pathname.endsWith("/token")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ token: "e2e-bearer-token" }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+
+  await page.route("**/api/tenants**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ tenants: [{ tenantId: "tenant-e2e", name: "Personal workspace", role: "owner" }] }),
+    });
+  });
+  const externalAgentGrants = [];
+  await page.route("**/api/workspaces**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/external-agent-grants")) {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ grants: externalAgentGrants }) });
+        return;
+      }
+      if (route.request().method() === "POST") {
+        const request = route.request().postDataJSON();
+        const grant = { grantId: "55000000-0000-4000-8000-000000000005", oauthClientId: request.oauthClientId, capabilities: request.capabilities, expiresAt: Date.now() + request.expiresInMs, revokedAt: null };
+        externalAgentGrants.unshift(grant);
+        await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ grant }) });
+        return;
+      }
+    }
+    if (pathname.includes("/external-agent-grants/") && route.request().method() === "DELETE") {
+      const grant = externalAgentGrants.find((item) => pathname.endsWith(item.grantId));
+      if (grant) grant.revokedAt = Date.now();
+      await route.fulfill({ status: grant ? 200 : 404, contentType: "application/json", body: JSON.stringify(grant ? { revoked: true } : { error: "Not found" }) });
+      return;
+    }
+    if (route.request().method() === "GET" && pathname.endsWith("/orchestrations")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ orchestrations: [] }) });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ workspaces: [
+        {
+          tenantId: "tenant-e2e",
+          workspaceId: "workspace-e2e",
+          repositoryUrl: "https://github.com/example/apprentice-demo",
+          status: "active",
+          role: "owner",
+        },
+        {
+          tenantId: "tenant-e2e",
+          workspaceId: "workspace-e2e-two",
+          repositoryUrl: "https://github.com/example/apprentice-notes",
+          status: "active",
+          role: "owner",
+        },
+      ] }),
+    });
+  });
+  await page.route("**/api/local-model/status**", route => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ mode: "off", available: false }),
+  }));
+  await page.route("**/api/preferences/model**", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false }),
+  }));
+  await page.route("**/eve/**", route => route.fulfill({
+    status: 503, contentType: "application/json", body: JSON.stringify({ error: "E2E agent transport intentionally stubbed" }),
+  }));
+}
+
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`PASS ${name}`);
+  } catch (error) {
+    failures.push({ name, error: error instanceof Error ? error.message : String(error) });
+    console.error(`FAIL ${name}: ${failures.at(-1).error}`);
+  }
+}
+
+try {
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  await installAuthAndAppMocks(desktop, true);
+  await desktop.goto(baseURL, { waitUntil: "networkidle" });
+  await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
+  await desktop.locator(".workspace-item").first().click();
+  await desktop.locator("#chat").waitFor({ state: "visible" });
+
+  await check("workspace-scoped external-agent grant and revocation", async () => {
+    const panel = desktop.locator(".external-agent-access");
+    await panel.waitFor({ state: "visible" });
+    await panel.getByLabel("Approved OAuth client ID").fill("approved-client-e2e");
+    await panel.locator('input[type="checkbox"]').nth(2).check();
+    await panel.getByLabel("Grant duration").selectOption("7");
+    await panel.getByRole("button", { name: "Grant access" }).click();
+    const grant = panel.locator(".external-agent-grant").first();
+    await grant.getByText("approved-client-e2e").waitFor();
+    await grant.getByRole("button", { name: "Revoke" }).click();
+    await grant.getByText(/Revoked · expires/).waitFor();
+  });
+
+  await check("coastal color system and brand artwork", async () => {
+    const palette = await desktop.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const mark = document.querySelector(".brand-symbol");
+      return {
+        canvas: style.getPropertyValue("--canvas").trim().toLowerCase(),
+        deepTeal: style.getPropertyValue("--sage-deep").trim().toLowerCase(),
+        terracotta: style.getPropertyValue("--accent").trim().toLowerCase(),
+        markLoaded: mark instanceof HTMLImageElement && mark.complete && mark.naturalWidth > 0,
+      };
+    });
+    assert.equal(palette.canvas, "#f5f2e9");
+    assert.equal(palette.deepTeal, "#205d5a");
+    assert.equal(palette.terracotta, "#c9795d");
+    assert.equal(palette.markLoaded, true);
+  });
+
+  await check("desktop product identity and navigation", async () => {
+    assert.equal(await desktop.title(), "Apprentice | Your AI workspace");
+    await desktop.getByRole("link", { name: "Apprentice home" }).waitFor();
+    await desktop.getByRole("button", { name: /New chat/ }).waitFor();
+    await desktop.getByRole("link", { name: /Projects/ }).waitFor();
+    await desktop.getByRole("link", { name: /Activity/ }).waitFor();
+  });
+
+  await check("desktop chat workspace and composer", async () => {
+    await desktop.locator("#chat").waitFor({ state: "visible" });
+    await desktop.locator(".composer textarea").waitFor({ state: "visible" });
+    await desktop.getByRole("button", { name: /Send message/ }).waitFor();
+    await desktop.getByText("What would you like to work on?").waitFor();
+    await desktop.getByText("APPRENTICE", { exact: true }).waitFor();
+  });
+
+  await check("sidebar new chat focuses the composer", async () => {
+    await desktop.getByRole("button", { name: /New chat/ }).click();
+    await desktop.waitForFunction(() => {
+      const composer = document.querySelector(".composer textarea");
+      return composer instanceof HTMLTextAreaElement && document.activeElement === composer;
+    }, null, { timeout: 3_000 });
+    const focused = await desktop.locator(".composer textarea").evaluate((element) => element === document.activeElement);
+    assert.equal(focused, true);
+  });
+
+  await check("navigation anchors reach projects and activity", async () => {
+    await desktop.getByRole("link", { name: /Projects/ }).click();
+    assert.equal(new URL(desktop.url()).hash, "#projects");
+    await desktop.getByRole("link", { name: /Activity/ }).click();
+    assert.equal(new URL(desktop.url()).hash, "#activity");
+  });
+
+  await check("desktop screenshot evidence", async () => {
+    await desktop.screenshot({ path: "artifacts/apprentice-desktop.png", fullPage: true });
+    const width = await desktop.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(width <= 1440, `horizontal overflow: ${width}px`);
+  });
+
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await installAuthAndAppMocks(mobile, true);
+  await mobile.goto(baseURL, { waitUntil: "networkidle" });
+  await mobile.locator(".app-sidebar").waitFor({ state: "visible" });
+  await mobile.locator(".workspace-item").first().click();
+  await mobile.locator("#chat").waitFor({ state: "visible" });
+
+  await check("mobile navigation and chat remain usable", async () => {
+    await mobile.getByRole("link", { name: /Projects/ }).waitFor({ state: "visible" });
+    await mobile.locator(".composer textarea").waitFor({ state: "visible" });
+    const metrics = await mobile.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      composer: document.querySelector(".composer")?.getBoundingClientRect().width ?? 0,
+      viewportPolicy: document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
+    }));
+    assert.ok(metrics.document <= metrics.viewport, `mobile horizontal overflow: ${JSON.stringify(metrics)}`);
+    assert.ok(metrics.composer > 300, `composer too narrow: ${JSON.stringify(metrics)}`);
+    assert.match(metrics.viewportPolicy, /interactive-widget=resizes-content/i);
+  });
+
+  await check("mobile composer remains reachable in a reduced keyboard-height viewport", async () => {
+    await mobile.setViewportSize({ width: 390, height: 420 });
+    const composer = mobile.locator(".composer textarea");
+    await composer.focus();
+    await composer.scrollIntoViewIfNeeded();
+    const bounds = await composer.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, viewport: window.innerHeight };
+    });
+    assert.ok(bounds.top >= 0 && bounds.bottom <= bounds.viewport, `composer obscured in reduced viewport: ${JSON.stringify(bounds)}`);
+  });
+  await mobile.screenshot({ path: "artifacts/apprentice-mobile.png", fullPage: true });
+
+  const auth = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true });
+  await installAuthAndAppMocks(auth, false);
+  await auth.goto(baseURL, { waitUntil: "networkidle" });
+  await auth.locator(".auth-card").waitFor({ state: "visible" });
+  await check("sign-up and sign-in states are responsive and branded", async () => {
+    await auth.getByText("APPRENTICE", { exact: true }).waitFor();
+    await auth.getByRole("button", { name: "Create account" }).click();
+    await auth.getByLabel("Name").waitFor({ state: "visible" });
+    await auth.getByLabel("Email").waitFor({ state: "visible" });
+    const password = auth.getByLabel("Password");
+    await password.waitFor({ state: "visible" });
+    await auth.setViewportSize({ width: 390, height: 420 });
+    await password.focus();
+    await password.scrollIntoViewIfNeeded();
+    const bounds = await password.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, viewport: window.innerHeight };
+    });
+    assert.ok(bounds.top >= 0 && bounds.bottom <= bounds.viewport, `password field obscured in reduced viewport: ${JSON.stringify(bounds)}`);
+    await auth.screenshot({ path: "artifacts/apprentice-auth-mobile.png", fullPage: true });
+  });
+
+  console.log(`E2E SUMMARY: ${failures.length === 0 ? "PASS" : "FAIL"}; checks completed`);
+} finally {
+  await browser.close();
+}
+if (failures.length) {
+  console.error(JSON.stringify(failures, null, 2));
+  process.exitCode = 1;
+}

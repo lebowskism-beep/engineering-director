@@ -173,4 +173,50 @@ describe("S3-compatible workspace object storage", () => {
     await expect(storage.headArchive(objectKey)).resolves.toBeNull();
     await expect(storage.deleteArchive(objectKey)).resolves.toBeUndefined();
   });
+  it("stores and retrieves binary artifacts with a separate immutable key policy", async () => {
+    const body = Buffer.from([0, 255, 1, 2, 128, 10]);
+    const digest = createHash("sha256").update(body).digest("hex");
+    const artifactKey =
+      "tenants/11000000-0000-4000-8000-000000000001/workspaces/33000000-0000-4000-8000-000000000003/artifacts/44000000-0000-4000-8000-000000000004/55000000-0000-4000-8000-000000000005/v1/" +
+      digest + ".artifact";
+    const responses = [
+      new Response(null, { status: 200 }),
+      new Response(new Uint8Array(body), {
+        status: 200,
+        headers: { "content-length": String(body.byteLength), "content-type": "application/vnd.android.package-archive", etag: '"artifact-etag"' },
+      }),
+    ];
+    const fetchMock = vi.fn(async () => responses.shift()!);
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+
+    await storage.putArtifact({
+      objectKey: artifactKey,
+      body,
+      sha256: digest,
+      contentType: "application/vnd.android.package-archive",
+    });
+    const stored = await storage.getArtifact(artifactKey);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, putInit] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(new Headers(putInit.headers).get("content-type")).toBe("application/vnd.android.package-archive");
+    expect(Buffer.from(putInit.body as Uint8Array).equals(body)).toBe(true);
+    expect(stored?.body.equals(body)).toBe(true);
+    expect(stored?.contentLength).toBe(body.byteLength);
+    expect(stored?.contentType).toBe("application/vnd.android.package-archive");
+    expect(stored?.etag).toBe('"artifact-etag"');
+  });
+
+  it("rejects artifact keys outside the dedicated artifact namespace", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    const storage = createS3CompatibleObjectStorage(config, { fetch: fetchMock as typeof fetch, now });
+    await expect(storage.putArtifact({
+      objectKey,
+      body: Buffer.from("not an artifact key"),
+      sha256: "0".repeat(64),
+      contentType: "application/octet-stream",
+    })).rejects.toThrow("artifact object key is invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });

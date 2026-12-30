@@ -33,7 +33,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <div className="brand-mark"><img className="brand-symbol" src="/autodev-mark.svg" alt="" /></div>
+        <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
         <p className="eyebrow">ACCOUNT RECOVERY</p>
         <h1>Reset your password.</h1>
         {sent ? (
@@ -43,7 +43,7 @@ export default function ForgotPasswordPage() {
           </>
         ) : (
           <>
-            <p className="muted">Enter the email address associated with your AutoDev account.</p>
+            <p className="muted">Enter the email address associated with your Apprentice account.</p>
             <form onSubmit={submit} className="stack-form">
               <label>
                 Email

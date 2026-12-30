@@ -17,13 +17,14 @@ describe("session sandbox provider selection", () => {
     expect(resolveSessionSandboxProvider("local", true)).toBe("local");
   });
 
-  it("requires explicit selection for Vercel and restricts it to the hosted runtime", () => {
-    expect(resolveSessionSandboxProvider("vercel", true)).toBe("vercel");
-    expect(() => resolveSessionSandboxProvider("vercel", false)).toThrow(/hosted Vercel runtime/);
+  it("blocks metered Vercel session sandboxes under the zero-spend policy", () => {
+    expect(() => resolveSessionSandboxProvider("vercel", true)).toThrow(/zero-spend policy/);
+    expect(() => resolveSessionSandboxProvider("vercel", false)).toThrow(/zero-spend policy/);
   });
 
-  it("selects Sprites only when explicitly configured", () => {
-    expect(resolveSessionSandboxProvider("sprites", false)).toBe("sprites");
+  it("blocks metered Sprites session sandboxes under the zero-spend policy", () => {
+    expect(() => resolveSessionSandboxProvider("sprites", false)).toThrow(/zero-spend policy/);
+    expect(() => resolveSessionSandboxProvider("sprites", true)).toThrow(/zero-spend policy/);
   });
 
   it("rejects unknown providers rather than falling back", () => {

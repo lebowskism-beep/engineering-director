@@ -1,6 +1,6 @@
-# Engineering Director
+# Apprentice
 
-An autonomous full-stack software engineering agent with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
+A modern AI workspace and autonomous agent for thinking, building, and getting real work done, with explicit safety boundaries, durable execution, auditable project context, and evidence-based validation.
 
 ## Current status
 
@@ -101,3 +101,8 @@ The repository's pnpm 10 pin is updated to 10.34.10 rather than remaining on the
 6. Preview/staging deployment is gated on verified acceptance, free-tier quota headroom, and a tested rollback path. Production deployment remains gated on full release acceptance and rollback readiness. Vercel Git deployments are disabled in `vercel.json`; do not deploy automatically.
 
 See `ROADMAP.md` for the implementation sequence.
+
+
+## Procedural 3D and physics simulation
+
+Daedala is a planned first-class specialist capability for the final Apprentice product. It will run through the paired local-worker architecture with typed, allowlisted operations and explicit project-trust checks. It is not yet an available Apprentice tool. See [the Daedala integration decision](docs/DAEDALA-INTEGRATION.md) for scope, security boundaries, runtime compatibility and acceptance criteria.

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  buildGrantState: { value: null as unknown },
   sandbox: {
     runDurable: vi.fn(),
   },
@@ -14,6 +15,14 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
+vi.mock("eve/context", () => ({
+  defineState: (_key: string, initial: () => unknown) => ({
+    get: () => mocks.buildGrantState.value ?? initial(),
+    update: (updater: (current: unknown) => unknown) => {
+      mocks.buildGrantState.value = updater(mocks.buildGrantState.value ?? initial());
+    },
+  }),
+}));
 vi.mock("eve/tools", () => ({
   defineTool: (definition: unknown) => definition,
 }));
@@ -61,9 +70,11 @@ function processResult(stdout = "hello\n", stderr = "") {
   };
 }
 
-function context() {
+function context(messages: Array<{ role: string; content: string }> = [{ role: "user", content: "Build me a website" }]) {
   return {
     callId: "eve-call-command-42",
+    session: { id: "eve-session-command-1" },
+    messages,
     abortSignal: new AbortController().signal,
     getSandbox: vi.fn(async () => mocks.sandbox),
   };
@@ -81,6 +92,7 @@ describe("run_command", () => {
       userSubject: "managed-auth-subject-a",
       tenantRole: "member",
     });
+    mocks.buildGrantState.value = null;
     mocks.workspaceAccess.status = "active";
     mocks.workspaceAccess.role = "member";
   });
@@ -111,6 +123,29 @@ describe("run_command", () => {
     expect(definition.approval.request({
       toolInput: { command: "pwd", workingDirectory: "/etc" },
     })).toMatchObject({ type: "denied" });
+  });
+
+
+  it("blocks shell execution during ordinary conversation before opening a workspace transaction", async () => {
+    const ctx = context([{ role: "user", content: "I have an idea for a website" }]);
+    await expect(definition.execute({ command: "touch unwanted.txt" }, ctx))
+      .rejects.toThrow(/explicit build request/);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(ctx.getSandbox).not.toHaveBeenCalled();
+    expect(mocks.sandbox.runDurable).not.toHaveBeenCalled();
+  });
+
+  it("blocks shell execution after a conversational turn interrupts the build task", async () => {
+    const ctx = context([
+      { role: "user", content: "Build me a website" },
+      { role: "assistant", content: "I will build it." },
+      { role: "user", content: "What do you think about the design?" },
+      { role: "user", content: "Keep going" },
+    ]);
+    await expect(definition.execute({ command: "touch unwanted.txt" }, ctx))
+      .rejects.toThrow(/explicit build request/);
+    expect(mocks.withAuthenticatedWorkspaceTransaction).not.toHaveBeenCalled();
+    expect(ctx.getSandbox).not.toHaveBeenCalled();
   });
 
   it("blocks viewer-role members using the current database membership before opening the sandbox", async () => {

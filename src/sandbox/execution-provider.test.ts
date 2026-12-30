@@ -23,6 +23,8 @@ vi.mock("@vercel/sandbox", () => ({
 
 import {
   getExecutionProvider,
+  getHobbyExecutionProvider,
+  isVercelHobbySandboxEnabled,
   isVercelExecutionProviderEnabled,
   vercelExecutionProvider,
 } from "./execution-provider.js";
@@ -83,6 +85,21 @@ describe("execution provider boundary", () => {
     expect(getExecutionProvider().id).toBe("vercel-sandbox");
     vi.stubEnv("VERCEL", "");
     expect(() => getExecutionProvider()).toThrow("only in the configured hosted runtime");
+  });
+
+
+  it("keeps hosted Hobby sandbox execution disabled even when the legacy flag is set", () => {
+    vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "1");
+    expect(isVercelHobbySandboxEnabled()).toBe(false);
+    expect(() => getHobbyExecutionProvider()).toThrow(/paired local-worker runtime/);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("does not enable hosted Bob execution when the legacy flag is absent", () => {
+    vi.stubEnv("ENGINEERING_DIRECTOR_HOBBY_SANDBOX", "");
+    expect(isVercelHobbySandboxEnabled()).toBe(false);
+    expect(() => getHobbyExecutionProvider()).toThrow(/zero-spend policy/);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("fails closed for an uninstalled provider instead of silently falling back", () => {

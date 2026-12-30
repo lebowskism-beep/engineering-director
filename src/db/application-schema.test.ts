@@ -292,3 +292,62 @@ describe("durable task activity migration contract", () => {
     expect(unverifiedWorkerAttributionMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
   });
 });
+
+
+const projectRunMigration = readFileSync(
+  new URL("../../db/migrations/0022_durable_project_run_metadata.sql", import.meta.url),
+  "utf8",
+);
+
+describe("durable project-run metadata migration contract", () => {
+  it("stores the user brief, versioned plan, acceptance criteria, idempotency, and source revision on the orchestration aggregate", () => {
+    for (const column of ["project_name", "objective", "project_brief", "plan_snapshot", "acceptance_criteria", "request_key", "source_revision"]) {
+      expect(projectRunMigration).toContain(`ADD COLUMN ${column}`);
+    }
+    expect(projectRunMigration).toContain("UNIQUE INDEX agent_orchestrations_project_run_request_key_idx");
+    expect(projectRunMigration).toContain("octet_length(project_brief::text) <= 32768");
+    expect(projectRunMigration).toContain("octet_length(plan_snapshot::text) <= 65536");
+    expect(projectRunMigration).toContain("project-run brief and plan snapshot are immutable");
+    expect(projectRunMigration).toContain("BEFORE UPDATE OF plan_version, project_name, objective, project_brief");
+    expect(projectRunMigration).toContain("VALUES ('0022_durable_project_run_metadata')");
+    expect(projectRunMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+  });
+
+  it("is additive and does not perform destructive schema or data operations", () => {
+    expect(projectRunMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
+  });
+});
+
+const pairedLocalWorkerRegistryMigration = readFileSync(
+  new URL("../../db/migrations/0018_paired_local_worker_registry.sql", import.meta.url),
+  "utf8",
+);
+const pairedLocalWorkerRegistryTest = readFileSync(
+  new URL("../../db/tests/0018_paired_local_worker_registry.test.sql", import.meta.url),
+  "utf8",
+);
+
+describe("paired local worker registry migration contract", () => {
+  it("stores workspace-bound worker identities and one-time request nonces", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("CREATE TABLE app.local_workers");
+    expect(pairedLocalWorkerRegistryMigration).toContain("CREATE TABLE app.local_worker_request_nonces");
+    expect(pairedLocalWorkerRegistryMigration).toContain("UNIQUE (tenant_id, key_id)");
+    expect(pairedLocalWorkerRegistryMigration).toContain("UNIQUE (tenant_id, worker_id, request_id)");
+    expect(pairedLocalWorkerRegistryMigration).toContain("'node_builtin_tests'");
+    expect(pairedLocalWorkerRegistryMigration).toContain("status IN ('active', 'paused', 'revoked')");
+  });
+
+  it("forces RLS and limits worker registry mutation privileges", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("ENABLE ROW LEVEL SECURITY");
+    expect(pairedLocalWorkerRegistryMigration).toContain("FORCE ROW LEVEL SECURITY");
+    expect(pairedLocalWorkerRegistryMigration).toContain("REVOKE ALL ON app.local_workers, app.local_worker_request_nonces FROM ed_runtime");
+    expect(pairedLocalWorkerRegistryMigration).toContain("GRANT UPDATE (status, last_seen_at, revoked_at) ON app.local_workers TO ed_runtime");
+    expect(pairedLocalWorkerRegistryTest).toContain("has_table_privilege('ed_worker_login', 'app.local_workers', 'SELECT')");
+  });
+
+  it("records the additive migration transactionally", () => {
+    expect(pairedLocalWorkerRegistryMigration).toContain("VALUES ('0018_paired_local_worker_registry')");
+    expect(pairedLocalWorkerRegistryMigration.trimEnd().endsWith("COMMIT;")).toBe(true);
+    expect(pairedLocalWorkerRegistryMigration).not.toMatch(/DROP\s+(TABLE|SCHEMA)|TRUNCATE\s+/i);
+  });
+});

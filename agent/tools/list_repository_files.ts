@@ -1,4 +1,5 @@
 import { defineTool } from "eve/tools";
+import { authorizeExternalAgentRepositoryRead } from "../lib/external-agent-repository-access.js";
 import { z } from "zod";
 import { listRepositoryFiles } from "../../src/github/github-readonly.js";
 import {
@@ -13,7 +14,8 @@ export default defineTool({
     path: z.string().max(500).optional().default(""),
     ref: z.string().min(1).max(255).optional(),
   }),
-  async execute({ repository, path, ref }) {
+  async execute({ repository, path, ref }, ctx) {
+    await authorizeExternalAgentRepositoryRead(ctx, repository);
     try {
       return await listRepositoryFiles(repository, path, ref);
     } catch (error) {

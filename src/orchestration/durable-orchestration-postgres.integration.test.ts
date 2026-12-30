@@ -61,7 +61,14 @@ integration("durable orchestration PostgreSQL integration", () => {
     await pool.query(
       "ALTER TABLE app.agent_task_activity_events DISABLE TRIGGER agent_task_activity_events_reject_row_mutation",
     );
+    await pool.query(
+      "ALTER TABLE app.agent_orchestration_activity_events DISABLE TRIGGER agent_orchestration_activity_events_reject_row_mutation",
+    );
+    await pool.query(
+      "ALTER TABLE app.agent_orchestration_activity_events DISABLE TRIGGER agent_orchestration_activity_events_reject_truncate",
+    );
     try {
+      await pool.query("DELETE FROM app.agent_orchestration_activity_events WHERE tenant_id = $1::uuid", [tenantId]);
       await pool.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id = $1::uuid", [tenantId]);
       await pool.query("DELETE FROM app.agent_task_dependencies WHERE tenant_id = $1::uuid", [tenantId]);
       await pool.query("DELETE FROM app.agent_tasks WHERE tenant_id = $1::uuid", [tenantId]);
@@ -70,6 +77,12 @@ integration("durable orchestration PostgreSQL integration", () => {
       await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1::uuid", [tenantId]);
       await pool.query("DELETE FROM app.tenants WHERE id = $1::uuid", [tenantId]);
     } finally {
+      await pool.query(
+        "ALTER TABLE app.agent_orchestration_activity_events ENABLE ALWAYS TRIGGER agent_orchestration_activity_events_reject_row_mutation",
+      );
+      await pool.query(
+        "ALTER TABLE app.agent_orchestration_activity_events ENABLE ALWAYS TRIGGER agent_orchestration_activity_events_reject_truncate",
+      );
       await pool.query(
         "ALTER TABLE app.agent_task_activity_events ENABLE ALWAYS TRIGGER agent_task_activity_events_reject_row_mutation",
       );

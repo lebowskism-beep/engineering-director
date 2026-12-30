@@ -1,4 +1,6 @@
 import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed-auth";
+import { ExternalAgentGrantRequiredError } from "../../../../../../../src/auth/external-agent-grants";
+import { hasActiveExternalAgentGrant } from "../../../../../../../src/db/external-agent-grants";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction";
 import type { DatabaseTransactionClient } from "../../../../../../../src/db/transaction";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context";
@@ -78,6 +80,13 @@ export async function GET(
       tenantId: request.headers.get(TENANT_HEADER),
       workspaceId,
     }, async (client: DatabaseTransactionClient, access) => {
+      if (identity.oauthClientId !== undefined && !await hasActiveExternalAgentGrant(client, {
+        tenantId: access.tenantId,
+        workspaceId,
+        actorSubject: identity.userSubject,
+        oauthClientId: identity.oauthClientId,
+        capability: "task.read",
+      })) throw new ExternalAgentGrantRequiredError();
       const orchestration = await client.query(
         `SELECT id
          FROM app.agent_orchestrations
@@ -156,6 +165,7 @@ export async function GET(
       page: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
     });
   } catch (error) {
+    if (error instanceof ExternalAgentGrantRequiredError) return privateJson({ error: "The connected application has not been granted project-read permission." }, { status: 403 });
     if (error instanceof WorkspaceAccessError) {
       return privateJson({ error: "The active workspace or orchestration was not found." }, { status: 404 });
     }

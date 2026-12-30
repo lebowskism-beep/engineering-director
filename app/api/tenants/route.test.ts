@@ -83,6 +83,13 @@ describe("tenant API", () => {
     mocks.withDatabaseTransactionContext.mockImplementation(async (_context, work) => work(mocks.client));
   });
 
+  it("rejects external OAuth clients from tenant listing and management", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "external-client" });
+    const response = await GET(request("GET"));
+    expect(response.status).toBe(403);
+    expect(mocks.withDatabaseTransactionContext).not.toHaveBeenCalled();
+  });
+
   it("lists only the authenticated user's active organizations", async () => {
     const response = await GET(request("GET"));
     expect(response.status).toBe(200);
