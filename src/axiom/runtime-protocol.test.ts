@@ -3,6 +3,8 @@ import {
   AXIOM_RUNTIME_MAX_MESSAGE_BYTES,
   parseAxiomSelfAssessmentRequest,
   parseAxiomSelfAssessmentResponse,
+  AxiomPollRequestSchema,
+  AxiomAckRequestSchema,
   type AxiomSelfAssessmentRequest,
   type AxiomSelfAssessmentResponse,
 } from "./runtime-protocol.js";
@@ -48,6 +50,37 @@ describe("Axiom self-assessment message protocol", () => {
   it("parses a valid bounded request and response", () => {
     expect(parseAxiomSelfAssessmentRequest(bytes(request))).toEqual(request);
     expect(parseAxiomSelfAssessmentResponse(bytes(response))).toEqual(response);
+  });
+
+  it("validates bounded poll and fenced acknowledgement requests", () => {
+    expect(AxiomPollRequestSchema.parse({
+      grantId: request.grantId,
+      protocolVersion: 1,
+      messageType: "poll_request",
+      leaseSeconds: 60,
+    })).toMatchObject({ messageType: "poll_request", leaseSeconds: 60 });
+
+    expect(AxiomAckRequestSchema.parse({
+      grantId: request.grantId,
+      protocolVersion: 1,
+      messageType: "ack_request",
+      deliveryId: "40000000-0000-4000-8000-000000000004",
+      leaseToken: "01234567-89ab-cdef-0123-456789abcdef01234567-89ab-cdef-0123-456789abcdef",
+      fencingGeneration: 2,
+    })).toMatchObject({ messageType: "ack_request", fencingGeneration: 2 });
+  });
+
+  it("rejects out-of-range poll leases and malformed acknowledgement fences", () => {
+    expect(() => AxiomPollRequestSchema.parse({
+      grantId: request.grantId, protocolVersion: 1,
+      messageType: "poll_request", leaseSeconds: 301,
+    })).toThrow();
+    expect(() => AxiomAckRequestSchema.parse({
+      grantId: request.grantId, protocolVersion: 1,
+      messageType: "ack_request",
+      deliveryId: "40000000-0000-4000-8000-000000000004",
+      leaseToken: "short", fencingGeneration: 0,
+    })).toThrow();
   });
 
   it("rejects unknown fields rather than silently accepting extra authority", () => {
