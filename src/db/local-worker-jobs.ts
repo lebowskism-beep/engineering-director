@@ -1027,80 +1027,90 @@ export async function submitLocalWorkerJobResult(
 
 export async function getLeasedLocalWorkerSnapshot(
   client: DatabaseTransactionClient,
-  input: {
-    workerId: string;
-    tenantId: string;
-    workspaceId: string;
-    jobId: string;
-    attemptId: string;
-    fencingToken: string;
-  },
+  input: { workerId: string; tenantId: string; workspaceId: string; jobId: string; attemptId: string; fencingToken: string },
 ): Promise<LeasedLocalWorkerSnapshot | null> {
   if (
     !UUID_PATTERN.test(input.workerId) ||
     !UUID_PATTERN.test(input.jobId) ||
     !UUID_PATTERN.test(input.attemptId) ||
+    !/^\\d{1,20}$/.test(input.fencingToken) ||
+    BigInt(input.fencingToken) < 1n ||
     !isValidTenantId(input.tenantId) ||
-    !isValidTenantId(input.workspaceId) ||
-    !/^[1-9][0-9]{0,18}$/.test(input.fencingToken)
+    !isValidTenantId(input.workspaceId)
   ) {
     throw new Error("Worker snapshot transfer identity is invalid.");
   }
 
-  const workerResult = await client.query(
-    `SELECT worker.status, workspace.status AS "workspaceStatus"
-     FROM app.local_workers AS worker
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = worker.tenant_id
-      AND workspace.id = worker.workspace_id
-     WHERE worker.tenant_id = $1::uuid
-       AND worker.workspace_id = $2::uuid
-       AND worker.id = $3::uuid
-     FOR UPDATE OF worker, workspace`,
-    [input.tenantId, input.workspaceId, input.workerId],
-  );
-  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown } | undefined;
-  if (worker?.status !== "active" || worker.workspaceStatus !== "active") return null;
-
-  const result = await client.query(
-    `SELECT
-       job.snapshot_id::text AS "snapshotId",
-       job.snapshot_sha256 AS "snapshotSha256",
-       job.snapshot_bytes AS "snapshotBytes",
-       job.snapshot_files AS "snapshotFiles"
-     FROM app.local_worker_jobs AS job
-     INNER JOIN app.local_worker_job_attempts AS attempt
-       ON attempt.tenant_id = job.tenant_id
-      AND attempt.workspace_id = job.workspace_id
-      AND attempt.job_id = job.id
-     WHERE job.tenant_id = $1::uuid
-       AND job.workspace_id = $2::uuid
-       AND job.id = $3::uuid
-       AND job.status = 'leased'
-       AND job.lease_worker_id = $4::uuid
-       AND job.fencing_token = $5::bigint
-       AND job.lease_expires_at > now()
-       AND attempt.id = $6::uuid
-       AND attempt.worker_id = $4::uuid
-       AND attempt.fencing_token = $5::bigint
-       AND attempt.status = 'leased'
-       AND attempt.lease_expires_at = job.lease_expires_at
-     FOR UPDATE OF job, attempt`,
-    [input.tenantId, input.workspaceId, input.jobId, input.workerId, input.fencingToken, input.attemptId],
-  );
-  const row = result.rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
-  const snapshotBytes = Number(row.snapshotBytes);
-  const snapshotFiles = Number(row.snapshotFiles);
+  const context = await lockLocalWorkerJobContext(client, input);
+  if (!context) return null;
+  const { orchestration, workspace, task, snapshot, grant, worker, job } = context;
   if (
-    typeof row.snapshotId !== "string" || !UUID_PATTERN.test(row.snapshotId) ||
-    typeof row.snapshotSha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.snapshotSha256) ||
+    !["queued", "running"].includes(String(orchestration.status)) ||
+    workspace.status !== "active" ||
+    task.status !== "running" ||
+    task.executionTarget !== "local_worker" ||
+    job.status !== "leased" ||
+    job.leaseWorkerId !== input.workerId ||
+    job.fencingToken !== input.fencingToken ||
+    job.taskLeaseMatches !== true ||
+    job.leaseLive !== true ||
+    grant.consumedAt === null ||
+    grant.consumedAt === undefined ||
+    grant.revokedAt !== null ||
+    grant.grantId !== job.executionGrantId ||
+    grant.snapshotId !== job.snapshotId ||
+    grant.snapshotSha256 !== job.snapshotSha256 ||
+    Number(grant.workspaceRevision) !== Number(job.workspaceRevision) ||
+    grant.capability !== job.capability ||
+    grant.taskDigest !== job.taskDigest ||
+    grant.grantedBySubject !== job.executionGrantActorSubject ||
+    snapshot.status !== "committed" ||
+    snapshot.snapshotId !== job.snapshotId ||
+    snapshot.snapshotSha256 !== job.snapshotSha256 ||
+    Number(snapshot.workspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.currentWorkspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.snapshotBytes) !== Number(job.snapshotBytes) ||
+    Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
+    snapshot.repositoryCommit !== job.repositoryCommit ||
+    Number(workspace.revision) !== Number(job.workspaceRevision) ||
+    worker?.status !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) return null;
+
+  const attempt = await client.query(
+    `SELECT id
+     FROM app.local_worker_job_attempts
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND id = $4::uuid
+       AND worker_id = $5::uuid
+       AND fencing_token = $6::bigint
+       AND status = 'leased'
+       AND lease_expires_at = $7::timestamptz
+     FOR UPDATE`,
+    [
+      input.tenantId, input.workspaceId, input.jobId, input.attemptId,
+      input.workerId, input.fencingToken, job.leaseExpiresAt,
+    ],
+  );
+  if (attempt.rowCount !== 1) return null;
+
+  const snapshotBytes = Number(snapshot.snapshotBytes);
+  const snapshotFiles = Number(snapshot.snapshotFiles);
+  if (
     !Number.isSafeInteger(snapshotBytes) || snapshotBytes < 1 || snapshotBytes > 20_000_000 ||
     !Number.isSafeInteger(snapshotFiles) || snapshotFiles < 1 || snapshotFiles > 400
   ) {
     throw new Error("The leased worker snapshot metadata is invalid.");
   }
-  return { snapshotId: row.snapshotId, snapshotSha256: row.snapshotSha256, snapshotBytes, snapshotFiles };
+  return {
+    snapshotId: String(snapshot.snapshotId),
+    snapshotSha256: String(snapshot.snapshotSha256),
+    snapshotBytes,
+    snapshotFiles,
+  };
 }
 
 
