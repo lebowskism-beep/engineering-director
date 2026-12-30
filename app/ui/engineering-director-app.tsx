@@ -568,7 +568,7 @@ const EXTERNAL_AGENT_CAPABILITY_OPTIONS: { value: ExternalAgentCapability; label
   { value: "project.read", label: "Project status", description: "Read project plans, status, and task activity." },
   { value: "task.read", label: "Task details", description: "Read task-level information exposed by approved tools." },
   { value: "artifact.read", label: "Deliverables", description: "List and download project artifacts." },
-  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Apprentice review." },
+  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Axiom review." },
   { value: "project.control", label: "Project controls", description: "Request project control actions such as cancellation." },
   { value: "nova.chat", label: "Nova conversation handoff", description: "Let this approved ChatGPT client claim assigned chat turns and submit replies into your durable transcript. Free-only, expires automatically, and can be revoked." },
 ];
@@ -658,7 +658,7 @@ function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: strin
         </div>
         <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
       </div>
-      <p className="muted">Approve only OAuth client IDs configured as trusted by this Apprentice deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
+      <p className="muted">Approve only OAuth client IDs configured as trusted by this Axiom deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
       <form className="external-agent-grant-form" onSubmit={(event) => void createGrant(event)}>
         <label>
           Approved OAuth client ID
@@ -1827,7 +1827,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "APPRENTICE"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "AXIOM"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
@@ -1877,7 +1877,7 @@ function AgentConversation({
           </div>
         )}
         <div className="composer-footer">
-          <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
+          <span className="muted">Axiom explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
             <button className="quiet-button" type="button" disabled={!draft.trim() || screenshots.length > 0 || !durableConversationId || novaSending || novaPending} onClick={() => void sendToNova()}>{novaSending ? "Queuing Nova…" : "Ask Nova (ChatGPT)"}</button>
