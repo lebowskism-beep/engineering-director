@@ -201,7 +201,7 @@ async function installAuthAndAppMocks(page, signedIn) {
       await route.fulfill({
         status: 202,
         headers: { "content-type": "application/json", "x-eve-session-id": sessionId },
-        body: JSON.stringify({ sessionId }),
+        body: JSON.stringify({ ok: true, sessionId }),
       });
       return;
     }
