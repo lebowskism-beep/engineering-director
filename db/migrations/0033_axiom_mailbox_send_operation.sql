@@ -62,6 +62,7 @@ BEGIN
      OR p_payload->>'messageType' IS DISTINCT FROM 'self_assessment_request'
      OR p_payload->>'correlationId' IS DISTINCT FROM p_correlation_id::text
      OR p_payload->>'idempotencyKey' IS DISTINCT FROM p_idempotency_key::text
+     OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') IS DISTINCT FROM p_body_sha256
      OR p_payload_sha256 IS DISTINCT FROM p_body_sha256 THEN
     RAISE EXCEPTION 'payload protocol fields do not match request' USING ERRCODE = '22023';
   END IF;
