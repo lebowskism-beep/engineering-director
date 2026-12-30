@@ -57,9 +57,9 @@ BEGIN
     RAISE EXCEPTION 'Axiom runtime is not active' USING ERRCODE = '42501';
   END IF;
 
-  SELECT key.status INTO key_state
-  FROM axiom_private.runtime_keys AS key
-  WHERE key.runtime_id = p_runtime_id AND key.key_id = p_key_id
+  SELECT runtime_key.status INTO key_state
+  FROM axiom_private.runtime_keys AS runtime_key
+  WHERE runtime_key.runtime_id = p_runtime_id AND runtime_key.key_id = p_key_id
   FOR SHARE;
   IF NOT FOUND OR key_state <> 'active' THEN
     RAISE EXCEPTION 'Axiom runtime key is not active' USING ERRCODE = '42501';
@@ -218,9 +218,9 @@ BEGIN
     RAISE EXCEPTION 'Axiom runtime is not active' USING ERRCODE = '42501';
   END IF;
 
-  SELECT key.status INTO key_state
-  FROM axiom_private.runtime_keys AS key
-  WHERE key.runtime_id = p_runtime_id AND key.key_id = p_key_id
+  SELECT runtime_key.status INTO key_state
+  FROM axiom_private.runtime_keys AS runtime_key
+  WHERE runtime_key.runtime_id = p_runtime_id AND runtime_key.key_id = p_key_id
   FOR SHARE;
   IF NOT FOUND OR key_state <> 'active' THEN
     RAISE EXCEPTION 'Axiom runtime key is not active' USING ERRCODE = '42501';
