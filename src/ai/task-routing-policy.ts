@@ -7,7 +7,13 @@ export type EngineeringTaskType =
   | "review-adversarial"
   | "test-write"
   | "summarize-compact"
-  | "classify-route";
+  | "classify-route"
+  | "conversation"
+  | "research"
+  | "analysis"
+  | "creative"
+  | "learning"
+  | "planning";
 export type TaskDifficulty = "trivial" | "standard" | "hard";
 export type TaskBlastRadius = "reversible" | "side-effecting";
 export type TaskDataClass = "public-synthetic" | "private-code" | "sensitive";
@@ -121,6 +127,12 @@ export const GOLDEN_CODING_BENCHMARK_CASES: readonly GoldenCodingBenchmarkCase[]
   { id: "test-write-01", taskType: "test-write", syntheticPrompt: "Write regression tests for a synthetic cache invalidation bug.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
   { id: "summarize-compact-01", taskType: "summarize-compact", syntheticPrompt: "Compact a synthetic code-change history without losing decisions or checkpoint identifiers.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "classify-route-01", taskType: "classify-route", syntheticPrompt: "Classify synthetic task steps into the declared policy schema and reject missing fields.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "conversation-01", taskType: "conversation", syntheticPrompt: "Respond naturally to a user discussing an everyday topic, accurately and concisely.", requiredChecks: ["functional-correctness"] },
+  { id: "research-01", taskType: "research", syntheticPrompt: "Research a synthetic topic, separate evidence from uncertainty, and cite supplied sources.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "analysis-01", taskType: "analysis", syntheticPrompt: "Analyze a synthetic decision with assumptions, trade-offs, and a defensible conclusion.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "creative-01", taskType: "creative", syntheticPrompt: "Create an original artifact that follows a detailed brief and constraints.", requiredChecks: ["functional-correctness"] },
+  { id: "learning-01", taskType: "learning", syntheticPrompt: "Teach a synthetic technical concept with a correct explanation and useful example.", requiredChecks: ["functional-correctness"] },
+  { id: "planning-01", taskType: "planning", syntheticPrompt: "Create an actionable multi-stage plan with dependencies and acceptance criteria.", requiredChecks: ["functional-correctness", "structured-output"] },
 ];
 
 export interface FallbackCheckpoint {
@@ -218,6 +230,12 @@ const SCORE_WEIGHTS: Record<EngineeringTaskType, Omit<RoutingScoreBreakdown, "to
   "test-write": { quality: 45, quotaHeadroom: 25, contextFit: 12, latency: 8, reviewerDiversity: 0, stickiness: 10 },
   "summarize-compact": { quality: 45, quotaHeadroom: 30, contextFit: 10, latency: 10, reviewerDiversity: 0, stickiness: 5 },
   "classify-route": { quality: 45, quotaHeadroom: 30, contextFit: 10, latency: 10, reviewerDiversity: 0, stickiness: 5 },
+  conversation: { quality: 45, quotaHeadroom: 25, contextFit: 10, latency: 15, reviewerDiversity: 0, stickiness: 5 },
+  research: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
+  analysis: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
+  creative: { quality: 45, quotaHeadroom: 20, contextFit: 10, latency: 10, reviewerDiversity: 5, stickiness: 10 },
+  learning: { quality: 50, quotaHeadroom: 20, contextFit: 15, latency: 5, reviewerDiversity: 0, stickiness: 10 },
+  planning: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
 };
 
 export function createTaskStepSpec(input: {
@@ -247,9 +265,15 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     /\b(review|adversarial|challenge|audit|critique)\b/i.test(text) ? "review-adversarial" :
     /\b(debug|root cause|investigate|diagnos|trace|reproduce)\b/i.test(text) ? "debug" :
     /\b(test|specification|assertion|regression)\b/i.test(text) ? "test-write" :
-    /\b(architect|architecture|plan|design|trade.?off)\b/i.test(text) ? "plan-architect" :
-    /\b(summarize|summarise|compact|recap)\b/i.test(text) ? "summarize-compact" :
-    /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" : "implement";
+    /\b(architect|architecture)\b/i.test(text) ? "plan-architect" :
+    /\b(research|sources|citations|fact.?check|look up)\b/i.test(text) ? "research" :
+    /\b(analy[sz]e|analysis|evaluate|compare|trade.?off|reason)\b/i.test(text) ? "analysis" :
+    /\b(creative|story|poem|brainstorm|invent)\b/i.test(text) ? "creative" :
+    /\b(teach|learn|explain|tutorial|lesson|understand)\b/i.test(text) ? "learning" :
+    /\b(plan|roadmap|schedule|strategy|milestones)\b/i.test(text) ? "planning" :
+    /\b(summarize|summarise|compact|recap|translate|rewrite|format)\b/i.test(text) ? "summarize-compact" :
+    /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" :
+    /\b(hello|hi|how are you|chat|talk|discuss|conversation)\b/i.test(text) ? "conversation" : "implement";
   const difficulty: TaskDifficulty = /\b(large|complex|systemic|cross.?cutting|high.?risk|multi.?step)\b/i.test(text)
     ? "hard" : /\b(trivial|typo|rename|format|one.?line)\b/i.test(text) ? "trivial" : "standard";
   const blastRadius: TaskBlastRadius = /\b(deploy|publish|delete|merge|charge|send|external|production|migrate)\b/i.test(text)
