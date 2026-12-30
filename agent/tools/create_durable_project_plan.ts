@@ -2,6 +2,7 @@ import type { SessionContext } from "eve/context";
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { requireWorkspaceCaller } from "../../src/auth/tenant-caller.js";
+import { requireExternalAgentGrantIfNeeded } from "../../src/auth/external-agent-grants.js";
 import type { DatabaseTransactionClient } from "../../src/db/transaction.js";
 import { withAuthenticatedWorkspaceTransaction } from "../../src/db/workspace-transaction.js";
 import { createDurableOrchestrationStore } from "../../src/orchestration/durable-orchestration-store.js";
@@ -140,6 +141,7 @@ export default defineWorkflowTool({
     const persisted = await persistReviewedPlan({
       plan,
       caller,
+      ctx,
       maxConcurrency: input.maxConcurrency,
       requestKey: input.requestKey,
     });
@@ -172,6 +174,7 @@ async function assertLocalReviewRoute() {
 async function persistReviewedPlan(input: {
   plan: ProjectPlan;
   caller: WorkspaceCaller;
+  ctx: SessionContext;
   maxConcurrency: number;
   requestKey: string;
 }) {
@@ -184,7 +187,10 @@ async function persistReviewedPlan(input: {
       tenantId: input.caller.tenantId,
       workspaceId: input.caller.workspaceId,
     },
-    (client) => work(client),
+    async (client) => {
+      await requireExternalAgentGrantIfNeeded(input.ctx, input.caller, client, "project.control");
+      return work(client);
+    },
   );
   const store = createDurableOrchestrationStore(withWorkspaceTransaction);
   return persistProjectPlanAsOrchestration({
