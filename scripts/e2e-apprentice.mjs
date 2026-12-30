@@ -51,6 +51,31 @@ async function installAuthAndAppMocks(page, signedIn) {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages }) });
   });
   await page.route("**/api/chat/handoff", async (route) => {
+    if (route.request().method() === "DELETE") {
+      const assignmentId = new URL(route.request().url()).searchParams.get("assignmentId");
+      const pendingMessage = [...chatMessages].reverse().find((message) =>
+        message.role === "user" && message.provenance?.assignmentId === assignmentId);
+      if (!pendingMessage) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Assignment not found" }) });
+        return;
+      }
+      chatMessages.push({
+        id: "77000000-0000-4000-8000-000000000008",
+        conversationId: pendingMessage.conversationId,
+        sequence: chatMessages.length + 1,
+        turnId: pendingMessage.turnId,
+        role: "assistant",
+        content: "You cancelled this Nova handoff.",
+        provenance: { source: "nova-chat-handoff", outcome: "cancelled", assignmentId },
+        createdAt: new Date().toISOString(),
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ assignmentId, status: "cancelled", cancelled: true }),
+      });
+      return;
+    }
     const request = route.request().postDataJSON();
     chatMessages.push({
       id: "77000000-0000-4000-8000-000000000007",
@@ -59,7 +84,7 @@ async function installAuthAndAppMocks(page, signedIn) {
       turnId: request.turnId,
       role: "user",
       content: request.userMessage,
-      provenance: { source: "nova-chat-handoff" },
+      provenance: { source: "nova-chat-handoff", assignmentId: request.assignmentId, expiresAt: request.expiresAt },
       createdAt: new Date().toISOString(),
     });
     await route.fulfill({
@@ -242,6 +267,8 @@ try {
     await askNova.click();
     await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
     await desktop.getByText(/waiting for an explicitly approved ChatGPT MCP connection/i).waitFor();
+    await desktop.getByRole("button", { name: "Cancel Nova request" }).click();
+    await desktop.getByText("You cancelled this Nova handoff.", { exact: true }).waitFor();
   });
 
   await check("sidebar new chat creates a second durable conversation and history restores the prior transcript", async () => {
@@ -256,6 +283,7 @@ try {
     assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000002");
     await selector.selectOption("66000000-0000-4000-8000-000000000001");
     await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
+    await desktop.getByText("You cancelled this Nova handoff.", { exact: true }).waitFor();
     assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000001");
   });
 
