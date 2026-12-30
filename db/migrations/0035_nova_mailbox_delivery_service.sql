@@ -83,19 +83,19 @@ BEGIN
   -- Axiom send path's runtime/grant prefix and makes grant revocation fence
   -- subsequent claims before any project payload is returned.
   FOR candidate IN
-    SELECT grant.runtime_id, grant.grant_id
-    FROM axiom_private.workspace_grants AS grant
-    WHERE grant.status = 'active'
-      AND grant.expires_at > clock_timestamp()
-      AND 'message.send' = ANY(grant.capabilities)
-      AND 'message.receive' = ANY(grant.capabilities)
+    SELECT workspace_grant.runtime_id, workspace_grant.grant_id
+    FROM axiom_private.workspace_grants AS workspace_grant
+    WHERE workspace_grant.status = 'active'
+      AND workspace_grant.expires_at > clock_timestamp()
+      AND 'message.send' = ANY(workspace_grant.capabilities)
+      AND 'message.receive' = ANY(workspace_grant.capabilities)
       AND EXISTS (
         SELECT 1
         FROM axiom_private.messages AS message
         INNER JOIN axiom_private.deliveries AS delivery
           ON delivery.message_id = message.message_id
-        WHERE message.grant_id = grant.grant_id
-          AND message.sender_runtime_id = grant.runtime_id
+        WHERE message.grant_id = workspace_grant.grant_id
+          AND message.sender_runtime_id = workspace_grant.runtime_id
           AND message.direction = 'to_nova'
           AND message.expires_at > clock_timestamp()
           AND (
@@ -106,7 +106,7 @@ BEGIN
               AND message.status = 'claimed')
           )
       )
-    ORDER BY grant.created_at, grant.grant_id
+    ORDER BY workspace_grant.created_at, workspace_grant.grant_id
   LOOP
     SELECT runtime.status INTO runtime_state
     FROM axiom_private.runtime_registry AS runtime
@@ -117,9 +117,9 @@ BEGIN
     END IF;
 
     SELECT * INTO grant_row
-    FROM axiom_private.workspace_grants AS grant
-    WHERE grant.grant_id = candidate.grant_id
-      AND grant.runtime_id = candidate.runtime_id
+    FROM axiom_private.workspace_grants AS workspace_grant
+    WHERE workspace_grant.grant_id = candidate.grant_id
+      AND workspace_grant.runtime_id = candidate.runtime_id
     FOR SHARE;
     IF NOT FOUND
        OR grant_row.status <> 'active'
@@ -246,9 +246,9 @@ BEGIN
   END IF;
 
   SELECT * INTO grant_row
-  FROM axiom_private.workspace_grants AS grant
-  WHERE grant.grant_id = identity_row.grant_id
-    AND grant.runtime_id = identity_row.sender_runtime_id
+  FROM axiom_private.workspace_grants AS workspace_grant
+  WHERE workspace_grant.grant_id = identity_row.grant_id
+    AND workspace_grant.runtime_id = identity_row.sender_runtime_id
   FOR SHARE;
   IF NOT FOUND
      OR grant_row.status <> 'active'
@@ -352,9 +352,9 @@ BEGIN
   END IF;
 
   SELECT * INTO grant_row
-  FROM axiom_private.workspace_grants AS grant
-  WHERE grant.grant_id = identity_row.grant_id
-    AND grant.runtime_id = identity_row.sender_runtime_id
+  FROM axiom_private.workspace_grants AS workspace_grant
+  WHERE workspace_grant.grant_id = identity_row.grant_id
+    AND workspace_grant.runtime_id = identity_row.sender_runtime_id
   FOR SHARE;
   IF NOT FOUND
      OR grant_row.status <> 'active'
