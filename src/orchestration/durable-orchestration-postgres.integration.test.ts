@@ -332,7 +332,7 @@ integration("durable orchestration PostgreSQL integration", () => {
     ): Promise<T> => {
       const client = await pool.connect();
       try {
-        await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+        await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
         await client.query("SET LOCAL lock_timeout = '3s'");
         const value = await work(client as unknown as DatabaseTransactionClient);
         await client.query("COMMIT");
