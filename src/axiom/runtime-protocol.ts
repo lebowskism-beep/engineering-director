@@ -8,6 +8,7 @@ const capabilityName = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9._-]*$/)
 const boundedText = (max: number) => z.string().min(1).max(max);
 
 export const AxiomSelfAssessmentRequestSchema = z.object({
+  grantId: uuid,
   protocolVersion: z.literal(AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION),
   messageType: z.literal("self_assessment_request"),
   correlationId: uuid,
