@@ -564,6 +564,7 @@ describe("durable orchestration store", () => {
   it("uses optimistic expected-status transitions and refreshes orchestration lifecycle", async () => {
     const harness = createHarness([
       access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
       { rows: [{
         id: "40000000-0000-4000-8000-000000000004",
         orchestrationId,
@@ -597,15 +598,19 @@ describe("durable orchestration store", () => {
     });
     expect(result?.status).toBe("succeeded");
     expect(result?.lease).toBeUndefined();
-    expect(harness.query.mock.calls[2]?.[0]).toContain("completed_at");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = $10::uuid");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_expires_at > now()");
-    expect(harness.query.mock.calls[4]?.[0]).toContain("UPDATE app.agent_orchestrations");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FROM app.agent_orchestrations");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF task");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("completed_at");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("lease_token = $10::uuid");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("lease_expires_at > now()");
+    expect(harness.query.mock.calls[5]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
 
   it("returns null when the caller's expected status is stale", async () => {
     const harness = createHarness([
       access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
       { rows: [{
         id: "40000000-0000-4000-8000-000000000004",
         orchestrationId,
@@ -631,12 +636,14 @@ describe("durable orchestration store", () => {
       expectedStatus: "running", nextStatus: "succeeded",
       leaseToken: "60000000-0000-4000-8000-000000000006",
     })).resolves.toBeNull();
-    expect(harness.query).toHaveBeenCalledTimes(2);
+    expect(harness.query).toHaveBeenCalledTimes(3);
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
   });
 
   it("retries only retryable failed tasks below their attempt cap", async () => {
     const harness = createHarness([
       access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
       { rows: [{
         id: "40000000-0000-4000-8000-000000000004",
         orchestrationId,
@@ -664,7 +671,9 @@ describe("durable orchestration store", () => {
       orchestrationId, tenantId, workspaceId, userSubject,
     });
     expect(result?.status).toBe("queued");
-    expect(harness.query.mock.calls[2]?.[0]).toContain("status IN ('failed', 'timed-out')");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR UPDATE OF task");
+    expect(harness.query.mock.calls[3]?.[0]).toContain("status IN ('failed', 'timed-out')");
   });
 
   it("rejects running transitions without a lease token and blocks direct scheduler bypasses", async () => {
@@ -685,6 +694,7 @@ describe("durable orchestration store", () => {
   it("recovers only expired leases and fences stale workers by clearing the token", async () => {
     const harness = createHarness([
       access(),
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
       { rows: [{ id: "40000000-0000-4000-8000-000000000004" }] },
       { rows: [{ status: "timed-out" }, { status: "queued" }] },
       { rowCount: 1 },
@@ -693,10 +703,12 @@ describe("durable orchestration store", () => {
       orchestrationId, tenantId, workspaceId, userSubject, limit: 10,
     });
     expect(ids).toEqual(["40000000-0000-4000-8000-000000000004"]);
-    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_expires_at <= now()");
-    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
-    expect(harness.query.mock.calls[1]?.[0]).toContain("lease_token = NULL");
-    expect(harness.query.mock.calls[1]?.[0]).toContain("'lease_expired'");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FROM app.agent_orchestrations");
+    expect(harness.query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_expires_at <= now()");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("lease_token = NULL");
+    expect(harness.query.mock.calls[2]?.[0]).toContain("'lease_expired'");
   });
 
 
