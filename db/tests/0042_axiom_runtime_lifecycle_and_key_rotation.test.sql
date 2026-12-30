@@ -280,7 +280,10 @@ BEGIN
            'a4000000-0000-4000-8000-000000000042',
            'a4000000-0000-4000-8000-000000000043'
          ) AND status = 'cancelled' AND lease_token_sha256 IS NULL
-           AND lease_expires_at IS NULL AND completed_at IS NOT NULL) <> 2 THEN
+           AND lease_expires_at IS NULL AND claimed_at IS NULL
+           AND fencing_generation >= 1 AND completed_at IS NOT NULL) <> 2
+     OR (SELECT fencing_generation FROM axiom_private.deliveries
+         WHERE delivery_id = 'a4000000-0000-4000-8000-000000000043') <> 2 THEN
     RAISE EXCEPTION 'Axiom pause did not fence pending/leased messages, grants and key challenges';
   END IF;
 END;
