@@ -327,7 +327,6 @@ GRANT EXECUTE ON FUNCTION axiom_private.acknowledge_for_axiom(uuid, text, uuid, 
   TO ed_axiom_runtime;
 
 RESET ROLE;
-REVOKE ed_axiom_mailbox_owner FROM CURRENT_USER;
 
 INSERT INTO app.schema_migrations (migration_id)
 VALUES ('0036_axiom_runtime_inbox_operations')
