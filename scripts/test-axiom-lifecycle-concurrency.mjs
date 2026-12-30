@@ -5,6 +5,7 @@ const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("TEST_DATABASE_URL is required for Axiom lifecycle concurrency tests.");
 
 const pool = new Pool({ connectionString, max: 4 });
+const fixtures = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function isSqlState(error, code) {
@@ -64,12 +65,27 @@ async function seedFixture(label) {
       [ids.delivery, ids.message, ids.runtime, ids.grant],
     );
     await client.query("COMMIT");
+    fixtures.push(ids);
     return ids;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
     client.release();
+  }
+}
+
+async function cleanupFixtures() {
+  for (const ids of fixtures.reverse()) {
+    await pool.query("DELETE FROM axiom_private.request_nonces WHERE runtime_id = $1", [ids.runtime]);
+    await pool.query("DELETE FROM axiom_private.deliveries WHERE grant_id = $1", [ids.grant]);
+    await pool.query("DELETE FROM axiom_private.messages WHERE grant_id = $1", [ids.grant]);
+    await pool.query("DELETE FROM axiom_private.workspace_grants WHERE grant_id = $1", [ids.grant]);
+    await pool.query("DELETE FROM axiom_private.runtime_keys WHERE runtime_id = $1", [ids.runtime]);
+    await pool.query("DELETE FROM axiom_private.runtime_registry WHERE runtime_id = $1", [ids.runtime]);
+    await pool.query("DELETE FROM app.workspaces WHERE tenant_id = $1 AND id = $2", [ids.tenant, ids.workspace]);
+    await pool.query("DELETE FROM app.tenant_memberships WHERE tenant_id = $1", [ids.tenant]);
+    await pool.query("DELETE FROM app.tenants WHERE id = $1", [ids.tenant]);
   }
 }
 
@@ -207,5 +223,9 @@ try {
   await testSuspensionWinsThenClaimDenied();
   process.stdout.write("Axiom lifecycle concurrency tests passed.\n");
 } finally {
-  await pool.end();
+  try {
+    await cleanupFixtures();
+  } finally {
+    await pool.end();
+  }
 }
