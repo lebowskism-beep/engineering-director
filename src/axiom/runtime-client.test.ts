@@ -123,6 +123,44 @@ describe("AxiomRuntimeClient", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("requires a private Ed25519 key and validates poll/lease inputs locally", async () => {
+    const { privateKey: rsaPrivateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const { publicKey } = generateKeyPairSync("ed25519");
+    expect(() => new AxiomRuntimeClient({
+      baseUrl: "https://engineering.example.test",
+      runtimeId,
+      keyId: "axiom-key-01",
+      privateKey: rsaPrivateKey,
+    })).toThrow(/private Ed25519/);
+    expect(() => new AxiomRuntimeClient({
+      baseUrl: "https://engineering.example.test",
+      runtimeId,
+      keyId: "axiom-key-01",
+      privateKey: publicKey,
+    })).toThrow(/private Ed25519/);
+
+    const { client, fetch } = fixture();
+    await expect(client.pollInbox("not-a-uuid")).rejects.toThrow();
+    await expect(client.pollInbox(grantId, 5)).rejects.toThrow();
+    await expect(client.renewLease({
+      grantId, deliveryId, leaseToken: "a".repeat(72), fencingGeneration: 1,
+    }, 5)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects UTF-8 payloads that exceed the API's byte limit", async () => {
+    const { client, fetch } = fixture();
+    await expect(client.sendSelfAssessmentRequest({
+      grantId,
+      correlationId,
+      idempotencyKey: "85000000-0000-4000-8000-000000000001",
+      prompt: "漢".repeat(6_000),
+      runtimeVersion: "axiom-runtime-test",
+      reportedCapabilities: [],
+    })).rejects.toThrow(/byte limit/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("rejects insecure non-loopback HTTP and URL credentials", () => {
     const { privateKey } = generateKeyPairSync("ed25519");
     expect(() => new AxiomRuntimeClient({
