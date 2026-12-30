@@ -39,7 +39,7 @@ async function resolveScope(request: Request) {
 export async function GET(request: Request): Promise<Response> {
   try {
     const resolved = await resolveScope(request);
-    if ("response" in resolved) return resolved.response;
+    if ("response" in resolved && resolved.response) return resolved.response;
     const limitValue = new URL(request.url).searchParams.get("limit");
     const limit = limitValue === null ? 30 : Number(limitValue);
     const conversations = await withAuthenticatedWorkspaceTransaction(resolved.scope,
@@ -54,7 +54,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   try {
     const resolved = await resolveScope(request);
-    if ("response" in resolved) return resolved.response;
+    if ("response" in resolved && resolved.response) return resolved.response;
     const raw = await readBoundedRequestText(request, 4_096);
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return Response.json({ error: "Invalid JSON body." }, { status: 400 }); }
