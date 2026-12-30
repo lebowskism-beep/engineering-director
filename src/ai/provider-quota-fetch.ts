@@ -31,7 +31,7 @@ export interface ProviderQuotaFetchOptions {
   taskStepId: string;
   expectedModelId: string;
   maxOutputTokens: number;
-  reasoningEffort?: "low" | "medium" | "high";
+  reasoningEffort?: "none" | "low" | "medium" | "high";
   reasoningFormat?: "parsed" | "hidden";
   fetchImpl?: typeof globalThis.fetch;
   reserve?: (input: {
