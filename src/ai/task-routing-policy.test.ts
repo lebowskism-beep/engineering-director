@@ -120,7 +120,12 @@ describe("per-step evidence-gated model routing", () => {
   it("requires planted-defect evidence only for debug tasks", () => {
     const evidence = benchmark("conversation-model");
     evidence.plantedDefectFixPassed = false;
-    const conversation = classifyTaskStep("Tell me about astronomy.", "conversation-turn-123");
+    const classifiedConversation = classifyTaskStep("Tell me about astronomy.", "conversation-turn-123");
+    const conversation = {
+      ...classifiedConversation,
+      dataClass: "public-synthetic" as const,
+      requirements: { ...classifiedConversation.requirements, contextEstimateVerified: true },
+    };
     const conversationResult = selectTaskModel({
       step: conversation,
       candidates: [candidate("conversation-model", { benchmark: evidence })],
