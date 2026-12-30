@@ -238,8 +238,18 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM axiom_private.request_nonces
       WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
-        AND route = '/api/axiom/v1/poll') <> 2 THEN
-    RAISE EXCEPTION 'Axiom poll replay nonces were not consumed';
+        AND route = '/api/axiom/v1/poll') <> 3 THEN
+    RAISE EXCEPTION 'Axiom poll request nonces were not consumed for both claims and the empty poll';
+  END IF;
+  IF (SELECT count(*) FROM axiom_private.request_nonces
+      WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
+        AND route = '/api/axiom/v1/poll'
+        AND message_id = '55000000-0000-4000-8000-000000000081') <> 2
+     OR (SELECT count(*) FROM axiom_private.request_nonces
+         WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
+           AND route = '/api/axiom/v1/poll'
+           AND message_id IS NULL) <> 1 THEN
+    RAISE EXCEPTION 'Axiom poll nonce-to-message binding is incorrect';
   END IF;
   IF (SELECT count(*) FROM axiom_private.request_nonces
       WHERE runtime_id = '33000000-0000-4000-8000-000000000081'
