@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"><style>
 .aurora-ribbons{animation:axiomSvgDrift 29s ease-in-out infinite;transform-origin:center}
 .aurora-one{animation:axiomSvgHue 37s ease-in-out infinite}
-.aurora-two{animation-delay:-13s}.aurora-three{animation-delay:-21s}
+.aurora-two{animation:axiomSvgHue 43s ease-in-out -13s infinite}
+.aurora-three{animation:axiomSvgHue 49s ease-in-out -21s infinite}
 .hero-stars circle{animation:axiomSvgGlint 13s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 .hero-stars circle:nth-child(2){animation-delay:-4.2s}.hero-stars circle:nth-child(3){animation-delay:-8.1s}.hero-stars circle:nth-child(4){animation-delay:-10.3s}
 @keyframes axiomSvgDrift{0%,100%{opacity:.42;transform:translateX(-1%)}50%{opacity:.72;transform:translateX(1%)}}
@@ -36,7 +37,7 @@
       <radialGradient id="planetSoft" cx="34%" cy="27%" r="75%"><stop stop-color="#8BC9D7" stop-opacity=".5"/><stop offset=".35" stop-color="#536FA9" stop-opacity=".38"/><stop offset=".78" stop-color="#302C68" stop-opacity=".32"/><stop offset="1" stop-color="#141A3D" stop-opacity=".08"/></radialGradient>
       <linearGradient id="atmosphere" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#73D8DC" stop-opacity=".28"/><stop offset=".48" stop-color="#8B83E8" stop-opacity=".24"/><stop offset="1" stop-color="#E99BB8" stop-opacity=".14"/></linearGradient>
       <filter id="softBlur" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="15"/></filter>
-      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="2.8"/></filter>
     </defs>
     <g class="aurora-ribbons" fill="none" stroke-linecap="round" filter="url(#softBlur)">
       <path class="aurora aurora-one" d="M390 175C590 25 760 28 950 105S1230 195 1450 72" stroke="url(#aqua)" stroke-width="75" opacity=".17"/>
