@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg"><style>
+.aurora-ribbons{animation:axiomSvgDrift 29s ease-in-out infinite;transform-origin:center}
+.aurora-one{animation:axiomSvgHue 37s ease-in-out infinite}
+.aurora-two{animation:axiomSvgHue 43s ease-in-out -13s infinite}
+.aurora-three{animation:axiomSvgHue 49s ease-in-out -21s infinite}
+.hero-stars circle{animation:axiomSvgGlint 13s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.hero-stars circle:nth-child(2){animation-delay:-4.2s}.hero-stars circle:nth-child(3){animation-delay:-8.1s}.hero-stars circle:nth-child(4){animation-delay:-10.3s}
+@keyframes axiomSvgDrift{0%,100%{opacity:.42;transform:translateX(-1%)}50%{opacity:.72;transform:translateX(1%)}}
+@keyframes axiomSvgHue{0%,100%{filter:hue-rotate(0deg) blur(1px)}50%{filter:hue-rotate(24deg) blur(2px)}}
+@keyframes axiomSvgGlint{0%,84%,100%{opacity:.25;transform:scale(.8)}90%{opacity:.9;transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.aurora-ribbons,.aurora-one,.hero-stars circle{animation:none!important}}
+</style>
+  <defs>
+    <linearGradient id="aqua" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#16E6FF"/><stop offset=".52" stop-color="#5378FF"/><stop offset="1" stop-color="#B84DFF"/></linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6C4BFF"/><stop offset=".55" stop-color="#D14BFF"/><stop offset="1" stop-color="#FF6B9D"/></linearGradient>
+    <linearGradient id="ember" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFB547"/><stop offset=".55" stop-color="#FF6A65"/><stop offset="1" stop-color="#C44BFF"/></linearGradient>
+    <radialGradient id="planet" cx="35%" cy="25%"><stop stop-color="#55F4FF"/><stop offset=".38" stop-color="#375BDF"/><stop offset=".76" stop-color="#22134F"/><stop offset="1" stop-color="#080D27"/></radialGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <symbol id="axiom-mark" viewBox="0 0 100 100"><path d="M50 5 96 88H73L50 46 27 88H4Z" fill="url(#aqua)"/><path d="m50 46 12 22H38Z" fill="#0A102B"/><path d="m62 68 11 20H50l-12-20Z" fill="url(#violet)"/></symbol>
+  <symbol id="orb" viewBox="0 0 100 100"><circle cx="50" cy="50" r="31" fill="url(#planet)" stroke="#56DFFF" stroke-width="2"/><ellipse cx="50" cy="50" rx="47" ry="14" fill="none" stroke="url(#violet)" stroke-width="4" transform="rotate(-24 50 50)"/></symbol>
+  <symbol id="cube" viewBox="0 0 100 100"><path d="m50 6 39 22v45L50 96 11 73V28Z" fill="#111C49" stroke="url(#aqua)" stroke-width="4"/><path d="M50 6v44l39-22M50 50 11 28m39 22v46" fill="none" stroke="url(#violet)" stroke-width="3"/></symbol>
+  <symbol id="brain" viewBox="0 0 100 100"><path d="M48 19c-9-13-28-5-27 9-15 4-16 25-4 31-6 15 7 27 20 22 5 12 20 9 20-3V24c0-8-5-12-9-5Zm4 0c9-13 28-5 27 9 15 4 16 25 4 31 6 15-7 27-20 22-5 12-20 9-20-3V24c0-8 5-12 9-5Z" fill="none" stroke="url(#aqua)" stroke-width="5" stroke-linecap="round"/><path d="M50 18v65M25 38l18 10m-24 9 24 4m-14 16 14-10m32-29L57 48m24 9-24 4m14 16L57 67" fill="none" stroke="url(#violet)" stroke-width="3"/></symbol>
+  <symbol id="brush" viewBox="0 0 100 100"><path d="m25 70 42-49 14 12-42 49-19 7Z" fill="url(#aqua)" stroke="#A8F8FF" stroke-width="2"/><path d="m21 79 19 3-20 10Z" fill="url(#ember)"/><path d="M15 20 19 9m10 21 8-10m-4 28 13-2" stroke="#FFB547" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="search" viewBox="0 0 100 100"><circle cx="43" cy="42" r="27" fill="none" stroke="url(#aqua)" stroke-width="8"/><path d="m63 63 25 25" stroke="url(#violet)" stroke-width="10" stroke-linecap="round"/><path d="m43 24 5 13 13 5-13 5-5 13-5-13-13-5 13-5Z" fill="#fff" filter="url(#glow)"/></symbol>
+  <symbol id="chart" viewBox="0 0 100 100"><path d="M12 88h78" stroke="#7283FF" stroke-width="4"/><rect x="19" y="55" width="13" height="33" rx="3" fill="#19DDFB"/><rect x="43" y="37" width="13" height="51" rx="3" fill="#6C75FF"/><rect x="67" y="15" width="13" height="73" rx="3" fill="url(#violet)"/><path d="m15 43 28-20 21 6 22-19" fill="none" stroke="#FFB547" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="learn" viewBox="0 0 100 100"><path d="m7 34 43-20 43 20-43 20Z" fill="url(#aqua)" stroke="#8FF7FF" stroke-width="2"/><path d="M24 46v23c15 15 37 15 52 0V46L50 59Z" fill="url(#violet)"/><path d="M92 35v35" stroke="#FFB547" stroke-width="4"/><circle cx="92" cy="74" r="6" fill="#FFB547"/></symbol>
+  <symbol id="game" viewBox="0 0 100 100"><path d="M27 31h46c13 0 21 11 24 35 2 16-11 23-21 12L64 65H36L24 78C14 88 2 81 4 66c3-24 11-35 23-35Z" fill="#171C50" stroke="url(#violet)" stroke-width="5"/><path d="M29 43v22m-11-11h22" stroke="#28E9FF" stroke-width="6" stroke-linecap="round"/><circle cx="70" cy="48" r="5" fill="#FFB547"/><circle cx="81" cy="59" r="5" fill="#FF6A9C"/></symbol>
+  <symbol id="bolt" viewBox="0 0 100 100"><path d="m56 5-42 54h29l-5 36 48-60H57Z" fill="url(#ember)" stroke="#FFD16E" stroke-width="3" stroke-linejoin="round" filter="url(#glow)"/></symbol>
+  <symbol id="planet" viewBox="0 0 100 100"><circle cx="50" cy="50" r="28" fill="url(#planet)" stroke="#45DDFB" stroke-width="2"/><ellipse cx="50" cy="50" rx="48" ry="15" fill="none" stroke="url(#violet)" stroke-width="5" transform="rotate(-22 50 50)"/></symbol>
+  <symbol id="ribbon" viewBox="0 0 100 100"><path d="M5 70C26 10 51 91 70 35S92 18 96 10" fill="none" stroke="url(#aqua)" stroke-width="11" stroke-linecap="round"/><path d="M4 85C28 26 51 100 73 51s22-19 24-25" fill="none" stroke="url(#ember)" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="hero" viewBox="0 0 1400 430">
+    <defs>
+      <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#34446F" stop-opacity=".52"/><stop offset="1" stop-color="#172447" stop-opacity=".9"/></linearGradient>
+      <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#25375F" stop-opacity=".78"/><stop offset="1" stop-color="#101B3B"/></linearGradient>
+      <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#172747"/><stop offset="1" stop-color="#080E27"/></linearGradient>
+      <radialGradient id="planetSoft" cx="34%" cy="27%" r="75%"><stop stop-color="#8BC9D7" stop-opacity=".5"/><stop offset=".35" stop-color="#536FA9" stop-opacity=".38"/><stop offset=".78" stop-color="#302C68" stop-opacity=".32"/><stop offset="1" stop-color="#141A3D" stop-opacity=".08"/></radialGradient>
+      <linearGradient id="atmosphere" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#73D8DC" stop-opacity=".28"/><stop offset=".48" stop-color="#8B83E8" stop-opacity=".24"/><stop offset="1" stop-color="#E99BB8" stop-opacity=".14"/></linearGradient>
+      <filter id="softBlur" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="15"/></filter>
+      <filter id="terrainSoft" x="-10%" y="-15%" width="120%" height="140%"><feGaussianBlur stdDeviation="2.8"/></filter>
+    </defs>
+    <g class="aurora-ribbons" fill="none" stroke-linecap="round" filter="url(#softBlur)">
+      <path class="aurora aurora-one" d="M390 175C590 25 760 28 950 105S1230 195 1450 72" stroke="url(#aqua)" stroke-width="75" opacity=".17"/>
+      <path class="aurora aurora-two" d="M500 220C680 90 850 75 1030 140S1270 220 1460 120" stroke="url(#violet)" stroke-width="62" opacity=".14"/>
+      <path class="aurora aurora-three" d="M620 145C820 45 950 68 1110 100S1300 150 1450 88" stroke="url(#ember)" stroke-width="46" opacity=".09"/>
+    </g>
+    <g class="hero-stars" fill="#DDFBFF" opacity=".65">
+      <circle cx="760" cy="55" r="1.5"/><circle cx="930" cy="190" r="1.2"/><circle cx="1165" cy="38" r="1.5"/><circle cx="1310" cy="210" r="1.2"/>
+    </g>
+    <g opacity=".8">
+      <circle cx="1050" cy="132" r="135" fill="url(#planetSoft)"/>
+      <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="11" opacity=".42" filter="url(#softBlur)" transform="rotate(-16 1050 132)"/>
+      <ellipse cx="1050" cy="132" rx="204" ry="43" fill="none" stroke="url(#atmosphere)" stroke-width="1.4" opacity=".5" transform="rotate(-16 1050 132)"/>
+    </g>
+    <g filter="url(#terrainSoft)">
+      <path d="M-30 355C95 310 128 276 220 300S330 273 425 212 540 286 630 274 740 228 820 267 930 303 1010 224 1110 250 1195 277 1310 236 1440 300V445H-30Z" fill="url(#ridgeFar)"/>
+      <path d="M-30 383C105 341 180 325 278 341S420 310 515 272 645 325 744 320 866 282 948 319 1050 335 1135 292 1295 320 1440 335V445H-30Z" fill="url(#ridgeMid)"/>
+      <path d="M-30 405C115 378 220 364 332 380S535 349 640 334 795 385 900 373 1080 340 1185 365 1330 355 1440 372V445H-30Z" fill="url(#ridgeNear)"/>
+    </g>
+    <path d="M-20 357C110 312 144 280 220 302S337 270 425 215 540 288 630 276 740 230 820 269 930 304 1010 226 1110 251 1195 279 1310 238 1440 302" fill="none" stroke="#A9C5D8" stroke-width="1.2" opacity=".13"/>
+    <path d="M0 405C240 368 395 392 610 354S970 398 1170 366 1320 374 1400 380" fill="none" stroke="#A7B7D9" stroke-width="22" opacity=".035" filter="url(#softBlur)"/>
+  </symbol>
+</svg>

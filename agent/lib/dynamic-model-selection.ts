@@ -16,17 +16,18 @@ interface AgentModelSelectionContext {
   turn?: { id?: string; input?: unknown } | null;
 }
 
-function inferAgentTaskTier(input: unknown): AgentTaskTier {
-  const text = typeof input === "string" ? input : JSON.stringify(input ?? "");
-  if (/\b(architect(?:ure)?|design|security|root cause|trade.?off|deep research|audit|evaluate|compare|complex reasoning)\b/i.test(text)) {
+export function inferAgentTaskTier(input: unknown): AgentTaskTier {
+  const text = (typeof input === "string" ? input : JSON.stringify(input ?? "")).slice(0, 32_000);
+  if (/\b(what is|who is|when is|where is|why is|quick question|list briefly)\b/i.test(text)) return "small";
+  const taskType = classifyTaskStep(text, "tier-classifier-checkpoint").taskType;
+  // Research, planning, evaluation and debugging benefit from deliberate reasoning.
+  if (["plan-architect", "research", "analysis", "planning", "debug", "review-adversarial"].includes(taskType) ||
+      /\b(security|threat model|prove|formal|mathematical|complex reasoning|multi.?step)\b/i.test(text)) {
     return "reasoning";
   }
-  if (/\b(classify|categorize|extract|label|summari[sz]e|format|triage|detect)\b/i.test(text)) {
-    return "small";
-  }
-  if (/\b(implement|build|write|create|add|fix|refactor|test|change|update|patch)\b/i.test(text)) {
-    return "workhorse";
-  }
+  if (["implement", "test-write"].includes(taskType)) return "workhorse";
+  if (["summarize-compact", "classify-route"].includes(taskType)) return "small";
+  // Conversation, creative work and learning use the compact tier unless complexity above overrides.
   return "compact";
 }
 

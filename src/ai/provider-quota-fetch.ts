@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { AgentModelCapabilities } from "./model-catalog.js";
 import {
   reserveProviderQuota,
   updateProviderQuotaReservation,
@@ -31,6 +32,9 @@ export interface ProviderQuotaFetchOptions {
   taskStepId: string;
   expectedModelId: string;
   maxOutputTokens: number;
+  reasoningEffort?: "none" | "low" | "medium" | "high";
+  reasoningFormat?: "parsed" | "hidden";
+  capabilities?: AgentModelCapabilities;
   fetchImpl?: typeof globalThis.fetch;
   reserve?: (input: {
     policy: ProviderQuotaPolicy;
@@ -66,6 +70,14 @@ export function parseProviderRemaining(value: string | null): number | undefined
   return Number.isSafeInteger(remaining) && remaining >= 0 ? remaining : undefined;
 }
 
+function countImageInputs(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce<number>((total, item) => total + countImageInputs(item), 0);
+  if (typeof value !== "object" || value === null) return 0;
+  const record = value as Record<string, unknown>;
+  if (record.type === "image" || record.type === "input_image" || record.type === "image_url" || "image_url" in record) return 1;
+  return Object.values(record).reduce<number>((total, item) => total + countImageInputs(item), 0);
+}
+
 export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): typeof globalThis.fetch {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const reserve = options.reserve ?? reserveProviderQuota;
@@ -92,10 +104,26 @@ export function createProviderQuotaFetch(options: ProviderQuotaFetchOptions): ty
     if (payload.model !== options.expectedModelId) {
       throw new Error("Provider request model does not match its reviewed catalog entry; inference is blocked.");
     }
+    if (options.capabilities) {
+      const requestedTools = Array.isArray(payload.tools) ? payload.tools.length : 0;
+      if (requestedTools > 0 && !options.capabilities.toolCalling) {
+        throw new Error("Provider request requires tool calling, but the selected model does not support it.");
+      }
+      const imageCount = countImageInputs(payload.messages ?? payload.input ?? []);
+      if (imageCount > 0 && !options.capabilities.vision) {
+        throw new Error("Provider request contains images, but the selected model is text-only.");
+      }
+      if (imageCount > options.capabilities.maxImagesPerRequest) {
+        throw new Error("Provider request contains " + imageCount + " images; model limit is " + options.capabilities.maxImagesPerRequest + ".");
+      }
+    }
+    if (options.reasoningEffort && payload.reasoning_effort === undefined) payload.reasoning_effort = options.reasoningEffort;
+    if (options.reasoningFormat && payload.reasoning_format === undefined) payload.reasoning_format = options.reasoningFormat;
     const requestedOutput = payload.max_completion_tokens ?? payload.max_tokens;
+    const outputLimit = Math.min(options.maxOutputTokens, options.capabilities?.maxOutputTokens ?? options.maxOutputTokens);
     const outputTokens = typeof requestedOutput === "number" && Number.isFinite(requestedOutput)
-      ? Math.min(Math.max(1, Math.floor(requestedOutput)), options.maxOutputTokens)
-      : options.maxOutputTokens;
+      ? Math.min(Math.max(1, Math.floor(requestedOutput)), outputLimit)
+      : outputLimit;
     if ("max_completion_tokens" in payload) payload.max_completion_tokens = outputTokens;
     else payload.max_tokens = outputTokens;
     const body = JSON.stringify(payload);

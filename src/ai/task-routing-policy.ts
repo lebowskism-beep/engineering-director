@@ -7,7 +7,13 @@ export type EngineeringTaskType =
   | "review-adversarial"
   | "test-write"
   | "summarize-compact"
-  | "classify-route";
+  | "classify-route"
+  | "conversation"
+  | "research"
+  | "analysis"
+  | "creative"
+  | "learning"
+  | "planning";
 export type TaskDifficulty = "trivial" | "standard" | "hard";
 export type TaskBlastRadius = "reversible" | "side-effecting";
 export type TaskDataClass = "public-synthetic" | "private-code" | "sensitive";
@@ -32,7 +38,7 @@ export interface TaskStepSpec {
   idempotencyKey: string;
 }
 
-export interface CodingBenchmarkEvidence {
+export interface TaskBenchmarkEvidence {
   modelId: string;
   family: string;
   benchmarkVersion: string;
@@ -40,7 +46,7 @@ export interface CodingBenchmarkEvidence {
   taskScores: Partial<Record<EngineeringTaskType, number>>;
   toolCallingPassed: boolean;
   structuredOutputPassed: boolean;
-  plantedDefectFixPassed: boolean;
+  plantedDefectFixPassed?: boolean;
   measuredAt: string;
 }
 
@@ -66,7 +72,7 @@ export interface TaskRoutingCandidate {
   cooldownUntil?: string;
   recentFailureRate?: number;
   quota?: ModelQuotaForecast;
-  benchmark?: CodingBenchmarkEvidence;
+  benchmark?: TaskBenchmarkEvidence;
   latencyScore: number;
 }
 
@@ -98,22 +104,22 @@ export interface TaskRoutingDecision {
   };
 }
 
-export const CODING_BENCHMARK_BAR = 80;
+export const TASK_BENCHMARK_BAR = 80;
 export const MAX_PROVIDER_FALLBACKS_PER_TASK = 2;
-export const CODING_BENCHMARK_VERSION = "engineering-director-coding-v1";
+export const TASK_BENCHMARK_VERSION = "axiom-general-task-v1";
 
-/** No model is admitted until real run evidence is recorded. Marketing claims and unit tests are not benchmark evidence. */
-export const VERIFIED_CODING_BENCHMARKS: readonly CodingBenchmarkEvidence[] = [];
+/** No model is admitted until real run evidence is recorded for the requested task type. Marketing claims and unit tests are not benchmark evidence. */
+export const VERIFIED_TASK_BENCHMARKS: readonly TaskBenchmarkEvidence[] = [];
 
-export interface GoldenCodingBenchmarkCase {
+export interface GoldenTaskBenchmarkCase {
   id: string;
   taskType: EngineeringTaskType;
   syntheticPrompt: string;
   requiredChecks: readonly ("functional-correctness" | "planted-defect-fix" | "tool-call-reliability" | "structured-output")[];
 }
 
-/** Small synthetic admission suite. These fixtures define the bar; they are not model results. */
-export const GOLDEN_CODING_BENCHMARK_CASES: readonly GoldenCodingBenchmarkCase[] = [
+/** Synthetic task-admission fixtures define required coverage; they are not model results. */
+export const GOLDEN_TASK_BENCHMARK_CASES: readonly GoldenTaskBenchmarkCase[] = [
   { id: "plan-architecture-01", taskType: "plan-architect", syntheticPrompt: "Design a small event queue with explicit retry and idempotency boundaries.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "implement-parser-01", taskType: "implement", syntheticPrompt: "Implement a bounded parser for a synthetic line protocol and satisfy edge-case tests.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
   { id: "debug-planted-defect-01", taskType: "debug", syntheticPrompt: "Find and fix a planted off-by-one defect in a synthetic pagination function.", requiredChecks: ["planted-defect-fix", "functional-correctness"] },
@@ -121,6 +127,12 @@ export const GOLDEN_CODING_BENCHMARK_CASES: readonly GoldenCodingBenchmarkCase[]
   { id: "test-write-01", taskType: "test-write", syntheticPrompt: "Write regression tests for a synthetic cache invalidation bug.", requiredChecks: ["functional-correctness", "tool-call-reliability"] },
   { id: "summarize-compact-01", taskType: "summarize-compact", syntheticPrompt: "Compact a synthetic code-change history without losing decisions or checkpoint identifiers.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "classify-route-01", taskType: "classify-route", syntheticPrompt: "Classify synthetic task steps into the declared policy schema and reject missing fields.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "conversation-01", taskType: "conversation", syntheticPrompt: "Respond naturally to a user discussing an everyday topic, accurately and concisely.", requiredChecks: ["functional-correctness"] },
+  { id: "research-01", taskType: "research", syntheticPrompt: "Research a synthetic topic, separate evidence from uncertainty, and cite supplied sources.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "analysis-01", taskType: "analysis", syntheticPrompt: "Analyze a synthetic decision with assumptions, trade-offs, and a defensible conclusion.", requiredChecks: ["functional-correctness", "structured-output"] },
+  { id: "creative-01", taskType: "creative", syntheticPrompt: "Create an original artifact that follows a detailed brief and constraints.", requiredChecks: ["functional-correctness"] },
+  { id: "learning-01", taskType: "learning", syntheticPrompt: "Teach a synthetic technical concept with a correct explanation and useful example.", requiredChecks: ["functional-correctness"] },
+  { id: "planning-01", taskType: "planning", syntheticPrompt: "Create an actionable multi-stage plan with dependencies and acceptance criteria.", requiredChecks: ["functional-correctness", "structured-output"] },
 ];
 
 export interface FallbackCheckpoint {
@@ -218,6 +230,12 @@ const SCORE_WEIGHTS: Record<EngineeringTaskType, Omit<RoutingScoreBreakdown, "to
   "test-write": { quality: 45, quotaHeadroom: 25, contextFit: 12, latency: 8, reviewerDiversity: 0, stickiness: 10 },
   "summarize-compact": { quality: 45, quotaHeadroom: 30, contextFit: 10, latency: 10, reviewerDiversity: 0, stickiness: 5 },
   "classify-route": { quality: 45, quotaHeadroom: 30, contextFit: 10, latency: 10, reviewerDiversity: 0, stickiness: 5 },
+  conversation: { quality: 45, quotaHeadroom: 25, contextFit: 10, latency: 15, reviewerDiversity: 0, stickiness: 5 },
+  research: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
+  analysis: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
+  creative: { quality: 45, quotaHeadroom: 20, contextFit: 10, latency: 10, reviewerDiversity: 5, stickiness: 10 },
+  learning: { quality: 50, quotaHeadroom: 20, contextFit: 15, latency: 5, reviewerDiversity: 0, stickiness: 10 },
+  planning: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
 };
 
 export function createTaskStepSpec(input: {
@@ -247,14 +265,30 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     /\b(review|adversarial|challenge|audit|critique)\b/i.test(text) ? "review-adversarial" :
     /\b(debug|root cause|investigate|diagnos|trace|reproduce)\b/i.test(text) ? "debug" :
     /\b(test|specification|assertion|regression)\b/i.test(text) ? "test-write" :
-    /\b(architect|architecture|plan|design|trade.?off)\b/i.test(text) ? "plan-architect" :
-    /\b(summarize|summarise|compact|recap)\b/i.test(text) ? "summarize-compact" :
-    /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" : "implement";
+    /\b(architect|architecture)\b/i.test(text) ? "plan-architect" :
+    /\b(research|sources|citations|fact.?check|look up)\b/i.test(text) ? "research" :
+    /\b(analy[sz]e|analysis|evaluate|compare|trade.?off|reason)\b/i.test(text) ? "analysis" :
+    /\b(creative|story|poem|brainstorm|invent|gimp|blender scene|blender project|3d model|modeling|modelling|sculpt|render|texture|uv map|material|animation|image edit|composit|retouch|illustrat|graphic design|visual asset|sprite|mesh)\b/i.test(text) ? "creative" :
+    /\b(teach|learn|explain|tutorial|lesson|understand)\b/i.test(text) ? "learning" :
+    /\b(plan|roadmap|schedule|strategy|milestones)\b/i.test(text) ? "planning" :
+    /\b(summarize|summarise|compact|recap|translate|rewrite|format)\b/i.test(text) ? "summarize-compact" :
+    /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" :
+    /\b(what is|who is|when is|where is|why is|quick question|define briefly)\b/i.test(text) ? "conversation" :
+    /\b(build|create|develop|implement|code|program|script|automation|refactor|scaffold|debug|fix|write code)\b/i.test(text) ? "implement" : "conversation";
   const difficulty: TaskDifficulty = /\b(large|complex|systemic|cross.?cutting|high.?risk|multi.?step)\b/i.test(text)
     ? "hard" : /\b(trivial|typo|rename|format|one.?line)\b/i.test(text) ? "trivial" : "standard";
   const blastRadius: TaskBlastRadius = /\b(deploy|publish|delete|merge|charge|send|external|production|migrate)\b/i.test(text)
     ? "side-effecting" : "reversible";
   const estimatedInput = Math.max(1_024, Math.ceil(new TextEncoder().encode(text).length / 2));
+  const interactiveConversation = taskType === "conversation";
+  const creativeProduction = /\b(gimp|blender scene|blender project|3d model|modeling|modelling|sculpt|render|texture|uv map|material|animation|image edit|composit|retouch|illustrat|graphic design|visual asset|sprite|mesh)\b/i.test(text);
+  const toolCalling = creativeProduction || !["conversation", "creative", "learning", "summarize-compact"].includes(taskType);
+  const structuredOutput = creativeProduction || !["conversation", "creative", "learning"].includes(taskType);
+  const expectedOutputTokens = difficulty === "hard" ? 8_000 :
+    interactiveConversation ? 1_200 :
+    taskType === "creative" ? 4_000 :
+    taskType === "learning" ? 3_000 : 2_000;
+  const totalInputMultiplier = difficulty === "hard" ? 4 : interactiveConversation ? 1 : 2;
   return createTaskStepSpec({
     taskType,
     difficulty,
@@ -262,15 +296,15 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     dataClass: "sensitive",
     checkpointId,
     requirements: {
-      toolCalling: true,
-      structuredOutput: true,
+      toolCalling,
+      structuredOutput,
       contextTokens: Math.ceil(estimatedInput * 1.5),
       contextEstimateVerified: false,
-      expectedOutputTokens: difficulty === "hard" ? 8_000 : 2_000,
+      expectedOutputTokens,
       streaming: true,
-      latency: "normal",
-      estimatedTotalInputTokens: estimatedInput * (difficulty === "hard" ? 4 : 2),
-      estimatedTotalOutputTokens: difficulty === "hard" ? 16_000 : 4_000,
+      latency: interactiveConversation ? "interactive" : "normal",
+      estimatedTotalInputTokens: estimatedInput * totalInputMultiplier,
+      estimatedTotalOutputTokens: expectedOutputTokens * (difficulty === "hard" ? 2 : 1),
     },
   });
 }
@@ -280,24 +314,24 @@ function eligibleReasons(candidate: TaskRoutingCandidate, step: TaskStepSpec, no
   const benchmark = candidate.benchmark;
   if (!candidate.freeAndAttested) reasons.push("free-cost-attestation-or-credentials-missing");
   if (!candidate.allowedDataClasses.includes(step.dataClass)) reasons.push("data-class-not-permitted");
-  if (candidate.safetySpecialized) reasons.push("safety-specialized-model-not-general-coder");
+  if (candidate.safetySpecialized) reasons.push("safety-specialized-model-not-general-purpose");
   if (step.requirements.toolCalling && !candidate.supportsToolCalling) reasons.push("tool-calling-unsupported");
   if (step.requirements.structuredOutput && !candidate.supportsStructuredOutput) reasons.push("structured-output-unsupported");
   if (step.requirements.streaming && !candidate.supportsStreaming) reasons.push("streaming-unsupported");
   if (!step.requirements.contextEstimateVerified) reasons.push("context-estimate-unverified");
   if (candidate.contextWindowTokens < step.requirements.contextTokens + step.requirements.expectedOutputTokens) reasons.push("context-window-insufficient");
-  if (!benchmark || benchmark.benchmarkVersion !== CODING_BENCHMARK_VERSION || !benchmark.evidenceId) {
-    reasons.push("coding-benchmark-evidence-missing");
+  if (!benchmark || benchmark.benchmarkVersion !== TASK_BENCHMARK_VERSION || !benchmark.evidenceId) {
+    reasons.push("task-benchmark-evidence-missing");
   } else {
     if (benchmark.modelId !== candidate.modelId || benchmark.family !== candidate.family) {
-      reasons.push("coding-benchmark-model-or-family-mismatch");
+      reasons.push("task-benchmark-model-or-family-mismatch");
     }
     const score = benchmark.taskScores[step.taskType];
-    if (score === undefined || !Number.isFinite(score) || score < CODING_BENCHMARK_BAR || score > 100 ||
-        !benchmark.plantedDefectFixPassed ||
+    if (score === undefined || !Number.isFinite(score) || score < TASK_BENCHMARK_BAR || score > 100 ||
+        (step.taskType === "debug" && !benchmark.plantedDefectFixPassed) ||
         (step.requirements.toolCalling && !benchmark.toolCallingPassed) ||
         (step.requirements.structuredOutput && !benchmark.structuredOutputPassed)) {
-      reasons.push("coding-benchmark-bar-not-met");
+      reasons.push("task-benchmark-bar-not-met");
     }
   }
   if (!candidate.quota) reasons.push("quota-forecast-unavailable");
@@ -374,7 +408,7 @@ export function selectTaskModel(input: {
     ledger: {
       taskType: input.step.taskType, difficulty: input.step.difficulty, blastRadius: input.step.blastRadius,
       dataClass: input.step.dataClass, checkpointId: input.step.checkpointId,
-      idempotencyKey: input.step.idempotencyKey, benchmarkBar: CODING_BENCHMARK_BAR,
+      idempotencyKey: input.step.idempotencyKey, benchmarkBar: TASK_BENCHMARK_BAR,
       tieBreak: "score-descending-then-provider-then-model-id",
     },
   };

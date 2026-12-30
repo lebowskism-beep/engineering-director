@@ -208,4 +208,66 @@ describe("provider quota-aware fetch", () => {
     expect(reserve).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it("blocks image and tool requests that exceed the selected model capabilities before reserving quota", async () => {
+    const reserve = vi.fn();
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => new Response("unused"));
+    const textOnly = createProviderQuotaFetch({
+      policy, taskStepId: "task-step-vision-0001", expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      capabilities: {
+        contextWindowTokens: 8_192, maxOutputTokens: 512, reasoning: false,
+        toolCalling: false, vision: false, parallelToolCalling: false,
+        maxImagesPerRequest: 0, sourceUrl: "https://example.invalid/model", verifiedAt: "2026-12-30",
+      },
+      reserve, fetchImpl,
+    });
+    await expect(textOnly("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AA==" } }] }] }),
+    })).rejects.toThrow("text-only");
+    await expect(textOnly("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }], tools: [{ type: "function", function: { name: "lookup" } }] }),
+    })).rejects.toThrow("does not support it");
+    expect(reserve).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("enforces the per-request image ceiling and clamps output to model capability metadata", async () => {
+    const reserve = vi.fn(async (_input: ReserveInput) => ({
+      requestKey: "00000000-0000-4000-8000-000000000021",
+      idempotencyKey: "e".repeat(64), estimatedTokens: 100, estimatedNeurons: 0,
+    }));
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body)) as { max_tokens?: number };
+      expect(body.max_tokens).toBe(256);
+      return new Response("ok");
+    });
+    const guarded = createProviderQuotaFetch({
+      policy, taskStepId: "task-step-vision-0002", expectedModelId: policy.modelId,
+      maxOutputTokens: 1_024,
+      capabilities: {
+        contextWindowTokens: 8_192, maxOutputTokens: 256, reasoning: true,
+        toolCalling: true, vision: true, parallelToolCalling: true,
+        maxImagesPerRequest: 2, sourceUrl: "https://example.invalid/model", verifiedAt: "2026-12-30",
+      },
+      reserve, mark: vi.fn(async () => undefined), fetchImpl,
+    });
+    await expect(guarded("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: [
+        { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+      ] }] }),
+    })).rejects.toThrow("model limit is 2");
+    expect(reserve).not.toHaveBeenCalled();
+    await guarded("https://example.invalid/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: policy.modelId, messages: [{ role: "user", content: "hi" }], max_tokens: 900 }),
+    });
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
 });

@@ -3,8 +3,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   icons: { icon: "/apprentice-mark.svg" },
-  title: "Apprentice | Your AI workspace",
-  description: "A calm, capable AI workspace for thinking, building, and getting real work done.",
+  title: "Axiom | Your AI workspace",
+  description: "A clear, capable AI workspace for thinking, creating, and getting real work done.",
 };
 
 // Keep the layout viewport synchronized with the visual viewport when mobile keyboards open.

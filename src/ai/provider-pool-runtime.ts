@@ -8,7 +8,7 @@ import {
 import type { DataClassification, ProviderPoolCandidate, ProviderPoolId } from "./provider-pool.js";
 import {
   selectTaskModel,
-  VERIFIED_CODING_BENCHMARKS,
+  VERIFIED_TASK_BENCHMARKS,
   type TaskStepSpec,
   type TaskRoutingCandidate,
 } from "./task-routing-policy.js";
@@ -146,14 +146,14 @@ export function createProviderPoolModelSelection(
     supportsToolCalling: item.supportsToolCalling === true,
     supportsStructuredOutput: true,
     supportsStreaming: true,
-    contextWindowTokens: item.provider === "groq" ? 6_000 :
+    contextWindowTokens: item.provider === "groq" ? 131_072 :
       item.provider === "cloudflare" ? 262_144 :
       item.provider === "gemini" ? 16_000 : 32_000,
     // No successful or failed model-run history is recorded yet. Unknown health is not healthy.\n    recentFailureRate: undefined,
     // Self-caps do not prove current headroom. Until a live quota snapshot is
     // supplied by the ledger, this candidate is intentionally ineligible.
     quota: undefined,
-    benchmark: VERIFIED_CODING_BENCHMARKS.find((entry) => entry.modelId === item.modelId),
+    benchmark: VERIFIED_TASK_BENCHMARKS.find((entry) => entry.modelId === item.modelId),
     latencyScore: 0,
   }));
   const decision = selectTaskModel({ step: request.taskStep, candidates: policyCandidates });
@@ -167,7 +167,7 @@ export function createProviderPoolModelSelection(
   });
   if (decision.status !== "selected" || !decision.selected) {
     const reasons = decision.exclusions.map((entry) => `${entry.modelId}: ${entry.reasons.join(",")}`).join("; ");
-    throw new Error(`No proven coder is currently eligible for this task step. Checkpoint ${request.taskStep.checkpointId} is preserved; no provider call was made. ${reasons}`);
+    throw new Error(`No benchmark-admitted model is currently eligible for this task step. Checkpoint ${request.taskStep.checkpointId} is preserved; no provider call was made. ${reasons}`);
   }
   const route = {
     provider: decision.selected.provider as ProviderPoolId,
@@ -184,7 +184,7 @@ export function createProviderPoolModelSelection(
 
   if (route.provider === "groq") {
     const modelId = route.modelId as FreeAgentModelId;
-    const selection = createGroqAgentModelSelection(modelId, request.taskStepId, environment);
+    const selection = createGroqAgentModelSelection(modelId, request.taskStepId, environment, globalThis.fetch, undefined, undefined, request.tier);
     return {
       provider: route.provider,
       modelId,

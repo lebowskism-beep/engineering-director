@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../src/ai/provider-pool-runtime.js", () => ({ createProviderPoolModelSelection: mocks.createProviderPoolModelSelection }));
 vi.mock("./mock-model.js", () => ({ MOCK_MODELS: false, SCRIPTED_MODEL: {} }));
-import { resolveAgentModelSelection } from "./dynamic-model-selection.js";
+import { inferAgentTaskTier, resolveAgentModelSelection } from "./dynamic-model-selection.js";
 
 describe("hosted and paid model routing", () => {
   afterEach(() => { vi.unstubAllEnvs(); mocks.createProviderPoolModelSelection.mockClear(); });
@@ -137,5 +137,31 @@ describe("hosted and paid model routing", () => {
   });
   it("rejects the retired OpenRouter routing mode", () => {
     expect(() => resolveAgentModelRoutingMode("openrouter")).toThrow("Agent model routing is not configured.");
+  });
+});
+
+describe("task-aware inference tier selection", () => {
+  it("uses the reasoning tier for research, architecture, and difficult analysis", () => {
+    expect(inferAgentTaskTier("Compare architecture options and investigate the root cause")).toBe("reasoning");
+    expect(inferAgentTaskTier("Perform deep research and a security audit")).toBe("reasoning");
+    expect(inferAgentTaskTier("Research current evidence and cite sources")).toBe("reasoning");
+    expect(inferAgentTaskTier("Create a roadmap with milestones")).toBe("reasoning");
+    expect(inferAgentTaskTier("Teach me how database indexes work")).toBe("compact");
+    expect(inferAgentTaskTier("Write an original short story")).toBe("compact");
+  });
+
+  it("uses the workhorse tier for concrete implementation work", () => {
+    expect(inferAgentTaskTier("Build a website and implement the authentication feature")).toBe("workhorse");
+    expect(inferAgentTaskTier("Fix bug and add a regression test")).toBe("workhorse");
+  });
+
+  it("keeps ordinary questions and bounded transformations on the compact tier", () => {
+    expect(inferAgentTaskTier("What is an event loop?")).toBe("small");
+    expect(inferAgentTaskTier("Translate this sentence")).toBe("small");
+    expect(inferAgentTaskTier("Hello, how are you?")).toBe("compact");
+  });
+
+  it("bounds untrusted classifier input before matching", () => {
+    expect(inferAgentTaskTier("x".repeat(100_000))).toBe("compact");
   });
 });

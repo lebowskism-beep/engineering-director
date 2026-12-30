@@ -206,8 +206,10 @@ try {
   await installAuthAndAppMocks(desktop, true);
   await desktop.goto(baseURL, { waitUntil: "networkidle" });
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
-  await desktop.locator(".workspace-item").first().click();
-  await desktop.locator("#chat").waitFor({ state: "visible" });
+  await desktop.getByRole("button", { name: "Settings", exact: true }).click();
+  const desktopProject = desktop.locator(".settings-project-row").first();
+  await desktopProject.getByRole("button", { name: "Use project" }).click();
+  await desktop.locator(".external-agent-access").waitFor({ state: "visible" });
 
   await check("workspace-scoped external-agent grant and revocation", async () => {
     const panel = desktop.locator(".external-agent-access");
@@ -222,37 +224,44 @@ try {
     await grant.getByText(/Revoked · expires/).waitFor();
   });
 
-  await check("coastal color system and brand artwork", async () => {
-    const palette = await desktop.evaluate(() => {
-      const style = getComputedStyle(document.documentElement);
-      const mark = document.querySelector(".brand-symbol");
+  await check("Axiom artwork and visual alignment", async () => {
+    await desktop.getByRole("button", { name: "Home" }).click();
+    await desktop.locator("#chat").waitFor({ state: "visible" });
+    const composition = await desktop.evaluate(() => {
+      const heading = document.querySelector(".home-heading");
+      const hero = document.querySelector(".home-hero-art");
+      const chat = document.querySelector(".chat-panel");
+      const brand = document.querySelector(".sidebar-brand");
+      const headingRect = heading?.getBoundingClientRect();
+      const chatRect = chat?.getBoundingClientRect();
       return {
-        canvas: style.getPropertyValue("--canvas").trim().toLowerCase(),
-        deepTeal: style.getPropertyValue("--sage-deep").trim().toLowerCase(),
-        terracotta: style.getPropertyValue("--accent").trim().toLowerCase(),
-        markLoaded: mark instanceof HTMLImageElement && mark.complete && mark.naturalWidth > 0,
+        headingCentered: getComputedStyle(heading).textAlign === "center",
+        heroVisible: hero instanceof SVGElement && hero.getBoundingClientRect().width > 0,
+        heroHasReference: hero?.querySelector("use")?.getAttribute("href") === "/axiom-visuals.svg#hero",
+        chatCentered: !!headingRect && !!chatRect && Math.abs((headingRect.left + headingRect.right) / 2 - (chatRect.left + chatRect.right) / 2) < 2,
+        brandLabel: brand?.textContent?.trim(),
       };
     });
-    assert.equal(palette.canvas, "#f5f2e9");
-    assert.equal(palette.deepTeal, "#205d5a");
-    assert.equal(palette.terracotta, "#c9795d");
-    assert.equal(palette.markLoaded, true);
+    assert.equal(composition.headingCentered, true);
+    assert.equal(composition.heroVisible, true);
+    assert.equal(composition.heroHasReference, true);
+    assert.equal(composition.chatCentered, true);
+    assert.equal(composition.brandLabel, "Axiom");
   });
 
   await check("desktop product identity and navigation", async () => {
-    assert.equal(await desktop.title(), "Apprentice | Your AI workspace");
-    await desktop.getByRole("link", { name: "Apprentice home" }).waitFor();
+    await desktop.getByRole("link", { name: "Axiom home" }).waitFor();
     await desktop.getByRole("button", { name: /New chat/ }).waitFor();
-    await desktop.getByRole("link", { name: /Projects/ }).waitFor();
-    await desktop.getByRole("link", { name: /Activity/ }).waitFor();
+    await desktop.getByRole("button", { name: "Settings", exact: true }).waitFor();
+    await desktop.getByRole("button", { name: "Home" }).waitFor();
   });
 
   await check("desktop chat workspace and composer", async () => {
     await desktop.locator("#chat").waitFor({ state: "visible" });
     await desktop.locator(".composer textarea").waitFor({ state: "visible" });
     await desktop.getByRole("button", { name: /Send message/ }).waitFor();
-    await desktop.getByText("What would you like to work on?").waitFor();
-    await desktop.getByText("APPRENTICE", { exact: true }).waitFor();
+    await desktop.getByRole("heading", { name: "What would you like to work on?" }).waitFor();
+    await desktop.getByText("AXIOM", { exact: true }).waitFor();
   });
 
 
@@ -287,11 +296,11 @@ try {
     assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000001");
   });
 
-  await check("navigation anchors reach projects and activity", async () => {
-    await desktop.getByRole("link", { name: /Projects/ }).click();
-    assert.equal(new URL(desktop.url()).hash, "#projects");
-    await desktop.getByRole("link", { name: /Activity/ }).click();
-    assert.equal(new URL(desktop.url()).hash, "#activity");
+  await check("settings navigation preserves the selected project", async () => {
+    await desktop.getByRole("button", { name: "Settings", exact: true }).click();
+    await desktop.locator(".settings-project-row").first().getByText("Current project").waitFor();
+    await desktop.getByRole("button", { name: "Home" }).click();
+    await desktop.locator("#chat").waitFor({ state: "visible" });
   });
 
   await check("desktop screenshot evidence", async () => {
@@ -304,11 +313,13 @@ try {
   await installAuthAndAppMocks(mobile, true);
   await mobile.goto(baseURL, { waitUntil: "networkidle" });
   await mobile.locator(".app-sidebar").waitFor({ state: "visible" });
-  await mobile.locator(".workspace-item").first().click();
+  await mobile.getByRole("button", { name: "Settings", exact: true }).click();
+  await mobile.locator(".settings-project-row").first().getByRole("button", { name: "Use project" }).click();
+  await mobile.getByRole("button", { name: "Home" }).click();
   await mobile.locator("#chat").waitFor({ state: "visible" });
 
   await check("mobile navigation and chat remain usable", async () => {
-    await mobile.getByRole("link", { name: /Projects/ }).waitFor({ state: "visible" });
+    await mobile.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible" });
     await mobile.locator(".composer textarea").waitFor({ state: "visible" });
     const metrics = await mobile.evaluate(() => ({
       viewport: window.innerWidth,
@@ -339,7 +350,7 @@ try {
   await auth.goto(baseURL, { waitUntil: "networkidle" });
   await auth.locator(".auth-card").waitFor({ state: "visible" });
   await check("sign-up and sign-in states are responsive and branded", async () => {
-    await auth.getByText("APPRENTICE", { exact: true }).waitFor();
+    await auth.getByText("AXIOM", { exact: true }).waitFor();
     await auth.getByRole("button", { name: "Create account" }).click();
     await auth.getByLabel("Name").waitFor({ state: "visible" });
     await auth.getByLabel("Email").waitFor({ state: "visible" });

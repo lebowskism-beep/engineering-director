@@ -132,10 +132,10 @@ function AuthScreen() {
     <main className="auth-shell">
       <section className="auth-card">
         <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
-        <p className="eyebrow">APPRENTICE</p>
+        <p className="eyebrow">AXIOM</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
-        <p className="muted">A thoughtful AI workspace for questions, ideas, and real project work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
+        <p className="muted">A clear space for questions, ideas, and real project work.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Axiom never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -310,6 +310,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
   const [modelId, setModelId] = useState<FreeAgentModelId | null>(null);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelError, setModelError] = useState("");
+  const [activeView, setActiveView] = useState<"home" | "settings">("home");
 
   useEffect(() => {
     let active = true;
@@ -434,139 +435,124 @@ function WorkspaceDashboard({ email }: { email: string }) {
   return (
     <main className="app-shell">
       <aside className="app-sidebar" aria-label="Primary navigation">
-        <a className="sidebar-brand" href="/" aria-label="Apprentice home">
-          <span className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></span>
-          <span>Apprentice</span>
+        <a className="sidebar-brand" href="/" aria-label="Axiom home">
+          <span className="brand-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#axiom-mark" /></svg></span><span>Axiom</span>
         </a>
-        <button className="sidebar-new-chat" type="button" disabled={!workspaceId} onClick={() => {
-          window.dispatchEvent(new Event("apprentice:new-session"));
-        }}>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat
-        </button>
-        <nav className="sidebar-nav" aria-label="Workspace sections">
-          {workspaceId
-            ? <a href="#chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" /></svg> Chat</a>
-            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◌</span> Chat</span>}
-          <a href="#projects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg> Projects</a>
-          {workspaceId
-            ? <a href="#activity"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></svg> Activity</a>
-            : <span className="sidebar-nav-disabled" aria-disabled="true"><span aria-hidden="true">◷</span> Activity</span>}
+        <nav className="sidebar-nav" aria-label="Primary sections">
+          <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
+          </button>
+          <button className={activeView === "settings" ? "active" : ""} type="button" onClick={() => setActiveView("settings")} aria-current={activeView === "settings" ? "page" : undefined}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" /></svg> Settings
+          </button>
         </nav>
-        <div className="sidebar-bottom">
-          <span className="sidebar-status-dot" aria-hidden="true" />
-          <span>Connected workspace</span>
+        <div className="sidebar-actions">
+          <button className="sidebar-new-chat" type="button" disabled={!workspaceId || activeView !== "home"} onClick={() => window.dispatchEvent(new Event("apprentice:new-session"))}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg> New chat</button>
+          <div className="sidebar-bottom"><span className="sidebar-status-dot" aria-hidden="true" /><span>{workspaceId ? "Workspace connected" : "No project connected"}</span></div>
         </div>
       </aside>
       <div className="app-main">
-      <header className="topbar">
-        <div className="topbar-context"><span>Workspace</span><span className="topbar-divider">/</span><span>Assistant</span></div>
-        <div className="account-area">
-          <span className="account-email">{email}</span>
-          <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
-        </div>
-      </header>
-      <section className="dashboard-wrap">
-        {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
-        <div className="dashboard-heading">
-          <div>
-            <p className="eyebrow">YOUR WORKSPACE</p>
-            <h1>A workspace for your next idea.</h1>
-            <p className="muted">Bring a question, connect a project, or ask Apprentice to help you move work forward.</p>
+        <header className="topbar">
+          <div className="topbar-context"><span>Axiom</span><span className="topbar-divider">/</span><span>{activeView === "home" ? "Workspace" : "Settings"}</span></div>
+          <div className="account-area">
+            <span className="account-email">{email}</span>
+            <button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button>
           </div>
-          <div className="heading-actions">
-            {tenants.length > 1 && (
-              <label className="tenant-select">
-                Organization
-                <select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
-                  {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name} · {tenant.role}</option>)}
-                </select>
-              </label>
-            )}
-            <button className="quiet-button" type="button" onClick={() => setShowOrganizationCreator((value) => !value)}>
-              New organization
-            </button>
-          </div>
-        </div>
-        {showOrganizationCreator && (
-          <OrganizationCreator
-            onCreated={(nextTenants, createdTenantId) => {
-              setTenants(nextTenants);
-              setTenantId(createdTenantId);
-              setWorkspaceId("");
-              setWorkspaces([]);
-              setShowOrganizationCreator(false);
-              setShowCreator(false);
-            }}
-            onCancel={() => setShowOrganizationCreator(false)}
-          />
-        )}
-        {error && <p className="form-error banner-error" role="alert">{error}</p>}
-        {workspaceId ? (
-          <section className="workspace-selected" id="projects">
-            <div className="workspace-selected-head">
-              <div>
-                <p className="eyebrow">ACTIVE WORKSPACE</p>
-                <h2>{workspaces.find((item) => item.workspaceId === workspaceId)?.repositoryUrl.replace("https://github.com/", "") ?? "Project workspace"}</h2>
-                <p className="muted">Your agent session is scoped to this repository and organization.</p>
+        </header>
+        <section className={activeView === "home" ? "dashboard-wrap home-wrap" : "dashboard-wrap settings-wrap"}>
+          {error && <p className="form-error banner-error" role="alert">{error}</p>}
+          {activeView === "home" ? (
+            <div className="home-workspace">
+              <svg className="home-hero-art" viewBox="0 0 1400 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="/axiom-visuals.svg#hero" /></svg>
+              <div className="home-heading">
+                <p className="eyebrow">YOUR SPACE TO THINK, CREATE & BUILD</p>
+                <h1>What would you like to work on?</h1>
+                <p className="muted">Bring an idea, a question, or a project. Axiom helps you take it from first thought to finished work.</p>
+                {workspaceId && workspaces.length > 1 && (
+                  <label className="home-project-select">Working in
+                    <select aria-label="Active project" value={workspaceId} onChange={(event) => selectWorkspace(event.target.value)}>
+                      {workspaces.map((item) => <option key={item.workspaceId} value={item.workspaceId}>{item.repositoryUrl.replace("https://github.com/", "")}</option>)}
+                    </select>
+                  </label>
+                )}
+                {workspaceId && workspaces.length === 1 && <p className="home-project-context">Working in <strong>{workspaces[0]?.repositoryUrl.replace("https://github.com/", "")}</strong></p>}
               </div>
-              <div className="button-row">
-                <button className="quiet-button" type="button" onClick={() => setWorkspaceId("")}>Switch workspace</button>
-                <button className="quiet-button" type="button" onClick={() => setShowCreator(true)}>Add repository</button>
-                {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && <button className="danger-button" type="button" onClick={() => { const selected = workspaces.find((item) => item.workspaceId === workspaceId); if (selected) void deleteWorkspace(selected); }}>Delete workspace</button>}
+              {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
+              {workspaceId ? (
+                <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
+              ) : (
+                <div className="home-connect-project">
+                  <div className="home-connect-icon">✳</div>
+                  <h2>Bring a project into Axiom</h2>
+                  <p className="muted">Connect a GitHub repository in Settings to give Axiom project context. You can still explore your workspace setup there.</p>
+                  <button className="primary-button" type="button" onClick={() => setActiveView("settings")}>Open settings</button>
+                </div>
+              )}
+              <div className="home-capability-grid" aria-label="Things you can do with Axiom">
+                <div className="home-capability-card capability-cyan"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#brain" /></svg></span><span><strong>Research & learn</strong><small>Explore ideas and get clarity</small></span></div>
+                <div className="home-capability-card capability-ember"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#brush" /></svg></span><span><strong>Create & design</strong><small>Make visuals and experiences</small></span></div>
+                <div className="home-capability-card capability-violet"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#cube" /></svg></span><span><strong>Build & develop</strong><small>Turn plans into working products</small></span></div>
+                <div className="home-capability-card capability-blue"><span className="capability-icon"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="/axiom-visuals.svg#chart" /></svg></span><span><strong>Analyze & plan</strong><small>Find patterns and next steps</small></span></div>
               </div>
             </div>
-            {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
-            {(() => {
-              const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
-              return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
-                ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
-                : null;
-            })()}
-            <OrchestrationMonitor key={`${tenantId}:${workspaceId}:work`} tenantId={tenantId} workspaceId={workspaceId} />
-            <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} modelId={modelId} modelSaving={modelSaving} onModelChange={updateModelPreference} />
-          </section>
-        ) : (
-          <section className="workspace-grid" id="projects">
-            <div className="workspace-list">
-              <div className="section-title">
-                <div><p className="eyebrow">PROJECT WORKSPACES</p><h2>{selectedTenant?.name ?? "Your organization"}</h2></div>
-                {workspaces.length > 0 && <button className="primary-button compact" type="button" onClick={() => setShowCreator((value) => !value)}>Add repository</button>}
+          ) : (
+            <div className="settings-content">
+              <div className="settings-heading">
+                <div><p className="eyebrow">PREFERENCES & WORKSPACES</p><h1>Settings</h1><p className="muted">Manage your projects, model preference, organization, and connected tools.</p></div>
               </div>
-              {loadingWorkspaces ? <p className="muted">Loading workspaces…</p> : workspaces.length === 0 ? (
-                <div className="empty-state">
-                  <div className="empty-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></div>
-                  <h3>Connect a project to begin.</h3>
-                  <p className="muted">Connect a GitHub repository so Apprentice can understand and work with your project.</p>
-                  <button className="primary-button" type="button" onClick={() => setShowCreator(true)}>Connect repository</button>
+              {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
+              <section className="settings-section">
+                <div className="settings-section-heading"><div><h2>AI model</h2><p className="muted">Choose your preferred free model. Axiom will not fall back to paid inference.</p></div></div>
+                <label className="settings-model-select">Preferred model
+                  <select aria-label="Preferred AI model" value={modelId ?? ""} disabled={modelSaving} onChange={(event) => void updateModelPreference(event.target.value)}>
+                    <option value="">Automatic / not selected</option>
+                    {FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                  </select>
+                  <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
+                </label>
+              </section>
+              <section className="settings-section">
+                <div className="settings-section-heading">
+                  <div><h2>Projects</h2><p className="muted">Connect repositories and choose which project opens in your workspace.</p></div>
+                  <button className="primary-button compact" type="button" onClick={() => setShowCreator((value) => !value)}>Add project</button>
                 </div>
-              ) : (
-                <div className="workspace-items">
-                  {workspaces.map((workspace) => (
-                    <div className="workspace-row" key={workspace.workspaceId}>
-                      <button className="workspace-item" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>
-                        <span className="repo-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 7.5h7l2 2h8v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z" /><path d="M3.5 7.5v-1a2 2 0 0 1 2-2h4l2 2" /></svg></span>
-                        <span className="repo-copy"><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><small>{workspace.role} · active</small></span>
-                        <span className="item-arrow">→</span>
-                      </button>
-                      {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && (
-                        <button className="danger-button" type="button" onClick={() => void deleteWorkspace(workspace)}>Delete</button>
-                      )}
+                {tenants.length > 1 && <label className="settings-inline-select">Organization
+                  <select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+                    {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name} · {tenant.role}</option>)}
+                  </select>
+                </label>}
+                <div className="settings-project-list">
+                  {loadingWorkspaces ? <p className="muted">Loading projects…</p> : workspaces.length === 0 ? <p className="muted">No projects connected yet. Add a GitHub repository to get started.</p> : workspaces.map((workspace) => (
+                    <div className="settings-project-row" key={workspace.workspaceId}>
+                      <div><strong>{workspace.repositoryUrl.replace("https://github.com/", "")}</strong><span>{workspace.role} · active</span></div>
+                      <div className="button-row">
+                        {workspaceId === workspace.workspaceId ? <span className="settings-active-label">Current project</span> : <button className="quiet-button" type="button" onClick={() => selectWorkspace(workspace.workspaceId)}>Use project</button>}
+                        {(selectedTenant?.role === "owner" || selectedTenant?.role === "admin") && <button className="danger-button" type="button" onClick={() => void deleteWorkspace(workspace)}>Archive</button>}
+                      </div>
                     </div>
                   ))}
                 </div>
+                {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); setActiveView("home"); }} onCancel={() => setShowCreator(false)} />}
+                <div className="settings-secondary-actions">
+                  <button className="quiet-button" type="button" onClick={() => setShowOrganizationCreator((value) => !value)}>New organization</button>
+                </div>
+                {showOrganizationCreator && <OrganizationCreator onCreated={(nextTenants, createdTenantId) => { setTenants(nextTenants); setTenantId(createdTenantId); setWorkspaceId(""); setWorkspaces([]); setShowOrganizationCreator(false); setShowCreator(false); }} onCancel={() => setShowOrganizationCreator(false)} />}
+              </section>
+              {workspaceId && (
+                <section className="settings-section">
+                  <div className="settings-section-heading"><div><h2>Connected tools & activity</h2><p className="muted">Manage external agent access and inspect project execution.</p></div></div>
+                  {(() => {
+                    const activeWorkspace = workspaces.find((item) => item.workspaceId === workspaceId);
+                    return activeWorkspace && (activeWorkspace.role === "owner" || activeWorkspace.role === "admin")
+                      ? <ExternalAgentAccessManager tenantId={tenantId} workspaceId={workspaceId} />
+                      : null;
+                  })()}
+                  <OrchestrationMonitor key={`${tenantId}:${workspaceId}:settings`} tenantId={tenantId} workspaceId={workspaceId} />
+                </section>
               )}
-              {showCreator && <WorkspaceCreator tenantId={tenantId} onCreated={(workspace) => { setWorkspaces((items) => [...items, workspace]); selectWorkspace(workspace.workspaceId); setShowCreator(false); }} onCancel={() => setShowCreator(false)} />}
             </div>
-            <aside className="capability-panel">
-              <p className="eyebrow">BUILT FOR REAL WORK</p>
-              <div className="capability"><span>01</span><div><strong>Understand</strong><p>Inspect the repository and map the architecture before changing code.</p></div></div>
-              <div className="capability"><span>02</span><div><strong>Plan</strong><p>Break work into reviewable steps with clear acceptance criteria.</p></div></div>
-              <div className="capability"><span>03</span><div><strong>Build & verify</strong><p>Make isolated changes, run tests, and show you the evidence.</p></div></div>
-              <div className="capability"><span>04</span><div><strong>You stay in control</strong><p>Approvals gate consequential actions. Nothing deploys itself.</p></div></div>
-            </aside>
-          </section>
-        )}
-      </section>
+          )}
+        </section>
       </div>
     </main>
   );
@@ -585,7 +571,7 @@ const EXTERNAL_AGENT_CAPABILITY_OPTIONS: { value: ExternalAgentCapability; label
   { value: "project.read", label: "Project status", description: "Read project plans, status, and task activity." },
   { value: "task.read", label: "Task details", description: "Read task-level information exposed by approved tools." },
   { value: "artifact.read", label: "Deliverables", description: "List and download project artifacts." },
-  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Apprentice review." },
+  { value: "patch.submit", label: "Submit patches", description: "Submit bounded code changes for Axiom review." },
   { value: "project.control", label: "Project controls", description: "Request project control actions such as cancellation." },
   { value: "nova.chat", label: "Nova conversation handoff", description: "Let this approved ChatGPT client claim assigned chat turns and submit replies into your durable transcript. Free-only, expires automatically, and can be revoked." },
 ];
@@ -675,7 +661,7 @@ function ExternalAgentAccessManager({ tenantId, workspaceId }: { tenantId: strin
         </div>
         <button className="quiet-button" type="button" onClick={() => void refresh()} disabled={loading}>Refresh</button>
       </div>
-      <p className="muted">Approve only OAuth client IDs configured as trusted by this Apprentice deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
+      <p className="muted">Approve only OAuth client IDs configured as trusted by this Axiom deployment. Each grant is scoped to this workspace, your account, selected capabilities, and an expiry. You can revoke it at any time.</p>
       <form className="external-agent-grant-form" onSubmit={(event) => void createGrant(event)}>
         <label>
           Approved OAuth client ID
@@ -1318,7 +1304,7 @@ function OrchestrationMonitor({ tenantId, workspaceId }: { tenantId: string; wor
   );
 }
 
-function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange }: { tenantId: string; workspaceId: string; modelId: FreeAgentModelId | null; modelSaving: boolean; onModelChange: (value: string) => Promise<void> }) {
+function AgentChat({ tenantId, workspaceId }: { tenantId: string; workspaceId: string }) {
   const storageKey = `ed:chat:${tenantId}:${workspaceId}`;
   const [saved, setSaved] = useState<SavedChat | null>(null);
 
@@ -1338,9 +1324,6 @@ function AgentChat({ tenantId, workspaceId, modelId, modelSaving, onModelChange 
     workspaceId={workspaceId}
     storageKey={storageKey}
     saved={saved}
-    modelId={modelId}
-    modelSaving={modelSaving}
-    onModelChange={onModelChange}
   />;
 }
 
@@ -1349,17 +1332,11 @@ function AgentConversation({
   workspaceId,
   storageKey,
   saved,
-  modelId,
-  modelSaving,
-  onModelChange,
 }: {
   tenantId: string;
   workspaceId: string;
   storageKey: string;
   saved: SavedChat;
-  modelId: FreeAgentModelId | null;
-  modelSaving: boolean;
-  onModelChange: (value: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState("");
@@ -1799,16 +1776,14 @@ function AgentConversation({
   }, [busy, startNewSession]);
 
   return (
-    <section className="chat-panel" id="chat">
+    <section className={busy ? "chat-panel agent-working" : "chat-panel"} id="chat">
       <div className="chat-heading">
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
           <span className={busy ? "status-pill working" : "status-pill"}>{visionPending ? "Analyzing screenshots" : agent.status === "busy" ? "Working" : agent.status === "resuming" ? "Reconnecting" : "Ready"}</span>
           <label className="chat-model-select"><span>Conversation history</span><select aria-label="Conversation history" value={durableConversationId ?? ""} disabled={!durableConversationId || novaSending || novaCancelling} onChange={(event) => selectDurableConversation(event.target.value)}>{durableConversations.filter((item) => item.status === "active").map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title} · {new Date(conversation.updatedAt).toLocaleString()}</option>)}</select></label>
-          <label className="chat-model-select"><span>Model preference / Groq fallback</span><select aria-label="Model preference and Groq fallback" value={modelId ?? ""} disabled={modelSaving || busy} onChange={(event) => void onModelChange(event.target.value)}><option value="">Select a model</option>{FREE_AGENT_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><span className="muted chat-model-description">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description}</span></label>
-          <p className="muted model-quota" role="note">When pool routing is enabled, the server selects by task tier, verified free quota, tool support, and data policy. Every free-provider call requires a durable pre-call quota reservation. If no eligible free route remains, the task stops without paid fallback.</p>
-          {activeModelId && <p className="muted model-quota" role="status">Last model selected: {activeModelLabel ?? activeModelId}</p>}
-          {activeModelDisclosure && <p className="muted model-quota" role="note">{activeModelDisclosure}</p>}
+          {activeModelId && <span className="status-pill">Using {activeModelLabel ?? activeModelId}</span>}
+          {activeModelDisclosure && <span className="chat-model-description">{activeModelDisclosure}</span>}
           <button className="quiet-button" type="button" disabled={busy} onClick={() => void startNewSession()}>New session</button>
         </div>
       </div>
@@ -1844,9 +1819,9 @@ function AgentConversation({
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
             <span className="welcome-orb"><img src="/apprentice-mark.svg" alt="" /></span>
-            <p className="eyebrow">APPRENTICE</p>
-            <h3>What would you like to work on?</h3>
-            <p>Start with a question or a goal. Apprentice can help you think through ideas, work with your project, and explain the steps it takes.</p>
+            <p className="eyebrow">AXIOM</p>
+            <h3>Start anywhere.</h3>
+            <p>Ask a question, explore an idea, or describe the outcome you want. We can work it out together.</p>
             <div className="starter-prompts">
               <button type="button" onClick={() => setDraft("Inspect this repository and explain its architecture, current state, and biggest risks.")}>Understand this codebase</button>
               <button type="button" onClick={() => setDraft("Review this project for bugs, security risks, and missing tests. Do not change files yet.")}>Review for problems</button>
@@ -1855,7 +1830,7 @@ function AgentConversation({
           </div>
         ) : agent.messages.map((message) => (
           <article className={message.role === "user" ? "chat-message user-message" : "chat-message assistant-message"} key={message.id}>
-            <div className="message-role">{message.role === "user" ? "YOU" : "APPRENTICE"}</div>
+            <div className="message-role">{message.role === "user" ? "YOU" : "AXIOM"}</div>
             {message.parts.map((part, index) => part.type === "text"
               ? <p className="message-text" key={"id" in part ? part.id ?? index : index}>{part.text}</p>
               : <div className="message-event" key={"id" in part ? part.id ?? index : index}>{part.type === "tool" ? "Tool activity" : "Interaction"}</div>)}
@@ -1905,7 +1880,7 @@ function AgentConversation({
           </div>
         )}
         <div className="composer-footer">
-          <span className="muted">Apprentice explains its plan and asks before consequential actions.</span>
+          <span className="muted">Axiom explains its plan and asks before consequential actions.</span>
           <div className="button-row">
             {agent.status === "busy" && <button className="quiet-button" type="button" onClick={() => void agent.cancel()}>Stop</button>}
             <button className="quiet-button" type="button" disabled={!draft.trim() || screenshots.length > 0 || !durableConversationId || novaSending || novaPending} onClick={() => void sendToNova()}>{novaSending ? "Queuing Nova…" : "Ask Nova (ChatGPT)"}</button>

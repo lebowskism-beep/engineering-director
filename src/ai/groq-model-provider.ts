@@ -1,5 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type { GroqAgentModelId } from "./model-catalog.js";
+import { getAgentModelCapabilities, type GroqAgentModelId } from "./model-catalog.js";
 import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
 import type { ProviderQuotaResponseMetadata } from "./provider-quota-ledger.js";
 import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
@@ -12,11 +12,22 @@ export interface GroqAgentModelEnvironment {
 export interface GroqAgentModelSelection {
   readonly model: ReturnType<ReturnType<typeof createOpenAICompatible>>;
   readonly modelContextWindowTokens: number;
+  readonly reasoningEffort: "none" | "low" | "medium" | "high";
+}
+
+export type GroqAgentTaskTier = "reasoning" | "workhorse" | "compact" | "small";
+
+function reasoningEffortFor(modelId: GroqAgentModelId, tier: GroqAgentTaskTier): "none" | "low" | "medium" | "high" {
+  if (tier === "reasoning") return "high";
+  if (tier === "workhorse") return "medium";
+  // Qwen 3.8 accepts reasoning_effort=none; GPT-OSS requires low/medium/high.
+  if (tier === "small" && modelId === "qwen/qwen3.8-27b") return "none";
+  return "low";
 }
 
 export const GROQ_FALLBACK_MODEL_ID = "openai/gpt-oss-120b" as const;
-export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 6_000;
-export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 1_024;
+export const GROQ_AGENT_CONTEXT_WINDOW_TOKENS = 131_072;
+export const GROQ_AGENT_MAX_OUTPUT_TOKENS = 4_096;
 export type GroqQuotaReserver = (input: GroqQuotaReservationInput) => Promise<GroqQuotaReservation>;
 export type GroqQuotaMarker = (requestKey: string, status: "submitted" | "response_received" | "ambiguous", metadata?: ProviderQuotaResponseMetadata) => Promise<void>;
 
@@ -36,6 +47,7 @@ export function createGroqAgentModelSelection(
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   reserve: GroqQuotaReserver = reserveGroqQuota,
   mark: GroqQuotaMarker = markGroqQuotaReservation,
+  tier: GroqAgentTaskTier = "workhorse",
 ): GroqAgentModelSelection {
   if (!taskId || taskId.length < 8 || taskId.length > 200) {
     throw new Error("Groq routing requires a stable durable workflow task-step ID for request idempotency.");
@@ -65,6 +77,9 @@ export function createGroqAgentModelSelection(
       taskStepId: taskId,
       expectedModelId: modelId,
       maxOutputTokens: GROQ_AGENT_MAX_OUTPUT_TOKENS,
+      capabilities: getAgentModelCapabilities(modelId) ?? undefined,
+      reasoningEffort: reasoningEffortFor(modelId, tier),
+      reasoningFormat: "hidden",
       fetchImpl,
       reserve: ({ idempotencyKey, estimatedTokens }) => reserve({ modelId, estimatedTokens: estimatedTokens ?? 0, idempotencyKey }),
       mark,
@@ -73,5 +88,6 @@ export function createGroqAgentModelSelection(
   return {
     model: provider(modelId),
     modelContextWindowTokens: GROQ_AGENT_CONTEXT_WINDOW_TOKENS,
+    reasoningEffort: reasoningEffortFor(modelId, tier),
   };
 }

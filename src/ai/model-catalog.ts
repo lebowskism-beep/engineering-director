@@ -6,7 +6,7 @@ export const GROQ_FREE_PLAN_QUOTA = {
 } as const;
 
 export const FREE_AGENT_MODELS = [
-  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
+  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B (Groq free)", provider: "Groq", billing: "free-api", operatingMode: "bounded-sessions", capabilities: { contextWindowTokens: 131_072, maxOutputTokens: 16_384, reasoning: true, toolCalling: true, parallelToolCalling: true, vision: true, maxImagesPerRequest: 3, sourceUrl: "https://console.groq.com/docs/model/qwen/qwen3.8-27b", verifiedAt: "2026-12-30" }, quota: GROQ_FREE_PLAN_QUOTA, description: "General-purpose model with tool-use support. Free plan: 10 RPM, 100 RPD, 8K TPM, 200K TPD per model, shared organization-wide. Groq excludes cached tokens; local estimates conservatively count them. Bounded sessions only, not continuous autonomous operation." },
  ] as const;
 
 export const GROQ_FALLBACK_MODELS = [
@@ -56,4 +56,27 @@ export function getAgentModelDisclosure(value: string): string | undefined {
     GROQ_FALLBACK_MODELS.find((model) => model.id === value)?.description ??
     GROQ_SPECIALIZED_MODELS.find((model) => model.id === value)?.description ??
     PROVIDER_POOL_MODELS.find((model) => model.id === value)?.description;
+}
+
+
+/**
+ * Server-side capability metadata for routing and request validation.
+ * Provider documentation is the source of truth; this registry must be
+ * updated and re-evaluated whenever a model or provider changes its limits.
+ */
+export type AgentModelCapabilities = {
+  contextWindowTokens: number;
+  maxOutputTokens: number;
+  reasoning: boolean;
+  toolCalling: boolean;
+  vision: boolean;
+  parallelToolCalling: boolean;
+  maxImagesPerRequest: number;
+  sourceUrl: string;
+  verifiedAt: string;
+};
+
+export function getAgentModelCapabilities(value: string): AgentModelCapabilities | null {
+  const model = FREE_AGENT_MODELS.find((candidate) => candidate.id === value);
+  return model?.capabilities ?? null;
 }

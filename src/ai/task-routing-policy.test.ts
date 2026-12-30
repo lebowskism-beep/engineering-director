@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
-  CODING_BENCHMARK_BAR,
-  CODING_BENCHMARK_VERSION,
-  GOLDEN_CODING_BENCHMARK_CASES,
+  TASK_BENCHMARK_BAR,
+  TASK_BENCHMARK_VERSION,
+  GOLDEN_TASK_BENCHMARK_CASES,
   classifyTaskStep,
   createTaskStepSpec,
   selectTaskModel,
   planRateLimitFallback,
   retryAfterToCooldownUntil,
-  type CodingBenchmarkEvidence,
+  type TaskBenchmarkEvidence,
   type TaskRoutingCandidate,
 } from "./task-routing-policy.js";
 
-const benchmark = (modelId: string, family = "nvidia"): CodingBenchmarkEvidence => ({
+const benchmark = (modelId: string, family = "nvidia"): TaskBenchmarkEvidence => ({
   modelId,
   family,
-  benchmarkVersion: CODING_BENCHMARK_VERSION,
+  benchmarkVersion: TASK_BENCHMARK_VERSION,
   evidenceId: `golden-${modelId}`,
   taskScores: {
     "plan-architect": 91, implement: 90, debug: 92, "review-adversarial": 89,
     "test-write": 90, "summarize-compact": 88, "classify-route": 90,
+    conversation: 90, research: 90, analysis: 90, creative: 90, learning: 90, planning: 90,
   },
   toolCallingPassed: true,
   structuredOutputPassed: true,
@@ -66,6 +67,57 @@ describe("per-step evidence-gated model routing", () => {
     expect(classified.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it.each([
+    ["Hi, let us chat about the weekend.", "conversation"],
+    ["What is an event loop?", "conversation"],
+    ["Research this topic and provide sources.", "research"],
+    ["Analyze the trade-offs and compare options.", "analysis"],
+    ["Write a creative story with an original premise.", "creative"],
+    ["Teach me how database indexes work.", "learning"],
+    ["Create a roadmap with milestones and dependencies.", "planning"],
+    ["Tell me about the history of the printing press.", "conversation"],
+    ["What do you think about remote work?", "conversation"],
+    ["Build a small browser game.", "implement"],
+  ] as const)("classifies general-purpose request %s as %s", (prompt, expected) => {
+    expect(classifyTaskStep(prompt, "general-task-123").taskType).toBe(expected);
+  });
+
+  it("keeps ordinary conversation lightweight and does not require tools or structured output", () => {
+    const task = classifyTaskStep("Hi, how are you? Let's talk.", "chat-turn-123");
+    expect(task.taskType).toBe("conversation");
+    expect(task.requirements).toMatchObject({
+      toolCalling: false,
+      structuredOutput: false,
+      latency: "interactive",
+      expectedOutputTokens: 1_200,
+      estimatedTotalInputTokens: expect.any(Number),
+    });
+  });
+
+  it("routes GIMP image editing and Blender scene production to tool-enabled creative workflows", () => {
+    const gimp = classifyTaskStep("Use GIMP to edit this texture and preserve its layers.", "gimp-task-0001");
+    const blender = classifyTaskStep("Create a Blender scene with a low-poly forest.", "blender-task-0001");
+    const render = classifyTaskStep("Build a 3D model and render a turntable.", "render-task-0001");
+    expect(gimp.taskType).toBe("creative");
+    expect(blender.taskType).toBe("creative");
+    expect(render.taskType).toBe("creative");
+    expect(gimp.requirements.toolCalling).toBe(true);
+    expect(gimp.requirements.structuredOutput).toBe(true);
+    expect(blender.requirements.toolCalling).toBe(true);
+    expect(render.requirements.toolCalling).toBe(true);
+    expect(classifyTaskStep("Write a Blender Python script to automate exports.", "blender-code-0001").taskType).toBe("implement");
+  });
+
+  it("requires research tools while keeping creative and learning tasks on direct response paths", () => {
+    const research = classifyTaskStep("Research this topic and cite sources.", "research-turn-123");
+    const creative = classifyTaskStep("Write a creative short story.", "creative-turn-123");
+    const learning = classifyTaskStep("Teach me how indexes work.", "learning-turn-123");
+    expect(research.requirements.toolCalling).toBe(true);
+    expect(research.requirements.structuredOutput).toBe(true);
+    expect(creative.requirements.toolCalling).toBe(false);
+    expect(learning.requirements.toolCalling).toBe(false);
+  });
+
   it("requires a durable checkpoint before selection", () => {
     expect(() => createTaskStepSpec({
       taskType: "implement", difficulty: "standard", blastRadius: "reversible",
@@ -76,15 +128,39 @@ describe("per-step evidence-gated model routing", () => {
   it("stops when benchmark evidence is absent, even if provider is free and available", () => {
     const result = selectTaskModel({ step, candidates: [candidate("nvidia/nemotron-3-ultra-550b-a55b", { benchmark: undefined })] });
     expect(result.status).toBe("stopped");
-    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
+    expect(result.exclusions[0]?.reasons).toContain("task-benchmark-evidence-missing");
+  });
+
+  it("requires planted-defect evidence only for debug tasks", () => {
+    const evidence = benchmark("conversation-model");
+    evidence.plantedDefectFixPassed = false;
+    const classifiedConversation = classifyTaskStep("Tell me about astronomy.", "conversation-turn-123");
+    const conversation = {
+      ...classifiedConversation,
+      dataClass: "public-synthetic" as const,
+      requirements: { ...classifiedConversation.requirements, contextEstimateVerified: true },
+    };
+    const conversationResult = selectTaskModel({
+      step: conversation,
+      candidates: [candidate("conversation-model", { benchmark: evidence })],
+    });
+    expect(conversationResult.status).toBe("selected");
+
+    const debug = { ...conversation, taskType: "debug" as const };
+    const debugResult = selectTaskModel({
+      step: debug,
+      candidates: [candidate("conversation-model", { benchmark: evidence })],
+    });
+    expect(debugResult.status).toBe("stopped");
+    expect(debugResult.exclusions[0]?.reasons).toContain("task-benchmark-bar-not-met");
   });
 
   it("excludes a model below the task-specific coder benchmark bar", () => {
     const weak = benchmark("weak-model");
-    weak.taskScores.implement = CODING_BENCHMARK_BAR - 1;
+    weak.taskScores.implement = TASK_BENCHMARK_BAR - 1;
     const result = selectTaskModel({ step, candidates: [candidate("weak-model", { benchmark: weak })] });
     expect(result.status).toBe("stopped");
-    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-bar-not-met");
+    expect(result.exclusions[0]?.reasons).toContain("task-benchmark-bar-not-met");
   });
 
   it("excludes providers whose free attestation or data-class permission fails", () => {
@@ -147,7 +223,7 @@ describe("per-step evidence-gated model routing", () => {
     const result = selectTaskModel({ step, candidates: [other, nemotron] });
     expect(result.selected?.modelId).toBe("nvidia/nemotron-3-ultra-550b-a55b");
     expect(result.score?.total).toBeGreaterThan(0);
-    expect(result.ledger.benchmarkBar).toBe(CODING_BENCHMARK_BAR);
+    expect(result.ledger.benchmarkBar).toBe(TASK_BENCHMARK_BAR);
   });
 
   it("does not pick Nemotron merely because it is available or preferred", () => {
@@ -161,7 +237,7 @@ describe("per-step evidence-gated model routing", () => {
     });
     const result = selectTaskModel({ step, candidates: [nemotron, groq] });
     expect(result.selected?.modelId).toBe("qwen/qwen3.8-27b");
-    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-evidence-missing");
+    expect(result.exclusions[0]?.reasons).toContain("task-benchmark-evidence-missing");
   });
 
   it("records the selected score breakdown and deterministic tie-break", () => {
@@ -178,10 +254,10 @@ describe("per-step evidence-gated model routing", () => {
 
 
   it("defines golden synthetic benchmark coverage for every task type", () => {
-    expect(new Set(GOLDEN_CODING_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(7);
-    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("planted-defect-fix"))).toBe(true);
-    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("tool-call-reliability"))).toBe(true);
-    expect(GOLDEN_CODING_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("structured-output"))).toBe(true);
+    expect(new Set(GOLDEN_TASK_BENCHMARK_CASES.map((item) => item.taskType)).size).toBe(13);
+    expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("planted-defect-fix"))).toBe(true);
+    expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("tool-call-reliability"))).toBe(true);
+    expect(GOLDEN_TASK_BENCHMARK_CASES.some((item) => item.requiredChecks.includes("structured-output"))).toBe(true);
   });
 
   it("plans rate-limit fallback at the checkpoint without replaying completed side effects", () => {
@@ -241,7 +317,7 @@ describe("per-step evidence-gated model routing", () => {
     });
     const result = selectTaskModel({ step, candidates: [mismatched] });
     expect(result.status).toBe("stopped");
-    expect(result.exclusions[0]?.reasons).toContain("coding-benchmark-model-or-family-mismatch");
+    expect(result.exclusions[0]?.reasons).toContain("task-benchmark-model-or-family-mismatch");
   });
 
   it("converts Retry-After seconds or HTTP dates into a bounded cooldown timestamp", () => {
@@ -251,8 +327,8 @@ describe("per-step evidence-gated model routing", () => {
     expect(retryAfterToCooldownUntil("30", now - 60_000)).toBe("2026-12-25T11:59:30.000Z");
   });
 
-  it("rejects safety-specialized models from general coding", () => {
+  it("rejects safety-specialized models from general-purpose routing", () => {
     const result = selectTaskModel({ step, candidates: [candidate("safety-model", { safetySpecialized: true })] });
-    expect(result.exclusions[0]?.reasons).toContain("safety-specialized-model-not-general-coder");
+    expect(result.exclusions[0]?.reasons).toContain("safety-specialized-model-not-general-purpose");
   });
 });
