@@ -62,7 +62,8 @@ export async function POST(request: Request): Promise<Response> {
                 correlation_id::text AS "correlationId",
                 payload_bytes AS "payloadBytes",
                 payload_sha256 AS "payloadSha256",
-                expires_at::text AS "expiresAt"
+                expires_at::text AS "messageExpiresAt",
+                lease_expires_at::text AS "leaseExpiresAt"
          FROM axiom_private.claim_next_for_axiom(
            $1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::uuid, $7::integer
          )`,
@@ -100,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
         correlationId: row.correlationId,
         leaseToken: row.leaseToken,
         fencingGeneration,
-        expiresAt: row.expiresAt,
+        messageExpiresAt: row.messageExpiresAt,
+        leaseExpiresAt: row.leaseExpiresAt,
         response,
       },
     });
