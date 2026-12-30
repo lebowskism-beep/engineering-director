@@ -71,6 +71,7 @@ describe("workspace paired-worker registry API", () => {
             workerId: "30000000-0000-4000-8000-000000000003",
             label: "Desktop worker",
             keyId: "key-id",
+            publicKeyPem,
             capabilities: ["node_builtin_tests"],
             status: "active",
             pairedAt: "2026-12-29T00:00:00.000Z",
