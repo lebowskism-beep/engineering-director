@@ -359,6 +359,25 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
 
 
 /* Explicit, workspace-scoped external OAuth grants. */
+.local-worker-manager { background: rgba(248,250,255,.82); border: 1px solid rgba(116,132,190,.22); border-radius: 15px; margin: 0 0 18px; padding: 18px; }
+.local-worker-manager .section-title { margin-bottom: 8px; }
+.local-worker-manager .section-title h3 { color: #314064; font-size: 16px; margin: 0; }
+.local-worker-manager > .muted { font-size: 12px; line-height: 1.6; margin: 0 0 12px; max-width: 850px; }
+.local-worker-row { align-items: center; border-top: 1px solid rgba(116,132,190,.2); display: flex; gap: 16px; justify-content: space-between; padding: 13px 0; }
+.local-worker-copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.local-worker-copy > strong { color: #283554; font-size: 13px; }
+.local-worker-copy small { color: #737F9D; font-size: 10px; line-height: 1.5; }
+.local-worker-status { border-radius: 999px; font-size: 10px; font-weight: 700; justify-self: start; letter-spacing: .04em; padding: 3px 8px; text-transform: uppercase; }
+.local-worker-status-active { background: rgba(42,157,112,.12); color: #237A5C; }
+.local-worker-status-paused { background: rgba(195,139,42,.13); color: #94651B; }
+.local-worker-status-revoked { background: rgba(190,72,86,.12); color: #A33F4C; }
+.local-worker-actions { align-items: center; display: flex; flex: 0 0 auto; gap: 8px; }
+@media (max-width: 640px) {
+  .local-worker-manager { padding: 13px; }
+  .local-worker-row { align-items: stretch; flex-direction: column; }
+  .local-worker-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .local-worker-actions button { width: 100%; }
+}
 .external-agent-access { background: #fff; border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--shadow-card); margin: 0 0 18px; padding: 18px; }
 .external-agent-access .section-title { margin-bottom: 8px; }
 .external-agent-access .section-title h3 { color: #314436; font-size: 16px; margin: 0; }
