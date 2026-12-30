@@ -84,18 +84,20 @@
 @media(max-width:520px){.museum-browser{inset:3% 2% 5%;padding:12px}.museum-browser-grid{grid-template-columns:1fr}.museum-browser-grid article{min-height:0}.museum-browser-destinations>div{grid-template-columns:1fr}.museum-browser-head strong{font-size:17px}.museum-browser-head p{font-size:11px}}
 
 
-.museum-map-panel{position:absolute;z-index:6;inset:12% 20% 14%;overflow:auto;padding:22px;border:1px solid #8bc9f080;border-radius:18px;background:rgba(3,13,29,.97);box-shadow:0 24px 80px #000b;backdrop-filter:blur(18px)}
+.museum-map-panel{position:absolute;z-index:6;inset:9% 15% 11%;overflow:auto;padding:24px;border:1px solid #8de7ff88;border-radius:18px;background:linear-gradient(135deg,rgba(4,20,39,.58),rgba(6,31,55,.34) 48%,rgba(3,13,29,.62));box-shadow:inset 0 0 34px #55caff12,0 0 0 1px #72d8ff18,0 24px 80px #0008;backdrop-filter:blur(9px) saturate(145%);-webkit-backdrop-filter:blur(9px) saturate(145%);isolation:isolate}
+.museum-map-panel:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:linear-gradient(90deg,transparent 49.8%,#7bdcff18 50%,transparent 50.2%),linear-gradient(0deg,transparent 49.8%,#7bdcff12 50%,transparent 50.2%);background-size:48px 48px;mask-image:linear-gradient(135deg,#0008,transparent 72%);opacity:.5}
 .museum-map-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
-.museum-map-panel-head strong{font-size:20px}
-.museum-map-panel-head p{margin:7px 0;color:#c4d7eb;font-size:12px;line-height:1.5;max-width:620px}
-.museum-map-panel-head button{border:1px solid #83b8e0;border-radius:8px;padding:8px 12px;background:#0b2848;color:#fff}
-.museum-map-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(88px,auto));grid-template-areas:"aviation . arts" "natural atrium gems" ". history .";gap:12px;max-width:760px;margin:0 auto;padding:12px;border:1px solid #365979;border-radius:18px;background:radial-gradient(ellipse at center,#153a5c,#07172b 72%)}
-.museum-map-node,.museum-map-atrium{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;padding:12px;border:1px solid #638caf;border-radius:12px;color:#eff7ff;background:#0b2440;text-align:center;cursor:pointer}
-.museum-map-node strong{font-size:12px}.museum-map-node span{font-size:10px;color:#b9d2e9}
-.museum-map-node:hover,.museum-map-node:focus-visible,.museum-map-atrium:hover,.museum-map-atrium:focus-visible{outline:3px solid #9bdcff;outline-offset:3px;background:#123b63}
+.museum-map-panel-head strong{font-size:20px;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 18px #52cfff88}
+.museum-map-panel-head p{margin:7px 0;color:#c4eaff;font-size:12px;line-height:1.5;max-width:620px}
+.museum-map-panel-head button{border:1px solid #83dfffaa;border-radius:5px;padding:8px 12px;background:rgba(5,35,61,.48);color:#e9faff;letter-spacing:.12em;text-transform:uppercase;backdrop-filter:blur(8px)}
+.museum-map-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(88px,auto));grid-template-areas:"aviation . arts" "natural atrium gems" ". history .";gap:12px;max-width:760px;margin:0 auto;padding:12px;border:1px solid #6edcff66;border-radius:14px;background:radial-gradient(ellipse at center,rgba(28,113,157,.25),rgba(3,17,34,.24) 72%);box-shadow:inset 0 0 36px #30bfff12,0 0 30px #24aaff12}
+.museum-map-node,.museum-map-atrium{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;padding:12px;border:1px solid #73d9ff88;border-radius:7px;color:#effaff;background:linear-gradient(145deg,rgba(13,63,91,.55),rgba(3,22,42,.46));text-align:center;cursor:pointer;backdrop-filter:blur(5px);transition:border-color .2s,background .2s,box-shadow .2s,transform .2s}
+.museum-map-node:before,.museum-map-atrium:before{content:"";position:absolute;inset:4px;border:1px solid #9ce9ff20;pointer-events:none}
+.museum-map-node strong{font-size:12px;letter-spacing:.08em;text-transform:uppercase}.museum-map-node span{font-size:10px;color:#b9e7f8}
+.museum-map-node:hover,.museum-map-node:focus-visible,.museum-map-atrium:hover,.museum-map-atrium:focus-visible{outline:2px solid #a5edff;outline-offset:3px;background:rgba(14,83,122,.72);box-shadow:0 0 24px #4dcaff55;transform:translateY(-2px)}
 .museum-map-aviation{grid-area:aviation}.museum-map-arts{grid-area:arts}.museum-map-natural{grid-area:natural}.museum-map-gems{grid-area:gems}.museum-map-history{grid-area:history}
-.museum-map-atrium{grid-area:atrium;border-color:#70caff;background:linear-gradient(145deg,#164d7a,#0a2340);box-shadow:0 0 26px #238dff44;font-weight:800;letter-spacing:.1em}
-.museum-map-legend{display:block;max-width:760px;margin:14px auto 0;color:#b5cce7;font-size:11px;line-height:1.5}
+.museum-map-atrium{grid-area:atrium;border-color:#82e8ff;background:linear-gradient(145deg,rgba(19,105,148,.65),rgba(4,36,65,.55));box-shadow:inset 0 0 22px #58d7ff25,0 0 28px #238dff35;font-weight:800;letter-spacing:.16em}
+.museum-map-legend{display:block;max-width:760px;margin:14px auto 0;color:#bfe5f5;font-size:11px;line-height:1.5;text-shadow:0 1px 4px #001}
 .museum-text-view-trigger{cursor:pointer}
 @media(max-width:900px){.museum-map-panel{inset:10% 4% 15%;padding:16px}.museum-map-grid{gap:8px;grid-template-rows:repeat(3,minmax(76px,auto))}}
 @media(max-width:600px){.museum-map-panel{inset:6% 3% 12%;padding:12px}.museum-map-panel-head strong{font-size:16px}.museum-map-panel-head p{font-size:10px}.museum-map-grid{gap:6px;padding:7px;grid-template-rows:repeat(3,minmax(70px,auto))}.museum-map-node,.museum-map-atrium{padding:6px}.museum-map-node strong{font-size:9px}.museum-map-node span{font-size:8px}.museum-map-atrium{font-size:9px}.museum-map-legend{font-size:9px}}
