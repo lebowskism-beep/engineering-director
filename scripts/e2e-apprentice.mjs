@@ -196,10 +196,12 @@ async function installAuthAndAppMocks(page, signedIn) {
     const pathname = new URL(request.url()).pathname;
     if (request.method() === "POST" && pathname === "/eve/v1/session") {
       const sessionId = `eve-e2e-session-${nextEveSessionId++}`;
+      // Eve's bodyless session-create contract returns { ok: true, sessionId }.
+      // It does not return a session ID in a custom response header.
       await route.fulfill({
-        status: 202,
-        headers: { "content-type": "application/json", "x-eve-session-id": sessionId },
-        body: JSON.stringify({ sessionId }),
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, sessionId }),
       });
       return;
     }
