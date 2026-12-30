@@ -596,6 +596,49 @@ describe("local worker job enqueue", () => {
     expect(query).toHaveBeenCalledTimes(4);
   });
 
+  it("refuses a second active job even when a different grant is supplied", async () => {
+    const responses = enqueueResponses([{
+      jobId: "66000000-0000-4000-8000-000000000006",
+      status: "leased",
+      grantId: "88000000-0000-4000-8000-000000000008",
+    }]);
+    const { client, query } = clientWith(responses);
+    await expect(enqueueLocalWorkerJob(client, input))
+      .rejects.toThrow(/different active worker job/);
+    expect(query).toHaveBeenCalledTimes(4);
+  });
+
+  it("allows a new grant to create a new job only after the task was explicitly retried", async () => {
+    const responses = enqueueResponses([{
+      jobId: "66000000-0000-4000-8000-000000000006",
+      status: "failed",
+      grantId: "88000000-0000-4000-8000-000000000008",
+    }]);
+    responses[1] = {
+      rows: [{
+        taskId,
+        orchestrationId: "44000000-0000-4000-8000-000000000004",
+        status: "queued",
+        executionTarget: "local_worker",
+        objective: "Run the bounded Node.js test suite.",
+        acceptanceCriteria: ["All tests pass."],
+        idempotencyKey: "task-test-run-1",
+      }],
+      rowCount: 1,
+    };
+    const { client, query } = clientWith([
+      ...responses,
+      { rows: [{ grantId: executionGrantId }], rowCount: 1 },
+      { rows: [{ id: executionGrantId }], rowCount: 1 },
+      { rows: [{ jobId: "99000000-0000-4000-8000-000000000009", status: "queued" }], rowCount: 1 },
+      { rows: [], rowCount: 1 },
+    ]);
+    await expect(enqueueLocalWorkerJob(client, input)).resolves.toMatchObject({
+      kind: "queued", status: "queued",
+    });
+    expect(query).toHaveBeenCalledTimes(8);
+  });
+
   it("rejects provider-lane tasks before reading snapshots or grants", async () => {
     const responses = enqueueResponses();
     responses[1] = { rows: [{
