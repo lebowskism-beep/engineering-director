@@ -341,7 +341,7 @@ try {
       const composer = document.querySelector(".composer textarea");
       return composer instanceof HTMLTextAreaElement && document.activeElement === composer;
     }, null, { timeout: 5_000 });
-    await desktop.getByRole("button", { name: /Chats/ }).click();
+    await desktop.locator("button.chat-history-toggle").click();
     const historyItems = desktop.locator(".chat-history-item");
     await desktop.waitForFunction(() => document.querySelectorAll(".chat-history-item").length === 2, null, { timeout: 5_000 });
     assert.equal(await historyItems.count(), 2, "new chat should add exactly one durable conversation");
