@@ -291,13 +291,13 @@ describe("local worker job result submission", () => {
   const workerResult = {
     protocolVersion: 1 as const,
     jobId,
-    attemptId: "77000000-0000-4000-8000-000000000007",
+    attemptId: "99000000-0000-4000-8000-000000000009",
     workerId,
-    fencingToken: "9007199254740993",
+    fencingToken: "9",
     capability: "node_builtin_tests" as const,
     status: "passed" as const,
     exitCode: 0,
-    snapshotSha256: "c".repeat(64),
+    snapshotSha256,
     durationMs: 1500,
     runtimeId: "oci:sha256:runtime",
     stdout: "tests passed",
@@ -305,93 +305,106 @@ describe("local worker job result submission", () => {
     artifacts: [],
   };
 
-  it("records immutable result evidence before completing the attempt and job", async () => {
-    const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
+  function completionResponses(jobUpdateCount = 1, taskUpdateCount = 1) {
+    return [
+      ...parentContextRows(),
+      { rows: [], rowCount: 0 }, // no prior result
+      { rows: [{ attemptId: workerResult.attemptId }], rowCount: 1 },
       { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
       { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
-      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: jobUpdateCount },
+      { rows: [{ id: taskId }], rowCount: taskUpdateCount },
+      { rows: [{ status: "succeeded" }], rowCount: 1 },
+      { rows: [{ id: orchestrationId }], rowCount: 1 },
+    ];
+  }
+
+  it("records immutable evidence and completes attempt, job, task and orchestration together", async () => {
+    const { client, query } = clientWith(completionResponses());
+    await expect(submitLocalWorkerJobResult(client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toMatchObject({ kind: "accepted" });
+    expect(query).toHaveBeenCalledTimes(16);
+    expect(query.mock.calls[8]?.[0]).toContain("local_worker_job_results");
+    expect(query.mock.calls[8]?.[1]?.[5]).toBe("9007199254740993");
+    expect(query.mock.calls[9]?.[0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[10]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
+    expect(query.mock.calls[11]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
+    expect(query.mock.calls[12]?.[0]).toContain("UPDATE app.local_worker_jobs");
+    expect(query.mock.calls[13]?.[0]).toContain("UPDATE app.agent_tasks");
+    expect(query.mock.calls[14]?.[0]).toContain("SELECT status FROM app.agent_tasks");
+    expect(query.mock.calls[15]?.[0]).toContain("UPDATE app.agent_orchestrations");
+  });
+
+  it("allows a paused worker to finish its already leased task", async () => {
+    const { client } = clientWith([
+      ...parentContextRows({ workerStatus: "paused" }),
+      ...completionResponses().slice(8),
     ]);
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toMatchObject({ kind: "accepted" });
-    expect(query).toHaveBeenCalledTimes(6);
-    expect(query.mock.calls[2]?.[1]?.[4]).toBe("9007199254740993");
-    expect(query.mock.calls[3]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
-    expect(query.mock.calls[3]?.[1]?.[6]).toBe("9007199254740993");
-    expect(query.mock.calls[4]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
-    expect(query.mock.calls[5]?.[0]).toContain("UPDATE app.local_worker_jobs");
-    expect(query.mock.calls[5]?.[0]).not.toContain("lease_started_at = NULL");
   });
 
-  it("allows an already leased attempt to report while its worker is paused", async () => {
-    const { client, query } = clientWith([
-      { rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
-      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
-      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
-      { rows: [{ id: jobId }], rowCount: 1 },
-    ]);
-    await expect(submitLocalWorkerJobResult(client, {
-      workerId, tenantId, workspaceId, result: workerResult,
-    })).resolves.toMatchObject({ kind: "accepted" });
-  });
-
-  it("rejects a revoked worker before looking up the lease", async () => {
-    const { client, query } = clientWith([{
-      rows: [{ status: "revoked", workspaceStatus: "active" }],
-      rowCount: 1,
-    }]);
-    await expect(submitLocalWorkerJobResult(client, {
+  it("rejects a revoked worker or cancelled parent task", async () => {
+    const revoked = clientWith(parentContextRows({ workerStatus: "revoked" }));
+    await expect(submitLocalWorkerJobResult(revoked.client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toEqual({ kind: "stale" });
-    expect(query).toHaveBeenCalledOnce();
+    expect(revoked.query).toHaveBeenCalledTimes(8);
+
+    const cancelled = clientWith([
+      ...parentContextRows({ task: { status: "cancelled" } }),
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(cancelled.client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
+    expect(cancelled.query).toHaveBeenCalledTimes(9);
   });
 
   it("rejects a stale fencing token or mismatched snapshot", async () => {
-    const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
+    const staleFence = clientWith([
+      ...parentContextRows({ job: { fencingToken: "8" } }),
       { rows: [], rowCount: 0 },
     ]);
-    await expect(submitLocalWorkerJobResult(client, {
+    await expect(submitLocalWorkerJobResult(staleFence.client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toEqual({ kind: "stale" });
-    expect(query).toHaveBeenCalledTimes(3);
+
+    const staleSnapshot = clientWith([
+      ...parentContextRows({ job: { snapshotSha256: "d".repeat(64) } }),
+      { rows: [], rowCount: 0 },
+    ]);
+    await expect(submitLocalWorkerJobResult(staleSnapshot.client, {
+      workerId, tenantId, workspaceId, result: workerResult,
+    })).resolves.toEqual({ kind: "stale" });
   });
 
   it("returns the original acknowledgement for an exact replay after a lost response", async () => {
     const { createHash } = await import("node:crypto");
     const resultSha256 = createHash("sha256").update(JSON.stringify(workerResult), "utf8").digest("hex");
     const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
+      ...parentContextRows({
+        orchestrationStatus: "succeeded",
+        task: { status: "succeeded", leaseOwner: null, leaseToken: null, leaseExpiresAt: null },
+        job: { status: "passed", leaseWorkerId: null, leaseLive: false, taskLeaseMatches: false },
+      }),
       { rows: [{ resultId: "88000000-0000-4000-8000-000000000008", resultSha256 }], rowCount: 1 },
     ]);
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
     })).resolves.toEqual({ kind: "accepted", resultId: "88000000-0000-4000-8000-000000000008" });
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[1]?.[0]).toContain("attempt.result_sha256");
+    expect(query).toHaveBeenCalledTimes(9);
   });
 
-  it("fails the transaction if a terminal job update cannot follow the recorded attempt", async () => {
-    const { client } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-      { rows: [{ capability: "node_builtin_tests", snapshotSha256: workerResult.snapshotSha256 }], rowCount: 1 },
-      { rows: [{ resultId: "88000000-0000-4000-8000-000000000008" }], rowCount: 1 },
-      { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-    ]);
+  it("rolls back if the task cannot be completed after the job evidence is recorded", async () => {
+    const { client } = clientWith(completionResponses(1, 0));
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
-    })).rejects.toThrow("matching worker job could not be completed");
+    })).rejects.toThrow("orchestration task could not be completed");
   });
 });
-
 
 describe("leased worker snapshot access", () => {
   const identity = {
