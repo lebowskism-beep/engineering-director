@@ -246,6 +246,7 @@ export async function completeNovaChatAssignment(
   if (locked.rowCount !== 1) throw new NovaChatAssignmentStoreError("not_found");
   const row = locked.rows[0] as Record<string, unknown>;
   if (row.status === "completed") {
+    if (row.claimTokenSha256 !== claimHash) throw new NovaChatAssignmentStoreError("lease_lost");
     if (row.resultSha256 !== payload.sha256) throw new NovaChatAssignmentStoreError("conflict");
     return { assignment: fromRow(row), created: false };
   }
