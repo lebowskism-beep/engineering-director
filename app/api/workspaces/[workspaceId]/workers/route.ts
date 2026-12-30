@@ -1,7 +1,7 @@
 import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth";
 import { withAuthenticatedTenantTransaction } from "../../../../../src/db/tenant-transaction";
 import { setDatabaseTransactionIdentityContext } from "../../../../../src/db/transaction";
-import { TenantSelectionError } from "../../../../../src/web/tenant-context";
+import { TenantSelectionError } from "../../../../../src/web/tenant-context";\nimport { localWorkerPublicKeyFingerprint } from "../../../../../src/sandbox/local-worker-pairing.js";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
 
@@ -72,7 +72,7 @@ export async function GET(
            ORDER BY paired_at DESC, id ASC`,
           [membership.tenantId, workspaceId],
         );
-        return result.rows;
+        return result.rows.map((row) => {\n          const { publicKeyPem, ...worker } = row as Record<string, unknown> & { publicKeyPem: string };\n          return { ...worker, publicKeyFingerprint: localWorkerPublicKeyFingerprint(publicKeyPem) };\n        });
       },
     );
     return privateJson({ workers });
