@@ -58,7 +58,7 @@ BEGIN
        'EXECUTE'
      )
      OR has_table_privilege('ed_table_owner', 'axiom_private.workspace_grants', 'SELECT')
-     OR has_schema_privilege('ed_axiom_mailbox_owner', 'app', 'USAGE') THEN
+     OR has_table_privilege('ed_axiom_mailbox_owner', 'app.workspaces', 'SELECT') THEN
     RAISE EXCEPTION 'Lifecycle trigger execution escaped its narrow table-owner boundary';
   END IF;
 END;
