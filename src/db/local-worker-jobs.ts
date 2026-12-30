@@ -296,8 +296,12 @@ async function fenceQueuedLocalWorkerJob(
   } else if (task.status === "ready") {
     await client.query(
       `UPDATE app.agent_tasks
-       SET status = 'queued',
+       SET status = CASE WHEN $5 LIKE '%attempt_limit%' THEN 'timed-out' ELSE 'queued' END,
            error_code = $5,
+           completed_at = CASE WHEN $5 LIKE '%attempt_limit%' THEN now() ELSE NULL END,
+           lease_owner = NULL,
+           lease_token = NULL,
+           lease_expires_at = NULL,
            updated_at = now()
        WHERE tenant_id = $1::uuid
          AND workspace_id = $2::uuid
