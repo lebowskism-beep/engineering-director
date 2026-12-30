@@ -115,7 +115,8 @@ export async function POST(request: Request): Promise<Response> {
         });
 
         const recentRuns = await client.query(
-          `SELECT id::text AS id, status
+          `SELECT id::text AS id, project_name AS "projectName",
+                  objective, status
            FROM app.agent_orchestrations
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid
              AND project_name IS NOT NULL
@@ -124,9 +125,11 @@ export async function POST(request: Request): Promise<Response> {
           [access.tenantId, access.workspaceId],
         );
         for (const value of recentRuns.rows) {
-          const run = value as { id?: unknown; status?: unknown };
+          const run = value as { id?: unknown; projectName?: unknown; objective?: unknown; status?: unknown };
           if (typeof run.id !== "string" || typeof run.status !== "string") continue;
-          const summary = `Recent project run ${run.id}. Status: ${run.status}.`;
+          const projectName = typeof run.projectName === "string" ? run.projectName.slice(0, 160) : "Project";
+          const objective = typeof run.objective === "string" ? run.objective.slice(0, 1_500) : "Objective not recorded.";
+          const summary = `Recent project: ${projectName}. Objective: ${objective} Status: ${run.status}.`;
           context.push({
             kind: "task-summary",
             referenceId: `project-run:${run.id}`,
