@@ -110,9 +110,11 @@ describe("project artifact API", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({ artifacts: [manifest] });
-    expect(mocks.listProjectRunArtifacts).toHaveBeenCalledWith({
-      tenantId, workspaceId, orchestrationId, userSubject,
-    });
+    expect(mocks.listProjectRunArtifacts).toHaveBeenCalledWith(
+      { tenantId, workspaceId, orchestrationId, userSubject },
+      undefined,
+      undefined,
+    );
   });
 
   it("requires an explicit user-approved artifact-read grant for external OAuth clients", async () => {
