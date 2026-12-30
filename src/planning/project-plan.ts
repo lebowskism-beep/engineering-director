@@ -81,7 +81,7 @@ const GAME_DEVELOPMENT_PHASES: ProjectPlanPhase[] = [
 ];
 
 function isGameDevelopmentRequest(input: ProjectPlanInput): boolean {
-  return /\\b(game|gameplay|video game|game development|game dev|unity|unreal|godot|level design|playable prototype|game loop)\\b/i
+  return /\b(game|gameplay|video game|game development|game dev|unity|unreal|godot|level design|playable prototype|game loop)\b/i
     .test([input.projectName, input.objective, ...input.constraints].join(" "));
 }
 
