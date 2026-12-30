@@ -200,6 +200,26 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
     }
   }
 
+  async function resumePendingChallenge(runtime: AxiomRuntimeView) {
+    if (!runtime.challengeId) return;
+    clearMessages();
+    setBusy(`challenge:${runtime.runtimeId}`);
+    try {
+      const result = await axiomApiRequest<{ pairingChallenge?: AxiomPairingChallenge } & ApiPayload>(
+        `${endpoint}/${encodeURIComponent(runtime.runtimeId)}/challenges/${encodeURIComponent(runtime.challengeId)}`,
+        tenantId,
+      );
+      if (!result.pairingChallenge) throw new Error("The pending Axiom challenge response was invalid.");
+      setChallenge(result.pairingChallenge);
+      setSignature("");
+      setNotice("Pending challenge restored. Download it, sign it on the Axiom host, and submit the proof.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The pending Axiom challenge could not be restored.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function loadKeys(runtimeId: string) {
     clearMessages();
     setBusy(`keys:${runtimeId}`);
@@ -423,6 +443,11 @@ export function AxiomRuntimeManager({ tenantId, workspaceId }: { tenantId: strin
                 <span>Grant: {runtime.grantStatus ?? "none"}</span>
               </div>
               <div className="local-worker-actions axiom-runtime-actions">
+                {runtime.challengeStatus === "pending" && runtime.challengeId && (
+                  <button className="quiet-button" type="button" disabled={busy !== ""} onClick={() => void resumePendingChallenge(runtime)}>
+                    {busy === `challenge:${runtime.runtimeId}` ? "Restoring challenge…" : "Resume pending challenge"}
+                  </button>
+                )}
                 {runtime.runtimeStatus === "active" ? (
                   <button className="quiet-button" type="button" disabled={busy !== ""} onClick={() => void changeRuntimeState(runtime, "pause")}>Pause</button>
                 ) : runtime.runtimeStatus === "paused" ? (
