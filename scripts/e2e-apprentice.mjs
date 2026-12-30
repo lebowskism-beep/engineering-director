@@ -338,12 +338,29 @@ try {
   await check("sidebar new chat creates a second durable conversation and history restores the prior transcript", async () => {
     await desktop.getByRole("button", { name: /New chat/ }).click();
     await desktop.waitForFunction(() => {
-      const composer = document.querySelector(".composer textarea");
       const selector = document.querySelector('select[aria-label="Conversation history"]');
-      return composer instanceof HTMLTextAreaElement && document.activeElement === composer &&
-        selector instanceof HTMLSelectElement && selector.options.length === 2;
-    }, null, { timeout: 5_000 });
+      return selector instanceof HTMLSelectElement && selector.options.length >= 2;
+    }, null, { timeout: 5_000 }).catch(async (error) => {
+      const state = await desktop.evaluate(() => {
+        const selector = document.querySelector('select[aria-label="Conversation history"]');
+        const composer = document.querySelector(".composer textarea");
+        return {
+          options: selector instanceof HTMLSelectElement ? [...selector.options].map((option) => option.value) : null,
+          activeElement: document.activeElement?.tagName ?? null,
+          composerFocused: composer instanceof HTMLTextAreaElement && document.activeElement === composer,
+          visibleError: document.querySelector(".chat-error, .send-error")?.textContent ?? null,
+          bodyText: document.body.innerText.slice(-1_200),
+        };
+      });
+      throw new Error(`New-chat diagnostic: ${JSON.stringify(state)}; ${error instanceof Error ? error.message : String(error)}`);
+    });
     const selector = desktop.getByRole("combobox", { name: "Conversation history" });
+    const newChatState = await desktop.evaluate(() => ({
+      composerFocused: document.activeElement === document.querySelector(".composer textarea"),
+      options: [...(document.querySelector('select[aria-label="Conversation history"]')?.options ?? [])].map((option) => option.value),
+    }));
+    assert.equal(newChatState.composerFocused, true, "new chat should focus the composer");
+    assert.equal(newChatState.options.length, 2, "new chat should add exactly one durable conversation");
     assert.equal(await selector.inputValue(), "66000000-0000-4000-8000-000000000002");
     await selector.selectOption("66000000-0000-4000-8000-000000000001");
     await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
