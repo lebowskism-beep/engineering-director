@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   withAuthenticatedWorkspaceTransaction: vi.fn(),
   createDurableOrchestrationStore: vi.fn(),
   listProjectArtifacts: vi.fn(),
+  listPendingNovaChatAssignments: vi.fn(),
   claimNovaChatAssignment: vi.fn(),
   completeNovaChatAssignment: vi.fn(),
   appendChatMessage: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("../../../src/db/project-artifacts.js", () => ({
   listProjectArtifacts: mocks.listProjectArtifacts,
 }));
 vi.mock("../../../src/db/nova-chat-assignments.js", () => ({
+  listPendingNovaChatAssignments: mocks.listPendingNovaChatAssignments,
   claimNovaChatAssignment: mocks.claimNovaChatAssignment,
   completeNovaChatAssignment: mocks.completeNovaChatAssignment,
 }));
@@ -145,6 +147,7 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
       listProjectRuns: async () => runTransaction(async () => [projectSummary]),
     }));
     mocks.listProjectArtifacts.mockResolvedValue([]);
+    mocks.listPendingNovaChatAssignments.mockResolvedValue([]);
     mocks.claimNovaChatAssignment.mockResolvedValue({ assignment: { assignmentId }, claimToken: "x".repeat(43), leaseExpiresAt: "2026-12-30T12:01:30.000Z" });
     mocks.completeNovaChatAssignment.mockResolvedValue({ assignment: { ...projectSummary, requestPayload: novaAssignment, status: "completed" }, created: true });
     mocks.appendChatMessage.mockResolvedValue({ created: true });
@@ -186,6 +189,7 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> } };
     expect(body.result?.tools?.map((tool) => tool.name).sort()).toEqual([
       "claim_nova_chat_assignment",
+      "list_pending_nova_chat_assignments",
       "list_project_artifacts",
       "list_project_runs",
       "read_task_activity",
@@ -278,6 +282,34 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();
   });
 
+
+
+  it("lists only pending Nova assignments for the authenticated user and approved OAuth client", async () => {
+    mocks.listPendingNovaChatAssignments.mockResolvedValue([{
+      assignmentId,
+      conversationId,
+      turnId,
+      correlationId,
+      oauthClientId,
+      requestSha256: "a".repeat(64),
+      requestPayload: novaAssignment,
+      status: "pending",
+      expiresAt: "2026-12-30T23:59:00.000Z",
+      createdAt: "2026-12-30T12:00:00.000Z",
+    }]);
+    const { response, body } = await callTool("list_pending_nova_chat_assignments", { limit: 5 });
+    expect(response.status).toBe(200);
+    expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ capability: "nova.chat", oauthClientId }),
+    );
+    expect(mocks.listPendingNovaChatAssignments).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tenantId, workspaceId, userSubject, oauthClientId, limit: 5 }),
+    );
+    const payload = JSON.parse(String((body.result as { content: Array<{ text: string }> }).content[0]!.text));
+    expect(payload.assignments[0]).toMatchObject({ assignmentId, userMessage: novaAssignment.userMessage });
+  });
 
   it("claims a Nova chat assignment only with the nova.chat capability", async () => {
     const { response, body } = await callTool("claim_nova_chat_assignment", { assignmentId });
