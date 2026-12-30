@@ -87,6 +87,8 @@ SET ROLE ed_runtime;
 CREATE TEMP TABLE registration_result AS
 SELECT *
 FROM axiom_private.register_runtime_with_pairing_challenge(
+  '14000000-0000-4000-8000-000000000041',
+  '24000000-0000-4000-8000-000000000041',
   '34000000-0000-4000-8000-000000000041',
   'CI Axiom Runtime',
   'test-version',
@@ -145,6 +147,8 @@ SET ROLE ed_runtime;
 CREATE TEMP TABLE registration_replay AS
 SELECT *
 FROM axiom_private.register_runtime_with_pairing_challenge(
+  '14000000-0000-4000-8000-000000000041',
+  '24000000-0000-4000-8000-000000000041',
   '34000000-0000-4000-8000-000000000041',
   'CI Axiom Runtime',
   'test-version',
@@ -200,7 +204,9 @@ DECLARE rejected boolean := false;
 BEGIN
   BEGIN
     PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
-      '34000000-0000-4000-8000-000000000041',
+      '14000000-0000-4000-8000-000000000041',
+  '24000000-0000-4000-8000-000000000041',
+  '34000000-0000-4000-8000-000000000041',
       'Different Label',
       'test-version',
       'ci',
@@ -228,6 +234,8 @@ DECLARE rejected boolean := false;
 BEGIN
   BEGIN
     PERFORM * FROM axiom_private.register_runtime_with_pairing_challenge(
+      '14000000-0000-4000-8000-000000000041',
+      '24000000-0000-4000-8000-000000000041',
       '34000000-0000-4000-8000-000000000042',
       'Member Runtime',
       NULL, NULL, NULL,
