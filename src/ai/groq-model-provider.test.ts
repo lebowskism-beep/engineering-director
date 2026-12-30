@@ -138,5 +138,7 @@ describe("Groq reasoning effort policy", () => {
     expect(createGroqAgentModelSelection("qwen/qwen3.8-27b", "task-step-00000001", environment, globalThis.fetch, undefined, undefined, "reasoning").reasoningEffort).toBe("high");
     expect(createGroqAgentModelSelection("qwen/qwen3.8-27b", "task-step-00000002", environment, globalThis.fetch, undefined, undefined, "workhorse").reasoningEffort).toBe("medium");
     expect(createGroqAgentModelSelection("qwen/qwen3.8-27b", "task-step-00000003", environment, globalThis.fetch, undefined, undefined, "compact").reasoningEffort).toBe("low");
+    expect(createGroqAgentModelSelection("qwen/qwen3.8-27b", "task-step-00000004", environment, globalThis.fetch, undefined, undefined, "small").reasoningEffort).toBe("none");
+    expect(createGroqAgentModelSelection(GROQ_FALLBACK_MODEL_ID, "task-step-00000005", environment, globalThis.fetch, undefined, undefined, "small").reasoningEffort).toBe("low");
   });
 });
