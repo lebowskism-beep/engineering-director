@@ -144,6 +144,10 @@ describe("task-aware inference tier selection", () => {
   it("uses the reasoning tier for research, architecture, and difficult analysis", () => {
     expect(inferAgentTaskTier("Compare architecture options and investigate the root cause")).toBe("reasoning");
     expect(inferAgentTaskTier("Perform deep research and a security audit")).toBe("reasoning");
+    expect(inferAgentTaskTier("Research current evidence and cite sources")).toBe("reasoning");
+    expect(inferAgentTaskTier("Create a roadmap with milestones")).toBe("reasoning");
+    expect(inferAgentTaskTier("Teach me how database indexes work")).toBe("compact");
+    expect(inferAgentTaskTier("Write an original short story")).toBe("compact");
   });
 
   it("uses the workhorse tier for concrete implementation work", () => {
