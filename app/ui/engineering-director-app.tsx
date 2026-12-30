@@ -132,10 +132,10 @@ function AuthScreen() {
     <main className="auth-shell">
       <section className="auth-card">
         <div className="brand-mark"><img className="brand-symbol" src="/apprentice-mark.svg" alt="" /></div>
-        <p className="eyebrow">APPRENTICE</p>
+        <p className="eyebrow">AXIOM</p>
         <h1>{mode === "sign-in" ? "Build something real." : "Create your workspace."}</h1>
-        <p className="muted">A thoughtful AI workspace for questions, ideas, and real project work.</p>
-        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Apprentice never stores your password.</p>
+        <p className="muted">A clear space for questions, ideas, and real project work.</p>
+        <p className="auth-footnote">Returning users are signed back in automatically on this browser while their secure session remains valid. Axiom never stores your password.</p>
         <div className="auth-tabs" role="tablist" aria-label="Account access">
           <button className={mode === "sign-in" ? "active" : ""} type="button" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
           <button className={mode === "sign-up" ? "active" : ""} type="button" onClick={() => { setMode("sign-up"); setError(""); setMessage(""); }}>Create account</button>
@@ -1816,9 +1816,9 @@ function AgentConversation({
         {agent.messages.length === 0 ? (
           <div className="chat-welcome">
             <span className="welcome-orb"><img src="/apprentice-mark.svg" alt="" /></span>
-            <p className="eyebrow">APPRENTICE</p>
-            <h3>What would you like to work on?</h3>
-            <p>Start with a question or a goal. Apprentice can help you think through ideas, work with your project, and explain the steps it takes.</p>
+            <p className="eyebrow">AXIOM</p>
+            <h3>Start anywhere.</h3>
+            <p>Ask a question, explore an idea, or describe the outcome you want. We can work it out together.</p>
             <div className="starter-prompts">
               <button type="button" onClick={() => setDraft("Inspect this repository and explain its architecture, current state, and biggest risks.")}>Understand this codebase</button>
               <button type="button" onClick={() => setDraft("Review this project for bugs, security risks, and missing tests. Do not change files yet.")}>Review for problems</button>
