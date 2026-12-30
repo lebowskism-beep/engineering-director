@@ -11,6 +11,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ROUTE_PATH = "/api/axiom/v1/poll";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const LEASE_TOKEN = /^[0-9a-f-]{72}$/i;
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -86,9 +88,20 @@ export async function POST(request: Request): Promise<Response> {
     }
     const response = parseAxiomSelfAssessmentResponse(payloadBytes);
     const fencingGeneration = Number(row.fencingGeneration);
-    if (!Number.isSafeInteger(fencingGeneration) || fencingGeneration < 1 ||
-        response.correlationId !== row.correlationId ||
-        row.grantId !== message.grantId) {
+    const messageExpiresAt = typeof row.messageExpiresAt === "string" ? row.messageExpiresAt : "";
+    const leaseExpiresAt = typeof row.leaseExpiresAt === "string" ? row.leaseExpiresAt : "";
+    if (
+      typeof row.deliveryId !== "string" || !UUID.test(row.deliveryId) ||
+      typeof row.messageId !== "string" || !UUID.test(row.messageId) ||
+      typeof row.grantId !== "string" || !UUID.test(row.grantId) ||
+      typeof row.correlationId !== "string" || !UUID.test(row.correlationId) ||
+      typeof row.leaseToken !== "string" || !LEASE_TOKEN.test(row.leaseToken) ||
+      !Number.isSafeInteger(fencingGeneration) || fencingGeneration < 1 ||
+      !Number.isFinite(Date.parse(messageExpiresAt)) || Date.parse(messageExpiresAt) <= Date.now() ||
+      !Number.isFinite(Date.parse(leaseExpiresAt)) || Date.parse(leaseExpiresAt) <= Date.now() ||
+      response.correlationId !== row.correlationId ||
+      row.grantId !== message.grantId
+    ) {
       throw new Error("Axiom inbox delivery envelope is inconsistent.");
     }
 
