@@ -46,11 +46,14 @@ DECLARE
   payload_text text;
   payload_value jsonb;
   payload_digest text;
+  modified_payload_bytes bytea;
+  modified_payload_digest text;
   first_message uuid;
   second_message uuid;
   created_value boolean;
   replayed_value boolean;
   rejected boolean := false;
+  digest_rejected boolean := false;
 BEGIN
   payload_value := jsonb_build_object(
     'grantId', grant_id::text,
@@ -106,13 +109,32 @@ BEGIN
     RAISE EXCEPTION 'idempotency-key retry created a duplicate message';
   END IF;
 
+  -- The database must hash the actual bytes, not trust two matching caller digests.
+  BEGIN
+    PERFORM * FROM axiom_private.send_to_nova(
+      runtime_id, 'test-key',
+      '99000000-0000-4000-8000-000000000044',
+      'DDDDDDDDDDDDDDDDDDDDDD', repeat('e', 64), grant_id,
+      correlation_id, idempotency_key,
+      convert_to(payload_text, 'UTF8'), payload_value, repeat('e', 64)
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    digest_rejected := true;
+  END;
+  IF NOT digest_rejected THEN
+    RAISE EXCEPTION 'SQL send accepted a digest that does not match payload bytes';
+  END IF;
+
+  -- A correctly digested but byte-different retry must reach the idempotency check.
+  modified_payload_bytes := convert_to(payload_text || ' ', 'UTF8');
+  modified_payload_digest := encode(pg_catalog.sha256(modified_payload_bytes), 'hex');
   BEGIN
     PERFORM * FROM axiom_private.send_to_nova(
       runtime_id, 'test-key',
       '99000000-0000-4000-8000-000000000043',
-      'CCCCCCCCCCCCCCCCCCCCCC', repeat('e', 64), grant_id,
+      'CCCCCCCCCCCCCCCCCCCCCC', modified_payload_digest, grant_id,
       correlation_id, idempotency_key,
-      convert_to(payload_text || ' ', 'UTF8'), payload_value, repeat('e', 64)
+      modified_payload_bytes, payload_value, modified_payload_digest
     );
   EXCEPTION WHEN OTHERS THEN
     rejected := true;
