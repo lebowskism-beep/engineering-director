@@ -431,3 +431,19 @@ Apprentice is a general-purpose assistant and agent with a strong engineering ca
 ## Creative production tools
 
 Axiom must support optional local-first GIMP and Blender workflows as defined in `docs/CREATIVE-TOOLS-GIMP-BLENDER.md`. Treat image editing and 3D creation as first-class general-purpose capabilities alongside conversation, research, learning, planning, and engineering. Use authenticated local execution only; never pretend a hosted server can launch desktop applications. Preserve source projects, isolate task workspaces, require approval for installation/overwrite/network/destructive actions, and verify packaged outputs by reopening and exercising them in the target applications. These integrations must not introduce paid inference or hosted rendering. Do not claim the adapters are implemented until real desktop discovery, execution, round-trip, and first-use acceptance tests pass.
+
+
+## Game development workflow
+
+For every game-development request, follow `docs/GAME-DEVELOPMENT-WORKFLOW.md` as the mandatory production workflow. This is a first-class Axiom capability, not an optional prompt template. It applies to Unity, Unreal, Godot, browser games, custom engines, and other supported targets.
+
+- Route game requests into the game workflow while preserving general-purpose conversation and research behavior for non-game tasks.
+- Start with the game brief and reconnaissance; inspect existing projects before proposing a new engine or replacing working systems.
+- Execute the documented 11 phases in order: reconnaissance and brief; technical/project audit; stabilize foundation; complete core gameplay loop; gameplay feel/direction; visual/audio production; performance optimization; comprehensive QA; regression testing; release readiness; final build/distribution.
+- Each phase requires recorded objective, work products, acceptance criteria, evidence, and an explicit exit gate. Do not advance past a blocking gate. Record justified non-applicability rather than silently skipping.
+- Maintain the game's `AI_DEVELOPMENT_RULES.md`, design brief, task ledger, development log, known issues, and decision record. Update them as work progresses and preserve provenance.
+- Apply standing rules: version control, one major change at a time, test after every material change, preserve working systems, maintain checkpoints, and never trust compilation alone.
+- Use greyboxing and a playable core loop before high-cost polish. Profile before optimization. Test the packaged release candidate in its actual target environment.
+- Integrate GIMP and Blender through the approved local-first adapters in `docs/CREATIVE-TOOLS-GIMP-BLENDER.md`; do not claim desktop integration until real discovery, execution, round-trip, and acceptance tests pass.
+- A game is delivered only when the exact packaged artifact is reopened/launched in the declared environment and the primary player journey is exercised successfully. Capture artifact bytes/hash, exact commit, engine/tool versions, test evidence, and limitations. If physical device/user validation remains, use `awaiting_user_validation`.
+- Axiom remains accountable for the integrated game even when bounded work is delegated. Respect global $0-only, security, privacy, and user approval boundaries.
