@@ -119,7 +119,7 @@ export async function grantLocalWorkerTaskExecution(
      LIMIT 1`,
     [input.tenantId, input.workspaceId, input.taskId],
   );
-  if (activeJob.rowCount > 0) {
+  if (activeJob.rows.length > 0) {
     throw new Error("The orchestration task already has an active local worker job.");
   }
 
