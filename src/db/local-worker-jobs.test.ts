@@ -207,7 +207,7 @@ describe("local worker job lease renewal", () => {
     const { client, query } = clientWith([
       ...parentContextRows(),
       { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
-      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_010_000, nextLeaseExpiresAt: nextExpiry, maxRuntimeExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [{ id: taskId }], rowCount: 1 },
       { rows: [{ id: identity.attemptId }], rowCount: 1 },
@@ -230,11 +230,28 @@ describe("local worker job lease renewal", () => {
     expect(query.mock.calls[12]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
   });
 
+  it("keeps the existing lease when an early heartbeat cannot extend it yet", async () => {
+    const currentExpiry = 1_800_000_015_000;
+    const { client, query } = clientWith([
+      ...parentContextRows(),
+      { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
+      { rows: [{
+        currentLeaseExpiresAt: currentExpiry,
+        nextLeaseExpiresAt: currentExpiry,
+        maxRuntimeExpiresAt: 1_800_000_060_000,
+      }], rowCount: 1 },
+    ]);
+    await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
+      kind: "renewed", leaseExpiresAt: currentExpiry,
+    });
+    expect(query).toHaveBeenCalledTimes(10);
+  });
+
   it("stops renewal at the immutable total-runtime ceiling", async () => {
     const { client, query } = clientWith([
       ...parentContextRows(),
       { rows: [{ attemptId: identity.attemptId }], rowCount: 1 },
-      { rows: [{ currentLeaseExpiresAt: 1_800_000_060_000, nextLeaseExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
+      { rows: [{ currentLeaseExpiresAt: 1_800_000_060_000, nextLeaseExpiresAt: 1_800_000_060_000, maxRuntimeExpiresAt: 1_800_000_060_000 }], rowCount: 1 },
     ]);
     await expect(renewLocalWorkerJobLease(client, identity)).resolves.toEqual({
       kind: "runtime-limit", leaseExpiresAt: 1_800_000_060_000,
