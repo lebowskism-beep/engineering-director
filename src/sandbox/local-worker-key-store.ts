@@ -6,11 +6,13 @@ import { mkdir, lstat, open, link, unlink } from "node:fs/promises";
 import {
   createPrivateKey,
   createPublicKey,
+  createHash,
   generateKeyPairSync,
   randomBytes,
   randomUUID,
 } from "node:crypto";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { localWorkerPublicKeyFingerprint } from "./local-worker-pairing.js";
 
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_PRIVATE_KEY_BYTES = 16 * 1024;
@@ -65,8 +67,8 @@ export async function createLocalWorkerKeyMaterial(input: {
   keyId?: string;
 }): Promise<LocalWorkerKeyMaterial> {
   requireSupportedPlatform();
+  if (!isAbsolute(input.privateKeyPath)) throw new Error("Local worker key path must be absolute.");
   const privateKeyPath = resolve(input.privateKeyPath);
-  if (!isAbsolute(privateKeyPath)) throw new Error("Local worker key path must be absolute.");
   const directory = dirname(privateKeyPath);
   await requirePrivateDirectory(directory, true);
 
@@ -104,7 +106,7 @@ export async function createLocalWorkerKeyMaterial(input: {
     keyId,
     privateKeyPath,
     publicKeyPem,
-    publicKeyFingerprint: (await import("./local-worker-pairing.js")).localWorkerPublicKeyFingerprint(publicKeyPem),
+    publicKeyFingerprint: localWorkerPublicKeyFingerprint(publicKeyPem),
   };
 }
 
@@ -114,6 +116,7 @@ export async function createLocalWorkerKeyMaterial(input: {
  */
 export async function loadLocalWorkerPrivateKey(privateKeyPathInput: string) {
   requireSupportedPlatform();
+  if (!isAbsolute(privateKeyPathInput)) throw new Error("Local worker key path must be absolute.");
   const privateKeyPath = resolve(privateKeyPathInput);
   const directory = dirname(privateKeyPath);
   await requirePrivateDirectory(directory, false);
@@ -156,4 +159,3 @@ export function exportLocalWorkerPublicKey(privateKey: ReturnType<typeof createP
   return { publicKeyPem, publicKeyFingerprint: fingerprint };
 }
 
-import { createHash } from "node:crypto";
