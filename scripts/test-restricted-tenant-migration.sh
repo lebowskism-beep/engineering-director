@@ -384,6 +384,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
 PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0044_axiom_operator_output_column_qualification.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0045_orchestration_task_execution_target.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0040_axiom_operator_control_plane.test.sql
