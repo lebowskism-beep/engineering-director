@@ -321,6 +321,7 @@ export async function POST(
           ],
         );
         const row = registration.rows[0] as Record<string, unknown> | undefined;
+        const challengeExpiresAt = row && typeof row.expiresAt === "string" ? new Date(row.expiresAt) : null;
         if (!row || typeof row.runtimeId !== "string" || !UUID.test(row.runtimeId) ||
             typeof row.challengeId !== "string" || !UUID.test(row.challengeId) ||
             row.tenantId !== access.tenantId || row.workspaceId !== access.workspaceId ||
@@ -330,7 +331,7 @@ export async function POST(
             typeof row.fingerprintSha256 !== "string" || row.fingerprintSha256 !== fingerprintSha256 ||
             !/^[0-9a-f]{64}$/.test(row.fingerprintSha256) ||
             !(row.challengeBytes instanceof Uint8Array) ||
-            typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
+            typeof row.expiresAt !== "string" || !challengeExpiresAt || !Number.isFinite(challengeExpiresAt.getTime()) ||
             typeof row.runtimeStatus !== "string" || !["pending", "active", "paused", "revoked"].includes(row.runtimeStatus) ||
             typeof row.keyStatus !== "string" || !["pending", "active", "retired", "revoked"].includes(row.keyStatus) ||
             typeof row.challengeStatus !== "string" || !["pending", "consumed", "expired", "revoked"].includes(row.challengeStatus) ||
@@ -347,7 +348,7 @@ export async function POST(
           challenge: Buffer.from(row.challengeBytes).toString("base64url"),
           keyId: row.keyId,
           fingerprintSha256: row.fingerprintSha256,
-          expiresAt: row.expiresAt,
+          expiresAt: challengeExpiresAt.toISOString(),
           runtimeStatus: row.runtimeStatus,
           keyStatus: row.keyStatus,
           challengeStatus: row.challengeStatus,
