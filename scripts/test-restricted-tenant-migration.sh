@@ -226,6 +226,7 @@ BEGIN
      OR NOT has_function_privilege(session_user, 'axiom_private.lookup_runtime_key(uuid,text)', 'EXECUTE')
      OR NOT has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
      OR has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
      OR has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Axiom login has an unexpected identity or privilege';
   END IF;
@@ -233,35 +234,37 @@ END;
 $assert_actual_axiom_login$;
 SQL
 
-  # Prove an allowed SECURITY DEFINER operation works over the actual login.
-  PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+  # Prove the allowed public-key lookup function works over the actual login.
+  local lookup_count
+  lookup_count="$(PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
     PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-    psql -X -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM axiom_private.lookup_runtime_key('00000000-0000-4000-8000-000000000000', 'nonexistent-key')" \
-    | grep -Eq '^ *0 * \
+    psql -X -A -t -v ON_ERROR_STOP=1 \
+      -c "SELECT count(*) FROM axiom_private.lookup_runtime_key('00000000-0000-4000-8000-000000000000', 'nonexistent-key')")"
+  if [[ "$lookup_count" != "0" ]]; then
+    echo "Axiom login could not execute the narrow public-key lookup in $database."
+    return 1
+  fi
+
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
       PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
       psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.runtime_registry' >/dev/null 2>&1; then
     echo "Axiom login unexpectedly read private mailbox tables in $database."
     return 1
   fi
 
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
-      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_runtime' >/dev/null 2>&1; then
-    echo "Axiom login unexpectedly assumed ed_runtime in $database."
-    return 1
-  fi
-
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
-      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_axiom_mailbox_owner' >/dev/null 2>&1; then
-    echo "Axiom login unexpectedly assumed the mailbox owner in $database."
-    return 1
-  fi
+  for forbidden_role in ed_runtime ed_axiom_mailbox_owner ed_nova_mailbox_runtime; do
+    if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+        PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+        psql -X -v ON_ERROR_STOP=1 -c "SET ROLE $forbidden_role" >/dev/null 2>&1; then
+      echo "Axiom login unexpectedly assumed $forbidden_role in $database."
+      return 1
+    fi
+  done
 }
 
 verify_axiom_login engineering_director_restricted_fresh
 
-echo "Axiom login passed independent-connection identity and privilege-isolation tests."
+echo "Axiom login passed independent-connection identity, function-grant, and privilege-isolation tests."
 
 # Prove the Nova service login is a distinct machine identity with only the
 # narrow claim/renew/complete function surface.
@@ -284,81 +287,12 @@ BEGIN
      OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
      OR has_schema_privilege(session_user, 'app', 'USAGE')
      OR has_table_privilege(session_user, 'axiom_private.messages', 'SELECT')
-     OR has_table_privilege(session_user, 'axiom_private.deliveries', 'UPDATE') THEN
-    RAISE EXCEPTION 'Nova mailbox login has an unexpected identity or privilege';
-  END IF;
-END;
-$assert_actual_nova_login$;
-SELECT count(*) FROM axiom_private.claim_next_for_nova(30);
-SQL
-
-if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
-    PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
-    psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.messages' >/dev/null 2>&1; then
-  echo "Nova mailbox login unexpectedly read private message tables."
-  exit 1
-fi
-
-for forbidden_role in ed_runtime ed_axiom_runtime ed_axiom_mailbox_owner; do
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
-      PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
-      psql -X -v ON_ERROR_STOP=1 -c "SET ROLE $forbidden_role" >/dev/null 2>&1; then
-    echo "Nova mailbox login unexpectedly assumed $forbidden_role."
-    exit 1
-  fi
-done
-
-echo "Nova mailbox login passed independent-connection identity and function-boundary tests."
-
-
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
-      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-      psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.runtime_registry' >/dev/null 2>&1; then
-    echo "Axiom login unexpectedly read private mailbox tables in $database."
-    return 1
-  fi
-
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
-      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_runtime' >/dev/null 2>&1; then
-    echo "Axiom login unexpectedly assumed ed_runtime in $database."
-    return 1
-  fi
-
-  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
-      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
-      psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE ed_axiom_mailbox_owner' >/dev/null 2>&1; then
-    echo "Axiom login unexpectedly assumed the mailbox owner in $database."
-    return 1
-  fi
-}
-
-verify_axiom_login engineering_director_restricted_fresh
-
-echo "Axiom login passed independent-connection identity and privilege-isolation tests."
-
-# Prove the Nova service login is a distinct machine identity with only the
-# narrow claim/renew/complete function surface.
-NOVA_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
-echo "::add-mask::$NOVA_PASSWORD"
-psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v nova_password="$NOVA_PASSWORD" <<'SQL'
-ALTER ROLE ed_nova_mailbox_login PASSWORD :'nova_password';
-SQL
-
-PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
-  PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
-  psql -X -v ON_ERROR_STOP=1 <<'SQL'
-DO $assert_actual_nova_login$
-BEGIN
-  IF session_user <> 'ed_nova_mailbox_login'
-     OR current_user <> 'ed_nova_mailbox_login'
-     OR NOT pg_has_role(session_user, 'ed_nova_mailbox_runtime', 'MEMBER')
-     OR pg_has_role(session_user, 'ed_runtime', 'MEMBER')
-     OR pg_has_role(session_user, 'ed_axiom_runtime', 'MEMBER')
-     OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
-     OR has_schema_privilege(session_user, 'app', 'USAGE')
-     OR has_table_privilege(session_user, 'axiom_private.messages', 'SELECT')
-     OR has_table_privilege(session_user, 'axiom_private.deliveries', 'UPDATE') THEN
+     OR has_table_privilege(session_user, 'axiom_private.deliveries', 'UPDATE')
+     OR has_function_privilege(session_user, 'axiom_private.lookup_runtime_key(uuid,text)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Nova mailbox login has an unexpected identity or privilege';
   END IF;
 END;
