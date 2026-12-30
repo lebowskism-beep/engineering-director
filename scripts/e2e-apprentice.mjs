@@ -413,7 +413,7 @@ try {
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
     await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
 
-    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM", exact: true }).click();
     const browserPanel = museum.getByRole("region", { name: "Browse the museum" });
     await browserPanel.waitFor();
     await browserPanel.getByText("Mathematics & Computing", { exact: true }).waitFor();
