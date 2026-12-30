@@ -42,6 +42,8 @@ describe("createProjectPlanOrchestrationInput", () => {
     });
     expect(input.projectRun?.planSnapshot).toMatchObject({ repository: "acme/dashboard" });
     expect(input.projectRun?.acceptanceCriteria).toContain("Repository structure and current behavior are understood.");
+    expect(input.projectRun?.acceptanceCriteria).toContain("Plan safety gate: Do not deploy");
+    expect(input.projectRun?.acceptanceCriteria).toContain("Plan safety gate: No production deployment without explicit human authorization.");
     expect(input.tasks.every((task) =>
       task.orchestrationId === input.id &&
       task.tenantId === options.tenantId &&
