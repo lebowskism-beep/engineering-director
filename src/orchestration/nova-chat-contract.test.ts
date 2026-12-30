@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { NovaChatAssignmentSchema, NovaChatResultSchema, validateNovaChatResult, type NovaChatAssignment } from "./nova-chat-contract.js";
+import { NovaChatAssignmentSchema, NovaChatResultSchema, validateNovaChatAssignment, validateNovaChatResult, type NovaChatAssignment } from "./nova-chat-contract.js";
 
 function assignment(overrides: Partial<NovaChatAssignment> = {}): NovaChatAssignment {
   return {
@@ -52,6 +52,12 @@ describe("Nova chat lane contract", () => {
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), contextPolicy: { ...assignment().contextPolicy, includeSecrets: true } }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse({ ...assignment(), unexpected: true }).success).toBe(false);
     expect(NovaChatAssignmentSchema.safeParse(assignment({ contextPolicy: { ...assignment().contextPolicy, maxContextBytes: 1 } })).success).toBe(false);
+  });
+  it("rejects expired assignments immediately before dispatch", () => {
+    const a = assignment();
+    expect(validateNovaChatAssignment(a, new Date("2026-12-29T22:00:00.000Z"))).toEqual(a);
+    expect(() => validateNovaChatAssignment(a, new Date("2026-12-30T00:00:00.000Z"))).toThrow(/expired/);
+    expect(() => validateNovaChatAssignment(a, new Date(Number.NaN))).toThrow(/dispatch clock/);
   });
   it("rejects context whose declared digest does not match its content", () => {
     const a = assignment();
