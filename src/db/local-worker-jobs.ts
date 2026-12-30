@@ -730,34 +730,26 @@ export async function submitLocalWorkerJobResult(
     throw new Error("Worker result identity is invalid.");
   }
 
-  const workerResult = await client.query(
-    `SELECT worker.status, workspace.status AS "workspaceStatus"
-     FROM app.local_workers AS worker
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = worker.tenant_id
-      AND workspace.id = worker.workspace_id
-     WHERE worker.tenant_id = $1::uuid
-       AND worker.workspace_id = $2::uuid
-       AND worker.id = $3::uuid
-     FOR UPDATE OF worker, workspace`,
-    [input.tenantId, input.workspaceId, input.workerId],
-  );
-  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown } | undefined;
-  // A paused worker may finish its already leased attempt. A revoked worker
-  // may not submit new evidence. Workspace suspension blocks all completion.
+  const context = await lockLocalWorkerJobContext(client, {
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    jobId: result.jobId,
+    workerId: input.workerId,
+  });
+  if (!context) return { kind: "stale" };
+  const { orchestration, workspace, task, snapshot, grant, worker, job } = context;
+  // Paused workers may finish an existing lease. Revoked workers may not
+  // submit new evidence. Workspace suspension fences both new and late work.
   if (
-    (worker?.status !== "active" && worker?.status !== "paused") ||
-    worker.workspaceStatus !== "active"
-  ) {
-    return { kind: "stale" };
-  }
+    workspace.status !== "active" ||
+    (worker.status !== "active" && worker.status !== "paused")
+  ) return { kind: "stale" };
 
   const canonicalResult = JSON.stringify(result);
   const resultSha256 = createHash("sha256").update(canonicalResult, "utf8").digest("hex");
 
-  // A result acknowledgement can be lost after the transaction commits.
-  // Accept an exact replay of the already-recorded immutable result so the
-  // worker can safely retry without rerunning the job or creating duplicates.
+  // Idempotent acknowledgement replay is checked after acquiring the same
+  // parent lock chain, but before requiring a still-live task lease.
   const priorResult = await client.query(
     `SELECT result.id::text AS "resultId", attempt.result_sha256 AS "resultSha256"
      FROM app.local_worker_job_results AS result
@@ -783,42 +775,59 @@ export async function submitLocalWorkerJobResult(
     return { kind: "stale" };
   }
 
-  const leaseResult = await client.query(
-    `SELECT
-       job.capability,
-       job.snapshot_sha256 AS "snapshotSha256",
-       job.lease_expires_at AS "leaseExpiresAt"
-     FROM app.local_worker_jobs AS job
-     INNER JOIN app.local_worker_job_attempts AS attempt
-       ON attempt.tenant_id = job.tenant_id
-      AND attempt.workspace_id = job.workspace_id
-      AND attempt.job_id = job.id
-     WHERE job.tenant_id = $1::uuid
-       AND job.workspace_id = $2::uuid
-       AND job.id = $3::uuid
-       AND job.status = 'leased'
-       AND job.lease_worker_id = $4::uuid
-       AND job.fencing_token = $5::bigint
-       AND job.lease_expires_at > now()
-       AND attempt.id = $6::uuid
-       AND attempt.worker_id = $4::uuid
-       AND attempt.fencing_token = $5::bigint
-       AND attempt.status = 'leased'
-       AND attempt.lease_expires_at = job.lease_expires_at
-     FOR UPDATE OF job, attempt`,
-    [input.tenantId, input.workspaceId, result.jobId, input.workerId, result.fencingToken, result.attemptId],
-  );
-  const lease = leaseResult.rows[0] as {
-    capability?: unknown;
-    snapshotSha256?: unknown;
-  } | undefined;
   if (
-    !lease ||
-    lease.capability !== result.capability ||
-    lease.snapshotSha256 !== result.snapshotSha256
-  ) {
-    return { kind: "stale" };
-  }
+    !["queued", "running"].includes(String(orchestration.status)) ||
+    task.status !== "running" ||
+    task.executionTarget !== "local_worker" ||
+    task.leaseOwner !== input.workerId ||
+    job.status !== "leased" ||
+    job.leaseWorkerId !== input.workerId ||
+    job.fencingToken !== result.fencingToken ||
+    job.taskLeaseMatches !== true ||
+    job.leaseLive !== true ||
+    grant.consumedAt === null ||
+    grant.consumedAt === undefined ||
+    grant.revokedAt !== null ||
+    grant.grantId !== job.executionGrantId ||
+    grant.snapshotId !== job.snapshotId ||
+    grant.snapshotSha256 !== job.snapshotSha256 ||
+    Number(grant.workspaceRevision) !== Number(job.workspaceRevision) ||
+    grant.capability !== job.capability ||
+    grant.taskDigest !== job.taskDigest ||
+    grant.grantedBySubject !== job.executionGrantActorSubject ||
+    snapshot.status !== "committed" ||
+    snapshot.snapshotId !== job.snapshotId ||
+    snapshot.snapshotSha256 !== job.snapshotSha256 ||
+    Number(snapshot.workspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.currentWorkspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.snapshotBytes) !== Number(job.snapshotBytes) ||
+    Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
+    snapshot.repositoryCommit !== job.repositoryCommit ||
+    Number(workspace.revision) !== Number(job.workspaceRevision) ||
+    job.capability !== result.capability ||
+    job.snapshotSha256 !== result.snapshotSha256 ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) return { kind: "stale" };
+
+  const attemptResult = await client.query(
+    `SELECT id::text AS "attemptId"
+     FROM app.local_worker_job_attempts
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND job_id = $3::uuid
+       AND id = $4::uuid
+       AND worker_id = $5::uuid
+       AND fencing_token = $6::bigint
+       AND status = 'leased'
+       AND lease_expires_at = $7::timestamptz
+     FOR UPDATE`,
+    [
+      input.tenantId, input.workspaceId, result.jobId, result.attemptId,
+      input.workerId, result.fencingToken, job.leaseExpiresAt,
+    ],
+  );
+  if (attemptResult.rowCount !== 1) return { kind: "stale" };
 
   const resultId = randomUUID();
   const inserted = await client.query(
@@ -879,36 +888,57 @@ export async function submitLocalWorkerJobResult(
        AND status = 'leased'
        AND lease_worker_id = $4::uuid
        AND fencing_token = $5::bigint
-       AND EXISTS (
-         SELECT 1 FROM app.local_worker_job_attempts attempt
-         WHERE attempt.tenant_id = $1::uuid
-           AND attempt.workspace_id = $2::uuid
-           AND attempt.job_id = $3::uuid
-           AND attempt.id = $6::uuid
-           AND attempt.status = $7
-       )
+       AND task_lease_token = $9::uuid
      RETURNING id`,
     [
       input.tenantId, input.workspaceId, result.jobId, input.workerId,
-      result.fencingToken, result.attemptId, result.status, completedAt,
+      result.fencingToken, result.attemptId, result.status, completedAt, job.taskLeaseToken,
     ],
   );
   if (jobUpdate.rowCount !== 1) {
     throw new Error("The matching worker job could not be completed.");
   }
 
+  const orchestrationTaskStatus = result.status === "passed" ? "succeeded" : result.status;
+  const taskUpdate = await client.query(
+    `UPDATE app.agent_tasks
+     SET status = $8,
+         lease_owner = NULL,
+         lease_token = NULL,
+         lease_expires_at = NULL,
+         completed_at = $9::timestamptz,
+         error_code = CASE
+           WHEN $8 = 'failed' THEN 'local_worker_execution_failed'
+           WHEN $8 = 'blocked' THEN 'local_worker_execution_blocked'
+           ELSE NULL
+         END,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND orchestration_id = $3::uuid
+       AND id = $4::uuid
+       AND status = 'running'
+       AND execution_target = 'local_worker'
+       AND lease_owner = $5
+       AND lease_token = $6::uuid
+       AND attempt_count = $7
+     RETURNING id`,
+    [
+      input.tenantId, input.workspaceId, job.orchestrationId, job.taskId,
+      input.workerId, job.taskLeaseToken, job.taskAttemptNumber,
+      orchestrationTaskStatus, completedAt,
+    ],
+  );
+  if (taskUpdate.rowCount !== 1) {
+    throw new Error("The matching orchestration task could not be completed with its worker result.");
+  }
+
+  await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, job.orchestrationId);
   return { kind: "accepted", resultId };
 }
 
 
-export interface LeasedLocalWorkerSnapshot {
-  snapshotId: string;
-  snapshotSha256: string;
-  snapshotBytes: number;
-  snapshotFiles: number;
-}
 
-/** Resolves the exact snapshot only for the worker's current live attempt. */
 export async function getLeasedLocalWorkerSnapshot(
   client: DatabaseTransactionClient,
   input: {
