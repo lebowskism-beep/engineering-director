@@ -182,8 +182,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0035_nova_mailbox_delivery_service.test.sql
 
-PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \\
-  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \\
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0036_axiom_runtime_inbox_operations.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \\
   -X -v ON_ERROR_STOP=1 -f db/tests/0036_axiom_runtime_inbox_operations.test.sql
