@@ -139,7 +139,7 @@ export async function POST(
     if (mapped) return mapped;
     const code = typeof error === "object" && error !== null && "code" in error
       ? String((error as { code?: unknown }).code) : "";
-    if (code === "23505") return operatorPrivateJson({ error: "This key ID has already been used with different key material." }, { status: 409 });
+    if (code === "23505") return operatorPrivateJson({ error: "This key ID or public-key fingerprint has already been used for this runtime." }, { status: 409 });
     return operatorDatabaseError(error, "The Axiom key rotation challenge could not be created.");
   }
 }
