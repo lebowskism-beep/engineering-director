@@ -215,7 +215,72 @@ CREATE TABLE axiom_private.deliveries (
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'leased', 'acked', 'rejected', 'cancelled', 'expired')),
   lease_token_sha256 text CHECK (
-    lease_token_sha256 IS NULL OR lease_token_sha256 ~ '^[0-9a-f]{64}
+    lease_token_sha256 IS NULL OR lease_token_sha256 ~ '^[0-9a-f]{64}$'
+  ),
+  fencing_generation bigint NOT NULL DEFAULT 0 CHECK (fencing_generation >= 0),
+  claimed_at timestamptz,
+  lease_expires_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (grant_id, recipient_runtime_id)
+    REFERENCES axiom_private.workspace_grants(grant_id, runtime_id) ON DELETE RESTRICT,
+  CHECK (
+    (recipient_kind = 'nova_service' AND recipient_runtime_id IS NULL)
+    OR (recipient_kind = 'axiom_runtime' AND recipient_runtime_id IS NOT NULL)
+  ),
+  CHECK (
+    (status = 'pending' AND lease_token_sha256 IS NULL AND lease_expires_at IS NULL AND completed_at IS NULL)
+    OR (status = 'leased' AND lease_token_sha256 IS NOT NULL AND lease_expires_at IS NOT NULL AND completed_at IS NULL)
+    OR (status IN ('acked', 'rejected', 'cancelled', 'expired') AND completed_at IS NOT NULL)
+  )
+);
+CREATE INDEX deliveries_runtime_pending_idx
+  ON axiom_private.deliveries(recipient_kind, recipient_runtime_id, grant_id, created_at)
+  WHERE status IN ('pending', 'leased');
+
+CREATE FUNCTION axiom_private.enforce_delivery_recipient()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, axiom_private
+AS $delivery_guard$
+DECLARE
+  message_row axiom_private.messages%ROWTYPE;
+BEGIN
+  SELECT * INTO message_row
+  FROM axiom_private.messages
+  WHERE message_id = NEW.message_id
+  FOR KEY SHARE;
+
+  IF NOT FOUND OR NEW.grant_id <> message_row.grant_id THEN
+    RAISE EXCEPTION 'delivery message or grant does not match';
+  END IF;
+
+  IF message_row.direction = 'to_nova' THEN
+    IF NEW.recipient_kind <> 'nova_service'
+       OR NEW.recipient_runtime_id IS NOT NULL
+       OR message_row.sender_runtime_id IS NULL THEN
+      RAISE EXCEPTION 'outbound Nova delivery recipient is invalid';
+    END IF;
+  ELSIF message_row.direction = 'to_axiom' THEN
+    IF NEW.recipient_kind <> 'axiom_runtime'
+       OR NEW.recipient_runtime_id IS NULL
+       OR NEW.recipient_runtime_id <> message_row.recipient_runtime_id THEN
+      RAISE EXCEPTION 'inbound Axiom delivery recipient is invalid';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'message direction is invalid';
+  END IF;
+
+  RETURN NEW;
+END;
+$delivery_guard$;
+
+CREATE TRIGGER deliveries_recipient_guard
+  BEFORE INSERT OR UPDATE OF message_id, recipient_kind, recipient_runtime_id, grant_id
+  ON axiom_private.deliveries
+  FOR EACH ROW EXECUTE FUNCTION axiom_private.enforce_delivery_recipient();
+REVOKE ALL ON FUNCTION axiom_private.enforce_delivery_recipient() FROM PUBLIC, ed_axiom_runtime, ed_axiom_login;
 
 CREATE TABLE axiom_private.request_nonces (
   runtime_id uuid NOT NULL,
