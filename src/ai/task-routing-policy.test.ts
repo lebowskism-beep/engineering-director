@@ -78,6 +78,28 @@ describe("per-step evidence-gated model routing", () => {
     expect(classifyTaskStep(prompt, "general-task-123").taskType).toBe(expected);
   });
 
+  it("keeps ordinary conversation lightweight and does not require tools or structured output", () => {
+    const task = classifyTaskStep("Hi, how are you? Let's talk.", "chat-turn-123");
+    expect(task.taskType).toBe("conversation");
+    expect(task.requirements).toMatchObject({
+      toolCalling: false,
+      structuredOutput: false,
+      latency: "interactive",
+      expectedOutputTokens: 1_200,
+      estimatedTotalInputTokens: expect.any(Number),
+    });
+  });
+
+  it("requires research tools while keeping creative and learning tasks on direct response paths", () => {
+    const research = classifyTaskStep("Research this topic and cite sources.", "research-turn-123");
+    const creative = classifyTaskStep("Write a creative short story.", "creative-turn-123");
+    const learning = classifyTaskStep("Teach me how indexes work.", "learning-turn-123");
+    expect(research.requirements.toolCalling).toBe(true);
+    expect(research.requirements.structuredOutput).toBe(true);
+    expect(creative.requirements.toolCalling).toBe(false);
+    expect(learning.requirements.toolCalling).toBe(false);
+  });
+
   it("requires a durable checkpoint before selection", () => {
     expect(() => createTaskStepSpec({
       taskType: "implement", difficulty: "standard", blastRadius: "reversible",
