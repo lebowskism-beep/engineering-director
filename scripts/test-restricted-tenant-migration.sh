@@ -20,7 +20,14 @@ CREATE ROLE ed_legacy_schema_owner
   NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 CREATE DATABASE engineering_director_restricted_fresh OWNER ed_migration_ci;
 CREATE DATABASE engineering_director_restricted_existing OWNER ed_migration_ci;
+
 SQL
+
+for database in engineering_director_restricted_fresh engineering_director_restricted_existing; do
+  psql "${TEST_DATABASE_URL%/*}/$database" -X -v ON_ERROR_STOP=1 \
+    -v migration_role=ed_migration_ci \
+    -f db/provision/axiom-mailbox-roles.sql
+done
 
 apply_pre_boundary_migrations() {
   local database="$1"
@@ -52,10 +59,15 @@ SQL
     bash -c '
       set -euo pipefail
       for migration in db/migrations/0*.sql; do
-        [[ "$(basename "$migration")" == "0014_signed_tenant_rls_boundary.sql" || "$(basename "$migration")" == "0030_durable_chat_conversations.sql" || "$(basename "$migration")" == "0031_nova_chat_assignments.sql" || "$(basename "$migration")" == "0015_provider_quota_ledger.sql" || "$(basename "$migration")" == "0016_model_knowledge_publications.sql" || "$(basename "$migration")" == "0017_knowledge_insight_review_boundary.sql" || "$(basename "$migration")" == "0018_paired_local_worker_registry.sql" || "$(basename "$migration")" == "0019_local_worker_pairing_challenges.sql" || "$(basename "$migration")" == "0020_local_worker_job_queue.sql" || "$(basename "$migration")" == "0021_local_worker_execution_grants.sql" || "$(basename "$migration")" == "0024_orchestration_activity_events.sql" || "$(basename "$migration")" == "0025_orchestration_activity_actor_attribution.sql" || "$(basename "$migration")" == "0026_project_artifacts_registry.sql" || "$(basename "$migration")" == "0027_project_artifact_upload_finalization.sql" || "$(basename "$migration")" == "0028_project_artifact_user_upload_lane.sql" || "$(basename "$migration")" == "0029_external_agent_grants.sql" ]] && continue
+        case "$(basename "$migration")" in
+          0014_signed_tenant_rls_boundary.sql|0030_durable_chat_conversations.sql|0031_nova_chat_assignments.sql|0015_provider_quota_ledger.sql|0016_model_knowledge_publications.sql|0017_knowledge_insight_review_boundary.sql|0018_paired_local_worker_registry.sql|0019_local_worker_pairing_challenges.sql|0020_local_worker_job_queue.sql|0021_local_worker_execution_grants.sql|0024_orchestration_activity_events.sql|0025_orchestration_activity_actor_attribution.sql|0026_project_artifacts_registry.sql|0027_project_artifact_upload_finalization.sql|0028_project_artifact_user_upload_lane.sql|0029_external_agent_grants.sql|0032_axiom_runtime_mailbox_storage.sql|0033_axiom_mailbox_send_operation.sql|0034_axiom_runtime_key_lookup.sql|0035_nova_mailbox_delivery_service.sql|0036_axiom_runtime_inbox_operations.sql|0037_axiom_runtime_lease_renewal.sql|0038_axiom_workspace_lifecycle_revocation.sql|0039_axiom_runtime_key_pem_newline.sql|0040_axiom_operator_control_plane.sql)
+            continue
+            ;;
+        esac
+        printf "Applying restricted migration %s\n" "$(basename "$migration")"
         psql -X -v ON_ERROR_STOP=1 -f "$migration"
       done
-    '
+    ' _ "$database"
 }
 
 apply_boundary_and_rls_proof() {
@@ -63,6 +75,8 @@ apply_boundary_and_rls_proof() {
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/migrations/0014_signed_tenant_rls_boundary.sql
+  psql "${TEST_DATABASE_URL%/*}/$database" -X -v ON_ERROR_STOP=1 \
+    -f db/provision/axiom-mailbox-context-grants.sql
   PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
     PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE="$database" \
     psql -X -v ON_ERROR_STOP=1 -f db/migrations/0015_provider_quota_ledger.sql
@@ -150,6 +164,68 @@ apply_boundary_and_rls_proof() {
 apply_pre_boundary_migrations engineering_director_restricted_fresh
 apply_boundary_and_rls_proof engineering_director_restricted_fresh
 
+# Exercise the new isolated Axiom schema once under the real restricted
+# migration identity. The separate existing-schema proof below intentionally
+# remains focused on the older app_private/app_keys ownership transfer.
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0032_axiom_runtime_mailbox_storage.sql
+# The migration itself runs above as ed_migration_ci. Exercise the private
+# owner-only trigger fixture through the disposable CI administrator connection;
+# the separate independent-login proof below still verifies the runtime boundary.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0032_axiom_runtime_mailbox_storage.test.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0033_axiom_mailbox_send_operation.sql
+# Exercise the SECURITY DEFINER send operation through its restricted runtime
+# EXECUTE grant. The fixture seeds rows as the isolated mailbox owner, then
+# switches to ed_axiom_runtime for all send/replay assertions.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0033_axiom_mailbox_send_operation.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0034_axiom_runtime_key_lookup.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0034_axiom_runtime_key_lookup.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0035_nova_mailbox_delivery_service.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0035_nova_mailbox_delivery_service.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0036_axiom_runtime_inbox_operations.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0036_axiom_runtime_inbox_operations.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0037_axiom_runtime_lease_renewal.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0037_axiom_runtime_lease_renewal.test.sql
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0038_axiom_workspace_lifecycle_revocation.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0038_axiom_workspace_lifecycle_revocation.test.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0039_axiom_runtime_key_pem_newline.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
+# Migration 0040 consumes the verified human tenant/workspace owner/admin
+# context helper, which is deliberately provisioned only after migration 0014.
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/provision/axiom-mailbox-context-grants.sql
+PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
+  PGPASSWORD="$MIGRATION_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 -f db/migrations/0040_axiom_operator_control_plane.sql
+
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
 # plus CREATE on the schemas, modeling a legitimate pre-existing schema
@@ -166,3 +242,128 @@ apply_pre_boundary_migrations engineering_director_restricted_existing
 apply_boundary_and_rls_proof engineering_director_restricted_existing
 
 echo "Restricted migration identity passed fresh-schema and pre-existing-schema ownership tests."
+
+
+# Prove the dedicated Axiom login over genuinely independent PostgreSQL
+# connections. SET ROLE from the migration session is not equivalent.
+AXIOM_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
+echo "::add-mask::$AXIOM_PASSWORD"
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v axiom_password="$AXIOM_PASSWORD" <<'SQL'
+ALTER ROLE ed_axiom_login PASSWORD :'axiom_password';
+SQL
+
+verify_axiom_login() {
+  local database="$1"
+  PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+    PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+    psql -X -v ON_ERROR_STOP=1 <<'SQL'
+DO $assert_actual_axiom_login$
+BEGIN
+  IF session_user <> 'ed_axiom_login'
+     OR current_user <> 'ed_axiom_login'
+     OR NOT pg_has_role(session_user, 'ed_axiom_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
+     OR has_schema_privilege(session_user, 'app', 'USAGE')
+     OR has_table_privilege(session_user, 'axiom_private.runtime_registry', 'SELECT')
+     OR has_table_privilege(session_user, 'axiom_private.messages', 'INSERT')
+     OR NOT has_function_privilege(session_user, 'axiom_private.lookup_runtime_key(uuid,text)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.claim_next_for_axiom(uuid,text,uuid,text,text,uuid,integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.acknowledge_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.renew_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Axiom login has an unexpected identity or privilege';
+  END IF;
+END;
+$assert_actual_axiom_login$;
+SQL
+
+  # Prove the allowed public-key lookup function works over the actual login.
+  local lookup_count
+  lookup_count="$(PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+    PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+    psql -X -A -t -v ON_ERROR_STOP=1 \
+      -c "SELECT count(*) FROM axiom_private.lookup_runtime_key('00000000-0000-4000-8000-000000000000', 'nonexistent-key')")"
+  if [[ "$lookup_count" != "0" ]]; then
+    echo "Axiom login could not execute the narrow public-key lookup in $database."
+    return 1
+  fi
+
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+      PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+      psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.runtime_registry' >/dev/null 2>&1; then
+    echo "Axiom login unexpectedly read private mailbox tables in $database."
+    return 1
+  fi
+
+  for forbidden_role in ed_runtime ed_axiom_mailbox_owner ed_nova_mailbox_runtime; do
+    if PGHOST=localhost PGPORT=5432 PGUSER=ed_axiom_login \
+        PGPASSWORD="$AXIOM_PASSWORD" PGDATABASE="$database" \
+        psql -X -v ON_ERROR_STOP=1 -c "SET ROLE $forbidden_role" >/dev/null 2>&1; then
+      echo "Axiom login unexpectedly assumed $forbidden_role in $database."
+      return 1
+    fi
+  done
+}
+
+verify_axiom_login engineering_director_restricted_fresh
+
+echo "Axiom login passed independent-connection identity, function-grant, and privilege-isolation tests."
+
+# Prove the Nova service login is a distinct machine identity with only the
+# narrow claim/renew/complete function surface.
+NOVA_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')"
+echo "::add-mask::$NOVA_PASSWORD"
+psql "$TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v nova_password="$NOVA_PASSWORD" <<'SQL'
+ALTER ROLE ed_nova_mailbox_login PASSWORD :'nova_password';
+SQL
+
+PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+  PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+  psql -X -v ON_ERROR_STOP=1 <<'SQL'
+DO $assert_actual_nova_login$
+BEGIN
+  IF session_user <> 'ed_nova_mailbox_login'
+     OR current_user <> 'ed_nova_mailbox_login'
+     OR NOT pg_has_role(session_user, 'ed_nova_mailbox_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_axiom_runtime', 'MEMBER')
+     OR pg_has_role(session_user, 'ed_worker_runtime', 'MEMBER')
+     OR has_schema_privilege(session_user, 'app', 'USAGE')
+     OR has_table_privilege(session_user, 'axiom_private.messages', 'SELECT')
+     OR has_table_privilege(session_user, 'axiom_private.deliveries', 'UPDATE')
+     OR has_function_privilege(session_user, 'axiom_private.lookup_runtime_key(uuid,text)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.send_to_nova(uuid,text,uuid,text,text,uuid,uuid,uuid,bytea,jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.claim_next_for_nova(integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.renew_nova_lease(uuid,text,bigint,integer)', 'EXECUTE')
+     OR NOT has_function_privilege(session_user, 'axiom_private.complete_nova_delivery(uuid,text,bigint,bytea,jsonb,text)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.claim_next_for_axiom(uuid,text,uuid,text,text,uuid,integer)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.acknowledge_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint)', 'EXECUTE')
+     OR has_function_privilege(session_user, 'axiom_private.renew_for_axiom(uuid,text,uuid,text,text,uuid,uuid,text,bigint,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Nova mailbox login has an unexpected identity or privilege';
+  END IF;
+END;
+$assert_actual_nova_login$;
+SELECT count(*) FROM axiom_private.claim_next_for_nova(30);
+SQL
+
+if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+    PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+    psql -X -v ON_ERROR_STOP=1 -c 'SELECT * FROM axiom_private.messages' >/dev/null 2>&1; then
+  echo "Nova mailbox login unexpectedly read private message tables."
+  exit 1
+fi
+
+for forbidden_role in ed_runtime ed_axiom_runtime ed_axiom_mailbox_owner; do
+  if PGHOST=localhost PGPORT=5432 PGUSER=ed_nova_mailbox_login \
+      PGPASSWORD="$NOVA_PASSWORD" PGDATABASE=engineering_director_restricted_fresh \
+      psql -X -v ON_ERROR_STOP=1 -c "SET ROLE $forbidden_role" >/dev/null 2>&1; then
+    echo "Nova mailbox login unexpectedly assumed $forbidden_role."
+    exit 1
+  fi
+done
+
+echo "Nova mailbox login passed independent-connection identity and function-boundary tests."

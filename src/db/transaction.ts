@@ -67,6 +67,26 @@ export function getDatabaseWorkerConnectionString(
   return validateDatabaseUrl(env.DATABASE_WORKER_URL, "DATABASE_WORKER_URL");
 }
 
+/**
+ * Dedicated login for the Axiom mailbox API. It is intentionally independent
+ * of DATABASE_URL and DATABASE_WORKER_URL; no credential fallback is allowed.
+ */
+export function getDatabaseAxiomConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return validateDatabaseUrl(env.DATABASE_AXIOM_URL, "DATABASE_AXIOM_URL");
+}
+
+/**
+ * Dedicated database login for the Nova mailbox service. It cannot fall back
+ * to the human application, worker, or Axiom runtime database credentials.
+ */
+export function getDatabaseNovaMailboxConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return validateDatabaseUrl(env.DATABASE_NOVA_MAILBOX_URL, "DATABASE_NOVA_MAILBOX_URL");
+}
+
 /** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
 export function getDatabaseDirectConnectionString(
   env: Record<string, string | undefined> = process.env,
@@ -102,9 +122,12 @@ function validateTimeout(name: string, value: number): number {
  * The callback must perform database work only: external side effects belong
  * after a durable operation intent has committed.
  */
+export type DatabaseIsolationLevel = "SERIALIZABLE" | "READ COMMITTED";
+
 export function createDatabaseTransactionRunner(
   poolFactory: PoolFactory,
   connectionStringProvider: () => string = getDatabaseConnectionString,
+  isolationLevel: DatabaseIsolationLevel = "SERIALIZABLE",
 ) {
   return async function withDatabaseTransaction<T>(
     work: (client: DatabaseTransactionClient) => Promise<T>,
@@ -127,7 +150,7 @@ export function createDatabaseTransactionRunner(
 
     try {
       client = await pool.connect();
-      await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      await client.query(`BEGIN ISOLATION LEVEL ${isolationLevel}`);
       await client.query("SELECT set_config('statement_timeout', $1, true)", [
         `${statementTimeoutMs}ms`,
       ]);
@@ -223,6 +246,20 @@ export const withDatabaseTransactionContext = runContextTransaction;
 export const withWorkerDatabaseTransaction = createDatabaseTransactionRunner(
   createPool,
   getDatabaseWorkerConnectionString,
+);
+
+/** Runs only restricted Axiom mailbox operations as ed_axiom_login. */
+export const withAxiomDatabaseTransaction = createDatabaseTransactionRunner(
+  createPool,
+  getDatabaseAxiomConnectionString,
+  "READ COMMITTED",
+);
+
+/** Runs only Nova mailbox service functions as ed_nova_mailbox_login. */
+export const withNovaMailboxDatabaseTransaction = createDatabaseTransactionRunner(
+  createPool,
+  getDatabaseNovaMailboxConnectionString,
+  "READ COMMITTED",
 );
 
 export type AdvisoryLockResult<T> =
