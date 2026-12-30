@@ -73,6 +73,8 @@ CREATE POLICY mailbox_owner_operator_audit_events
   FOR ALL TO ed_axiom_mailbox_owner USING (true) WITH CHECK (true);
 
 CREATE FUNCTION axiom_private.register_runtime_with_pairing_challenge(
+  p_tenant_id uuid,
+  p_workspace_id uuid,
   p_idempotency_key uuid,
   p_display_label text,
   p_runtime_version text,
@@ -98,7 +100,6 @@ SECURITY DEFINER
 SET search_path = pg_catalog, axiom_private, app_private, pg_temp
 AS $register_runtime_with_pairing_challenge$
 DECLARE
-  operator_context jsonb;
   tenant_value uuid;
   workspace_value uuid;
   subject_value text;
@@ -108,7 +109,9 @@ DECLARE
   challenge_value uuid;
   challenge_expiry timestamptz;
 BEGIN
-  IF p_idempotency_key IS NULL
+  IF p_tenant_id IS NULL
+     OR p_workspace_id IS NULL
+     OR p_idempotency_key IS NULL
      OR p_display_label IS NULL
      OR length(p_display_label) NOT BETWEEN 1 AND 80
      OR p_display_label <> btrim(p_display_label)
@@ -124,17 +127,14 @@ BEGIN
     RAISE EXCEPTION 'invalid Axiom runtime registration request' USING ERRCODE = '22023';
   END IF;
 
-  -- The only source of operator identity and scope is the signed database context.
-  operator_context := app_private.require_axiom_workspace_operator();
-  IF operator_context IS NULL THEN
+  -- The helper verifies both caller-supplied scope values against the
+  -- server-signed database context, then locks tenant -> workspace -> membership.
+  subject_value := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF subject_value IS NULL THEN
     RAISE EXCEPTION 'active workspace owner or admin is required' USING ERRCODE = '42501';
   END IF;
-  subject_value := operator_context->>'subject';
-  tenant_value := (operator_context->>'tenantId')::uuid;
-  workspace_value := (operator_context->>'workspaceId')::uuid;
-  IF subject_value IS NULL OR tenant_value IS NULL OR workspace_value IS NULL THEN
-    RAISE EXCEPTION 'verified Axiom operator context is incomplete' USING ERRCODE = '42501';
-  END IF;
+  tenant_value := p_tenant_id;
+  workspace_value := p_workspace_id;
 
   request_digest := encode(
     pg_catalog.sha256(convert_to(jsonb_build_object(
@@ -245,13 +245,13 @@ REVOKE ALL ON ALL TABLES IN SCHEMA axiom_private
   FROM PUBLIC, ed_runtime, ed_axiom_runtime, ed_axiom_login,
        ed_nova_mailbox_runtime, ed_nova_mailbox_login;
 REVOKE ALL ON FUNCTION axiom_private.register_runtime_with_pairing_challenge(
-  uuid, text, text, text, text, text, bytea
+  uuid, uuid, uuid, text, text, text, text, text, bytea
 ) FROM PUBLIC, ed_axiom_runtime, ed_axiom_login,
        ed_nova_mailbox_runtime, ed_nova_mailbox_login;
 
 GRANT USAGE ON SCHEMA axiom_private TO ed_runtime;
 GRANT EXECUTE ON FUNCTION axiom_private.register_runtime_with_pairing_challenge(
-  uuid, text, text, text, text, text, bytea
+  uuid, uuid, uuid, text, text, text, text, text, bytea
 ) TO ed_runtime;
 
 RESET ROLE;
