@@ -114,7 +114,11 @@ RESET ROLE;
 SET ROLE ed_axiom_mailbox_owner;
 DO $assert_owner$
 BEGIN
-  IF app_private.require_axiom_workspace_operator() IS DISTINCT FROM 'axiom-operator-owner' THEN
+  IF app_private.require_axiom_workspace_operator() IS DISTINCT FROM jsonb_build_object(
+    'subject', 'axiom-operator-owner',
+    'tenantId', '14000000-0000-4000-8000-000000000040',
+    'workspaceId', '24000000-0000-4000-8000-000000000040'
+  ) THEN
     RAISE EXCEPTION 'Active workspace owner was not accepted';
   END IF;
 END;
@@ -127,7 +131,11 @@ RESET ROLE;
 SET ROLE ed_axiom_mailbox_owner;
 DO $assert_admin$
 BEGIN
-  IF app_private.require_axiom_workspace_operator() IS DISTINCT FROM 'axiom-operator-admin' THEN
+  IF app_private.require_axiom_workspace_operator() IS DISTINCT FROM jsonb_build_object(
+    'subject', 'axiom-operator-admin',
+    'tenantId', '14000000-0000-4000-8000-000000000040',
+    'workspaceId', '24000000-0000-4000-8000-000000000040'
+  ) THEN
     RAISE EXCEPTION 'Active workspace admin was not accepted';
   END IF;
 END;
