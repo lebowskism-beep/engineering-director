@@ -60,6 +60,13 @@ function listRequest(): Request {
   });
 }
 
+function cookieListRequest(): Request {
+  return new Request(`https://engineering-director.test/api/workspaces/${workspaceId}/axiom-runtimes`, {
+    method: "GET",
+    headers: { cookie: "neon-auth-session=test" },
+  });
+}
+
 describe("Axiom operator runtime registration route", () => {
   beforeEach(() => {
     mockAuthenticate.mockReset().mockResolvedValue({ userSubject: "verified-owner" });
@@ -81,6 +88,14 @@ describe("Axiom operator runtime registration route", () => {
     mockWorkspaceTransaction.mockReset().mockImplementation(async (_scope, work) =>
       work({ query: mockQuery }, { tenantId, workspaceId, userSubject: "verified-owner", role: "owner", status: "active" }),
     );
+  });
+
+  it("allows same-origin cookie-authenticated status reads when browsers omit Origin", async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    const response = await GET(cookieListRequest(), { params: Promise.resolve({ workspaceId }) });
+    expect(response.status).toBe(200);
+    expect(mockAuthenticate).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it("lists pending runtimes even before a workspace grant exists", async () => {
