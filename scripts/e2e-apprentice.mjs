@@ -6,6 +6,8 @@ const browser = await chromium.launch({ headless: true });
 const failures = [];
 
 async function installAuthAndAppMocks(page, signedIn) {
+  const chatConversations = [];
+  const chatMessages = [];
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const known = pathname.startsWith("/api/auth/")
@@ -20,6 +22,49 @@ async function installAuthAndAppMocks(page, signedIn) {
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
   });
+
+  await page.route("**/api/chat/conversations**", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ conversations: chatConversations }) });
+      return;
+    }
+    if (route.request().method() === "POST") {
+      const conversation = {
+        id: "66000000-0000-4000-8000-000000000006",
+        title: "New conversation",
+        status: "active",
+        nextSequence: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      chatConversations.unshift(conversation);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ conversation }) });
+      return;
+    }
+    await route.fulfill({ status: 405, contentType: "application/json", body: JSON.stringify({ error: "Unsupported method" }) });
+  });
+  await page.route("**/api/chat/messages**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ messages: chatMessages }) });
+  });
+  await page.route("**/api/chat/handoff", async (route) => {
+    const request = route.request().postDataJSON();
+    chatMessages.push({
+      id: "77000000-0000-4000-8000-000000000007",
+      conversationId: request.conversationId,
+      sequence: chatMessages.length + 1,
+      turnId: request.turnId,
+      role: "user",
+      content: request.userMessage,
+      provenance: { source: "nova-chat-handoff" },
+      createdAt: new Date().toISOString(),
+    });
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ assignmentId: request.assignmentId, status: "pending", transport: "interactive-handoff", billingPolicy: "free-only" }),
+    });
+  });
+
   await page.route("**/api/auth/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname.endsWith("/get-session")) {
@@ -179,6 +224,20 @@ try {
     await desktop.getByRole("button", { name: /Send message/ }).waitFor();
     await desktop.getByText("What would you like to work on?").waitFor();
     await desktop.getByText("APPRENTICE", { exact: true }).waitFor();
+  });
+
+
+  await check("durable Nova handoff saves the user turn and shows pending state", async () => {
+    const composer = desktop.locator(".composer textarea");
+    await composer.fill("Help me reason through the next project milestone.");
+    const askNova = desktop.getByRole("button", { name: "Ask Nova (ChatGPT)" });
+    await desktop.waitForFunction(() => {
+      const button = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("Ask Nova"));
+      return button instanceof HTMLButtonElement && !button.disabled;
+    }, null, { timeout: 5_000 });
+    await askNova.click();
+    await desktop.getByText("Help me reason through the next project milestone.", { exact: true }).waitFor();
+    await desktop.getByText(/waiting for an explicitly approved ChatGPT MCP connection/i).waitFor();
   });
 
   await check("sidebar new chat focuses the composer", async () => {
