@@ -23,7 +23,13 @@ BEGIN
       AND procedure.proname = function_name
       AND procedure.prosecdef
       AND owner_role.rolname = 'ed_axiom_mailbox_owner'
-      AND procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private, app_private, pg_temp']
+      AND (
+        (function_name = 'operator_create_pairing_challenge_idempotent'
+          AND procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private, app_private, pg_temp'])
+        OR
+        (function_name <> 'operator_create_pairing_challenge_idempotent'
+          AND procedure.proconfig @> ARRAY['search_path=pg_catalog, axiom_private, pg_temp'])
+      )
     LIMIT 1;
     IF function_signature IS NULL THEN
       RAISE EXCEPTION 'Axiom operator function % is missing, not SECURITY DEFINER, or has an unsafe owner/search_path', function_name;
