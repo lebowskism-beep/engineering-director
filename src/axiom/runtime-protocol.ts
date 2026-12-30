@@ -21,6 +21,26 @@ export const AxiomSelfAssessmentRequestSchema = z.object({
 
 export type AxiomSelfAssessmentRequest = z.infer<typeof AxiomSelfAssessmentRequestSchema>;
 
+export const AxiomPollRequestSchema = z.object({
+  grantId: uuid,
+  protocolVersion: z.literal(AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION),
+  messageType: z.literal("poll_request"),
+  leaseSeconds: z.number().int().min(10).max(300),
+}).strict();
+
+export type AxiomPollRequest = z.infer<typeof AxiomPollRequestSchema>;
+
+export const AxiomAckRequestSchema = z.object({
+  grantId: uuid,
+  protocolVersion: z.literal(AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION),
+  messageType: z.literal("ack_request"),
+  deliveryId: uuid,
+  leaseToken: z.string().length(72).regex(/^[0-9a-f-]{72}$/i),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+}).strict();
+
+export type AxiomAckRequest = z.infer<typeof AxiomAckRequestSchema>;
+
 const capabilityAssessment = z.object({
   name: capabilityName,
   state: z.enum(["implemented_tested", "implemented_unverified", "proposed", "unavailable"]),
