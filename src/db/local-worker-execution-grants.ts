@@ -69,7 +69,8 @@ export async function grantLocalWorkerTaskExecution(
      FOR UPDATE`,
     [input.tenantId, input.workspaceId, discovered.orchestrationId],
   );
-  if (!["queued", "running"].includes(String(orchestrationResult.rows[0]?.status))) {
+  const orchestrationState = orchestrationResult.rows[0] as { status?: unknown } | undefined;
+  if (!["queued", "running"].includes(String(orchestrationState?.status))) {
     throw new Error("The orchestration is unavailable for local execution approval.");
   }
 
@@ -80,7 +81,8 @@ export async function grantLocalWorkerTaskExecution(
      FOR UPDATE`,
     [input.tenantId, input.workspaceId],
   );
-  if (workspaceResult.rows[0]?.status !== "active") {
+  const workspaceState = workspaceResult.rows[0] as { status?: unknown } | undefined;
+  if (workspaceState?.status !== "active") {
     throw new Error("The workspace is unavailable for local execution approval.");
   }
 
