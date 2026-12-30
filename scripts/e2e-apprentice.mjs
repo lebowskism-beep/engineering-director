@@ -249,6 +249,11 @@ async function check(name, fn) {
 
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  desktop.on("pageerror", (error) => console.error(`BROWSER PAGEERROR: ${error.message}`));
+  desktop.on("requestfailed", (request) => console.error(`BROWSER REQUEST FAILED: ${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}`));
+  desktop.on("response", (response) => {
+    if (response.status() >= 400) console.error(`BROWSER HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
+  });
   await installAuthAndAppMocks(desktop, true);
   await desktop.goto(baseURL, { waitUntil: "networkidle" });
   await desktop.locator(".app-sidebar").waitFor({ state: "visible" });
