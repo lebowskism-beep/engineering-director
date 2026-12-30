@@ -393,8 +393,13 @@ try {
     assert.equal(renderer.webgl, true, "museum must create a real WebGL context");
     await museum.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Natural History/ }).click();
     await museum.getByText("Life on Earth, fossils, biodiversity, evolution and natural environments.").waitFor();
-    await museum.getByRole("button", { name: /Guided Tours/ }).click();
-    await museum.getByText("Atrium Tour Preview", { exact: true }).waitFor();
+    await museum.getByRole("button", { name: /Take a Tour/ }).click();
+    await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
+    await museum.getByRole("button", { name: "Next stop" }).click();
+    await museum.getByText(/Curated Museum Tour · 2 of 5/).waitFor();
+    await museum.getByRole("button", { name: "Previous stop" }).click();
+    await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
+    await museum.getByRole("button", { name: "End tour" }).click();
     const destination = museum.getByRole("search").getByLabel("Where would you like to go?");
     await destination.fill("take me to the aviation exhibit about aerobatics");
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
@@ -406,6 +411,19 @@ try {
     await museum.getByRole("search").getByRole("button", { name: "GO" }).click();
     await museum.getByText("Route identified (2 wayfinding points). Preview moved to the Human History & Archaeology wing arrival for Ancient Egypt & Egyptology. This gallery route and exhibit are planned, not yet open for traversal.").waitFor();
 
+    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    const browserPanel = museum.getByRole("region", { name: "Browse the museum" });
+    await browserPanel.waitFor();
+    await browserPanel.getByText("Mathematics & Computing", { exact: true }).waitFor();
+    await browserPanel.getByLabel("Find a collection or subject").fill("mineral");
+    await browserPanel.getByText("Gems & Minerals", { exact: true }).waitFor();
+    await browserPanel.getByRole("button", { name: "Browse this collection" }).click();
+    await museum.getByText(/Gems & Minerals collection area selected/).waitFor();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    await museum.getByRole("region", { name: "Browse the museum" }).getByRole("button", { name: /Aerobatics & Precision Flight/ }).click();
+    await museum.getByText(/Route identified .* Aviation & Space wing arrival/).waitFor();
+    await museum.getByRole("button", { name: "BROWSE MUSEUM" }).click();
+    await museum.getByRole("button", { name: "Close museum browser" }).click();
     await museum.getByRole("button", { name: /ACCESSIBLE TEXT VIEW/ }).click();
     const directory = museum.getByRole("region", { name: "Accessible museum collection directory" });
     await directory.waitFor();
