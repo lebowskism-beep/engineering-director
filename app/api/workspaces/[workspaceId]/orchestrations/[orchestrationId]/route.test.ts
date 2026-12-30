@@ -176,6 +176,7 @@ describe("POST durable project-run cancellation", () => {
     expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
   });
   it("requires an explicit project-control grant before external-client cancellation", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-nova-client", oauthScopes: ["openid"] });
     mocks.query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
     expect((await POST(cancelRequest(), context)).status).toBe(403);
     expect(mocks.cancelProjectRun).not.toHaveBeenCalled();
