@@ -425,4 +425,43 @@ END;
 $assert_revoked_runtime_cannot_resume$;
 RESET ROLE;
 
+-- An owner/admin can clean up a runtime whose first pairing challenge was never completed.
+SET ROLE ed_context_verifier;
+SELECT pg_temp.set_axiom_lifecycle_test_context('axiom-lifecycle-owner');
+RESET ROLE;
+SET ROLE ed_runtime;
+CREATE TEMP TABLE unpaired_registration AS
+SELECT *
+FROM axiom_private.operator_create_pairing_challenge_idempotent(
+  '14000000-0000-4000-8000-000000000042',
+  '24000000-0000-4000-8000-000000000042',
+  'b4000000-0000-4000-8000-000000000042',
+  'unpaired-runtime-key',
+  'Unpaired Axiom Runtime',
+  (SELECT key3_pem FROM axiom_lifecycle_keys),
+  encode(pg_catalog.sha256(convert_to((SELECT key3_pem FROM axiom_lifecycle_keys), 'UTF8')), 'hex'),
+  decode(repeat('55', 32), 'hex'),
+  'ci', 'test', 'unpaired-host'
+);
+SELECT * FROM axiom_private.operator_revoke_runtime(
+  '14000000-0000-4000-8000-000000000042',
+  '24000000-0000-4000-8000-000000000042',
+  (SELECT runtime_id FROM unpaired_registration)
+);
+RESET ROLE;
+
+DO $assert_unpaired_runtime_revoked$
+BEGIN
+  IF (SELECT status FROM axiom_private.runtime_registry
+      WHERE runtime_id = (SELECT runtime_id FROM unpaired_registration)) <> 'revoked'
+     OR (SELECT status FROM axiom_private.runtime_keys
+         WHERE runtime_id = (SELECT runtime_id FROM unpaired_registration)
+           AND key_id = 'unpaired-runtime-key') <> 'revoked'
+     OR (SELECT status FROM axiom_private.pairing_challenges
+         WHERE challenge_id = (SELECT challenge_id FROM unpaired_registration)) <> 'revoked' THEN
+    RAISE EXCEPTION 'Axiom operator could not revoke an unpaired pending runtime';
+  END IF;
+END;
+$assert_unpaired_runtime_revoked$;
+
 ROLLBACK;
