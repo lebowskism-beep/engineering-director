@@ -76,7 +76,9 @@ describe("createProjectPlanOrchestrationInput", () => {
     expect(input.tasks.find((task) => task.objective.includes("Add or update tests"))?.modelPolicy.requiredCapabilities)
       .toEqual(expect.arrayContaining(["coding", "tools", "text"]));
     expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
-      .toEqual(expect.arrayContaining(["text", "long-context"]));
+      .toEqual(expect.arrayContaining(["text"]));
+    expect(input.tasks.find((task) => task.objective.includes("Inspect repository"))?.modelPolicy.requiredCapabilities)
+      .not.toContain("long-context");
     expect(input.tasks.every((task) =>
       task.modelPolicy.billingClass === "free-only" &&
       task.modelPolicy.privacyClass === "project-confidential",
