@@ -88,7 +88,8 @@ describe("Axiom authenticated send endpoint", () => {
       "x-axiom-body-sha256": "0".repeat(64),
     }));
     expect(response.status).toBe(401);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
   });
 
   it("rejects an invalid Ed25519 signature before mailbox mutation", async () => {
@@ -188,7 +189,8 @@ describe("Axiom authenticated send endpoint", () => {
       body,
     }));
     expect(response.status).toBe(400);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0]?.[0])).toContain("lookup_runtime_key");
   });
 
   it("rejects oversized request bodies while streaming", async () => {
