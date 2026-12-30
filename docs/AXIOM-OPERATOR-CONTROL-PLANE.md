@@ -104,3 +104,14 @@ In a disposable test workspace:
 7. Replay the pairing proof, signed request and ack; all are rejected or return the same idempotent result without duplicate effects.
 
 Until this passes, describe the channel as implemented transport primitives, not a live Axiom connection or operational self-assessment loop.
+
+## Implemented first slice (migration 0040)
+
+Migration `0040_axiom_operator_authorization.sql` adds the first database authorization primitive:
+- `app_private.require_axiom_workspace_operator()` is a pinned SECURITY DEFINER function owned by `ed_context_verifier`.
+- It accepts no caller-supplied identity or scope. It reads the signed context through `app_private.verified_context()`, then locks/rechecks the exact active tenant, workspace and membership.
+- It returns the signed subject only when the live membership role is `owner` or `admin`; all invalid, expired, stale, wrong-scope and unsupported contexts return NULL.
+- `ed_axiom_mailbox_owner` receives only app_private schema USAGE and EXECUTE on this one helper. It receives no direct app schema or table privileges.
+- The helper is not executable by `ed_runtime`, Axiom runtime/login, or Nova runtime/login.
+
+The SQL proof covers owner/admin acceptance and member/viewer, revoked membership, wrong tenant/workspace, expired/forged context, and archived workspace denial. It also checks the function owner/search_path and privilege separation. The proof currently uses disposable CI role switching for this helper; the operator mutation API and independent `ed_runtime_login` proof remain outstanding. Do not describe the operator control plane as operational until those are implemented and tested.
