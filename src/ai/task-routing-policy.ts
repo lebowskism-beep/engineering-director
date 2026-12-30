@@ -12,6 +12,7 @@ export type EngineeringTaskType =
   | "research"
   | "analysis"
   | "creative"
+  | "game-development"
   | "learning"
   | "planning";
 export type TaskDifficulty = "trivial" | "standard" | "hard";
@@ -131,6 +132,7 @@ export const GOLDEN_TASK_BENCHMARK_CASES: readonly GoldenTaskBenchmarkCase[] = [
   { id: "research-01", taskType: "research", syntheticPrompt: "Research a synthetic topic, separate evidence from uncertainty, and cite supplied sources.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "analysis-01", taskType: "analysis", syntheticPrompt: "Analyze a synthetic decision with assumptions, trade-offs, and a defensible conclusion.", requiredChecks: ["functional-correctness", "structured-output"] },
   { id: "creative-01", taskType: "creative", syntheticPrompt: "Create an original artifact that follows a detailed brief and constraints.", requiredChecks: ["functional-correctness"] },
+  { id: "game-development-01", taskType: "game-development", syntheticPrompt: "Develop a playable game prototype with a complete core loop, controls, QA plan, and packaged build.", requiredChecks: ["functional-correctness", "tool-call-reliability", "structured-output"] },
   { id: "learning-01", taskType: "learning", syntheticPrompt: "Teach a synthetic technical concept with a correct explanation and useful example.", requiredChecks: ["functional-correctness"] },
   { id: "planning-01", taskType: "planning", syntheticPrompt: "Create an actionable multi-stage plan with dependencies and acceptance criteria.", requiredChecks: ["functional-correctness", "structured-output"] },
 ];
@@ -234,6 +236,7 @@ const SCORE_WEIGHTS: Record<EngineeringTaskType, Omit<RoutingScoreBreakdown, "to
   research: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
   analysis: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
   creative: { quality: 45, quotaHeadroom: 20, contextFit: 10, latency: 10, reviewerDiversity: 5, stickiness: 10 },
+  "game-development": { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
   learning: { quality: 50, quotaHeadroom: 20, contextFit: 15, latency: 5, reviewerDiversity: 0, stickiness: 10 },
   planning: { quality: 55, quotaHeadroom: 15, contextFit: 15, latency: 5, reviewerDiversity: 5, stickiness: 5 },
 };
@@ -284,11 +287,11 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
   const creativeProduction = /\b(gimp|blender scene|blender project|3d model|modeling|modelling|sculpt|render|texture|uv map|material|animation|image edit|composit|retouch|illustrat|graphic design|visual asset|sprite|mesh)\b/i.test(text);
   const toolCalling = creativeProduction || !["conversation", "creative", "learning", "summarize-compact"].includes(taskType);
   const structuredOutput = creativeProduction || !["conversation", "creative", "learning"].includes(taskType);
-  const expectedOutputTokens = difficulty === "hard" ? 8_000 :
+  const expectedOutputTokens = difficulty === "hard" || gameProduction ? 8_000 :
     interactiveConversation ? 1_200 :
     taskType === "creative" ? 4_000 :
     taskType === "learning" ? 3_000 : 2_000;
-  const totalInputMultiplier = difficulty === "hard" ? 4 : interactiveConversation ? 1 : 2;
+  const totalInputMultiplier = difficulty === "hard" || gameProduction ? 4 : interactiveConversation ? 1 : 2;
   return createTaskStepSpec({
     taskType,
     difficulty,
