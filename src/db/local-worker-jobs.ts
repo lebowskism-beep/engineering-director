@@ -928,24 +928,32 @@ export async function enqueueLocalWorkerJob(
     throw new Error("Worker job enqueue identity or execution bounds are invalid.");
   }
 
+  const workspaceResult = await client.query(
+    `SELECT status
+     FROM app.workspaces
+     WHERE tenant_id = $1::uuid AND id = $2::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId],
+  );
+  if (workspaceResult.rows[0]?.status !== "active") {
+    throw new Error("The local worker workspace is unavailable or inactive.");
+  }
+
   const taskResult = await client.query(
     `SELECT
        task.id::text AS "taskId",
        task.orchestration_id::text AS "orchestrationId",
        task.status,
+       task.execution_target AS "executionTarget",
        task.objective,
        task.acceptance_criteria AS "acceptanceCriteria",
        task.idempotency_key AS "idempotencyKey"
      FROM app.agent_tasks AS task
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = task.tenant_id
-      AND workspace.id = task.workspace_id
      WHERE task.tenant_id = $1::uuid
        AND task.workspace_id = $2::uuid
        AND task.id = $3::uuid
        AND task.status IN ('queued', 'ready')
-       AND workspace.status = 'active'
-     FOR UPDATE OF task, workspace`,
+     FOR UPDATE OF task`,
     [input.tenantId, input.workspaceId, input.taskId],
   );
   const task = taskResult.rows[0] as Record<string, unknown> | undefined;
@@ -955,6 +963,7 @@ export async function enqueueLocalWorkerJob(
     !UUID_PATTERN.test(task.taskId) ||
     typeof task.orchestrationId !== "string" ||
     !UUID_PATTERN.test(task.orchestrationId) ||
+    task.executionTarget !== "local_worker" ||
     typeof task.objective !== "string" ||
     task.objective.length > 12_000 ||
     !Array.isArray(task.acceptanceCriteria) ||
@@ -1029,8 +1038,7 @@ export async function enqueueLocalWorkerJob(
        AND snapshot_id = $4::uuid
        AND capability = 'node_builtin_tests'
      ORDER BY created_at DESC, id DESC
-     LIMIT 1
-     FOR UPDATE`,
+     LIMIT 1`,
     [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
   );
   const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
@@ -1070,6 +1078,30 @@ export async function enqueueLocalWorkerJob(
     [input.tenantId, input.workspaceId, input.executionGrantId, task.orchestrationId, input.taskId, input.snapshotId, snapshot.snapshotSha256, workspaceRevision, taskDigest, input.actorSubject],
   );
   if (grantResult.rowCount !== 1) {
+    // A concurrent idempotent dispatch may have consumed the grant and
+    // committed its job while this transaction waited on the grant row.
+    // Re-read without acquiring a job lock, preserving grant-before-job order.
+    const concurrentExisting = await client.query(
+      `SELECT id::text AS "jobId", status
+       FROM app.local_worker_jobs
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND task_id = $3::uuid
+         AND snapshot_id = $4::uuid
+         AND capability = 'node_builtin_tests'
+       ORDER BY created_at DESC, id DESC
+       LIMIT 1`,
+      [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+    );
+    const concurrent = concurrentExisting.rows[0] as { jobId?: unknown; status?: unknown } | undefined;
+    if (typeof concurrent?.jobId === "string" &&
+        ["queued", "leased", "passed", "failed", "blocked", "cancelled"].includes(String(concurrent.status))) {
+      return {
+        kind: "existing",
+        jobId: concurrent.jobId,
+        status: concurrent.status as EnqueueLocalWorkerJobResult["status"],
+      };
+    }
     throw new Error("A current, unused task-specific execution grant is required.");
   }
 
