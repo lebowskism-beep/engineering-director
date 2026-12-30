@@ -133,4 +133,85 @@ BEGIN
 END;
 $assert_axiom_schema$;
 
+
+-- Prove the delivery model can represent both Nova-service and Axiom-runtime
+-- recipients while rejecting a delivery whose target disagrees with its message.
+SET ROLE ed_axiom_mailbox_owner;
+DO $assert_delivery_directions$
+DECLARE
+  sender_runtime uuid := '33000000-0000-4000-8000-000000000031';
+  receiver_runtime uuid := '33000000-0000-4000-8000-000000000032';
+  sender_grant uuid := '44000000-0000-4000-8000-000000000031';
+  receiver_grant uuid := '44000000-0000-4000-8000-000000000032';
+  nova_message uuid := '55000000-0000-4000-8000-000000000031';
+  axiom_message uuid := '55000000-0000-4000-8000-000000000032';
+  rejected boolean := false;
+BEGIN
+  INSERT INTO axiom_private.runtime_registry(runtime_id, display_label)
+  VALUES (sender_runtime, 'sender-test'), (receiver_runtime, 'receiver-test');
+
+  INSERT INTO axiom_private.workspace_grants(
+    grant_id, runtime_id, tenant_id, workspace_id, capabilities,
+    approved_by_subject, expires_at
+  ) VALUES
+    (sender_grant, sender_runtime,
+     '11000000-0000-4000-8000-000000000031',
+     '22000000-0000-4000-8000-000000000031',
+     ARRAY['message.send'], 'migration-test', clock_timestamp() + interval '1 day'),
+    (receiver_grant, receiver_runtime,
+     '11000000-0000-4000-8000-000000000031',
+     '22000000-0000-4000-8000-000000000031',
+     ARRAY['message.receive'], 'migration-test', clock_timestamp() + interval '1 day');
+
+  INSERT INTO axiom_private.messages(
+    message_id, grant_id, tenant_id, workspace_id, direction,
+    sender_runtime_id, recipient_runtime_id, correlation_id, idempotency_key,
+    schema_version, payload_bytes, payload, payload_sha256, expires_at
+  ) VALUES
+    (nova_message, sender_grant,
+     '11000000-0000-4000-8000-000000000031',
+     '22000000-0000-4000-8000-000000000031', 'to_nova',
+     sender_runtime, NULL,
+     '66000000-0000-4000-8000-000000000031',
+     '77000000-0000-4000-8000-000000000031',
+     1, convert_to('{}', 'UTF8'), '{}'::jsonb, repeat('0', 64),
+     clock_timestamp() + interval '1 hour'),
+    (axiom_message, receiver_grant,
+     '11000000-0000-4000-8000-000000000031',
+     '22000000-0000-4000-8000-000000000031', 'to_axiom',
+     NULL, receiver_runtime,
+     '66000000-0000-4000-8000-000000000032',
+     '77000000-0000-4000-8000-000000000032',
+     1, convert_to('{}', 'UTF8'), '{}'::jsonb, repeat('0', 64),
+     clock_timestamp() + interval '1 hour');
+
+  INSERT INTO axiom_private.deliveries(
+    delivery_id, message_id, recipient_kind, recipient_runtime_id, grant_id
+  ) VALUES
+    ('88000000-0000-4000-8000-000000000031', nova_message, 'nova_service', NULL, sender_grant),
+    ('88000000-0000-4000-8000-000000000032', axiom_message, 'axiom_runtime', receiver_runtime, receiver_grant);
+
+  BEGIN
+    INSERT INTO axiom_private.deliveries(
+      delivery_id, message_id, recipient_kind, recipient_runtime_id, grant_id
+    ) VALUES (
+      '88000000-0000-4000-8000-000000000033',
+      nova_message, 'axiom_runtime', sender_runtime, sender_grant
+    );
+  EXCEPTION WHEN OTHERS THEN
+    rejected := true;
+  END;
+
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'delivery trigger accepted an Axiom recipient for a Nova-directed message';
+  END IF;
+
+  IF (SELECT count(*) FROM axiom_private.deliveries
+      WHERE message_id IN (nova_message, axiom_message)) <> 2 THEN
+    RAISE EXCEPTION 'both valid delivery directions were not persisted';
+  END IF;
+END;
+$assert_delivery_directions$;
+RESET ROLE;
+
 ROLLBACK;
