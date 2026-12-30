@@ -67,6 +67,16 @@ export function getDatabaseWorkerConnectionString(
   return validateDatabaseUrl(env.DATABASE_WORKER_URL, "DATABASE_WORKER_URL");
 }
 
+/**
+ * Dedicated login for the Axiom mailbox API. It is intentionally independent
+ * of DATABASE_URL and DATABASE_WORKER_URL; no credential fallback is allowed.
+ */
+export function getDatabaseAxiomConnectionString(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return validateDatabaseUrl(env.DATABASE_AXIOM_URL, "DATABASE_AXIOM_URL");
+}
+
 /** Session advisory locks require a direct, non-pooled PostgreSQL endpoint. */
 export function getDatabaseDirectConnectionString(
   env: Record<string, string | undefined> = process.env,
@@ -223,6 +233,12 @@ export const withDatabaseTransactionContext = runContextTransaction;
 export const withWorkerDatabaseTransaction = createDatabaseTransactionRunner(
   createPool,
   getDatabaseWorkerConnectionString,
+);
+
+/** Runs only restricted Axiom mailbox operations as ed_axiom_login. */
+export const withAxiomDatabaseTransaction = createDatabaseTransactionRunner(
+  createPool,
+  getDatabaseAxiomConnectionString,
 );
 
 export type AdvisoryLockResult<T> =
