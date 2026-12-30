@@ -279,6 +279,14 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
   const blastRadius: TaskBlastRadius = /\b(deploy|publish|delete|merge|charge|send|external|production|migrate)\b/i.test(text)
     ? "side-effecting" : "reversible";
   const estimatedInput = Math.max(1_024, Math.ceil(new TextEncoder().encode(text).length / 2));
+  const interactiveConversation = taskType === "conversation";
+  const toolCalling = !["conversation", "creative", "learning", "summarize-compact"].includes(taskType);
+  const structuredOutput = !["conversation", "creative", "learning"].includes(taskType);
+  const expectedOutputTokens = difficulty === "hard" ? 8_000 :
+    interactiveConversation ? 1_200 :
+    taskType === "creative" ? 4_000 :
+    taskType === "learning" ? 3_000 : 2_000;
+  const totalInputMultiplier = difficulty === "hard" ? 4 : interactiveConversation ? 1 : 2;
   return createTaskStepSpec({
     taskType,
     difficulty,
@@ -286,15 +294,15 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     dataClass: "sensitive",
     checkpointId,
     requirements: {
-      toolCalling: true,
-      structuredOutput: true,
+      toolCalling,
+      structuredOutput,
       contextTokens: Math.ceil(estimatedInput * 1.5),
       contextEstimateVerified: false,
-      expectedOutputTokens: difficulty === "hard" ? 8_000 : 2_000,
+      expectedOutputTokens,
       streaming: true,
-      latency: "normal",
-      estimatedTotalInputTokens: estimatedInput * (difficulty === "hard" ? 4 : 2),
-      estimatedTotalOutputTokens: difficulty === "hard" ? 16_000 : 4_000,
+      latency: interactiveConversation ? "interactive" : "normal",
+      estimatedTotalInputTokens: estimatedInput * totalInputMultiplier,
+      estimatedTotalOutputTokens: expectedOutputTokens * (difficulty === "hard" ? 2 : 1),
     },
   });
 }
