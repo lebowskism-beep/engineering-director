@@ -1,5 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type { GroqAgentModelId } from "./model-catalog.js";
+import { getAgentModelCapabilities, type GroqAgentModelId } from "./model-catalog.js";
 import { createProviderQuotaFetch } from "./provider-quota-fetch.js";
 import type { ProviderQuotaResponseMetadata } from "./provider-quota-ledger.js";
 import { markGroqQuotaReservation, reserveGroqQuota, type GroqQuotaReservation, type GroqQuotaReservationInput } from "./groq-quota-budget.js";
@@ -77,6 +77,7 @@ export function createGroqAgentModelSelection(
       taskStepId: taskId,
       expectedModelId: modelId,
       maxOutputTokens: GROQ_AGENT_MAX_OUTPUT_TOKENS,
+      capabilities: getAgentModelCapabilities(modelId) ?? undefined,
       reasoningEffort: reasoningEffortFor(modelId, tier),
       reasoningFormat: "hidden",
       fetchImpl,
