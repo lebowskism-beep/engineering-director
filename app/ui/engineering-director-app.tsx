@@ -442,6 +442,15 @@ function WorkspaceDashboard({ email }: { email: string }) {
           <button className={activeView === "home" ? "active" : ""} type="button" onClick={() => setActiveView("home")} aria-current={activeView === "home" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z" /></svg> Home
           </button>
+          <button type="button" onClick={() => { setActiveView("home"); window.dispatchEvent(new Event("apprentice:focus-history")); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z" /><path d="M8 9h8M8 12h5" /></svg> Chats
+          </button>
+          <button type="button" onClick={() => setActiveView("settings")}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3Z" /><path d="M3 6V4h7l2 2" /></svg> Projects
+          </button>
+          <button type="button" onClick={() => setActiveView("settings")}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg> Tools
+          </button>
           <button className={activeView === "settings" ? "active" : ""} type="button" onClick={() => setActiveView("settings")} aria-current={activeView === "settings" ? "page" : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" /></svg> Settings
           </button>
@@ -1771,7 +1780,14 @@ function AgentConversation({
       else setFocusComposerAfterNewSession(true);
     };
     window.addEventListener("apprentice:new-session", handleNewSession);
-    return () => window.removeEventListener("apprentice:new-session", handleNewSession);
+    const focusHistory = () => {
+      document.querySelector<HTMLSelectElement>(".chat-model-select select")?.focus();
+    };
+    window.addEventListener("apprentice:focus-history", focusHistory);
+    return () => {
+      window.removeEventListener("apprentice:new-session", handleNewSession);
+      window.removeEventListener("apprentice:focus-history", focusHistory);
+    };
   }, [busy, startNewSession]);
 
   return (
