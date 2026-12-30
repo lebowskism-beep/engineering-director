@@ -1,3 +1,5 @@
+export type TaskExecutionTarget = "provider" | "local_worker";
+
 export type TaskStatus =
   | "queued"
   | "ready"
@@ -55,6 +57,8 @@ export interface OrchestrationTask {
   retryable: boolean;
   idempotencyKey: string;
   modelPolicy: TaskModelPolicy;
+  /** Defaults to provider for backwards-compatible plans and persisted rows. */
+  executionTarget?: TaskExecutionTarget;
   assignedModel?: { provider: string; model: string };
   lease?: { workerId: string; token: string; expiresAt: string };
 }
@@ -87,6 +91,9 @@ export function validateTaskGraph(graph: TaskGraph): string[] {
       errors.push(`running_without_attempt:${task.id}`);
     }
     if (!task.idempotencyKey.trim()) errors.push(`missing_idempotency_key:${task.id}`);
+    if (task.executionTarget !== undefined && task.executionTarget !== "provider" && task.executionTarget !== "local_worker") {
+      errors.push(`invalid_execution_target:${task.id}`);
+    }
   }
   for (const task of graph.tasks) {
     for (const dependencyId of task.dependencies) {
@@ -133,6 +140,7 @@ export function selectReadyTasks(graph: TaskGraph, maxConcurrent: number): Orche
   return graph.tasks
     .filter((task) =>
       task.status === "queued" &&
+      (task.executionTarget ?? "provider") === "provider" &&
       task.dependencies.every((dependencyId) => byId.get(dependencyId)?.status === "succeeded"),
     )
     .slice(0, availableSlots)
