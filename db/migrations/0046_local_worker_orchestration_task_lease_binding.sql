@@ -6,12 +6,9 @@ BEGIN
   IF NOT pg_has_role(current_user, 'ed_table_owner', 'MEMBER') THEN
     RAISE EXCEPTION 'Migration identity must be a member of ed_table_owner';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM app.local_worker_jobs
-    WHERE status IN ('queued', 'leased')
-  ) THEN
-    RAISE EXCEPTION 'Drain local-worker queued/leased jobs before installing orchestration task fencing';
-  END IF;
+  -- Queued jobs may be adopted by the first fenced claim if their parent task,
+  -- consumed grant and immutable snapshot still validate. The CHECK constraint
+  -- below deliberately rejects any legacy leased job lacking a task fence.
 END;
 $preconditions$;
 
