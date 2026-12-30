@@ -184,7 +184,7 @@ export function createProviderPoolModelSelection(
 
   if (route.provider === "groq") {
     const modelId = route.modelId as FreeAgentModelId;
-    const selection = createGroqAgentModelSelection(modelId, request.taskStepId, environment);
+    const selection = createGroqAgentModelSelection(modelId, request.taskStepId, environment, globalThis.fetch, undefined, undefined, request.tier);
     return {
       provider: route.provider,
       modelId,
