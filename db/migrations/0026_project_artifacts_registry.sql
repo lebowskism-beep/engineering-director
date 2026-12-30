@@ -75,6 +75,9 @@ ALTER TABLE app.project_artifacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.project_artifacts FORCE ROW LEVEL SECURITY;
 CREATE POLICY ed_table_owner_all ON app.project_artifacts
   FOR ALL TO ed_table_owner USING (true) WITH CHECK (true);
+-- As in migration 0024, create policies that reference app_private predicates
+-- under the migration identity, which has the narrowly scoped schema access.
+RESET ROLE;
 CREATE POLICY ed_runtime_project_artifacts_read ON app.project_artifacts
   FOR SELECT TO ed_runtime
   USING (app_private.context_allows_workspace_read(tenant_id, workspace_id));
@@ -88,6 +91,7 @@ CREATE POLICY ed_runtime_project_artifacts_insert ON app.project_artifacts
     AND accepted_by_subject IS NULL
     AND accepted_at IS NULL
   );
+SET ROLE ed_table_owner;
 
 CREATE OR REPLACE FUNCTION app.reject_project_artifact_mutation()
 RETURNS trigger
