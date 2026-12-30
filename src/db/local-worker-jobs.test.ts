@@ -452,16 +452,18 @@ describe("local worker job cancellation", () => {
   const cancellation = { tenantId, workspaceId, jobId, actorSubject: "verified-owner" };
 
   it("cancels a queued job and releases its ready task back to queued", async () => {
+    const queuedParentRows = parentContextRows({
+      task: { status: "ready", leaseOwner: null, leaseToken: null, leaseExpiresAt: null },
+      job: {
+        status: "queued", leaseWorkerId: null, leaseStartedAt: null,
+        leaseExpiresAt: null, taskLeaseToken: null, taskAttemptNumber: null,
+        leaseLive: false, taskLeaseMatches: false,
+      },
+    });
+    queuedParentRows.splice(6, 1); // queued jobs have no worker row to lock
     const { client, query } = clientWith([
       { rows: [{ workerId: null }], rowCount: 1 },
-      ...parentContextRows({
-        task: { status: "ready", leaseOwner: null, leaseToken: null, leaseExpiresAt: null },
-        job: {
-          status: "queued", leaseWorkerId: null, leaseStartedAt: null,
-          leaseExpiresAt: null, taskLeaseToken: null, taskAttemptNumber: null,
-          leaseLive: false, taskLeaseMatches: false,
-        },
-      }),
+      ...queuedParentRows,
       { rows: [{ id: jobId }], rowCount: 1 },
       { rows: [{ id: taskId }], rowCount: 1 },
       { rows: [{ status: "queued" }], rowCount: 1 },
@@ -490,21 +492,24 @@ describe("local worker job cancellation", () => {
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
     expect(query).toHaveBeenCalledTimes(16);
-    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[9]?.[0]).toContain("FOR UPDATE");
     expect(query.mock.calls[10]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[11]?.[0]).toContain("SET status = 'timed-out'");
+    expect(query.mock.calls[11]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[12]?.[0]).toContain("SET status = 'timed-out'");
   });
 
   it("returns not found or already-terminal without mutating unrelated state", async () => {
     const missing = clientWith([{ rows: [], rowCount: 0 }]);
     await expect(cancelLocalWorkerJob(missing.client, cancellation)).resolves.toEqual({ kind: "not-found" });
 
+    const terminalParentRows = parentContextRows({ job: { status: "passed" } });
+    terminalParentRows.splice(6, 1);
     const terminal = clientWith([
       { rows: [{ workerId: null }], rowCount: 1 },
-      ...parentContextRows({ job: { status: "passed" } }),
+      ...terminalParentRows,
     ]);
     await expect(cancelLocalWorkerJob(terminal.client, cancellation)).resolves.toEqual({ kind: "already-terminal" });
-    expect(terminal.query).toHaveBeenCalledTimes(9);
+    expect(terminal.query).toHaveBeenCalledTimes(8);
   });
 });
 
