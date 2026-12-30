@@ -1,0 +1,246 @@
+import { randomBytes } from "node:crypto";
+import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth.js";
+import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../src/db/workspace-transaction.js";
+import { TenantSelectionError } from "../../../../../src/web/tenant-context.js";
+import {
+  readBoundedRequestText,
+  RequestBodyTooLargeError,
+} from "../../../../../src/security/read-bounded-request-text.js";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const TENANT_HEADER = "x-engineering-director-tenant";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const KEY_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const ALLOWED_FIELDS = new Set([
+  "idempotencyKey", "displayLabel", "runtimeVersion", "environment", "instanceId", "keyId",
+]);
+
+function privateJson(body: unknown, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("Pragma", "no-cache");
+  return Response.json(body, { ...init, headers });
+}
+
+function sameOriginOrNativeBearer(request: Request): boolean {
+  const authorization = request.headers.get("authorization")?.trim() ?? "";
+  if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+function validWorkspaceId(value: string): boolean {
+  return UUID.test(value);
+}
+
+function validOptionalText(value: unknown, max: number): value is string | null | undefined {
+  return value === undefined || value === null ||
+    (typeof value === "string" && value.length >= 1 && value.length <= max &&
+      value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value));
+}
+
+function parseRegistrationBody(value: unknown): {
+  idempotencyKey: string;
+  displayLabel: string;
+  runtimeVersion: string | null;
+  environment: string | null;
+  instanceId: string | null;
+  keyId: string;
+} | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).some((key) => !ALLOWED_FIELDS.has(key))) return null;
+  if (
+    typeof record.idempotencyKey !== "string" || !UUID.test(record.idempotencyKey) ||
+    typeof record.displayLabel !== "string" ||
+    record.displayLabel.length < 1 || record.displayLabel.length > 80 ||
+    record.displayLabel !== record.displayLabel.trim() ||
+    /[\u0000-\u001f\u007f]/.test(record.displayLabel) ||
+    typeof record.keyId !== "string" || !KEY_ID.test(record.keyId) ||
+    !validOptionalText(record.runtimeVersion, 80) ||
+    !validOptionalText(record.environment, 80) ||
+    !validOptionalText(record.instanceId, 160)
+  ) return null;
+
+  return {
+    idempotencyKey: record.idempotencyKey,
+    displayLabel: record.displayLabel,
+    runtimeVersion: typeof record.runtimeVersion === "string" ? record.runtimeVersion : null,
+    environment: typeof record.environment === "string" ? record.environment : null,
+    instanceId: typeof record.instanceId === "string" ? record.instanceId : null,
+    keyId: record.keyId,
+  };
+}
+
+async function authenticate(request: Request) {
+  try {
+    const identity = await authenticateNeonUser(request);
+    if (!identity) return { response: privateJson({ error: "Sign in to continue." }, { status: 401 }) };
+    if (identity.oauthClientId !== undefined) {
+      return { response: privateJson({ error: "External OAuth clients cannot manage Axiom runtimes." }, { status: 403 }) };
+    }
+    return { identity };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const status = message.includes("invalid or expired") ? 401 : 503;
+    return {
+      response: privateJson(
+        { error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." },
+        { status },
+      ),
+    };
+  }
+}
+
+function tenantError(error: unknown): Response | null {
+  if (error instanceof TenantSelectionError) {
+    const status = error.code === "tenant_selection_required" ? 409
+      : error.code === "invalid_tenant" ? 400 : 403;
+    return privateJson({ error: error.message, code: error.code }, { status });
+  }
+  if (error instanceof WorkspaceAccessError) {
+    return privateJson({ error: "You do not have access to an active workspace in this organization." }, { status: 403 });
+  }
+  return null;
+}
+
+/** Registers a pending Axiom runtime and creates its operator-bound pairing challenge. */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> },
+): Promise<Response> {
+  if (!sameOriginOrNativeBearer(request)) {
+    return privateJson({ error: "This request was not accepted." }, { status: 403 });
+  }
+  const { workspaceId } = await context.params;
+  if (!validWorkspaceId(workspaceId)) {
+    return privateJson({ error: "A valid workspace identifier is required." }, { status: 400 });
+  }
+
+  const contentType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") {
+    return privateJson({ error: "A JSON request is required." }, { status: 415 });
+  }
+
+  let bodyText: string;
+  try {
+    bodyText = await readBoundedRequestText(request, 4_096);
+  } catch (error) {
+    return privateJson(
+      { error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." },
+      { status: error instanceof RequestBodyTooLargeError ? 413 : 400 },
+    );
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(bodyText);
+  } catch {
+    return privateJson({ error: "The Axiom runtime registration request is invalid." }, { status: 400 });
+  }
+  const input = parseRegistrationBody(parsedBody);
+  if (!input) {
+    return privateJson({ error: "The Axiom runtime registration request does not match the supported schema." }, { status: 400 });
+  }
+
+  const auth = await authenticate(request);
+  if (auth.response) return auth.response;
+
+  try {
+    const result = await withAuthenticatedWorkspaceTransaction(
+      {
+        userSubject: auth.identity.userSubject,
+        tenantId: request.headers.get(TENANT_HEADER),
+        workspaceId,
+      },
+      async (client, access) => {
+        if (access.role !== "owner" && access.role !== "admin") {
+          return { kind: "forbidden" as const };
+        }
+
+        const challengeBytes = randomBytes(32);
+        const registration = await client.query(
+          `SELECT runtime_id::text AS "runtimeId",
+                  challenge_id::text AS "challengeId",
+                  tenant_id::text AS "tenantId",
+                  workspace_id::text AS "workspaceId",
+                  approved_by_subject AS "approvedBySubject",
+                  challenge_bytes AS "challengeBytes",
+                  expires_at::text AS "expiresAt",
+                  replayed
+           FROM axiom_private.register_runtime_with_pairing_challenge(
+             $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bytea
+           )`,
+          [
+            input.idempotencyKey,
+            input.displayLabel,
+            input.runtimeVersion,
+            input.environment,
+            input.instanceId,
+            input.keyId,
+            challengeBytes,
+          ],
+        );
+        const row = registration.rows[0] as Record<string, unknown> | undefined;
+        if (!row || typeof row.runtimeId !== "string" || !UUID.test(row.runtimeId) ||
+            typeof row.challengeId !== "string" || !UUID.test(row.challengeId) ||
+            row.tenantId !== access.tenantId || row.workspaceId !== access.workspaceId ||
+            typeof row.approvedBySubject !== "string" ||
+            !(row.challengeBytes instanceof Uint8Array) ||
+            typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
+            typeof row.replayed !== "boolean") {
+          throw new Error("Axiom runtime registration returned an invalid database result.");
+        }
+        return {
+          kind: "registered" as const,
+          runtimeId: row.runtimeId,
+          challengeId: row.challengeId,
+          tenantId: row.tenantId,
+          workspaceId: row.workspaceId,
+          approvedBySubject: row.approvedBySubject,
+          challenge: Buffer.from(row.challengeBytes).toString("base64url"),
+          keyId: input.keyId,
+          expiresAt: row.expiresAt,
+          replayed: row.replayed,
+        };
+      },
+    );
+
+    if (result.kind === "forbidden") {
+      return privateJson({ error: "Only workspace owners and admins can register Axiom runtimes." }, { status: 403 });
+    }
+    return privateJson({
+      registered: true,
+      runtime: {
+        runtimeId: result.runtimeId,
+        status: "pending",
+      },
+      pairingChallenge: {
+        challengeId: result.challengeId,
+        tenantId: result.tenantId,
+        workspaceId: result.workspaceId,
+        approvedBySubject: result.approvedBySubject,
+        keyId: result.keyId,
+        challenge: result.challenge,
+        expiresAt: result.expiresAt,
+      },
+      replayed: result.replayed,
+    }, { status: result.replayed ? 200 : 201 });
+  } catch (error) {
+    const mapped = tenantError(error);
+    if (mapped) return mapped;
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code) : "";
+    if (code === "42501") return privateJson({ error: "An active workspace owner or admin is required." }, { status: 403 });
+    if (code === "23505") return privateJson({ error: "The Axiom registration idempotency key conflicts with an earlier request." }, { status: 409 });
+    if (code === "22023") return privateJson({ error: "The Axiom runtime registration request is invalid." }, { status: 400 });
+    return privateJson({ error: "The Axiom runtime could not be registered." }, { status: 503 });
+  }
+}
