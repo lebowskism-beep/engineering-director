@@ -58,6 +58,8 @@ describe("Axiom operator runtime registration route", () => {
         approvedBySubject: "verified-owner",
         challengeBytes: Buffer.from("challenge-bytes-32-characters!!".padEnd(32, "!")).subarray(0, 32),
         expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        runtimeStatus: "pending",
+        challengeStatus: "pending",
         replayed: false,
       }],
     });
@@ -104,6 +106,8 @@ describe("Axiom operator runtime registration route", () => {
       approvedBySubject: "verified-admin",
       challengeBytes: Buffer.alloc(32, 7),
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      runtimeStatus: "pending",
+      challengeStatus: "pending",
       replayed: false,
     }] });
     const response = await POST(request(validBody()), { params: Promise.resolve({ workspaceId }) });
@@ -152,11 +156,17 @@ describe("Axiom operator runtime registration route", () => {
       approvedBySubject: "verified-owner",
       challengeBytes: Buffer.alloc(32, 3),
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      runtimeStatus: "active",
+      challengeStatus: "consumed",
       replayed: true,
     }] });
     const response = await POST(request(validBody()), { params: Promise.resolve({ workspaceId }) });
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ replayed: true, runtime: { runtimeId } });
+    await expect(response.json()).resolves.toMatchObject({
+      replayed: true,
+      runtime: { runtimeId, status: "active" },
+      pairingChallenge: { status: "consumed" },
+    });
   });
 
   it("maps a database authorization denial to forbidden", async () => {
