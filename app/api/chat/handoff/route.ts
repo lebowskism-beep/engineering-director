@@ -110,11 +110,14 @@ export async function POST(request: Request): Promise<Response> {
           workspaceId: access.workspaceId,
           actorSubject: identity.userSubject,
         });
-        const grant = grants.find((item) =>
+        const activeGrants = grants.filter((item) =>
           item.capabilities.includes("nova.chat") &&
           item.revokedAt === null &&
           item.expiresAt > Date.now()
         );
+        const activeClientIds = [...new Set(activeGrants.map((item) => item.oauthClientId))];
+        if (activeClientIds.length > 1) return { kind: "ambiguous" as const };
+        const grant = activeGrants[0];
         if (!grant) return null;
 
         const workspaceResult = await client.query(
@@ -207,28 +210,37 @@ export async function POST(request: Request): Promise<Response> {
             expiresAt: assignment.expiresAt,
           },
         });
-        return createNovaChatAssignment(client, {
-          tenantId: access.tenantId,
-          workspaceId: access.workspaceId,
-          conversationId: value.conversationId as string,
-          userSubject: identity.userSubject,
-          oauthClientId: grant.oauthClientId,
-          turnId: value.turnId as string,
-          correlationId,
-          idempotencyKey: value.idempotencyKey as string,
-          requestPayload: assignment,
-        });
+        return {
+          kind: "assignment" as const,
+          value: await createNovaChatAssignment(client, {
+            tenantId: access.tenantId,
+            workspaceId: access.workspaceId,
+            conversationId: value.conversationId as string,
+            userSubject: identity.userSubject,
+            oauthClientId: grant.oauthClientId,
+            turnId: value.turnId as string,
+            correlationId,
+            idempotencyKey: value.idempotencyKey as string,
+            requestPayload: assignment,
+          }),
+        };
       },
     );
+    if (result?.kind === "ambiguous") {
+      return Response.json({
+        error: "More than one OAuth client has active Nova chat permission in this workspace. Revoke all but the intended client before retrying.",
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
     if (!result) return Response.json({ error: "An active Nova chat permission is required for this workspace." }, { status: 409 });
+    const created = result.value;
     return Response.json({
-      assignmentId: result.assignment.assignmentId,
-      status: result.assignment.status,
-      expiresAt: result.assignment.expiresAt,
-      created: result.created,
+      assignmentId: created.assignment.assignmentId,
+      status: created.assignment.status,
+      expiresAt: created.assignment.expiresAt,
+      created: created.created,
       transport: "interactive-handoff",
       billingPolicy: "free-only",
-    }, { status: result.created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
+    }, { status: created.created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return errorResponse(error);
   }
