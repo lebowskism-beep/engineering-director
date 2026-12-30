@@ -117,6 +117,8 @@ FROM axiom_private.operator_create_workspace_grant(
   ARRAY['message.send', 'message.receive'],
   clock_timestamp() + interval '1 hour'
 );
+RESET ROLE;
+GRANT SELECT ON lifecycle_registration, lifecycle_grant TO ed_axiom_mailbox_owner;
 
 SET ROLE ed_axiom_mailbox_owner;
 DO $seed_inflight_mail$
