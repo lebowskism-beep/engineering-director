@@ -31,6 +31,7 @@ function validResponses() {
       acceptanceCriteria: ["All tests pass"], idempotencyKey: "plan:task:1",
       status: "queued", executionTarget: "local_worker",
     }], rowCount: 1 },
+    { rows: [], rowCount: 0 }, // no active worker job for this task
     { rows: [{
       snapshotId, status: "committed", workspaceRevision: "12",
       snapshotSha256: "a".repeat(64), snapshotBytes: "128",
@@ -71,7 +72,7 @@ describe("local worker task execution grants", () => {
     });
     expect(result.taskDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(result.expiresAt).toBeGreaterThan(Date.now());
-    expect(query).toHaveBeenCalledTimes(7);
+    expect(query).toHaveBeenCalledTimes(8);
     expect(query.mock.calls[0]?.[0]).toContain("SELECT orchestration_id");
     expect(query.mock.calls[1]?.[0]).toContain("FROM app.agent_orchestrations");
     expect(query.mock.calls[1]?.[0]).toContain("FOR UPDATE");
@@ -79,9 +80,20 @@ describe("local worker task execution grants", () => {
     expect(query.mock.calls[2]?.[0]).toContain("FOR UPDATE");
     expect(query.mock.calls[3]?.[0]).toContain("execution_target = 'local_worker'");
     expect(query.mock.calls[3]?.[0]).toContain("FOR UPDATE OF task");
-    expect(query.mock.calls[4]?.[0]).toContain("snapshot.status");
-    expect(query.mock.calls[5]?.[0]).toContain("INSERT INTO app.local_worker_execution_grants");
-    expect(query.mock.calls[6]?.[0]).toContain("'worker.task_execution_granted'");
+    expect(query.mock.calls[4]?.[0]).toContain("FROM app.local_worker_jobs");
+    expect(query.mock.calls[5]?.[0]).toContain("snapshot.status");
+    expect(query.mock.calls[6]?.[0]).toContain("INSERT INTO app.local_worker_execution_grants");
+    expect(query.mock.calls[7]?.[0]).toContain("'worker.task_execution_granted'");
+  });
+
+  it("refuses a new grant while another local worker job is active for the task", async () => {
+    const responses = validResponses();
+    responses[4] = { rows: [{ id: "66000000-0000-4000-8000-000000000006" }], rowCount: 1 };
+    const { client, query } = fakeClient(responses);
+    await expect(grantLocalWorkerTaskExecution(client, {
+      tenantId, workspaceId, taskId, snapshotId, actorSubject,
+    })).rejects.toThrow(/already has an active local worker job/);
+    expect(query).toHaveBeenCalledTimes(5);
   });
 
   it("does not grant execution to a task that has already started", async () => {
@@ -119,7 +131,7 @@ describe("local worker task execution grants", () => {
 
   it("rejects a stale snapshot before inserting a grant", async () => {
     const responses = validResponses();
-    responses[4] = { rows: [{
+    responses[5] = { rows: [{
       snapshotId, status: "committed", workspaceRevision: "11",
       snapshotSha256: "a".repeat(64), snapshotBytes: "128",
       snapshotFiles: 2, currentWorkspaceRevision: "12",
