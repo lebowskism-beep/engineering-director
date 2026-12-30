@@ -69,7 +69,8 @@ describe("get_durable_project_run", () => {
 
   it("reads the exact project run using only authenticated tenant and workspace scope", async () => {
     const result = await definition.execute({ orchestrationId }, { session: { id: "eve-session-123" } });
-    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:project.read");\n    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
+    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:project.read");
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith(
       {
         userSubject: caller.userSubject,
         tenantId: caller.tenantId,
@@ -97,7 +98,13 @@ describe("get_durable_project_run", () => {
   });
 
 
-  it("blocks an external OAuth client without project-read permission", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ orchestrationId }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.getProjectRun).not.toHaveBeenCalled();\n  });\n\n  it("does not disclose project-confidential records through a hosted or unknown model route", async () => {
+  it("blocks an external OAuth client without project-read permission", async () => {
+    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });
+    await expect(definition.execute({ orchestrationId }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");
+    expect(mocks.getProjectRun).not.toHaveBeenCalled();
+  });
+
+  it("does not disclose project-confidential records through a hosted or unknown model route", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ orchestrationId }, { session: { id: "eve-session-123" } });
     expect(result).toMatchObject({

@@ -79,7 +79,13 @@ describe("list_durable_project_runs", () => {
     });
   });
 
-  it("blocks an external OAuth client whose project-read scope is insufficient", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ limit: 10 }, { session: { id: "eve-session-123", auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.listProjectRuns).not.toHaveBeenCalled();\n  });\n\n  it("does not read project-confidential data through hosted or unknown routes", async () => {
+  it("blocks an external OAuth client whose project-read scope is insufficient", async () => {
+    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });
+    await expect(definition.execute({ limit: 10 }, { session: { id: "eve-session-123", auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");
+    expect(mocks.listProjectRuns).not.toHaveBeenCalled();
+  });
+
+  it("does not read project-confidential data through hosted or unknown routes", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ limit: 10 }, { session: { id: "eve-session-123" } });
     expect(result).toMatchObject({

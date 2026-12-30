@@ -68,7 +68,8 @@ describe("list_project_artifacts", () => {
 
   it("returns finalized artifact evidence from only the authenticated workspace", async () => {
     const result = await definition.execute({ orchestrationId, limit: 12 }, {});
-    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:artifact.read");\n    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({
+    expect(mocks.requireOAuthToolScopesIfExternalClient).toHaveBeenCalledWith(expect.anything(), "apprentice:artifact.read");
+    expect(mocks.withAuthenticatedWorkspaceTransaction).toHaveBeenCalledWith({
       userSubject: caller.userSubject,
       tenantId: caller.tenantId,
       workspaceId: caller.workspaceId,
@@ -88,7 +89,13 @@ describe("list_project_artifacts", () => {
     expect(JSON.stringify(result)).not.toContain("private-object-key");
   });
 
-  it("blocks an external OAuth client without artifact-read permission", async () => {\n    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });\n    await expect(definition.execute({ orchestrationId, limit: 12 }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");\n    expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();\n  });\n\n  it("refuses confidential artifact metadata on hosted or unknown model routes", async () => {
+  it("blocks an external OAuth client without artifact-read permission", async () => {
+    mocks.requireOAuthToolScopesIfExternalClient.mockImplementation(() => { throw new Error("oauth_scope_missing"); });
+    await expect(definition.execute({ orchestrationId, limit: 12 }, { session: { auth: { current: { attributes: { oauthClientId: "nova" } } } } })).rejects.toThrow("oauth_scope_missing");
+    expect(mocks.listProjectArtifacts).not.toHaveBeenCalled();
+  });
+
+  it("refuses confidential artifact metadata on hosted or unknown model routes", async () => {
     mocks.resolveAgentModelRoutingMode.mockReturnValue("hosted");
     const result = await definition.execute({ orchestrationId, limit: 12 }, {});
     expect(result).toMatchObject({ available: false, reason: "project_confidential_requires_local_route" });
