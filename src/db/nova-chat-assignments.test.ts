@@ -36,7 +36,7 @@ function contract() {
     privacyClass: "project-confidential" as const,
     userMessage: content,
     context: [],
-    contextPolicy: { includeSecrets: false as const, includeUnrelatedProjects: false as const, maxContextBytes: 0 },
+    contextPolicy: { includeSecrets: false as const, includeUnrelatedProjects: false as const, maxContextBytes: 64_000 },
     maxResponseChars: 8_000,
     expiresAt: "2026-12-30T23:59:00.000Z",
   };
