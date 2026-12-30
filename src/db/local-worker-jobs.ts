@@ -1034,18 +1034,20 @@ export async function enqueueLocalWorkerJob(
   // a task/snapshot/capability at a time; a later task retry may use a new
   // operator-approved grant after the previous job is terminal.
   const existingResult = await client.query(
-    `SELECT id::text AS "jobId", status, execution_grant_id::text AS "grantId"
+    `SELECT id::text AS "jobId",
+            status,
+            execution_grant_id::text AS "grantId",
+            snapshot_id::text AS "snapshotId",
+            capability
      FROM app.local_worker_jobs
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND task_id = $3::uuid
-       AND snapshot_id = $4::uuid
-       AND capability = 'node_builtin_tests'
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
-    [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+    [input.tenantId, input.workspaceId, input.taskId],
   );
-  const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown; grantId?: unknown } | undefined;
+  const existing = existingResult.rows[0] as { jobId?: unknown; status?: unknown; grantId?: unknown; snapshotId?: unknown; capability?: unknown } | undefined;
   if (existing) {
     if (
       typeof existing.jobId !== "string" ||
@@ -1056,6 +1058,9 @@ export async function enqueueLocalWorkerJob(
       throw new Error("The existing worker job record is invalid.");
     }
     if (existing.grantId === input.executionGrantId) {
+      if (existing.snapshotId !== input.snapshotId || existing.capability !== "node_builtin_tests") {
+        throw new Error("The existing worker job does not match the execution grant's immutable snapshot and capability.");
+      }
       return {
         kind: "existing",
         jobId: existing.jobId,
@@ -1063,7 +1068,7 @@ export async function enqueueLocalWorkerJob(
       };
     }
     if (existing.status === "queued" || existing.status === "leased") {
-      throw new Error("A different active worker job is already attached to this orchestration task and snapshot.");
+      throw new Error("A different active worker job is already attached to this orchestration task.");
     }
     if (task.status !== "queued") {
       throw new Error("A terminal worker job cannot be replaced until the orchestration task is explicitly retried.");
@@ -1094,19 +1099,23 @@ export async function enqueueLocalWorkerJob(
     // Task row locking normally serializes dispatches. Recheck the active
     // job after a grant wait so an exact replay remains idempotent.
     const concurrentExisting = await client.query(
-      `SELECT id::text AS "jobId", status, execution_grant_id::text AS "grantId"
+      `SELECT id::text AS "jobId",
+              status,
+              execution_grant_id::text AS "grantId",
+              snapshot_id::text AS "snapshotId",
+              capability
        FROM app.local_worker_jobs
        WHERE tenant_id = $1::uuid
          AND workspace_id = $2::uuid
          AND task_id = $3::uuid
-         AND snapshot_id = $4::uuid
-         AND capability = 'node_builtin_tests'
        ORDER BY created_at DESC, id DESC
        LIMIT 1`,
-      [input.tenantId, input.workspaceId, input.taskId, input.snapshotId],
+      [input.tenantId, input.workspaceId, input.taskId],
     );
-    const concurrent = concurrentExisting.rows[0] as { jobId?: unknown; status?: unknown; grantId?: unknown } | undefined;
+    const concurrent = concurrentExisting.rows[0] as { jobId?: unknown; status?: unknown; grantId?: unknown; snapshotId?: unknown; capability?: unknown } | undefined;
     if (concurrent?.grantId === input.executionGrantId &&
+        concurrent.snapshotId === input.snapshotId &&
+        concurrent.capability === "node_builtin_tests" &&
         typeof concurrent.jobId === "string" &&
         ["queued", "leased", "passed", "failed", "blocked", "cancelled"].includes(String(concurrent.status))) {
       return {
@@ -1116,7 +1125,7 @@ export async function enqueueLocalWorkerJob(
       };
     }
     if (concurrent?.status === "queued" || concurrent?.status === "leased") {
-      throw new Error("A different active worker job is already attached to this orchestration task and snapshot.");
+      throw new Error("A different active worker job is already attached to this orchestration task.");
     }
     throw new Error("A current, unused task-specific execution grant is required.");
   }
