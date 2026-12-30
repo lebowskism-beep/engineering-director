@@ -134,7 +134,7 @@ export async function GET(
   context: { params: Promise<{ workspaceId: string; orchestrationId: string }> },
 ): Promise<Response> {
   const auth = await authenticate(request);
-  if ("response" in auth) return auth.response;
+  if ("response" in auth) return auth.response ?? privateJson({ error: "Authentication is required." }, 401);
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) return privateJson({ error: "Valid workspace and project-run identifiers are required." }, 400);
   const tenantId = request.headers.get(TENANT_HEADER);
@@ -173,7 +173,7 @@ export async function POST(
   context: { params: Promise<{ workspaceId: string; orchestrationId: string }> },
 ): Promise<Response> {
   const auth = await authenticate(request);
-  if ("response" in auth) return auth.response;
+  if ("response" in auth) return auth.response ?? privateJson({ error: "Authentication is required." }, 401);
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) return privateJson({ error: "Valid workspace and project-run identifiers are required." }, 400);
   const tenantId = request.headers.get(TENANT_HEADER);
