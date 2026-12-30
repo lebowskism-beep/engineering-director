@@ -42,6 +42,24 @@ CREATE TABLE axiom_private.operator_audit_events (
 CREATE INDEX operator_audit_events_scope_idx
   ON axiom_private.operator_audit_events(tenant_id, workspace_id, created_at DESC);
 
+CREATE FUNCTION axiom_private.reject_operator_audit_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, axiom_private
+AS $reject_operator_audit_mutation$
+BEGIN
+  RAISE EXCEPTION 'Axiom operator audit events are append-only'
+    USING ERRCODE = '55000';
+END;
+$reject_operator_audit_mutation$;
+REVOKE ALL ON FUNCTION axiom_private.reject_operator_audit_mutation()
+  FROM PUBLIC, ed_runtime, ed_axiom_runtime, ed_axiom_login,
+       ed_nova_mailbox_runtime, ed_nova_mailbox_login;
+CREATE TRIGGER operator_audit_events_immutable
+  BEFORE UPDATE OR DELETE ON axiom_private.operator_audit_events
+  FOR EACH ROW EXECUTE FUNCTION axiom_private.reject_operator_audit_mutation();
+
 ALTER TABLE axiom_private.operator_registration_idempotency ENABLE ROW LEVEL SECURITY;
 ALTER TABLE axiom_private.operator_registration_idempotency FORCE ROW LEVEL SECURITY;
 ALTER TABLE axiom_private.operator_audit_events ENABLE ROW LEVEL SECURITY;
