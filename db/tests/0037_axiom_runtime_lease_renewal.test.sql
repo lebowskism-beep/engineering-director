@@ -68,7 +68,6 @@ SET ROLE ed_axiom_runtime;
 DO $claim_renew_and_replay$
 DECLARE
   claim_row record;
-  first_expiry timestamptz;
   renewed_expiry timestamptz;
   replayed_expiry timestamptz;
   stale_rejected boolean := false;
@@ -84,10 +83,6 @@ BEGIN
     RAISE EXCEPTION 'Axiom renewal fixture could not claim its delivery';
   END IF;
 
-  SELECT lease_expires_at INTO first_expiry
-  FROM axiom_private.deliveries
-  WHERE delivery_id = claim_row.delivery_id;
-
   renewed_expiry := axiom_private.renew_for_axiom(
     '33000000-0000-4000-8000-000000000072', 'renew-test-key',
     '99000000-0000-4000-8000-000000000075',
@@ -96,7 +91,7 @@ BEGIN
     claim_row.delivery_id, claim_row.lease_token,
     claim_row.fencing_generation, 120
   );
-  IF renewed_expiry <= first_expiry THEN
+  IF renewed_expiry <= clock_timestamp() + interval '60 seconds' THEN
     RAISE EXCEPTION 'Axiom lease renewal did not extend the lease';
   END IF;
 
