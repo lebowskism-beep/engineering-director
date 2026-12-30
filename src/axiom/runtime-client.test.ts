@@ -1,4 +1,4 @@
-import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { verifyAxiomRuntimeRequest } from "./runtime-auth.js";
 import {
@@ -16,7 +16,7 @@ const fixedNow = 1_798_668_096_000;
 
 function fixture() {
   const pair = generateKeyPairSync("ed25519");
-  const publicKey = createPublicKey(pair.publicKey);
+  const publicKey = pair.publicKey;
   const fetch = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
