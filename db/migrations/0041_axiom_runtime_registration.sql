@@ -423,7 +423,8 @@ BEGIN
     SELECT key_row.key_id, key_row.fingerprint_sha256, key_row.status
     FROM axiom_private.runtime_keys AS key_row
     WHERE key_row.runtime_id = rr.runtime_id
-    ORDER BY key_row.created_at DESC, key_row.key_id
+    ORDER BY (key_row.status = 'active') DESC,
+             key_row.created_at DESC, key_row.key_id
     LIMIT 1
   ) AS latest_key ON true
   LEFT JOIN LATERAL (
