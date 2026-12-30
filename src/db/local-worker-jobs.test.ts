@@ -332,12 +332,12 @@ describe("local worker job result submission", () => {
       { rows: [{ id: workerResult.attemptId }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: jobUpdateCount },
       { rows: [{ id: taskId }], rowCount: taskUpdateCount },
-      { rows: [{ status: "succeeded" }], rowCount: 1 },
+      { rows: [{ status: "running" }], rowCount: 1 },
       { rows: [{ id: orchestrationId }], rowCount: 1 },
     ];
   }
 
-  it("records immutable evidence and completes attempt, job, task and orchestration together", async () => {
+  it("records immutable evidence and leaves task acceptance to Axiom", async () => {
     const { client, query } = clientWith(completionResponses());
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
@@ -349,7 +349,8 @@ describe("local worker job result submission", () => {
     expect(query.mock.calls[10]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
     expect(query.mock.calls[11]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
     expect(query.mock.calls[12]?.[0]).toContain("UPDATE app.local_worker_jobs");
-    expect(query.mock.calls[13]?.[0]).toContain("UPDATE app.agent_tasks");
+    expect(query.mock.calls[13]?.[0]).toContain("status = 'running'");
+    expect(query.mock.calls[13]?.[0]).toContain("local_worker_evidence_pending_acceptance");
     expect(query.mock.calls[14]?.[0]).toContain("SELECT status FROM app.agent_tasks");
     expect(query.mock.calls[15]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
@@ -420,7 +421,7 @@ describe("local worker job result submission", () => {
     const { client } = clientWith(completionResponses(1, 0));
     await expect(submitLocalWorkerJobResult(client, {
       workerId, tenantId, workspaceId, result: workerResult,
-    })).rejects.toThrow("orchestration task could not be completed");
+    })).rejects.toThrow("orchestration task could not be released for acceptance review");
   });
 });
 
