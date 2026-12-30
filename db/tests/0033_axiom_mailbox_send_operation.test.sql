@@ -95,7 +95,7 @@ BEGIN
   FROM axiom_private.send_to_nova(
     runtime_id, 'test-key',
     '99000000-0000-4000-8000-000000000042',
-    'BBBBBBBBBBBBBBBBBBBBBB', repeat('d', 64), grant_id,
+    'BBBBBBBBBBBBBBBBBBBBBB', repeat('b', 64), grant_id,
     correlation_id, idempotency_key,
     convert_to(payload_text, 'UTF8'), payload_value, repeat('b', 64)
   );
