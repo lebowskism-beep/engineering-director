@@ -186,12 +186,53 @@ async function installAuthAndAppMocks(page, signedIn) {
     contentType: "application/json",
     body: JSON.stringify({ modelId: "openai/gpt-5.4-mini", paidModelsEnabled: false }),
   }));
-  // Return a deterministic no-inference response for Eve session lifecycle
-  // calls. A 503 here prevents the UI from creating a fresh durable chat before
-  // it reaches the conversation API, which this E2E suite is meant to exercise.
-  await page.route("**/eve/**", route => route.fulfill({
-    status: 200, contentType: "application/json", body: JSON.stringify({}),
-  }));
+  // Mock Eve's documented HTTP session contract rather than returning a
+  // generic empty object. useEveAgent creates a new server session at
+  // POST /eve/v1/session and retires the prior session through its /end route.
+  // The UI's durable-chat test must exercise that lifecycle without inference.
+  let nextEveSessionId = 1;
+  await page.route("**/eve/**", async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === "POST" && pathname === "/eve/v1/session") {
+      const sessionId = `eve-e2e-session-${nextEveSessionId++}`;
+      await route.fulfill({
+        status: 202,
+        headers: { "content-type": "application/json", "x-eve-session-id": sessionId },
+        body: JSON.stringify({ sessionId }),
+      });
+      return;
+    }
+    if (request.method() === "POST" && /^\\/eve\\/v1\\/session\\/[^/]+\\/(end|reset)$/.test(pathname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+    if (request.method() === "GET" && pathname === "/eve/v1/health") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, status: "ready", workflowId: "e2e" }),
+      });
+      return;
+    }
+    if (request.method() === "GET" && /^\\/eve\\/v1\\/session\\/[^/]+\\/stream$/.test(pathname)) {
+      await route.fulfill({
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" },
+        body: "",
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 501,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Unexpected Eve request in E2E mock", method: request.method(), pathname }),
+    });
+  });
 }
 
 async function check(name, fn) {
