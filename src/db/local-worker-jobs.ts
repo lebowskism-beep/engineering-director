@@ -369,7 +369,8 @@ export async function claimLocalWorkerJob(
     const worker = idleWorker.rows[0] as { status?: unknown; capabilities?: unknown } | undefined;
     if (
       workspace?.status !== "active" ||
-      worker?.status !== "active" ||
+      worker === undefined ||
+      worker.status !== "active" ||
       !Array.isArray(worker.capabilities) ||
       !worker.capabilities.includes("node_builtin_tests")
     ) return { kind: "worker-inactive" };
@@ -393,6 +394,7 @@ export async function claimLocalWorkerJob(
     return { kind: "no-job" };
   }
   if (
+    worker === null ||
     worker.status !== "active" ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
@@ -683,6 +685,7 @@ export async function renewLocalWorkerJobLease(
     Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
     snapshot.repositoryCommit !== job.repositoryCommit ||
     Number(workspace.revision) !== Number(job.workspaceRevision) ||
+    worker === null ||
     !["active", "paused"].includes(String(worker.status)) ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
@@ -830,7 +833,7 @@ export async function submitLocalWorkerJobResult(
   // submit new evidence. Workspace suspension fences both new and late work.
   if (
     workspace.status !== "active" ||
-    (worker.status !== "active" && worker.status !== "paused")
+    worker === null || (worker.status !== "active" && worker.status !== "paused")
   ) return { kind: "stale" };
 
   const canonicalResult = JSON.stringify(result);
@@ -1075,7 +1078,7 @@ export async function getLeasedLocalWorkerSnapshot(
     Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
     snapshot.repositoryCommit !== job.repositoryCommit ||
     Number(workspace.revision) !== Number(job.workspaceRevision) ||
-    worker?.status !== "active" ||
+    worker === null || worker.status !== "active" ||
     !Array.isArray(worker.capabilities) ||
     !worker.capabilities.includes("node_builtin_tests")
   ) return null;
