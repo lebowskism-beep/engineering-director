@@ -133,7 +133,10 @@ export function createProjectPlanOrchestrationInput(
     throw new Error("Project plan exceeds the durable orchestration limit of 200 tasks.");
   }
 
-  const projectAcceptanceCriteria = [...new Set(plan.phases.flatMap((phase) => phase.acceptanceCriteria))];
+  const projectAcceptanceCriteria = [...new Set([
+    ...plan.phases.flatMap((phase) => phase.acceptanceCriteria),
+    ...safetyAcceptanceCriteria,
+  ])];
   if (projectAcceptanceCriteria.length < 1 || projectAcceptanceCriteria.length > 200 ||
       new TextEncoder().encode(JSON.stringify(projectAcceptanceCriteria)).byteLength > 16_384) {
     throw new Error("Project-run acceptance criteria exceed durable storage bounds.");
