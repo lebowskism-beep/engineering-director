@@ -73,8 +73,8 @@ All SECURITY DEFINER functions must:
 - Use fixed SQL, not dynamic SQL built from caller input.
 - Be idempotent/fenced where retries are possible.
 - Never call general application functions that rely on human `verified_context()`.
-- Verify a short-lived API-to-database assertion with a distinct domain/audience and dedicated key owner. Do not reuse the human database-context HMAC keyring or widen `verified_context()`.
-- Bind the assertion to the exact operation and payload digest; reject caller changes between HTTP verification and SQL execution. Re-check current grant/revocation state in the same transaction as the mailbox mutation.
+- Accept calls only through the dedicated API-held database login; Axiom itself has no database credentials or direct database network path.
+- Treat the API as part of the trusted computing base. It must pass only the runtime/workspace/capability resolved from the verified HTTP identity, not model-supplied tenant fields. Re-check current grant/revocation state in the same transaction as the mailbox mutation.
 - Never expose key material, unrelated rows, or arbitrary SQL capability.
 
 Prefer no direct RLS table grants to the Axiom login. If FORCE RLS is enabled on mailbox tables, the function owner must have only the necessary policies/privileges; prove function behavior under the actual owner and actual login. SECURITY DEFINER is not a substitute for a privilege audit.
