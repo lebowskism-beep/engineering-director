@@ -137,6 +137,29 @@ describe("project artifact API", () => {
     expect((await GET(request(`${origin}/api/artifacts`), context)).status).toBe(200);
   });
 
+  it("checks the external artifact-read grant inside the download metadata transaction", async () => {
+    mocks.authenticateNeonUser.mockResolvedValue({
+      userSubject,
+      oauthClientId: "approved-nova-client",
+      oauthScopes: ["openid"],
+    });
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
+    mocks.loadProjectArtifact.mockImplementationOnce(async (_input: unknown, _dependencies: unknown, authorizeRead?: (client: unknown) => Promise<void>) => {
+      await authorizeRead?.({ query: vi.fn() });
+      return { manifest, body: Buffer.from([0x50,0x4b,0x03,0x04]) };
+    });
+    const denied = await GET(request(`${origin}/api/artifacts?artifactId=${artifactId}`), context);
+    expect(denied.status).toBe(403);
+
+    mocks.hasActiveExternalAgentGrant.mockResolvedValue(true);
+    mocks.loadProjectArtifact.mockImplementationOnce(async (_input: unknown, _dependencies: unknown, authorizeRead?: (client: unknown) => Promise<void>) => {
+      await authorizeRead?.({ query: vi.fn() });
+      return { manifest, body: Buffer.from([0x50,0x4b,0x03,0x04]) };
+    });
+    const allowed = await GET(request(`${origin}/api/artifacts?artifactId=${artifactId}`), context);
+    expect(allowed.status).toBe(200);
+  });
+
   it("does not expose the manual upload endpoint to external OAuth clients", async () => {
     mocks.authenticateNeonUser.mockResolvedValue({
       userSubject,
@@ -177,7 +200,7 @@ describe("project artifact API", () => {
     expect(mocks.loadProjectArtifact).toHaveBeenCalledWith(
       { tenantId, workspaceId, orchestrationId, artifactId, userSubject },
       undefined,
-      expect.any(Function),
+      undefined,
     );
   });
 
