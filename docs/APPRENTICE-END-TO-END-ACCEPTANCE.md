@@ -55,13 +55,13 @@ A build, generated source tree, completed task list, mocked test, or agent asser
 ### Pull requests and exact revisions
 - PR #44, visual workspace overhaul: open, draft, unmerged; head `a00981ea0713850aa7c61db6cb48cfc2fa6c6663`.
 - PR #45, durable workspace conversations: open, draft, unmerged; head `21fb1acb005ddd28f0fb141e662bfb741a5ac4ba`.
-- PR #46, authenticated Nova chat handoff, durable history, and cancellation: open, draft, unmerged; tested application head `bad64f854c8d5d0662fe9680c2baf7339a219ce4`.
+- PR #46, authenticated Nova chat handoff, durable history, and cancellation: open, draft, unmerged; tested application head `ccefd6eff35bdbb97a8930311e1d2319aac9ce66`.
 - PR #44, #45, and #46 remain unmerged. No production deployment or migration was performed.
 
 ### PR #46 exact-head evidence
-- **CI passed** on `bad64f854c8d5d0662fe9680c2baf7339a219ce4`: [run #5014](https://github.com/lebowskism-beep/engineering-director/actions/runs/52743146543).
-- **Desktop/mobile E2E passed** on the same exact head: [run #1651](https://github.com/lebowskism-beep/engineering-director/actions/runs/52743146548).
-- E2E evidence artifact: `apprentice-ui-e2e-evidence`, 822,958 bytes, SHA-256 `6394f15837279a997955ce8dc6cf5228392f22bfd41d0ea764e90e92d7284cf3`; expires 2027-01-13.
+- **CI passed** on `ccefd6eff35bdbb97a8930311e1d2319aac9ce66`: [run #5022](https://github.com/lebowskism-beep/engineering-director/actions/runs/52744003181).
+- **Desktop/mobile E2E passed** on the same exact head: [run #1659](https://github.com/lebowskism-beep/engineering-director/actions/runs/52744003178).
+- E2E evidence artifact: `apprentice-ui-e2e-evidence`, 823,358 bytes, SHA-256 `21df8c5d023337512de0615f0eb89526ecba1dd5afdcce3c20fb0f7b80b6d977`; expires 2027-01-13.
 - CI passed dependency/license checks, migrations 0001–0031, restricted-role migration verification, forced RLS/tenant isolation, concurrent quota reservation, migration dry-run safety, typecheck, unit tests, S3-compatible storage integration, local mock-Qwen/OpenCode protocol smoke test, Eve and Next.js builds, portable Docker image build, OAuth page verification, self-hosted health/security smoke test, durable Postgres Workflow evaluation, and process-restart recovery.
 - E2E passed production build/startup and the checked desktop/mobile browser journeys, including durable Nova handoff pending state, cancellation, persisted cancellation transcript, creating a second conversation, switching conversation history, and restoring the prior transcript. These tests establish the tested browser journeys only; they are not physical-device acceptance or proof of a real ChatGPT session.
 
