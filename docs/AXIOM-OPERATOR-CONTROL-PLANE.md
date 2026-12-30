@@ -115,3 +115,18 @@ Migration `0040_axiom_operator_authorization.sql` adds the first database author
 - The helper is not executable by `ed_runtime`, Axiom runtime/login, or Nova runtime/login.
 
 The SQL proof covers owner/admin acceptance and member/viewer, revoked membership, wrong tenant/workspace, expired/forged context, and archived workspace denial. It also checks the function owner/search_path and privilege separation. The proof currently uses disposable CI role switching for this helper; the operator mutation API and independent `ed_runtime_login` proof remain outstanding. Do not describe the operator control plane as operational until those are implemented and tested.
+
+## Implemented registration slice (migration 0041)
+
+Migration `0041_axiom_runtime_registration.sql` adds a SECURITY DEFINER operation owned by `ed_axiom_mailbox_owner` and callable by `ed_runtime` only:
+- `axiom_private.register_runtime_with_pairing_challenge(...)` requires the signed-context helper, which returns the verified actor and exact tenant/workspace scope.
+- The function creates a pending runtime and a five-minute, single-use challenge bound to the verified actor, tenant, workspace, key ID and 32-byte challenge.
+- A scoped idempotency key serializes concurrent registration attempts. Replays return the original runtime/challenge; reusing the key with changed immutable registration fields returns a conflict.
+- Operator audit records capture runtime registration and challenge creation. The audit table is FORCE-RLS protected and append-only.
+- `ed_runtime` receives only schema USAGE and EXECUTE on the registration function. It has no direct Axiom table access. Axiom and Nova machine logins cannot execute the operator function.
+
+A human route now exists at `POST /api/workspaces/{workspaceId}/axiom-runtimes`. It requires Neon Managed Auth, rejects OAuth clients, requires same-origin for cookie-authenticated requests, validates a bounded strict body, resolves the signed workspace context, and checks owner/admin before calling the SQL function. It returns the public challenge only; no private key or database credential is involved. Idempotent retries return the persisted runtime and challenge status rather than assuming they remain pending.
+
+SQL and route tests cover owner/admin authorization, member denial, cross-scope/forged/expired context, role privilege separation, idempotency replay/conflict, audit immutability, OAuth denial, CSRF/origin checks, schema validation and persisted lifecycle status.
+
+Pairing proof submission/consumption, explicit grant approval/revocation, key rotation, runtime pause/revoke, read-only status, and actual independent-login proof for the `ed_runtime_login` operator surface remain outstanding. The operator control plane is not yet complete or operational.
