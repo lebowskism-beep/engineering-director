@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   listExternalAgentGrants: vi.fn(),
   appendChatMessage: vi.fn(),
   createNovaChatAssignment: vi.fn(),
+  cancelNovaChatAssignment: vi.fn(),
   workspaceRepositoryUrl: "https://github.com/example/apprentice",
 }));
 
@@ -24,9 +25,10 @@ vi.mock("../../../../src/db/chat-conversations.js", () => ({
 }));
 vi.mock("../../../../src/db/nova-chat-assignments.js", () => ({
   createNovaChatAssignment: mocks.createNovaChatAssignment,
+  cancelNovaChatAssignment: mocks.cancelNovaChatAssignment,
 }));
 
-import { POST } from "./route.js";
+import { DELETE, POST } from "./route.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "20000000-0000-4000-8000-000000000002";
@@ -93,6 +95,60 @@ describe("authenticated Nova chat handoff creation", () => {
         expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
       },
     });
+  });
+
+  it("cancels an owned pending assignment and appends a durable cancellation status", async () => {
+    mocks.cancelNovaChatAssignment.mockResolvedValue({
+      assignment: { assignmentId, status: "cancelled", conversationId, turnId },
+      cancelled: true,
+    });
+    const response = await DELETE(new Request(
+      `https://apprentice.example/api/chat/handoff?assignmentId=${assignmentId}`,
+      {
+        method: "DELETE",
+        headers: {
+          authorization: "Bearer verified-session",
+          "x-engineering-director-tenant": tenantId,
+          "x-engineering-director-workspace": workspaceId,
+        },
+      },
+    ));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ assignmentId, status: "cancelled", cancelled: true });
+    expect(mocks.cancelNovaChatAssignment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tenantId, workspaceId, assignmentId, userSubject }),
+    );
+    expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId, workspaceId, conversationId, userSubject, turnId,
+        role: "assistant",
+        content: "You cancelled this Nova handoff.",
+        idempotencyKey: `nova-cancel:${assignmentId}`,
+        provenance: expect.objectContaining({ outcome: "cancelled", assignmentId }),
+      }),
+    );
+  });
+
+  it("does not append a second cancellation message for an already cancelled assignment", async () => {
+    mocks.cancelNovaChatAssignment.mockResolvedValue({
+      assignment: { assignmentId, status: "cancelled", conversationId, turnId },
+      cancelled: false,
+    });
+    const response = await DELETE(new Request(
+      `https://apprentice.example/api/chat/handoff?assignmentId=${assignmentId}`,
+      {
+        method: "DELETE",
+        headers: {
+          authorization: "Bearer verified-session",
+          "x-engineering-director-tenant": tenantId,
+          "x-engineering-director-workspace": workspaceId,
+        },
+      },
+    ));
+    expect(response.status).toBe(200);
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
   });
 
   it("persists the user message and creates a free-only assignment atomically", async () => {
