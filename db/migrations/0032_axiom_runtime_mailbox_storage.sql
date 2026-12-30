@@ -80,10 +80,17 @@ BEGIN
   IF unexpected_memberships IS NOT NULL THEN
     RAISE EXCEPTION 'Axiom mailbox roles have unexpected direct or transitive memberships: %', unexpected_memberships;
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_namespace
+    WHERE nspname = 'axiom_private'
+      AND nspowner = (SELECT oid FROM pg_roles WHERE rolname = 'ed_axiom_mailbox_owner')
+  ) THEN
+    RAISE EXCEPTION 'axiom_private schema must be pre-provisioned and owned by ed_axiom_mailbox_owner';
+  END IF;
 END;
 $role_preconditions$;
 
-CREATE SCHEMA axiom_private AUTHORIZATION ed_axiom_mailbox_owner;
 SET ROLE ed_axiom_mailbox_owner;
 REVOKE ALL ON SCHEMA axiom_private FROM PUBLIC;
 GRANT USAGE ON SCHEMA axiom_private TO ed_axiom_runtime;
