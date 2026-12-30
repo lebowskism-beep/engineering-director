@@ -29,6 +29,7 @@ SELECT E'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAERERERERERERERERERERERERERE
          E'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAERERERERERERERERERERERERERERERERERERERERERE=\n-----END PUBLIC KEY-----\n',
          'UTF8'
        )), 'hex') AS fingerprint_sha256;
+GRANT SELECT ON axiom_test_public_key TO ed_runtime;
 
 CREATE FUNCTION pg_temp.set_axiom_registration_test_context(
   subject_value text,
