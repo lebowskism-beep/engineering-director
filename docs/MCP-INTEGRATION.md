@@ -53,6 +53,38 @@ Every operation requires the explicit `nova.chat` capability, which a workspace 
 
 This lane is an interactive transport only. Apprentice does not call ChatGPT, invoke a hosted model, or fall back to paid inference. A real round trip requires the user to configure and authorize an MCP OAuth client for the deployment. Until that connection is present, the UI accurately shows the turn as waiting.
 
+## First real ChatGPT client connection
+
+A real round trip is intentionally a separate acceptance gate from SDK mocks and browser tests.
+
+### Prerequisites
+
+- A reachable **Preview** deployment containing the exact PR #46 code head. Do not use Production for this validation.
+- Neon Managed Auth and the protected-resource discovery endpoint must be configured for that Preview deployment.
+- A ChatGPT MCP client must complete OAuth against the deployed Apprentice endpoint. Apprentice must identify the authenticated OAuth client ID from the verified bearer token.
+- A workspace owner/admin must grant the exact OAuth client the time-bounded `nova.chat` capability. Do not grant unrelated capabilities merely to make the test pass.
+
+The MCP endpoint is `https://<preview-host>/api/mcp`. The bearer challenge points to `https://<preview-host>/.well-known/oauth-protected-resource/api/mcp`. Replace `<preview-host>` with the verified Preview deployment hostname; never guess or use an old production hostname.
+
+### Connection and acceptance sequence
+
+1. Deploy the feature branch to Preview only after the deployment owner explicitly authorizes it. Confirm the deployment commit SHA equals the intended PR head.
+2. Check the MCP endpoint's protected-resource discovery response and OAuth metadata. Confirm HTTPS, the expected host/origin policy, and that an unauthenticated request is challenged rather than dispatched.
+3. Configure ChatGPT as an OAuth MCP client for the Preview endpoint and complete the actual authorization flow. Record the verified OAuth client ID from Apprentice's server-side grant UI, not from an untrusted browser field.
+4. In the intended workspace, grant that exact client `nova.chat` with a short expiry. Confirm the grant appears active, then revoke it after the test.
+5. Create a Nova handoff in Apprentice. The durable assignment must be visible only to the authenticated user, exact workspace, and exact OAuth client.
+6. From the real ChatGPT MCP client, list pending assignments, claim one, and submit a validated result using the returned one-time lease token.
+7. Verify the assistant reply appears in the same durable conversation, survives refresh, and includes provider-reported provenance. Verify no direct model/API request or paid fallback was made by Apprentice.
+8. Repeat with a revoked grant, a different workspace, a stale claim token, an expired lease, and an already-completed result. Each attempt must be denied or handled idempotently as specified.
+9. Cancel a separate pending turn from the first-party Apprentice UI. Verify the assignment becomes cancelled, its lease token is invalidated, and a durable cancellation message appears. The external MCP client has no cancellation tool.
+
+### Current status
+
+- CI and desktop/mobile E2E validate the implemented code, including grant revocation, workspace denial, lease reclaim, cancellation, and result replay behavior.
+- These tests use mocked MCP/ChatGPT clients. They do **not** prove a live OAuth authorization or real ChatGPT round trip.
+- No Preview deployment was found for `feat/nova-chat-assignment-transport` at the time this runbook was written. Therefore the actual connection test remains blocked on an explicitly authorized Preview deployment and user-side OAuth configuration.
+- No Production deployment, external spend, direct paid API call, or automatic paid fallback is authorized by this runbook.
+
 ## Lockfile bootstrap result
 
 The SDK dependency resolution completed successfully on 2026-12-30. Generated lockfile commit: `aa535212509f4dff380d2347535b7fda72deaa66`. The temporary branch-only bootstrap workflow is removed after use; all subsequent installs use the committed frozen lockfile.
