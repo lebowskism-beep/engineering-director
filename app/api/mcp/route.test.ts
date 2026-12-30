@@ -180,7 +180,7 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(response.headers.get("www-authenticate")).toContain("oauth-protected-resource");
   });
 
-  it("advertises only the three bounded read-only tools", async () => {
+  it("advertises the three bounded read-only tools and two capability-protected Nova handoff tools", async () => {
     const response = await POST(request(rpc("tools/list")));
     expect(response.status).toBe(200);
     const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> } };
