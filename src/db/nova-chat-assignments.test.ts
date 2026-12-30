@@ -79,6 +79,7 @@ describe("durable Nova chat assignment store", () => {
     expect(result.created).toBe(true);
     expect(result.assignment.assignmentId).toBe(assignmentId);
     expect(query.mock.calls[0]?.[0]).toContain("ON CONFLICT");
+    expect(query.mock.calls[0]?.[1]?.[0]).toBe(contract().assignmentId);
     expect(query.mock.calls[0]?.[1]?.[9]).toBe(row.requestSha256);
   });
 
