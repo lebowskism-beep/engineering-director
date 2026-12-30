@@ -464,19 +464,6 @@ function WorkspaceDashboard({ email }: { email: string }) {
           {activeView === "home" ? (
             <div className="home-workspace">
               <svg className="home-hero-art" viewBox="0 0 1400 430" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="/axiom-visuals.svg#hero" /></svg>
-              <div className="home-heading">
-                <p className="eyebrow">YOUR SPACE TO THINK, CREATE & BUILD</p>
-                <h1>What would you like to work on?</h1>
-                <p className="muted">Bring an idea, a question, or a project. Axiom helps you take it from first thought to finished work.</p>
-                {workspaceId && workspaces.length > 1 && (
-                  <label className="home-project-select">Working in
-                    <select aria-label="Active project" value={workspaceId} onChange={(event) => selectWorkspace(event.target.value)}>
-                      {workspaces.map((item) => <option key={item.workspaceId} value={item.workspaceId}>{item.repositoryUrl.replace("https://github.com/", "")}</option>)}
-                    </select>
-                  </label>
-                )}
-                {workspaceId && workspaces.length === 1 && <p className="home-project-context">Working in <strong>{workspaces[0]?.repositoryUrl.replace("https://github.com/", "")}</strong></p>}
-              </div>
               {modelError && <p className="form-error model-error" role="status">{modelError}</p>}
               {workspaceId ? (
                 <AgentChat key={`${tenantId}:${workspaceId}`} tenantId={tenantId} workspaceId={workspaceId} />
@@ -1777,6 +1764,11 @@ function AgentConversation({
 
   return (
     <section className={busy ? "chat-panel agent-working" : "chat-panel"} id="chat">
+      <div className="home-heading">
+        <p className="eyebrow">THINK BROADLY. BUILD ANYTHING.</p>
+        <h1>What would you like to work on?</h1>
+        <p className="muted">Think broadly. Build anything. Finish what matters.</p>
+      </div>
       <div className="chat-heading">
         <div><p className="eyebrow">YOUR ASSISTANT</p><h3>Conversation</h3></div>
         <div className="chat-controls">
