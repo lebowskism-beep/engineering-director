@@ -126,6 +126,53 @@ AI-generated edits are proposed as structured scene/model changes, validated aga
 6. **Advanced solvers**: admit CFD, FEA, and other solvers only when user demand, licensing, resource feasibility, and validation evidence justify them.
 7. **First-run acceptance**: a clean environment must launch the holodeck, load a sample world, run and replay a benchmarked simulation, demonstrate interactive manipulation, export a real artifact, and pass independent verification before the feature is called delivered.
 
+## Photoreal worlds, assets, and simulation presentation
+
+The Holodeck is a general-purpose world platform, not only a physics viewer. Its supported content domains should include:
+
+- Natural environments: planetary surfaces, terrain, geology, vegetation, rivers, lakes, oceans, weather, atmosphere, and day/night cycles.
+- Real-world places: geospatial maps, roads, buildings, city blocks, airports, ports, infrastructure, and captured environments where licensing and data quality permit.
+- Built environments: architecture, interiors, civil infrastructure, industrial facilities, energy systems, and construction staging.
+- Mobility: road vehicles, rail, aircraft, helicopters, watercraft, ships, submarines, spacecraft, and robotic systems.
+- Creative worlds: original game levels, fictional locations, science-fiction settings, fantasy environments, and stylized or photoreal productions.
+
+### Visual production pipeline
+
+The rendering layer must be independent from the simulation backend. Unreal Engine 5 is the leading candidate for high-end native rendering and cinematic production; Three.js remains a candidate for browser-native lightweight scenes and web previews. Cesium is a candidate for geospatial globe, terrain, and streamed real-world context. These are architecture candidates, not current integrations or mandatory dependencies. Select the renderer per target device, distribution model, license, performance and asset pipeline.
+
+The asset pipeline should support physically based materials, high-resolution textures, level-of-detail generation, instancing, virtualized geometry where available, physically plausible lighting, reflections, volumetric atmosphere, vegetation, water, particles, animation, spatial audio, and streaming. Asset sources may include procedural generation, licensed libraries, user imports, photogrammetry, LiDAR, and other reconstruction methods. Preserve source attribution, usage rights, scale, coordinate reference, capture date, and reconstruction quality.
+
+Real-world data must not be silently presented as survey-grade geometry. Track separate quality dimensions for visual texture, geometric accuracy, semantic classification, collision suitability, interior completeness, and engineering provenance. A photogrammetric facade can look convincing while being unsuitable for structural analysis or precise collision.
+
+### Reality and creation workflows
+
+Provide two connected workflows:
+
+- **Reality mode:** explore a real place or object using available map, imagery, terrain, BIM/CAD, scan, and other licensed source data. Show data coverage, age, resolution, coordinate reference, attribution, and known gaps.
+- **Creation mode:** generate or edit environments, objects, vehicles, buildings, infrastructure, game assets, and fictional worlds. Keep generated geometry and metadata editable, versioned, and exportable.
+
+A user must be able to move between visualization and engineering inspection without losing the relationship between render assets, scene entities, physical models, and source files. Use stable IDs and explicit links between visual meshes, collision meshes, CAD/BIM elements, and solver models.
+
+### Visual and interaction acceptance
+
+A scene is not accepted merely because it renders. The target experience must be convincing at the intended camera distance and supported hardware profile. Acceptance should include:
+
+- Correct real-world scale, proportions, perspective, and spatial navigation.
+- Coherent material response, lighting, shadows, reflections, exposure, and atmospheric depth.
+- Plausible water, vegetation, weather, vehicle motion, animation, and contact effects for the declared fidelity profile.
+- Consistent frame pacing, streaming behavior, and graceful level-of-detail transitions on declared target hardware.
+- No obvious placeholder assets, broken materials, missing textures, clipping, z-fighting, or unexplained visual discontinuities in the primary journey.
+- Representative close-up, mid-range, and wide shots with repeatable camera positions and captured evidence.
+- Separate review of visual quality, interaction quality, physical behavior, and scientific validity. A pass in one category does not imply a pass in another.
+
+Photorealism is a target quality, not a blanket claim. The system must expose where it uses generated, reconstructed, approximated, or measured content. It must not fabricate detail and label it as a faithful real-world reconstruction.
+
+### Digital twin and civil engineering boundaries
+
+Support import and visualization workflows for common geospatial, CAD, and BIM data formats through adapters. Preserve source coordinate systems, units, element identifiers, and metadata. Provide conversion and validation reports rather than silently dropping unsupported attributes.
+
+Civil and structural analysis must use dedicated, validated engineering solvers and appropriately prepared geometry, materials, loads, constraints, and boundary conditions. A visually detailed building model is not automatically an analysis-ready finite-element model. Road, bridge, dam, building, flood, coastal, and utility analyses each require domain-specific assumptions and validation. Results must be marked exploratory unless the solver, model, and validation protocol meet the selected profile.
+
 ## Current implementation status
 
 This document establishes the product and architecture contract only. At the time of writing, repository inspection found no holodeck scene runtime or physics engine integration. Rapier, MuJoCo, Project Chrono, and Jolt are evaluated candidates, not installed or admitted runtime capabilities. Implementation must proceed through the delivery sequence and must not claim physics support until code, tests, and first-run evidence exist.
