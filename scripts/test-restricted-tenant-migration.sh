@@ -211,6 +211,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=ed_migration_ci \
   psql -X -v ON_ERROR_STOP=1 -f db/migrations/0038_axiom_workspace_lifecycle_revocation.sql
 psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
   -X -v ON_ERROR_STOP=1 -f db/tests/0038_axiom_workspace_lifecycle_revocation.test.sql
+psql "${TEST_DATABASE_URL%/*}/engineering_director_restricted_fresh" \
+  -X -v ON_ERROR_STOP=1 -f db/tests/0039_axiom_runtime_key_pem_newline.test.sql
 
 # Existing-schema path: a distinct non-login owner holds app_private and
 # app_keys. The migration identity receives explicit membership in that owner
