@@ -392,7 +392,7 @@ try {
     assert.ok(renderer.width > 0 && renderer.height > 0, `museum canvas has no drawing buffer: ${JSON.stringify(renderer)}`);
     assert.equal(renderer.webgl, true, "museum must create a real WebGL context");
     await museum.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Natural History/ }).click();
-    await museum.getByText("Life on Earth, fossils, biodiversity, evolution and natural environments.").waitFor();
+    await museum.getByText("Natural History collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
     await museum.getByRole("button", { name: /Take a Tour/ }).click();
     await museum.getByText(/Curated Museum Tour · 1 of 5/).waitFor();
     await museum.getByRole("button", { name: "Next stop" }).click();
@@ -449,7 +449,7 @@ try {
   await check("Universal Museum remains usable on a mobile viewport", async () => {
     await museumMobile.locator("canvas.museum-world").waitFor({ state: "visible" });
     await museumMobile.getByRole("navigation", { name: "Featured collection areas" }).getByRole("button", { name: /Gems & Minerals/ }).click();
-    await museumMobile.getByText("Minerals, crystals, gemstones, rocks and geological processes.").waitFor();
+    await museumMobile.getByText("Gems & Minerals collection area selected. Its dedicated galleries and exhibits are part of the museum build-out.").waitFor();
     const dimensions = await museumMobile.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(dimensions.document <= dimensions.viewport, `museum mobile horizontal overflow: ${JSON.stringify(dimensions)}`);
     await museumMobile.screenshot({ path: "artifacts/axiom-museum-mobile.png", fullPage: true });
