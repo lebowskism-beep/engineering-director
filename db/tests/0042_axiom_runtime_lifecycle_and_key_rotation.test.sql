@@ -127,8 +127,8 @@ DECLARE
   grant_value uuid := (SELECT grant_id FROM lifecycle_grant);
   now_value timestamptz := clock_timestamp();
   payload_value jsonb := '{"kind":"lifecycle-test"}'::jsonb;
-  payload_bytes_value bytea := convert_to('{"kind":"lifecycle-test"}', 'UTF8');
-  payload_hash text := encode(pg_catalog.sha256(convert_to('{"kind":"lifecycle-test"}', 'UTF8')), 'hex');
+  payload_bytes_value bytea := convert_to(payload_value::text, 'UTF8');
+  payload_hash text := encode(pg_catalog.sha256(payload_bytes_value), 'hex');
 BEGIN
   INSERT INTO axiom_private.messages(
     message_id, grant_id, tenant_id, workspace_id, direction,
