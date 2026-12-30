@@ -85,7 +85,7 @@ export async function GET(
         workspaceId,
         actorSubject: identity.userSubject,
         oauthClientId: identity.oauthClientId,
-        capability: "project.read",
+        capability: "task.read",
       })) throw new ExternalAgentGrantRequiredError();
       const orchestration = await client.query(
         `SELECT id

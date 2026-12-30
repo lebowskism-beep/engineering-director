@@ -75,13 +75,13 @@ describe("GET orchestration task activity", () => {
     );
   });
 
-  it("requires a user-approved project.read grant before exposing task activity", async () => {
+  it("requires a user-approved task.read grant before exposing task activity", async () => {
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject, oauthClientId: "approved-client" });
     mocks.hasActiveExternalAgentGrant.mockResolvedValue(false);
     const response = await GET(makeRequest(), context);
     expect(response.status).toBe(403);
     expect(mocks.hasActiveExternalAgentGrant).toHaveBeenCalledWith(expect.anything(), {
-      tenantId, workspaceId, actorSubject: userSubject, oauthClientId: "approved-client", capability: "project.read",
+      tenantId, workspaceId, actorSubject: userSubject, oauthClientId: "approved-client", capability: "task.read",
     });
     expect(mocks.query).not.toHaveBeenCalled();
   });
