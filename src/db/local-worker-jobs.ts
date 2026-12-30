@@ -3,10 +3,177 @@ import { LocalWorkerJobSchema, type LocalWorkerResult } from "../sandbox/local-w
 import type { DatabaseTransactionClient } from "./transaction.js";
 import { isValidTenantId } from "./tenant-memberships.js";
 import { localWorkerExecutionTaskDigest } from "./local-worker-execution-grants.js";
+import { refreshOrchestrationStatus } from "../orchestration/durable-orchestration-store.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INITIAL_LEASE_MS = 15_000;
+
 const HEARTBEAT_INTERVAL_MS = 5_000;
+
+interface LockedLocalWorkerJobContext {
+  orchestration: Record<string, unknown>;
+  workspace: Record<string, unknown>;
+  task: Record<string, unknown>;
+  grant: Record<string, unknown>;
+  worker: Record<string, unknown>;
+  job: Record<string, unknown>;
+}
+
+/**
+ * Locks a job's full parent chain in the shared order:
+ * orchestration -> workspace -> task -> grant -> worker -> job.
+ * The initial identity lookup is intentionally unlocked; every identity is
+ * rechecked after its corresponding row lock is acquired.
+ */
+async function lockLocalWorkerJobContext(
+  client: DatabaseTransactionClient,
+  input: { tenantId: string; workspaceId: string; jobId: string; workerId: string },
+): Promise<LockedLocalWorkerJobContext | null> {
+  const identityResult = await client.query(
+    `SELECT orchestration_id::text AS "orchestrationId",
+            task_id::text AS "taskId",
+            execution_grant_id::text AS "executionGrantId"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  const identity = identityResult.rows[0] as Record<string, unknown> | undefined;
+  if (
+    typeof identity?.orchestrationId !== "string" ||
+    !UUID_PATTERN.test(identity.orchestrationId) ||
+    typeof identity.taskId !== "string" ||
+    !UUID_PATTERN.test(identity.taskId) ||
+    typeof identity.executionGrantId !== "string" ||
+    !UUID_PATTERN.test(identity.executionGrantId)
+  ) return null;
+
+  const orchestrationResult = await client.query(
+    `SELECT status, max_concurrency AS "maxConcurrency"
+     FROM app.agent_orchestrations
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, identity.orchestrationId],
+  );
+  const orchestration = orchestrationResult.rows[0] as Record<string, unknown> | undefined;
+  if (!orchestration) return null;
+
+  const workspaceResult = await client.query(
+    `SELECT status, revision
+     FROM app.workspaces
+     WHERE tenant_id = $1::uuid AND id = $2::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId],
+  );
+  const workspace = workspaceResult.rows[0] as Record<string, unknown> | undefined;
+  if (!workspace) return null;
+
+  const taskResult = await client.query(
+    `SELECT task.id::text AS "taskId",
+            task.orchestration_id::text AS "orchestrationId",
+            task.status,
+            task.execution_target AS "executionTarget",
+            task.attempt_count AS "attemptCount",
+            task.max_attempts AS "maxAttempts",
+            task.lease_owner AS "leaseOwner",
+            task.lease_token::text AS "leaseToken",
+            task.lease_expires_at AS "leaseExpiresAt",
+            (task.lease_expires_at <= now()) AS "taskLeaseExpired",
+            NOT EXISTS (
+              SELECT 1
+              FROM app.agent_task_dependencies AS dependency
+              INNER JOIN app.agent_tasks AS prerequisite
+                ON prerequisite.tenant_id = dependency.tenant_id
+               AND prerequisite.workspace_id = dependency.workspace_id
+               AND prerequisite.orchestration_id = dependency.orchestration_id
+               AND prerequisite.id = dependency.depends_on_task_id
+              WHERE dependency.tenant_id = task.tenant_id
+                AND dependency.workspace_id = task.workspace_id
+                AND dependency.orchestration_id = task.orchestration_id
+                AND dependency.task_id = task.id
+                AND prerequisite.status <> 'succeeded'
+            ) AS "dependenciesSucceeded"
+     FROM app.agent_tasks AS task
+     WHERE task.tenant_id = $1::uuid
+       AND task.workspace_id = $2::uuid
+       AND task.orchestration_id = $3::uuid
+       AND task.id = $4::uuid
+     FOR UPDATE OF task`,
+    [input.tenantId, input.workspaceId, identity.orchestrationId, identity.taskId],
+  );
+  const task = taskResult.rows[0] as Record<string, unknown> | undefined;
+  if (!task) return null;
+
+  const grantResult = await client.query(
+    `SELECT id::text AS "grantId",
+            orchestration_id::text AS "orchestrationId",
+            task_id::text AS "taskId",
+            snapshot_id::text AS "snapshotId",
+            snapshot_sha256 AS "snapshotSha256",
+            workspace_revision AS "workspaceRevision",
+            capability,
+            task_digest AS "taskDigest",
+            granted_by_subject AS "grantedBySubject",
+            consumed_at AS "consumedAt",
+            revoked_at AS "revokedAt",
+            expires_at AS "expiresAt"
+     FROM app.local_worker_execution_grants
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, identity.executionGrantId],
+  );
+  const grant = grantResult.rows[0] as Record<string, unknown> | undefined;
+  if (!grant) return null;
+
+  const workerResult = await client.query(
+    `SELECT status, capabilities
+     FROM app.local_workers
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as Record<string, unknown> | undefined;
+  if (!worker) return null;
+
+  const jobResult = await client.query(
+    `SELECT id::text AS "jobId",
+            orchestration_id::text AS "orchestrationId",
+            task_id::text AS "taskId",
+            execution_grant_id::text AS "executionGrantId",
+            snapshot_id::text AS "snapshotId",
+            snapshot_sha256 AS "snapshotSha256",
+            workspace_revision AS "workspaceRevision",
+            task_digest AS "taskDigest",
+            capability,
+            status,
+            attempt_count AS "attemptCount",
+            max_attempts AS "maxAttempts",
+            max_runtime_ms AS "maxRuntimeMs",
+            fencing_token::text AS "fencingToken",
+            lease_worker_id::text AS "leaseWorkerId",
+            lease_started_at AS "leaseStartedAt",
+            lease_expires_at AS "leaseExpiresAt",
+            task_lease_token::text AS "taskLeaseToken",
+            task_attempt_number AS "taskAttemptNumber",
+            available_at AS "availableAt"
+     FROM app.local_worker_jobs
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, input.jobId],
+  );
+  const job = jobResult.rows[0] as Record<string, unknown> | undefined;
+  if (!job) return null;
+
+  if (
+    job.orchestrationId !== identity.orchestrationId ||
+    job.taskId !== identity.taskId ||
+    job.executionGrantId !== identity.executionGrantId ||
+    task.orchestrationId !== identity.orchestrationId ||
+    grant.orchestrationId !== identity.orchestrationId ||
+    grant.taskId !== identity.taskId
+  ) return null;
+
+  return { orchestration, workspace, task, grant, worker, job };
+}
 
 export interface ClaimedLocalWorkerJob {
   protocolVersion: 1;
