@@ -273,6 +273,7 @@ export function classifyTaskStep(input: unknown, checkpointId: string): TaskStep
     /\b(plan|roadmap|schedule|strategy|milestones)\b/i.test(text) ? "planning" :
     /\b(summarize|summarise|compact|recap|translate|rewrite|format)\b/i.test(text) ? "summarize-compact" :
     /\b(classify|route|triage|label)\b/i.test(text) ? "classify-route" :
+    /\b(what is|who is|when is|where is|why is|quick question|define briefly)\b/i.test(text) ? "conversation" :
     /\b(hello|hi|how are you|chat|talk|discuss|conversation)\b/i.test(text) ? "conversation" : "implement";
   const difficulty: TaskDifficulty = /\b(large|complex|systemic|cross.?cutting|high.?risk|multi.?step)\b/i.test(text)
     ? "hard" : /\b(trivial|typo|rename|format|one.?line)\b/i.test(text) ? "trivial" : "standard";
