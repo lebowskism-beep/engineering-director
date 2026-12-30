@@ -49,9 +49,10 @@ describe("dispatchLocalWorkerOrchestrationTask", () => {
     const client = clientWith([
       ...prefix(),
       [{ count: 0 }],
+      [],
       [{ id: taskId }],
       [{ id: orchestrationId }],
-    ], [1, 1, 1, 1, 1, 1, 1]);
+    ], [1, 1, 1, 1, 1, 1, 1, 1]);
 
     await expect(dispatchLocalWorkerOrchestrationTask(client, input())).resolves.toEqual({
       kind: "queued",
@@ -71,8 +72,9 @@ describe("dispatchLocalWorkerOrchestrationTask", () => {
     expect(query.mock.calls[3]?.[0]).toContain("FROM app.agent_tasks AS task");
     expect(query.mock.calls[3]?.[0]).toContain("FOR UPDATE OF task");
     expect(query.mock.calls[4]?.[0]).toContain("status IN ('running', 'ready')");
-    expect(query.mock.calls[5]?.[0]).toContain("SET status = 'ready'");
-    expect(query.mock.calls[6]?.[0]).toContain("SET status = 'running'");
+    expect(query.mock.calls[5]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(query.mock.calls[6]?.[0]).toContain("SET status = 'ready'");
+    expect(query.mock.calls[7]?.[0]).toContain("SET status = 'running'");
     expect(mockEnqueue).toHaveBeenCalledWith(client, expect.objectContaining({
       tenantId, workspaceId, taskId, snapshotId, executionGrantId: grantId, actorSubject,
       maxAttempts: 2,
