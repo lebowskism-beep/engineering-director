@@ -512,7 +512,7 @@ function WorkspaceDashboard({ email }: { email: string }) {
                   <span className="muted">{FREE_AGENT_MODELS.find((model) => model.id === modelId)?.description ?? "Axiom uses only eligible free routes when automatic routing is enabled."}</span>
                 </label>
               </section>
-              <section className="settings-section">
+              <section className="settings-section" id="settings-projects">
                 <div className="settings-section-heading">
                   <div><h2>Projects</h2><p className="muted">Connect repositories and choose which project opens in your workspace.</p></div>
                   <button className="primary-button compact" type="button" onClick={() => setShowCreator((value) => !value)}>Add project</button>
