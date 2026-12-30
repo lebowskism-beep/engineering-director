@@ -226,3 +226,19 @@ The dedicated schema should not depend on `app` tables or the human signed-conte
 The CI proof has two independent phases:
 - Migration phase: apply 0032 as the intended migration identity in a disposable database and assert all role/schema ownership/ACL invariants, including cleanup of temporary CREATE privileges.
 - Runtime phase: set a masked random password for `ed_axiom_login`, connect in a new `psql` process using that credential, and assert `session_user = current_user = 'ed_axiom_login'`. Verify allowed function calls and denied direct access/role escalation from this actual login. A `SET ROLE` performed by the migration connection is not evidence for the runtime phase.
+
+
+## 15. Workspace and tenant lifecycle revocation
+
+The mailbox schema may keep its own grant registry, but its authorization must not outlive the application workspace or tenant that the grant refers to. API-time validation alone is insufficient because a workspace can be suspended concurrently with a mailbox send or delivery claim.
+
+Migration 0032 must install database lifecycle hooks on `app.workspaces` and `app.tenants`:
+- When a workspace leaves `active` status or is deleted, revoke every active Axiom grant for that exact tenant/workspace and fence/cancel every pending or claimed delivery covered by those grants.
+- When a tenant leaves `active` status or is deleted, do the same for every Axiom grant under that tenant.
+- Perform the grant and delivery invalidation in the same transaction as the workspace/tenant lifecycle change. A failed trigger must abort the lifecycle change rather than leave a still-authorized mailbox grant behind.
+- The trigger function is a narrowly scoped SECURITY DEFINER function owned by `ed_axiom_mailbox_owner`, with a fixed search_path and no caller-controlled dynamic SQL. Grant EXECUTE only to the role that owns/executes the application lifecycle update path as required by PostgreSQL trigger invocation. Do not grant direct Axiom-login access to these revocation functions.
+- The function only revokes authority; it cannot create grants, reactivate runtimes, or send messages.
+
+Define and test the concurrency boundary. Mailbox send/claim/ack operations lock and re-check the exact grant row before committing. Lifecycle triggers update/lock the same grant rows and invalidate related delivery leases. If the mailbox operation obtains the grant lock first, it may commit before the suspension transaction, after which the trigger must revoke the resulting outstanding delivery before the suspension commits. If the lifecycle transaction obtains the grant lock first, the mailbox operation waits and then observes the revoked grant. No delivery may remain claimable after the workspace/tenant suspension commits.
+
+This lifecycle hook is a deliberate integration point with the existing application schema; it does not grant the Axiom login access to `app.workspaces` or `app.tenants`. The Axiom runtime still has no direct application-table privileges. Include real PostgreSQL concurrent-connection tests for send-versus-suspend, claim-versus-revoke and late acknowledgement after suspension.
