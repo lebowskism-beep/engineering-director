@@ -107,10 +107,12 @@ export async function POST(
           [access.tenantId, access.workspaceId, runtimeId, input.keyId, canonicalPublicKey, fingerprintSha256, challengeBytes],
         );
         const row = created.rows[0] as Record<string, unknown> | undefined;
+        const challengeExpiresAt = row && typeof row.expiresAt === "string" ? new Date(row.expiresAt) : null;
         if (!row || row.runtimeId !== runtimeId || row.tenantId !== access.tenantId ||
             row.workspaceId !== access.workspaceId || typeof row.challengeId !== "string" ||
             typeof row.approvedBySubject !== "string" || row.keyId !== input.keyId ||
             !(row.challengeBytes instanceof Uint8Array) || typeof row.expiresAt !== "string" ||
+            !challengeExpiresAt || !Number.isFinite(challengeExpiresAt.getTime()) ||
             row.publicKeyPem !== canonicalPublicKey || row.fingerprintSha256 !== fingerprintSha256 ||
             typeof row.replayed !== "boolean") {
           throw new Error("Axiom key rotation challenge returned an invalid result.");
@@ -124,7 +126,7 @@ export async function POST(
           approvedBySubject: row.approvedBySubject,
           keyId: row.keyId,
           challenge: Buffer.from(row.challengeBytes).toString("base64url"),
-          expiresAt: row.expiresAt,
+          expiresAt: challengeExpiresAt.toISOString(),
           fingerprintSha256: row.fingerprintSha256,
           replayed: row.replayed,
         };
