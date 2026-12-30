@@ -1,8 +1,5 @@
-import {
-  constants as fsConstants,
-  type FileHandle,
-} from "node:fs";
-import { mkdir, lstat, open, link, unlink } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { mkdir, lstat, open, link, unlink, realpath, type FileHandle } from "node:fs/promises";
 import {
   createPrivateKey,
   createPublicKey,
@@ -12,7 +9,6 @@ import {
   randomUUID,
 } from "node:crypto";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { realpath } from "node:fs/promises";
 import { localWorkerPublicKeyFingerprint } from "./local-worker-pairing.js";
 
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
