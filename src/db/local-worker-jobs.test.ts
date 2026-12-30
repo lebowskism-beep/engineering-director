@@ -488,11 +488,12 @@ describe("local worker job cancellation", () => {
       { rows: [{ id: "audit-event" }], rowCount: 1 },
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(13);
+    expect(query).toHaveBeenCalledTimes(14);
     expect(query.mock.calls[1]?.[0]).toContain("SELECT orchestration_id");
     expect(query.mock.calls[8]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'queued'");
-    expect(query.mock.calls[12]?.[0]).toContain("worker.job_cancelled");
+    expect(query.mock.calls[9]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(query.mock.calls[10]?.[0]).toContain("SET status = 'queued'");
+    expect(query.mock.calls[13]?.[0]).toContain("worker.job_cancelled");
   });
 
   it("fences the matching running task and attempt when cancelling a leased job", async () => {
@@ -508,11 +509,12 @@ describe("local worker job cancellation", () => {
       { rows: [{ id: "audit-event" }], rowCount: 1 },
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(16);
+    expect(query).toHaveBeenCalledTimes(17);
     expect(query.mock.calls[9]?.[0]).toContain("FOR UPDATE");
     expect(query.mock.calls[10]?.[0]).toContain("SET status = 'cancelled'");
     expect(query.mock.calls[11]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[12]?.[0]).toContain("SET status = 'timed-out'");
+    expect(query.mock.calls[12]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(query.mock.calls[13]?.[0]).toContain("SET status = 'timed-out'");
   });
 
   it("returns not found or already-terminal without mutating unrelated state", async () => {
