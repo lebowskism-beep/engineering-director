@@ -21,7 +21,7 @@ function fakeClient(responses: Array<{ rows: unknown[]; rowCount: number }>) {
   return { client: { query } as unknown as DatabaseTransactionClient, query };
 }
 
-function validResponses() {
+function validResponses(): Array<{ rows: unknown[]; rowCount: number }> {
   return [
     { rows: [{ orchestrationId }], rowCount: 1 },
     { rows: [{ status: "running" }], rowCount: 1 },
