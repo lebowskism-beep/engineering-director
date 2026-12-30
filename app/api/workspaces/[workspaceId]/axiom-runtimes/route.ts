@@ -155,7 +155,7 @@ export async function POST(
   }
 
   const auth = await authenticate(request);
-  if (auth.response) return auth.response;
+  if ("response" in auth) return auth.response;
 
   try {
     const result = await withAuthenticatedWorkspaceTransaction(
