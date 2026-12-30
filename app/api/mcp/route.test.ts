@@ -367,6 +367,21 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
     expect(JSON.stringify(body)).toContain("provider-reported");
   });
 
+  it("does not append a duplicate transcript message for an idempotent result replay", async () => {
+    mocks.completeNovaChatAssignment.mockResolvedValue({
+      assignment: { requestPayload: novaAssignment, status: "completed" },
+      created: false,
+    });
+    const { response } = await callTool("submit_nova_chat_result", {
+      assignmentId,
+      claimToken: "x".repeat(43),
+      result: novaResult,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.completeNovaChatAssignment).toHaveBeenCalled();
+    expect(mocks.appendChatMessage).not.toHaveBeenCalled();
+  });
+
   it("persists a readable assistant status when Nova returns a non-completed outcome", async () => {
     const blockedResult = {
       ...novaResult,
