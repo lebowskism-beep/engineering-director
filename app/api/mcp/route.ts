@@ -14,7 +14,6 @@ import {
   readBoundedRequestText,
   RequestBodyTooLargeError,
 } from "../../../src/security/read-bounded-request-text.js";
-import { TenantSelectionError } from "../../../src/web/tenant-context.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -36,10 +35,16 @@ interface McpScope {
   workspaceId: string;
 }
 
-function privateError(message: string, status: number): Response {
-  return Response.json({ error: message }, {
-    status,
-    headers: { "Cache-Control": "private, no-store" },
+function privateError(message: string, status: number, headers?: HeadersInit): Response {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("Cache-Control", "private, no-store");
+  return Response.json({ error: message }, { status, headers: responseHeaders });
+}
+
+function unauthorized(request: Request, message: string): Response {
+  const metadataUrl = new URL("/.well-known/oauth-protected-resource/api/mcp", request.url);
+  return privateError(message, 401, {
+    "WWW-Authenticate": `Bearer resource_metadata="${metadataUrl.href}"`,
   });
 }
 
@@ -276,7 +281,7 @@ export async function POST(request: Request): Promise<Response> {
   if ((request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return privateError("MCP requests must use application/json.", 415);
   }
-  const accept = request.headers.get("accept") ?? "";
+  const accept = (request.headers.get("accept") ?? "").toLowerCase();
   if (!accept.includes("application/json") || !accept.includes("text/event-stream")) {
     return privateError("MCP clients must accept application/json and text/event-stream.", 406);
   }
@@ -286,12 +291,11 @@ export async function POST(request: Request): Promise<Response> {
     identity = await authenticateNeonUser(request);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    return privateError(
-      message.includes("invalid or expired") ? "The OAuth bearer token is invalid or expired." : "OAuth verification is temporarily unavailable.",
-      message.includes("invalid or expired") ? 401 : 503,
-    );
+    return message.includes("invalid or expired")
+      ? unauthorized(request, "The OAuth bearer token is invalid or expired.")
+      : privateError("OAuth verification is temporarily unavailable.", 503);
   }
-  if (!identity) return privateError("A valid OAuth bearer token is required.", 401);
+  if (!identity) return unauthorized(request, "A valid OAuth bearer token is required.");
   if (!identity.oauthClientId) return privateError("The MCP endpoint accepts approved OAuth clients only.", 403);
 
   const tenantId = request.headers.get(TENANT_HEADER)?.trim() ?? "";
@@ -317,12 +321,16 @@ export async function POST(request: Request): Promise<Response> {
     body,
   });
   const scope: McpScope = { userSubject: identity.userSubject, tenantId, workspaceId };
-  const handler = createMcpHandler(
-    () => createApprenticeMcpServer(identity!, scope),
-    { responseMode: "json" },
-  );
+  const handler = createMcpHandler(() => createApprenticeMcpServer(identity!, scope));
   try {
-    return await handler.fetch(forwardedRequest);
+    const response = await handler.fetch(forwardedRequest);
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "private, no-store");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   } catch {
     return privateError("The MCP request could not be processed.", 400);
   }

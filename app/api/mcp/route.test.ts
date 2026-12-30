@@ -67,9 +67,21 @@ function rpc(method: string, params: Record<string, unknown> = {}, id = 1) {
   return { jsonrpc: "2.0", id, method, params };
 }
 
+async function parseMcpResponse(response: Response): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  if (response.headers.get("content-type")?.includes("text/event-stream")) {
+    const data = text.split(/\\r?\\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim())
+      .join("\\n");
+    return JSON.parse(data) as Record<string, unknown>;
+  }
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
 async function callTool(name: string, args: Record<string, unknown> = {}) {
   const response = await POST(request(rpc("tools/call", { name, arguments: args })));
-  return { response, body: await response.json() as Record<string, unknown> };
+  return { response, body: await parseMcpResponse(response) };
 }
 
 describe("authenticated read-only Apprentice MCP endpoint", () => {
@@ -91,7 +103,7 @@ describe("authenticated read-only Apprentice MCP endpoint", () => {
   it("advertises only the three bounded read-only tools", async () => {
     const response = await POST(request(rpc("tools/list")));
     expect(response.status).toBe(200);
-    const body = await response.json() as { result?: { tools?: Array<{ name: string }> } };
+    const body = await parseMcpResponse(response) as { result?: { tools?: Array<{ name: string }> };
     expect(body.result?.tools?.map((tool) => tool.name).sort()).toEqual([
       "list_project_artifacts",
       "list_project_runs",
