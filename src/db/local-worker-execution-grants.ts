@@ -48,17 +48,57 @@ export async function grantLocalWorkerTaskExecution(
     throw new Error("Task execution grant identity or expiry is invalid.");
   }
 
-  const taskResult = await client.query(
-    `SELECT task.id::text AS "taskId", task.orchestration_id::text AS "orchestrationId",
-            objective, acceptance_criteria AS "acceptanceCriteria",
-            task.idempotency_key AS "idempotencyKey", task.status
-     FROM app.agent_tasks AS task
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = task.tenant_id AND workspace.id = task.workspace_id
-     WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid AND task.id = $3::uuid
-       AND task.status IN ('queued', 'ready') AND workspace.status = 'active'
-     FOR UPDATE OF task, workspace`,
+  // Discover the immutable parent ID without locking, then acquire locks in
+  // orchestration -> workspace -> task order. Every state-changing task path
+  // uses the same orchestration-first hierarchy.
+  const taskIdentity = await client.query(
+    `SELECT orchestration_id::text AS "orchestrationId"
+     FROM app.agent_tasks
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid`,
     [input.tenantId, input.workspaceId, input.taskId],
+  );
+  const discovered = taskIdentity.rows[0] as { orchestrationId?: unknown } | undefined;
+  if (typeof discovered?.orchestrationId !== "string" || !UUID_PATTERN.test(discovered.orchestrationId)) {
+    throw new Error("The task is unavailable for explicit local execution approval.");
+  }
+
+  const orchestrationResult = await client.query(
+    `SELECT status
+     FROM app.agent_orchestrations
+     WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId, discovered.orchestrationId],
+  );
+  if (!["queued", "running"].includes(String(orchestrationResult.rows[0]?.status))) {
+    throw new Error("The orchestration is unavailable for local execution approval.");
+  }
+
+  const workspaceResult = await client.query(
+    `SELECT status
+     FROM app.workspaces
+     WHERE tenant_id = $1::uuid AND id = $2::uuid
+     FOR UPDATE`,
+    [input.tenantId, input.workspaceId],
+  );
+  if (workspaceResult.rows[0]?.status !== "active") {
+    throw new Error("The workspace is unavailable for local execution approval.");
+  }
+
+  const taskResult = await client.query(
+    `SELECT task.id::text AS "taskId",
+            task.orchestration_id::text AS "orchestrationId",
+            task.objective,
+            task.acceptance_criteria AS "acceptanceCriteria",
+            task.idempotency_key AS "idempotencyKey",
+            task.status,
+            task.execution_target AS "executionTarget"
+     FROM app.agent_tasks AS task
+     WHERE task.tenant_id = $1::uuid AND task.workspace_id = $2::uuid
+       AND task.id = $3::uuid AND task.orchestration_id = $4::uuid
+       AND task.status IN ('queued', 'ready')
+       AND task.execution_target = 'local_worker'
+     FOR UPDATE OF task`,
+    [input.tenantId, input.workspaceId, input.taskId, discovered.orchestrationId],
   );
   const task = taskResult.rows[0] as Record<string, unknown> | undefined;
   if (!task || typeof task.taskId !== "string" || typeof task.orchestrationId !== "string" ||
