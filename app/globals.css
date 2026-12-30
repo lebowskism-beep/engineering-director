@@ -391,6 +391,47 @@ input::placeholder, textarea::placeholder { color: #a0aaa0; }
   .local-worker-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .local-worker-actions button { width: 100%; }
 }
+.axiom-runtime-manager { background: rgba(246,248,255,.88); }
+.axiom-runtime-manager .section-title h3 { color: #30395D; }
+.axiom-runtime-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.axiom-runtime-form label:nth-child(3) { grid-column: 1 / -1; }
+.axiom-runtime-form button { justify-self: start; }
+.axiom-runtime-challenge { background: rgba(241,244,255,.78); border: 1px solid rgba(116,132,190,.24); border-radius: 11px; margin: 14px 0; padding: 13px; }
+.axiom-runtime-list { margin-top: 18px; }
+.axiom-runtime-list > h4 { color: #34415F; font-size: 13px; margin: 0 0 8px; }
+.axiom-runtime-card { background: rgba(255,255,255,.82); border: 1px solid rgba(116,132,190,.22); border-radius: 11px; margin: 10px 0; padding: 13px; }
+.axiom-runtime-card-header { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+.axiom-runtime-card-header .local-worker-copy { flex: 1; }
+.axiom-runtime-meta { border-bottom: 1px solid rgba(116,132,190,.16); color: #75809C; display: flex; flex-wrap: wrap; font-size: 10px; gap: 12px; margin: 10px 0; padding-bottom: 10px; }
+.axiom-runtime-actions { flex-wrap: wrap; margin: 8px 0; }
+.axiom-runtime-grant { background: rgba(244,246,255,.7); border: 1px solid rgba(116,132,190,.18); border-radius: 9px; display: grid; gap: 8px; margin-top: 11px; padding: 11px; }
+.axiom-runtime-grant > strong { color: #34415F; font-size: 12px; }
+.axiom-runtime-grant > small { color: #7783A0; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.axiom-runtime-capabilities { display: flex; flex-wrap: wrap; gap: 14px; }
+.axiom-runtime-capabilities label { align-items: center; color: #52607F; display: flex; font-size: 11px; gap: 6px; }
+.axiom-runtime-inline-fields { align-items: end; display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.axiom-runtime-inline-fields label { color: #34415F; display: grid; font-size: 11px; font-weight: 650; gap: 5px; }
+.axiom-runtime-inline-fields input,.axiom-runtime-inline-fields select { background: rgba(255,255,255,.9); border: 1px solid rgba(116,132,190,.3); border-radius: 8px; color: #283554; font: inherit; font-size: 11px; min-width: 0; padding: 9px; width: 100%; }
+.axiom-runtime-grant-note { font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
+.axiom-runtime-keys { border-top: 1px solid rgba(116,132,190,.18); display: grid; gap: 7px; margin-top: 12px; padding-top: 10px; }
+.axiom-runtime-keys > strong { color: #34415F; font-size: 12px; }
+.axiom-runtime-key-row { align-items: center; border-top: 1px solid rgba(116,132,190,.12); display: flex; gap: 10px; justify-content: space-between; padding-top: 8px; }
+.axiom-runtime-key-row > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.axiom-runtime-key-row strong { color: #34415F; font-size: 11px; }
+.axiom-runtime-key-row small { color: #7783A0; font-size: 10px; overflow-wrap: anywhere; }
+.axiom-runtime-rotation { margin-top: 12px; }
+.axiom-runtime-rotation .local-worker-pairing-form { margin-top: 10px; }
+.axiom-runtime-rotation .local-worker-pairing-form label { color: #34415F; display: grid; font-size: 11px; font-weight: 650; gap: 5px; }
+.axiom-runtime-rotation input,.axiom-runtime-rotation textarea { background: rgba(255,255,255,.9); border: 1px solid rgba(116,132,190,.3); border-radius: 8px; color: #283554; font: inherit; font-size: 11px; min-width: 0; padding: 9px; width: 100%; }
+.axiom-runtime-rotation textarea { font-family: ui-monospace,SFMono-Regular,Consolas,monospace; resize: vertical; }
+.local-worker-status-pending { background: rgba(116,132,190,.12); color: #59698F; }
+@media (max-width: 640px) {
+  .axiom-runtime-form,.axiom-runtime-inline-fields { grid-template-columns: minmax(0,1fr); }
+  .axiom-runtime-form label:nth-child(3) { grid-column: auto; }
+  .axiom-runtime-card-header,.axiom-runtime-key-row { align-items: stretch; flex-direction: column; }
+  .axiom-runtime-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .axiom-runtime-actions button { width: 100%; }
+}
 .external-agent-access { background: #fff; border: 1px solid var(--line); border-radius: 15px; box-shadow: var(--shadow-card); margin: 0 0 18px; padding: 18px; }
 .external-agent-access .section-title { margin-bottom: 8px; }
 .external-agent-access .section-title h3 { color: #314436; font-size: 16px; margin: 0; }
