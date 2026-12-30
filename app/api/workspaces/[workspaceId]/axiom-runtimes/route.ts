@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { createPublicKey, randomBytes } from "node:crypto";
+import { axiomRuntimePublicKeyFingerprint } from "../../../../../src/axiom/runtime-pairing.js";
 import { authenticateNeonUser } from "../../../../../src/auth/neon-managed-auth.js";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../src/db/workspace-transaction.js";
 import { TenantSelectionError } from "../../../../../src/web/tenant-context.js";
@@ -14,7 +15,7 @@ const TENANT_HEADER = "x-engineering-director-tenant";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ALLOWED_FIELDS = new Set([
-  "idempotencyKey", "displayLabel", "runtimeVersion", "environment", "instanceId", "keyId",
+  "idempotencyKey", "displayLabel", "runtimeVersion", "environment", "instanceId", "keyId", "publicKeyPem",
 ]);
 
 function privateJson(body: unknown, init: ResponseInit = {}): Response {
@@ -53,6 +54,7 @@ function parseRegistrationBody(value: unknown): {
   environment: string | null;
   instanceId: string | null;
   keyId: string;
+  publicKeyPem: string;
 } | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
@@ -64,6 +66,7 @@ function parseRegistrationBody(value: unknown): {
     record.displayLabel !== record.displayLabel.trim() ||
     /[\u0000-\u001f\u007f]/.test(record.displayLabel) ||
     typeof record.keyId !== "string" || !KEY_ID.test(record.keyId) ||
+    typeof record.publicKeyPem !== "string" || record.publicKeyPem.length < 100 || record.publicKeyPem.length > 512 ||
     !validOptionalText(record.runtimeVersion, 80) ||
     !validOptionalText(record.environment, 80) ||
     !validOptionalText(record.instanceId, 160)
@@ -76,6 +79,7 @@ function parseRegistrationBody(value: unknown): {
     environment: typeof record.environment === "string" ? record.environment : null,
     instanceId: typeof record.instanceId === "string" ? record.instanceId : null,
     keyId: record.keyId,
+    publicKeyPem: record.publicKeyPem,
   };
 }
 
@@ -165,32 +169,51 @@ export async function POST(
           return { kind: "forbidden" as const };
         }
 
+        let canonicalPublicKey: string;
+        let fingerprintSha256: string;
+        try {
+          const publicKey = createPublicKey(input.publicKeyPem);
+          if (publicKey.asymmetricKeyType !== "ed25519") {
+            return { kind: "invalid_public_key" as const };
+          }
+          canonicalPublicKey = publicKey.export({ type: "spki", format: "pem" }).toString();
+          fingerprintSha256 = axiomRuntimePublicKeyFingerprint(canonicalPublicKey);
+        } catch {
+          return { kind: "invalid_public_key" as const };
+        }
+
         const challengeBytes = randomBytes(32);
         const registration = await client.query(
-          `SELECT runtime_id::text AS "runtimeId",
-                  challenge_id::text AS "challengeId",
+          `SELECT challenge_id::text AS "challengeId",
+                  runtime_id::text AS "runtimeId",
                   tenant_id::text AS "tenantId",
                   workspace_id::text AS "workspaceId",
                   approved_by_subject AS "approvedBySubject",
+                  key_id AS "keyId",
                   challenge_bytes AS "challengeBytes",
                   expires_at::text AS "expiresAt",
+                  public_key_pem AS "publicKeyPem",
+                  fingerprint_sha256 AS "fingerprintSha256",
                   runtime_status AS "runtimeStatus",
+                  key_status AS "keyStatus",
                   challenge_status AS "challengeStatus",
                   replayed
-           FROM axiom_private.register_runtime_with_pairing_challenge(
+           FROM axiom_private.operator_create_pairing_challenge_idempotent(
              $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text,
-             $6::text, $7::text, $8::text, $9::bytea
+             $6::text, $7::text, $8::bytea, $9::text, $10::text, $11::text
            )`,
           [
             access.tenantId,
             access.workspaceId,
             input.idempotencyKey,
+            input.keyId,
             input.displayLabel,
+            canonicalPublicKey,
+            fingerprintSha256,
+            challengeBytes,
             input.runtimeVersion,
             input.environment,
             input.instanceId,
-            input.keyId,
-            challengeBytes,
           ],
         );
         const row = registration.rows[0] as Record<string, unknown> | undefined;
@@ -198,9 +221,13 @@ export async function POST(
             typeof row.challengeId !== "string" || !UUID.test(row.challengeId) ||
             row.tenantId !== access.tenantId || row.workspaceId !== access.workspaceId ||
             typeof row.approvedBySubject !== "string" ||
+            row.keyId !== input.keyId ||
+            typeof row.publicKeyPem !== "string" ||
+            typeof row.fingerprintSha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.fingerprintSha256) ||
             !(row.challengeBytes instanceof Uint8Array) ||
             typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
             typeof row.runtimeStatus !== "string" || !["pending", "active", "paused", "revoked"].includes(row.runtimeStatus) ||
+            typeof row.keyStatus !== "string" || !["pending", "active", "retired", "revoked"].includes(row.keyStatus) ||
             typeof row.challengeStatus !== "string" || !["pending", "consumed", "expired", "revoked"].includes(row.challengeStatus) ||
             typeof row.replayed !== "boolean") {
           throw new Error("Axiom runtime registration returned an invalid database result.");
@@ -213,15 +240,20 @@ export async function POST(
           workspaceId: row.workspaceId,
           approvedBySubject: row.approvedBySubject,
           challenge: Buffer.from(row.challengeBytes).toString("base64url"),
-          keyId: input.keyId,
+          keyId: row.keyId,
+          fingerprintSha256: row.fingerprintSha256,
           expiresAt: row.expiresAt,
           runtimeStatus: row.runtimeStatus,
+          keyStatus: row.keyStatus,
           challengeStatus: row.challengeStatus,
           replayed: row.replayed,
         };
       },
     );
 
+    if (result.kind === "invalid_public_key") {
+      return privateJson({ error: "A valid Ed25519 public key is required." }, { status: 400 });
+    }
     if (result.kind === "forbidden") {
       return privateJson({ error: "Only workspace owners and admins can register Axiom runtimes." }, { status: 403 });
     }
@@ -230,6 +262,9 @@ export async function POST(
       runtime: {
         runtimeId: result.runtimeId,
         status: result.runtimeStatus,
+        keyStatus: result.keyStatus,
+        keyId: result.keyId,
+        fingerprintSha256: result.fingerprintSha256,
       },
       pairingChallenge: {
         challengeId: result.challengeId,
@@ -251,6 +286,7 @@ export async function POST(
     if (code === "42501") return privateJson({ error: "An active workspace owner or admin is required." }, { status: 403 });
     if (code === "23505") return privateJson({ error: "The Axiom registration idempotency key conflicts with an earlier request." }, { status: 409 });
     if (code === "22023") return privateJson({ error: "The Axiom runtime registration request is invalid." }, { status: 400 });
+    if (code === "55000") return privateJson({ error: "An active Axiom pairing challenge already exists for this operator and workspace." }, { status: 409 });
     return privateJson({ error: "The Axiom runtime could not be registered." }, { status: 503 });
   }
 }
