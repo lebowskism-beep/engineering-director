@@ -740,3 +740,6 @@ body {
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
 }
+
+.home-hero-art { transition:opacity 1.8s ease,filter 1.8s ease; }
+.app-shell:has(.agent-working) .home-hero-art { filter:saturate(1.12) brightness(1.05); opacity:1; }
