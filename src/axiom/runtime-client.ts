@@ -1,13 +1,16 @@
-import { randomBytes, randomUUID, type KeyLike } from "node:crypto";
+import { createPrivateKey, KeyObject, randomBytes, randomUUID, type KeyLike } from "node:crypto";
 import { z } from "zod";
 import {
-  AXIOM_RUNTIME_REQUEST_MAX_BODY_BYTES,
   signAxiomRuntimeRequest,
 } from "./runtime-auth.js";
 import {
   AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION,
+  AxiomAckRequestSchema,
+  AxiomPollRequestSchema,
+  AxiomRenewRequestSchema,
   AxiomSelfAssessmentRequestSchema,
   AxiomSelfAssessmentResponseSchema,
+  AXIOM_RUNTIME_MAX_MESSAGE_BYTES,
   type AxiomSelfAssessmentRequest,
 } from "./runtime-protocol.js";
 
@@ -189,9 +192,20 @@ export class AxiomRuntimeClient {
   private readonly requestId: () => string;
   private readonly nonce: () => string;
   private readonly maxResponseBytes: number;
+  private readonly privateKey: KeyObject;
 
   constructor(private readonly options: AxiomRuntimeClientOptions) {
     this.baseUrl = validateBaseUrl(options.baseUrl);
+    try {
+      this.privateKey = options.privateKey instanceof KeyObject
+        ? options.privateKey
+        : createPrivateKey(options.privateKey);
+    } catch {
+      throw new Error("Axiom runtime requires a valid Ed25519 private key.");
+    }
+    if (this.privateKey.type !== "private" || this.privateKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("Axiom runtime requires a private Ed25519 key.");
+    }
     if (!z.string().uuid().safeParse(options.runtimeId).success) {
       throw new Error("Axiom runtime ID must be a UUID.");
     }
@@ -232,12 +246,12 @@ export class AxiomRuntimeClient {
     leaseSeconds = 60,
     signal?: AbortSignal,
   ): Promise<AxiomRuntimeDelivery | null> {
-    const body = {
+    const body = AxiomPollRequestSchema.parse({
       grantId,
       protocolVersion: AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION,
       messageType: "poll_request",
       leaseSeconds,
-    };
+    });
     const value = await this.post("/api/axiom/v1/poll", body, signal);
     const result = PollResultSchema.parse(value);
     return result.delivery;
@@ -248,7 +262,7 @@ export class AxiomRuntimeClient {
     leaseSeconds = 60,
     signal?: AbortSignal,
   ): Promise<string> {
-    const value = await this.post("/api/axiom/v1/renew", {
+    const body = AxiomRenewRequestSchema.parse({
       grantId: lease.grantId,
       protocolVersion: AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION,
       messageType: "lease_renew_request",
@@ -256,7 +270,8 @@ export class AxiomRuntimeClient {
       leaseToken: lease.leaseToken,
       fencingGeneration: lease.fencingGeneration,
       leaseSeconds,
-    }, signal);
+    });
+    const value = await this.post("/api/axiom/v1/renew", body, signal);
     return RenewResultSchema.parse(value).leaseExpiresAt;
   }
 
@@ -264,20 +279,21 @@ export class AxiomRuntimeClient {
     lease: AxiomLeaseInput,
     signal?: AbortSignal,
   ): Promise<string> {
-    const value = await this.post("/api/axiom/v1/ack", {
+    const body = AxiomAckRequestSchema.parse({
       grantId: lease.grantId,
       protocolVersion: AXIOM_RUNTIME_MESSAGE_PROTOCOL_VERSION,
       messageType: "ack_request",
       deliveryId: lease.deliveryId,
       leaseToken: lease.leaseToken,
       fencingGeneration: lease.fencingGeneration,
-    }, signal);
+    });
+    const value = await this.post("/api/axiom/v1/ack", body, signal);
     return AckResultSchema.parse(value).messageId;
   }
 
   private async post(path: string, payload: unknown, signal?: AbortSignal): Promise<unknown> {
     const body = Buffer.from(JSON.stringify(payload), "utf8");
-    if (body.byteLength > AXIOM_RUNTIME_REQUEST_MAX_BODY_BYTES) {
+    if (body.byteLength > AXIOM_RUNTIME_MAX_MESSAGE_BYTES) {
       throw new Error("Axiom request body exceeds the supported byte limit.");
     }
 
@@ -293,7 +309,7 @@ export class AxiomRuntimeClient {
       method: "POST",
       path,
       body,
-    }, this.options.privateKey);
+    }, this.privateKey);
 
     const response = await this.fetchImpl(new URL(path, this.baseUrl), {
       method: "POST",
