@@ -182,7 +182,11 @@ async function lockLocalWorkerJobContext(
             lease_expires_at AS "leaseExpiresAt",
             task_lease_token::text AS "taskLeaseToken",
             task_attempt_number AS "taskAttemptNumber",
-            available_at AS "availableAt"
+            available_at AS "availableAt",
+            (available_at <= now()) AS "available",
+            repository_commit AS "repositoryCommit",
+            snapshot_bytes AS "snapshotBytes",
+            snapshot_files AS "snapshotFiles"
      FROM app.local_worker_jobs
      WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
      FOR UPDATE`,
@@ -247,30 +251,8 @@ export async function claimLocalWorkerJob(
     throw new Error("Worker claim identity is invalid.");
   }
 
-  const workerResult = await client.query(
-    `SELECT worker.status, worker.capabilities, workspace.status AS "workspaceStatus"
-     FROM app.local_workers AS worker
-     INNER JOIN app.workspaces AS workspace
-       ON workspace.tenant_id = worker.tenant_id
-      AND workspace.id = worker.workspace_id
-     WHERE worker.tenant_id = $1::uuid
-       AND worker.workspace_id = $2::uuid
-       AND worker.id = $3::uuid
-     FOR UPDATE OF worker, workspace`,
-    [input.tenantId, input.workspaceId, input.workerId],
-  );
-  const worker = workerResult.rows[0] as { status?: unknown; workspaceStatus?: unknown; capabilities?: unknown } | undefined;
-  if (
-    worker?.status !== "active" ||
-    worker.workspaceStatus !== "active" ||
-    !Array.isArray(worker.capabilities) ||
-    !worker.capabilities.includes("node_builtin_tests")
-  ) {
-    return { kind: "worker-inactive" };
-  }
-
-  // Every authenticated poll also reconciles a bounded number of expired leases.
-  // This keeps recovery durable without introducing a paid queue or scheduler.
+  // Recovery only locks the worker-job/attempt rows and never reaches back to
+  // orchestration or task rows. Run it before acquiring the parent lock chain.
   await recoverExpiredLocalWorkerJobs(client, {
     tenantId: input.tenantId,
     workspaceId: input.workspaceId,
@@ -288,15 +270,132 @@ export async function claimLocalWorkerJob(
        AND available_at <= now()
        AND attempt_count < max_attempts
      ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC
-     LIMIT 1
-     FOR UPDATE SKIP LOCKED`,
+     LIMIT 1`,
     [input.tenantId, input.workspaceId],
   );
   const candidate = candidateResult.rows[0] as { jobId?: unknown } | undefined;
   if (typeof candidate?.jobId !== "string" || !UUID_PATTERN.test(candidate.jobId)) {
+    const idleWorkspace = await client.query(
+      `SELECT status FROM app.workspaces
+       WHERE tenant_id = $1::uuid AND id = $2::uuid
+       FOR UPDATE`,
+      [input.tenantId, input.workspaceId],
+    );
+    const workspace = idleWorkspace.rows[0] as { status?: unknown } | undefined;
+    const idleWorker = await client.query(
+      `SELECT status, capabilities FROM app.local_workers
+       WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
+       FOR UPDATE`,
+      [input.tenantId, input.workspaceId, input.workerId],
+    );
+    const worker = idleWorker.rows[0] as { status?: unknown; capabilities?: unknown } | undefined;
+    if (
+      workspace?.status !== "active" ||
+      worker?.status !== "active" ||
+      !Array.isArray(worker.capabilities) ||
+      !worker.capabilities.includes("node_builtin_tests")
+    ) return { kind: "worker-inactive" };
     return { kind: "no-job" };
   }
 
+  const context = await lockLocalWorkerJobContext(client, {
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    jobId: candidate.jobId,
+    workerId: input.workerId,
+  });
+  if (!context) return { kind: "no-job" };
+
+  const { orchestration, workspace, task, snapshot, grant, worker, job } = context;
+  if (
+    !["queued", "running"].includes(String(orchestration.status)) ||
+    workspace.status !== "active"
+  ) return { kind: "no-job" };
+  if (
+    worker.status !== "active" ||
+    !Array.isArray(worker.capabilities) ||
+    !worker.capabilities.includes("node_builtin_tests")
+  ) return { kind: "worker-inactive" };
+  if (
+    job.status !== "queued" ||
+    job.capability !== "node_builtin_tests" ||
+    job.available !== true ||
+    Number(job.attemptCount) >= Number(job.maxAttempts)
+  ) return { kind: "no-job" };
+
+  if (
+    task.executionTarget !== "local_worker" ||
+    task.dependenciesSucceeded !== true ||
+    grant.consumedAt === null ||
+    grant.consumedAt === undefined ||
+    grant.revokedAt !== null ||
+    grant.grantUnexpired !== true ||
+    grant.grantId !== job.executionGrantId ||
+    grant.snapshotId !== job.snapshotId ||
+    grant.snapshotSha256 !== job.snapshotSha256 ||
+    Number(grant.workspaceRevision) !== Number(job.workspaceRevision) ||
+    grant.capability !== job.capability ||
+    grant.taskDigest !== job.taskDigest ||
+    grant.grantedBySubject !== job.executionGrantActorSubject ||
+    snapshot.status !== "committed" ||
+    snapshot.snapshotId !== job.snapshotId ||
+    snapshot.snapshotSha256 !== job.snapshotSha256 ||
+    Number(snapshot.workspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.currentWorkspaceRevision) !== Number(job.workspaceRevision) ||
+    Number(snapshot.snapshotBytes) !== Number(job.snapshotBytes) ||
+    Number(snapshot.snapshotFiles) !== Number(job.snapshotFiles) ||
+    Number(workspace.revision) !== Number(job.workspaceRevision)
+  ) return { kind: "no-job" };
+
+  const taskAttemptCount = Number(task.attemptCount);
+  const taskMaxAttempts = Number(task.maxAttempts);
+  if (
+    !Number.isSafeInteger(taskAttemptCount) || taskAttemptCount < 0 ||
+    !Number.isSafeInteger(taskMaxAttempts) || taskMaxAttempts < 1 ||
+    taskAttemptCount >= taskMaxAttempts
+  ) return { kind: "no-job" };
+
+  if (task.status === "running") {
+    if (
+      task.taskLeaseExpired !== true ||
+      typeof task.leaseToken !== "string" ||
+      task.leaseToken !== job.taskLeaseToken ||
+      Number(job.taskAttemptNumber) !== taskAttemptCount
+    ) return { kind: "no-job" };
+
+    const reset = await client.query(
+      `UPDATE app.agent_tasks
+       SET status = 'ready',
+           lease_owner = NULL,
+           lease_token = NULL,
+           lease_expires_at = NULL,
+           error_code = 'worker_lease_expired',
+           updated_at = now()
+       WHERE tenant_id = $1::uuid
+         AND workspace_id = $2::uuid
+         AND orchestration_id = $3::uuid
+         AND id = $4::uuid
+         AND status = 'running'
+         AND lease_token = $5::uuid
+         AND lease_expires_at <= now()
+       RETURNING id`,
+      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, task.leaseToken],
+    );
+    if (reset.rowCount !== 1) return { kind: "no-job" };
+  } else if (task.status === "ready") {
+    if (
+      task.leaseOwner !== null ||
+      task.leaseToken !== null ||
+      task.leaseExpiresAt !== null ||
+      (job.taskLeaseToken !== null && Number(job.taskAttemptNumber) !== taskAttemptCount) ||
+      (job.taskLeaseToken === null && job.taskAttemptNumber !== null)
+    ) return { kind: "no-job" };
+  } else {
+    return { kind: "no-job" };
+  }
+
+  const taskLeaseToken = randomUUID();
+  const nextTaskAttempt = taskAttemptCount + 1;
   const attemptId = randomUUID();
   const leasedResult = await client.query(
     `UPDATE app.local_worker_jobs
@@ -304,7 +403,10 @@ export async function claimLocalWorkerJob(
          attempt_count = attempt_count + 1,
          fencing_token = fencing_token + 1,
          lease_worker_id = $4::uuid,
-         lease_expires_at = now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond')
+         lease_started_at = now(),
+         lease_expires_at = now() + (LEAST($5::integer, max_runtime_ms) * interval '1 millisecond'),
+         task_lease_token = $6::uuid,
+         task_attempt_number = $7
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND id = $3::uuid
@@ -325,11 +427,39 @@ export async function claimLocalWorkerJob(
        floor(extract(epoch FROM lease_started_at) * 1000)::bigint AS "issuedAt",
        floor(extract(epoch FROM lease_expires_at) * 1000)::bigint AS "leaseExpiresAt",
        max_runtime_ms AS "maxRuntimeMs"`,
-    [input.tenantId, input.workspaceId, candidate.jobId, input.workerId, INITIAL_LEASE_MS],
+    [input.tenantId, input.workspaceId, candidate.jobId, input.workerId, INITIAL_LEASE_MS, taskLeaseToken, nextTaskAttempt],
   );
   const leased = leasedResult.rows[0] as Record<string, unknown> | undefined;
   if (!leased || leasedResult.rowCount !== 1) {
     throw new Error("The selected worker job could not be leased.");
+  }
+
+  const taskLease = await client.query(
+    `UPDATE app.agent_tasks
+     SET status = 'running',
+         attempt_count = $5,
+         lease_owner = $6,
+         lease_token = $7::uuid,
+         lease_expires_at = to_timestamp($8::numeric / 1000),
+         error_code = NULL,
+         updated_at = now()
+     WHERE tenant_id = $1::uuid
+       AND workspace_id = $2::uuid
+       AND orchestration_id = $3::uuid
+       AND id = $4::uuid
+       AND execution_target = 'local_worker'
+       AND status = 'ready'
+       AND lease_owner IS NULL
+       AND lease_token IS NULL
+       AND lease_expires_at IS NULL
+     RETURNING id`,
+    [
+      input.tenantId, input.workspaceId, job.orchestrationId, job.taskId,
+      nextTaskAttempt, input.workerId, taskLeaseToken, leased.leaseExpiresAt,
+    ],
+  );
+  if (taskLease.rowCount !== 1) {
+    throw new Error("The orchestration task lease could not be bound to the worker job.");
   }
 
   const attemptResult = await client.query(
@@ -345,8 +475,9 @@ export async function claimLocalWorkerJob(
        AND id = $4::uuid
        AND status = 'leased'
        AND lease_worker_id = $5::uuid
+       AND task_lease_token = $6::uuid
      RETURNING id::text AS "attemptId"`,
-    [attemptId, input.tenantId, input.workspaceId, candidate.jobId, input.workerId],
+    [attemptId, input.tenantId, input.workspaceId, candidate.jobId, input.workerId, taskLeaseToken],
   );
   if (attemptResult.rowCount !== 1) {
     throw new Error("The worker job attempt could not be recorded.");
