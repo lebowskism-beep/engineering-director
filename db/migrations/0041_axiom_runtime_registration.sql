@@ -81,7 +81,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, axiom_private, app_private, pg_temp
 AS $operator_create_pairing_challenge_idempotent$
 DECLARE
-  actor_subject text;
+  v_actor_subject text;
   request_digest text;
   existing_registration axiom_private.operator_pairing_idempotency%ROWTYPE;
   created_record record;
@@ -120,8 +120,8 @@ BEGIN
     RAISE EXCEPTION 'Invalid Axiom pairing registration request' USING ERRCODE = '22023';
   END IF;
 
-  actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
-  IF actor_subject IS NULL THEN
+  v_actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF v_actor_subject IS NULL THEN
     RAISE EXCEPTION 'Workspace owner/admin approval is required' USING ERRCODE = '42501';
   END IF;
 
@@ -144,7 +144,7 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
       'axiom-pairing-scope:' || p_tenant_id::text || ':' ||
-      p_workspace_id::text || ':' || actor_subject,
+      p_workspace_id::text || ':' || v_actor_subject,
       0
     )
   );
@@ -153,7 +153,7 @@ BEGIN
   FROM axiom_private.operator_pairing_idempotency AS registration
   WHERE registration.tenant_id = p_tenant_id
     AND registration.workspace_id = p_workspace_id
-    AND registration.actor_subject = actor_subject
+    AND registration.actor_subject = v_actor_subject
     AND registration.idempotency_key = p_idempotency_key
   FOR UPDATE;
 
@@ -178,7 +178,7 @@ BEGIN
       AND pc.runtime_id = existing_registration.runtime_id
       AND pc.tenant_id = p_tenant_id
       AND pc.workspace_id = p_workspace_id
-      AND pc.approved_by_subject = actor_subject
+      AND pc.approved_by_subject = v_actor_subject
     FOR UPDATE OF rr, rk, pc;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Axiom pairing idempotency record is incomplete'
@@ -207,7 +207,7 @@ BEGIN
     tenant_id, workspace_id, actor_subject, idempotency_key,
     request_sha256, runtime_id, challenge_id
   ) VALUES (
-    p_tenant_id, p_workspace_id, actor_subject, p_idempotency_key,
+    p_tenant_id, p_workspace_id, v_actor_subject, p_idempotency_key,
     request_digest, created_record.runtime_id, created_record.challenge_id
   );
 
@@ -257,8 +257,8 @@ DECLARE
   new_grant_id uuid := gen_random_uuid();
   created_value timestamptz := clock_timestamp();
 BEGIN
-  actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
-  IF actor_subject IS NULL THEN
+  v_actor_subject := app_private.verified_axiom_operator_subject(p_tenant_id, p_workspace_id);
+  IF v_actor_subject IS NULL THEN
     RAISE EXCEPTION 'Workspace owner/admin approval is required' USING ERRCODE = '42501';
   END IF;
   IF p_capabilities IS NULL
