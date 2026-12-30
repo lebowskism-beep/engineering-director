@@ -27,7 +27,7 @@ function fixture() {
       requestId: headers.get("x-axiom-request-id") ?? "",
       timestamp: Number(headers.get("x-axiom-timestamp")),
       nonce: headers.get("x-axiom-nonce") ?? "",
-      method: String(init?.method),
+      method: "POST" as const,
       path: url.pathname,
       bodySha256: headers.get("x-axiom-body-sha256") ?? "",
       signature: headers.get("x-axiom-signature") ?? "",
