@@ -168,7 +168,7 @@ BEGIN
       repeat('c', 64),
       '44000000-0000-4000-8000-000000000071',
       claim_row.delivery_id,
-      '00000000-0000-4000-8000-000000000000000000000000000000000000',
+      repeat('0', 72),
       claim_row.fencing_generation
     );
   EXCEPTION WHEN SQLSTATE '55000' THEN
