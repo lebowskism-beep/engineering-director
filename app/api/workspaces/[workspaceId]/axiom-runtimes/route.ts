@@ -29,7 +29,8 @@ function sameOriginOrNativeBearer(request: Request): boolean {
   const authorization = request.headers.get("authorization")?.trim() ?? "";
   if (/^Bearer\s+[^\s]+$/i.test(authorization)) return true;
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  // Safe reads do not mutate state and browsers commonly omit Origin on same-origin GETs.
+  if (!origin) return request.method === "GET" || request.method === "HEAD";
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
