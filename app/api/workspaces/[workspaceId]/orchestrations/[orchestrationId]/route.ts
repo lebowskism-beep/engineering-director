@@ -1,4 +1,5 @@
 import { authenticateNeonUser } from "../../../../../../src/auth/neon-managed-auth";
+import { APPRENTICE_OAUTH_TOOL_SCOPES } from "../../../../../../src/auth/oauth-tool-scopes";
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../src/db/workspace-transaction";
 import type { DatabaseTransactionClient } from "../../../../../../src/db/transaction";
 import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
@@ -46,6 +47,9 @@ export async function GET(
     }, { status });
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
+  if (identity.oauthClientId && !identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.projectRead)) {
+    return privateJson({ error: "The connected application has not been granted project-read permission." }, { status: 403 });
+  }
 
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) {
@@ -194,6 +198,9 @@ export async function POST(
     return privateJson({ error: status === 401 ? "Your sign-in has expired. Sign in again." : "Sign-in verification is temporarily unavailable." }, { status });
   }
   if (!identity) return privateJson({ error: "Sign in to continue." }, { status: 401 });
+  if (identity.oauthClientId && !identity.oauthScopes?.includes(APPRENTICE_OAUTH_TOOL_SCOPES.projectControl)) {
+    return privateJson({ error: "The connected application has not been granted project-control permission." }, { status: 403 });
+  }
   const { workspaceId, orchestrationId } = await context.params;
   if (!validUuid(workspaceId) || !validUuid(orchestrationId)) {
     return privateJson({ error: "Valid workspace and orchestration identifiers are required." }, { status: 400 });
