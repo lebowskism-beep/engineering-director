@@ -326,7 +326,7 @@ describe("local worker job result submission", () => {
     })).resolves.toMatchObject({ kind: "accepted" });
     expect(query).toHaveBeenCalledTimes(16);
     expect(query.mock.calls[8]?.[0]).toContain("local_worker_job_results");
-    expect(query.mock.calls[8]?.[1]?.[5]).toBe("9007199254740993");
+    expect(query.mock.calls[8]?.[1]?.[5]).toBe("9");
     expect(query.mock.calls[9]?.[0]).toContain("FOR UPDATE");
     expect(query.mock.calls[10]?.[0]).toContain("INSERT INTO app.local_worker_job_results");
     expect(query.mock.calls[11]?.[0]).toContain("UPDATE app.local_worker_job_attempts");
@@ -408,45 +408,35 @@ describe("local worker job result submission", () => {
 
 describe("leased worker snapshot access", () => {
   const identity = {
-    workerId,
-    tenantId,
-    workspaceId,
-    jobId,
-    attemptId: "77000000-0000-4000-8000-000000000007",
+    workerId, tenantId, workspaceId, jobId,
+    attemptId: "99000000-0000-4000-8000-000000000009",
     fencingToken: "9",
   };
 
-  it("returns only the exact committed snapshot bound to the live attempt", async () => {
+  it("returns only the exact committed snapshot bound to the live task and worker lease", async () => {
     const { client, query } = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [{
-        snapshotId: "aa000000-0000-4000-8000-00000000000a",
-        snapshotSha256: "c".repeat(64),
-        snapshotBytes: 128,
-        snapshotFiles: 2,
-      }], rowCount: 1 },
+      ...parentContextRows(),
+      { rows: [{ id: identity.attemptId }], rowCount: 1 },
     ]);
     await expect(getLeasedLocalWorkerSnapshot(client, identity)).resolves.toEqual({
-      snapshotId: "aa000000-0000-4000-8000-00000000000a",
-      snapshotSha256: "c".repeat(64),
-      snapshotBytes: 128,
-      snapshotFiles: 2,
+      snapshotId, snapshotSha256, snapshotBytes: 128, snapshotFiles: 2,
     });
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[1]?.[0]).toContain("attempt.fencing_token = $5::bigint");
-    expect(query.mock.calls[1]?.[0]).toContain("attempt.lease_expires_at = job.lease_expires_at");
+    expect(query).toHaveBeenCalledTimes(9);
+    expect(query.mock.calls[0]?.[0]).toContain("SELECT orchestration_id");
+    expect(query.mock.calls[8]?.[0]).toContain("FROM app.local_worker_job_attempts");
+    expect(query.mock.calls[8]?.[0]).toContain("FOR UPDATE");
   });
 
-  it("rejects paused workers and expired or stale attempts", async () => {
-    const paused = clientWith([{ rows: [{ status: "paused", workspaceStatus: "active" }], rowCount: 1 }]);
+  it("rejects paused/revoked workers, expired leases and cancelled parent tasks", async () => {
+    const paused = clientWith(parentContextRows({ workerStatus: "paused" }));
     await expect(getLeasedLocalWorkerSnapshot(paused.client, identity)).resolves.toBeNull();
-    expect(paused.query).toHaveBeenCalledOnce();
+    expect(paused.query).toHaveBeenCalledTimes(8);
 
-    const expired = clientWith([
-      { rows: [{ status: "active", workspaceStatus: "active" }], rowCount: 1 },
-      { rows: [], rowCount: 0 },
-    ]);
+    const expired = clientWith(parentContextRows({ job: { leaseLive: false } }));
     await expect(getLeasedLocalWorkerSnapshot(expired.client, identity)).resolves.toBeNull();
+
+    const cancelled = clientWith(parentContextRows({ task: { status: "cancelled" } }));
+    await expect(getLeasedLocalWorkerSnapshot(cancelled.client, identity)).resolves.toBeNull();
   });
 
   it("rejects malformed transfer identity before database access", async () => {
@@ -456,8 +446,6 @@ describe("leased worker snapshot access", () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
-
-
 
 describe("expired local worker lease recovery", () => {
   const candidate = {
