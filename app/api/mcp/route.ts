@@ -9,7 +9,7 @@ import {
 } from "../../../src/db/workspace-transaction.js";
 import type { DatabaseTransactionClient } from "../../../src/db/transaction.js";
 import { listProjectArtifacts } from "../../../src/db/project-artifacts.js";
-import { claimNovaChatAssignment, completeNovaChatAssignment } from "../../../src/db/nova-chat-assignments.js";
+import { claimNovaChatAssignment, completeNovaChatAssignment, listPendingNovaChatAssignments } from "../../../src/db/nova-chat-assignments.js";
 import { appendChatMessage } from "../../../src/db/chat-conversations.js";
 import { NovaChatAssignmentSchema, validateNovaChatResult } from "../../../src/orchestration/nova-chat-contract.js";
 import { createDurableOrchestrationStore } from "../../../src/orchestration/durable-orchestration-store.js";
@@ -273,6 +273,44 @@ function createApprenticeMcpServer(identity: McpIdentity, scope: McpScope): McpS
     },
   );
 
+
+
+  server.registerTool(
+    "list_pending_nova_chat_assignments",
+    {
+      description: "List unexpired Nova chat turns explicitly queued by this authenticated user in the current workspace for this approved OAuth client. Requires nova.chat. Returns bounded turn summaries; call claim_nova_chat_assignment to acquire a one-time lease before answering.",
+      inputSchema: z.object({
+        limit: z.number().int().min(1).max(10).default(5),
+      }),
+    },
+    async ({ limit }) => {
+      try {
+        const assignments = await withAuthenticatedWorkspaceTransaction(scope, async (client, access) => {
+          await requireCapability(client, identity, access.tenantId, scope.workspaceId, "nova.chat");
+          return listPendingNovaChatAssignments(client, {
+            tenantId: access.tenantId,
+            workspaceId: scope.workspaceId,
+            userSubject: scope.userSubject,
+            oauthClientId: identity.oauthClientId!,
+            limit,
+          });
+        });
+        return toolSuccess({
+          count: assignments.length,
+          assignments: assignments.map((assignment) => ({
+            assignmentId: assignment.assignmentId,
+            conversationId: assignment.conversationId,
+            turnId: assignment.turnId,
+            status: assignment.status,
+            expiresAt: assignment.expiresAt,
+            userMessage: assignment.requestPayload.userMessage,
+          })),
+        });
+      } catch (error) {
+        return toolFailure(error);
+      }
+    },
+  );
 
   server.registerTool(
     "claim_nova_chat_assignment",
