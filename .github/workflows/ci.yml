@@ -61,6 +61,8 @@ jobs:
         run: pnpm test:capability-discovery
       - name: Test local worker operator key and pairing commands
         run: pnpm test:local-worker-operator
+      - name: Test Axiom runtime key and pairing commands
+        run: pnpm test:axiom-runtime-operator
       - name: Upload dependency license inventory
         uses: actions/upload-artifact@v7
         with:
