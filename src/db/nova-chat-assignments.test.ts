@@ -18,8 +18,10 @@ const correlationId = "50000000-0000-4000-8000-000000000005";
 const assignmentId = "60000000-0000-4000-8000-000000000006";
 const userSubject = "verified-user";
 const oauthClientId = "approved-chatgpt-client";
-
 function contract() {
+  // Compute expiry when each fixture is created, not when Vitest imports the file.
+  // A module-level timestamp can become stale if the suite is delayed or the test clock changes.
+  const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
   const content = "Implement the next feature in this workspace.";
   return {
     protocolVersion: 1 as const,
@@ -39,7 +41,7 @@ function contract() {
     context: [],
     contextPolicy: { includeSecrets: false as const, includeUnrelatedProjects: false as const, maxContextBytes: 64_000 },
     maxResponseChars: 8_000,
-    expiresAt: "2026-12-30T23:59:00.000Z",
+    expiresAt,
   };
 }
 
@@ -52,8 +54,11 @@ function dbClient(results: Array<{ rows?: unknown[]; rowCount?: number }>) {
   return { client: { query } as unknown as DatabaseTransactionClient, query };
 }
 
-function storedRow(status: string, extra: Record<string, unknown> = {}) {
-  const requestPayload = contract();
+function storedRow(
+  status: string,
+  extra: Record<string, unknown> = {},
+  requestPayload: ReturnType<typeof contract> = contract(),
+) {
   return {
     assignmentId,
     conversationId,
@@ -63,36 +68,38 @@ function storedRow(status: string, extra: Record<string, unknown> = {}) {
     requestSha256: createHash("sha256").update(JSON.stringify(requestPayload)).digest("hex"),
     requestPayload,
     status,
-    expiresAt: "2026-12-30T23:59:00.000Z",
-    createdAt: "2026-12-30T12:00:00.000Z",
+    expiresAt: requestPayload.expiresAt,
+    createdAt: "2027-12-30T12:00:00.000Z",
     ...extra,
   };
 }
 
 describe("durable Nova chat assignment store", () => {
   it("creates a bounded free-only assignment", async () => {
-    const row = storedRow("pending");
+    const requestPayload = contract();
+    const row = storedRow("pending", {}, requestPayload);
     const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
     const result = await createNovaChatAssignment(client, {
       tenantId, workspaceId, conversationId, userSubject, oauthClientId,
-      turnId, correlationId, idempotencyKey: "turn-1", requestPayload: contract(),
+      turnId, correlationId, idempotencyKey: "turn-1", requestPayload,
     });
     expect(result.created).toBe(true);
     expect(result.assignment.assignmentId).toBe(assignmentId);
     expect(query.mock.calls[0]?.[0]).toContain("ON CONFLICT");
-    expect(query.mock.calls[0]?.[1]?.[0]).toBe(contract().assignmentId);
+    expect(query.mock.calls[0]?.[1]?.[0]).toBe(requestPayload.assignmentId);
     expect(query.mock.calls[0]?.[1]?.[9]).toBe(row.requestSha256);
   });
 
   it("returns the original assignment on an identical idempotent retry", async () => {
-    const row = storedRow("claimed");
+    const requestPayload = contract();
+    const row = storedRow("claimed", {}, requestPayload);
     const { client } = dbClient([
       { rowCount: 0 },
       { rows: [row], rowCount: 1 },
     ]);
     const result = await createNovaChatAssignment(client, {
       tenantId, workspaceId, conversationId, userSubject, oauthClientId,
-      turnId, correlationId, idempotencyKey: "turn-1", requestPayload: contract(),
+      turnId, correlationId, idempotencyKey: "turn-1", requestPayload,
     });
     expect(result.created).toBe(false);
     expect(result.assignment.status).toBe("claimed");
@@ -156,8 +163,8 @@ describe("durable Nova chat assignment store", () => {
     const currentToken = "new-current-token";
     const row = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update(currentToken).digest("hex"),
-      leaseExpiresAt: "2026-12-30T23:59:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      leaseExpiresAt: "2027-12-30T23:59:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
     await expect(completeNovaChatAssignment(client, {
@@ -209,7 +216,7 @@ describe("durable Nova chat assignment store", () => {
     const pending = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update("active-token").digest("hex"),
       leaseExpiresAt: "2026-12-30T23:58:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const cancelled = storedRow("cancelled", {
       claimTokenSha256: null,
@@ -279,7 +286,7 @@ describe("durable Nova chat assignment store", () => {
     const row = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update("one-time-token").digest("hex"),
       leaseExpiresAt: "2026-12-30T12:02:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const completed = storedRow("completed", {
       resultSha256: createHash("sha256").update(JSON.stringify(resultPayload)).digest("hex"),
