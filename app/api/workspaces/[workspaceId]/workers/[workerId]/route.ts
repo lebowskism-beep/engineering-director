@@ -93,7 +93,7 @@ async function updateWorker(
             actorSubject: auth.identity.userSubject,
           });
           if (revoked.kind === "not-found") return { kind: "not-found" as const };
-          if (revoked.kind === "retryable-conflict") return { kind: "conflict" as const };
+          if (revoked.kind === "retryable-conflict") return { kind: "retryable-conflict" as const };
           return { kind: "revoked" as const };
         }
         const selected = await client.query(
@@ -148,6 +148,7 @@ async function updateWorker(
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can manage workers." }, { status: 403 });
     if (result.kind === "not-found") return privateJson({ error: "Worker not found in this workspace." }, { status: 404 });
     if (result.kind === "conflict") return privateJson({ error: "A revoked worker cannot be reactivated or changed." }, { status: 409 });
+    if (result.kind === "retryable-conflict") return privateJson({ error: "The worker changed during revocation. Retry the request." }, { status: 409 });
     return privateJson({ workerId, status: result.kind === "revoked" ? "revoked" : result.status });
   } catch (error) {
     return tenantError(error) ?? privateJson({ error: "The worker could not be updated." }, { status: 503 });
