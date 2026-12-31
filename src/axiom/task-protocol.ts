@@ -40,7 +40,10 @@ export const AxiomTaskResultSchema = z.object({
   taskId: uuid,
   correlationId: uuid,
   status: z.enum(["succeeded", "failed"]),
-  output: z.string().max(10_000).refine((value) => !value.includes("\u0000"), "Output must not contain NUL characters.").optional(),
+  output: z.string().max(10_000)
+    .refine((value) => !/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/.test(value), "Output contains unsupported control characters.")
+    .refine((value) => new TextEncoder().encode(value).byteLength <= 7_000, "Output exceeds the UTF-8 byte limit.")
+    .optional(),
   error: boundedText(1_000).optional(),
   runtimeVersion: boundedText(80),
   model: boundedText(120),
@@ -72,7 +75,11 @@ export const AxiomTaskCompletionRequestSchema = z.object({
   leaseToken: z.string().length(72).regex(/^[0-9a-f-]{72}$/i),
   fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   result: AxiomTaskResultSchema,
-}).strict();
+}).strict().superRefine((value, context) => {
+  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 16_384) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["result"], message: "Task completion envelope exceeds the mailbox byte limit." });
+  }
+});
 
 export type AxiomTaskCompletionRequest = z.infer<typeof AxiomTaskCompletionRequestSchema>;
 
