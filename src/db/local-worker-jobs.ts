@@ -1495,7 +1495,7 @@ export async function revokeLocalWorker(
       "UPDATE app.agent_tasks SET status='timed-out', error_code='local_worker_revoked', " +
       "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, completed_at=now(), updated_at=now() " +
       "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND orchestration_id=$3::uuid AND id=$4::uuid " +
-      "AND status='running' AND execution_target='local_worker' AND lease_owner=$5::uuid " +
+      "AND status='running' AND execution_target='local_worker' AND lease_owner=$5::text " +
       "AND lease_token=$6::uuid AND attempt_count=$7 AND lease_expires_at=$8::timestamptz RETURNING id",
       [input.tenantId, input.workspaceId, j.orchestrationId, j.taskId, input.workerId, j.taskLeaseToken, j.taskAttemptNumber, j.leaseExpiresAt],
     );
