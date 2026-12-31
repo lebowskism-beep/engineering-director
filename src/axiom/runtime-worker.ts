@@ -71,7 +71,7 @@ export class AxiomRuntimeWorker {
     try {
       return await this.options.executor.execute(delivery.task, signal);
     } catch (error) {
-      const message = (error instanceof Error ? error.message : "Local task execution failed.").replaceAll("\\u0000", "");
+      const message = (error instanceof Error ? error.message : "Local task execution failed.").replaceAll("\u0000", "");
       return {
         protocolVersion: 1,
         messageType: "task_result",
