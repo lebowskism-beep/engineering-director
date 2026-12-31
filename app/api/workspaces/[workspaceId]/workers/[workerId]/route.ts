@@ -109,8 +109,7 @@ async function updateWorker(
           return { kind: "conflict" as const };
         }
 
-        const nextStatus = action === "revoke" ? "revoked"
-          : action === "pause" ? "paused" : "active";
+        const nextStatus = action === "pause" ? "paused" : "active";
         if (row.status === nextStatus) return { kind: "updated" as const, status: nextStatus };
         const updated = await client.query(
           `UPDATE app.local_workers
@@ -135,7 +134,7 @@ async function updateWorker(
             membership.tenantId,
             auth.identity.userSubject,
             workspaceId,
-            action === "revoke" ? "worker.revoked" : action === "pause" ? "worker.paused" : "worker.resumed",
+            action === "pause" ? "worker.paused" : "worker.resumed",
             workerId,
             row.status,
             nextStatus,
