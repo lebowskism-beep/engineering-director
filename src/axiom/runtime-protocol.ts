@@ -187,7 +187,7 @@ function parseJsonWithoutDuplicateKeys(text: string): unknown {
   return JSON.parse(text) as unknown;
 }
 
-function parseMessageBytes(raw: Uint8Array): unknown {
+export function parseAxiomMessageBytes(raw: Uint8Array): unknown {
   if (raw.byteLength > AXIOM_RUNTIME_MAX_MESSAGE_BYTES) {
     throw new Error("Axiom message exceeds the maximum byte size.");
   }
@@ -207,23 +207,23 @@ function parseMessageBytes(raw: Uint8Array): unknown {
 export function parseAxiomSelfAssessmentRequest(
   raw: Uint8Array,
 ): AxiomSelfAssessmentRequest {
-  return AxiomSelfAssessmentRequestSchema.parse(parseMessageBytes(raw));
+  return AxiomSelfAssessmentRequestSchema.parse(parseAxiomMessageBytes(raw));
 }
 
 export function parseAxiomPollRequest(raw: Uint8Array): AxiomPollRequest {
-  return AxiomPollRequestSchema.parse(parseMessageBytes(raw));
+  return AxiomPollRequestSchema.parse(parseAxiomMessageBytes(raw));
 }
 
 export function parseAxiomAckRequest(raw: Uint8Array): AxiomAckRequest {
-  return AxiomAckRequestSchema.parse(parseMessageBytes(raw));
+  return AxiomAckRequestSchema.parse(parseAxiomMessageBytes(raw));
 }
 
 export function parseAxiomRenewRequest(raw: Uint8Array): AxiomRenewRequest {
-  return AxiomRenewRequestSchema.parse(parseMessageBytes(raw));
+  return AxiomRenewRequestSchema.parse(parseAxiomMessageBytes(raw));
 }
 
 export function parseAxiomSelfAssessmentResponse(
   raw: Uint8Array,
 ): AxiomSelfAssessmentResponse {
-  return AxiomSelfAssessmentResponseSchema.parse(parseMessageBytes(raw));
+  return AxiomSelfAssessmentResponseSchema.parse(parseAxiomMessageBytes(raw));
 }
