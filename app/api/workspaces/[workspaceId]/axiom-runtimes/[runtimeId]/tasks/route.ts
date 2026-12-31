@@ -120,7 +120,7 @@ export async function POST(
         if (access.role !== "owner" && access.role !== "admin") return { kind: "forbidden" as const };
         const created = await client.query(
           `SELECT message_id::text AS "messageId",
-                  delivery_id::text AS "deliveryId", created, replayed
+                  delivery_id::text AS "deliveryId", task_id::text AS "taskId",\n                  correlation_id::text AS "correlationId", expires_at::text AS "expiresAt", created, replayed
            FROM axiom_private.operator_enqueue_task(
              $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
              $6::uuid, $7::uuid, $8::bytea, $9::jsonb, $10::text
@@ -138,7 +138,7 @@ export async function POST(
       },
     );
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can submit Axiom tasks." }, { status: 403 });
-    return privateJson({ accepted: true, taskId, correlationId, messageId: result.row.messageId, deliveryId: result.row.deliveryId, created: result.row.created, replayed: result.row.replayed, expiresAt: new Date(payload.expiresAt).toISOString() }, { status: result.row.created ? 201 : 200 });
+    return privateJson({ accepted: true, taskId: result.row.taskId, correlationId: result.row.correlationId, messageId: result.row.messageId, deliveryId: result.row.deliveryId, created: result.row.created, replayed: result.row.replayed, expiresAt: new Date(result.row.expiresAt).toISOString() }, { status: result.row.created ? 201 : 200 });
   } catch (error) {
     const mapped = tenantError(error);
     if (mapped) return mapped;
