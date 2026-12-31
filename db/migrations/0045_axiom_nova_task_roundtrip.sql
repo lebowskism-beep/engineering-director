@@ -15,6 +15,14 @@ ALTER TABLE axiom_private.request_nonces
     '/api/axiom/v1/result'
   ));
 
+ALTER TABLE axiom_private.operator_audit_events
+  DROP CONSTRAINT operator_audit_events_event_type_check;
+ALTER TABLE axiom_private.operator_audit_events
+  ADD CONSTRAINT operator_audit_events_event_type_check CHECK (event_type IN (
+    'runtime.pairing_challenge_created', 'runtime.paired',
+    'workspace_grant.created', 'workspace_grant.revoked', 'runtime.task_enqueued'
+  ));
+
 CREATE UNIQUE INDEX messages_axiom_idempotency_idx
   ON axiom_private.messages(grant_id, recipient_runtime_id, idempotency_key)
   WHERE direction = 'to_axiom';
