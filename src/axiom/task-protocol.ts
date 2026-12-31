@@ -63,3 +63,19 @@ export const AxiomTaskResultSchema = z.object({
 });
 
 export type AxiomTaskResult = z.infer<typeof AxiomTaskResultSchema>;
+
+export const AxiomTaskCompletionRequestSchema = z.object({
+  grantId: uuid,
+  protocolVersion: z.literal(1),
+  messageType: z.literal("task_completion_request"),
+  deliveryId: uuid,
+  leaseToken: z.string().length(72).regex(/^[0-9a-f-]{72}$/i),
+  fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  result: AxiomTaskResultSchema,
+}).strict();
+
+export type AxiomTaskCompletionRequest = z.infer<typeof AxiomTaskCompletionRequestSchema>;
+
+export function parseAxiomTaskCompletionRequest(raw: Uint8Array): AxiomTaskCompletionRequest {
+  return AxiomTaskCompletionRequestSchema.parse(parseAxiomMessageBytes(raw));
+}
