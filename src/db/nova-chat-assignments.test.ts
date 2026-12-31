@@ -39,7 +39,7 @@ function contract() {
     context: [],
     contextPolicy: { includeSecrets: false as const, includeUnrelatedProjects: false as const, maxContextBytes: 64_000 },
     maxResponseChars: 8_000,
-    expiresAt: "2026-12-30T23:59:00.000Z",
+    expiresAt: "2027-12-30T23:59:00.000Z",
   };
 }
 
@@ -63,8 +63,8 @@ function storedRow(status: string, extra: Record<string, unknown> = {}) {
     requestSha256: createHash("sha256").update(JSON.stringify(requestPayload)).digest("hex"),
     requestPayload,
     status,
-    expiresAt: "2026-12-30T23:59:00.000Z",
-    createdAt: "2026-12-30T12:00:00.000Z",
+    expiresAt: "2027-12-30T23:59:00.000Z",
+    createdAt: "2027-12-30T12:00:00.000Z",
     ...extra,
   };
 }
@@ -156,8 +156,8 @@ describe("durable Nova chat assignment store", () => {
     const currentToken = "new-current-token";
     const row = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update(currentToken).digest("hex"),
-      leaseExpiresAt: "2026-12-30T23:59:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      leaseExpiresAt: "2027-12-30T23:59:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
     await expect(completeNovaChatAssignment(client, {
@@ -209,7 +209,7 @@ describe("durable Nova chat assignment store", () => {
     const pending = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update("active-token").digest("hex"),
       leaseExpiresAt: "2026-12-30T23:58:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const cancelled = storedRow("cancelled", {
       claimTokenSha256: null,
@@ -279,7 +279,7 @@ describe("durable Nova chat assignment store", () => {
     const row = storedRow("claimed", {
       claimTokenSha256: createHash("sha256").update("one-time-token").digest("hex"),
       leaseExpiresAt: "2026-12-30T12:02:00.000Z",
-      claimedAt: "2026-12-30T12:00:00.000Z",
+      claimedAt: "2027-12-30T12:00:00.000Z",
     });
     const completed = storedRow("completed", {
       resultSha256: createHash("sha256").update(JSON.stringify(resultPayload)).digest("hex"),
