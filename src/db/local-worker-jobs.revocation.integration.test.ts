@@ -268,10 +268,27 @@ integration("local worker revocation PostgreSQL integration", () => {
         [tenantId, workspaceId],
       );
       expect(audits.rows[0]?.count).toBe(1);
+      await client.query("COMMIT");
+      const durable = await pool.query(
+        "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs, " +
+        "count(*) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
+        "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks, " +
+        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks " +
+        "FROM app.local_workers worker " +
+        "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
+        "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
+        "WHERE worker.id=$1 GROUP BY worker.status",
+        [workerId],
+      );
+      expect(durable.rows[0]).toEqual({
+        worker_status: "revoked", cancelled_jobs: 2, passed_jobs: 1,
+        timed_out_tasks: 2, pending_acceptance_tasks: 1,
+      });
     } finally {
       await client.query("ROLLBACK");
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE ed_table_owner");
+      await client.query("DELETE FROM app.local_worker_job_results WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.local_worker_job_attempts WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.local_worker_jobs WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.local_worker_execution_grants WHERE tenant_id=$1", [tenantId]);
