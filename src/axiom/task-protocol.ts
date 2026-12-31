@@ -41,7 +41,7 @@ export const AxiomTaskResultSchema = z.object({
   correlationId: uuid,
   status: z.enum(["succeeded", "failed"]),
   output: z.string().max(10_000)
-    .refine((value) => !/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/.test(value), "Output contains unsupported control characters.")
+    .refine((value) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(value), "Output contains unsupported control characters.")
     .refine((value) => new TextEncoder().encode(value).byteLength <= 7_000, "Output exceeds the UTF-8 byte limit.")
     .optional(),
   error: boundedText(1_000).optional(),
