@@ -65,7 +65,7 @@ function storedRow(status: string, extra: Record<string, unknown> = {}) {
     requestSha256: createHash("sha256").update(JSON.stringify(requestPayload)).digest("hex"),
     requestPayload,
     status,
-    expiresAt: "2027-12-30T23:59:00.000Z",
+    expiresAt: requestPayload.expiresAt,
     createdAt: "2027-12-30T12:00:00.000Z",
     ...extra,
   };
