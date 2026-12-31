@@ -142,6 +142,7 @@ async function updateWorker(
         );
         return { kind: "updated" as const, status: nextStatus };
       },
+      action === "revoke" ? { isolationLevel: "READ COMMITTED" } : undefined,
     );
 
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can manage workers." }, { status: 403 });
@@ -153,7 +154,7 @@ async function updateWorker(
     const code = typeof error === "object" && error !== null && "code" in error
       ? (error as { code?: unknown }).code
       : undefined;
-    if (action === "revoke" && (code === "40001" || code === "40P01")) {
+    if (action === "revoke" && (code === "40001" || code === "40P01" || code === "55P03")) {
       return privateJson(
         { error: "The worker changed during revocation. Retry the request.", code: "retryable_transaction_conflict" },
         { status: 409 },
