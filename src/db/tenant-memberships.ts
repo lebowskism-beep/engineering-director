@@ -48,7 +48,6 @@ export async function findActiveTenantMembership(
        AND membership.status = 'active'
        AND tenant.status = 'active'
      LIMIT 1
-     FOR SHARE OF membership, tenant
 `,
     [tenantId, userSubject],
   );
@@ -80,6 +79,12 @@ export async function findActiveTenantMembership(
  * first-tenant bootstrap. Membership and tenant rows are share-locked so a
  * concurrent revocation or suspension cannot pass unnoticed mid-transaction.
  */
+/**
+ * The join to app.tenants intentionally invokes its signed-context RLS
+ * directory policy. That SECURITY DEFINER verifier takes FOR SHARE locks on
+ * the membership and tenant rows; the runtime role must not be granted direct
+ * row-lock privileges on these authorization tables.
+ */
 export async function listActiveTenantMemberships(
   client: DatabaseTransactionClient,
   userSubject: string,
@@ -104,7 +109,6 @@ export async function listActiveTenantMemberships(
        AND membership.status = 'active'
        AND tenant.status = 'active'
      ORDER BY membership.created_at ASC, membership.tenant_id ASC
-     FOR SHARE OF membership, tenant
 `,
     [userSubject],
   );
