@@ -665,7 +665,7 @@ export async function renewLocalWorkerJobLease(
     !UUID_PATTERN.test(input.workerId) ||
     !UUID_PATTERN.test(input.jobId) ||
     !UUID_PATTERN.test(input.attemptId) ||
-    !/^\\d{1,20}$/.test(input.fencingToken) ||
+    !/^\d{1,20}$/.test(input.fencingToken) ||
     BigInt(input.fencingToken) < 1n ||
     !isValidTenantId(input.tenantId) ||
     !isValidTenantId(input.workspaceId)
@@ -1072,7 +1072,7 @@ export async function getLeasedLocalWorkerSnapshot(
     !UUID_PATTERN.test(input.workerId) ||
     !UUID_PATTERN.test(input.jobId) ||
     !UUID_PATTERN.test(input.attemptId) ||
-    !/^\\d{1,20}$/.test(input.fencingToken) ||
+    !/^\d{1,20}$/.test(input.fencingToken) ||
     BigInt(input.fencingToken) < 1n ||
     !isValidTenantId(input.tenantId) ||
     !isValidTenantId(input.workspaceId)
