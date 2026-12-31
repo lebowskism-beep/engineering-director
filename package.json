@@ -26,7 +26,8 @@
     "test:capability-discovery": "node --test scripts/capability-discovery.test.mjs",
     "test:local-worker-operator": "node scripts/local-worker-operator.test.mjs",
     "test:axiom-runtime-operator": "node scripts/axiom-runtime-operator.test.mjs",
-    "axiom:runtime": "pnpm exec tsc --noEmit false --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --rootDir . --outDir node_modules/.cache/axiom-runtime-build scripts/axiom-runtime-worker.ts && node --env-file-if-exists=.env.local node_modules/.cache/axiom-runtime-build/scripts/axiom-runtime-worker.js"
+    "axiom:runtime": "pnpm axiom:runtime:build && node --env-file-if-exists=.env.local node_modules/.cache/axiom-runtime-build/scripts/axiom-runtime-worker.js",
+    "axiom:runtime:build": "pnpm exec tsc --noEmit false --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --rootDir . --outDir node_modules/.cache/axiom-runtime-build scripts/axiom-runtime-worker.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.111",
