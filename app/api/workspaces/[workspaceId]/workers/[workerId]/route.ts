@@ -5,6 +5,7 @@ import {
 } from "../../../../../../src/security/read-bounded-request-text.js";
 import { withAuthenticatedTenantTransaction } from "../../../../../../src/db/tenant-transaction";
 import { setDatabaseTransactionIdentityContext } from "../../../../../../src/db/transaction";
+import { revokeLocalWorker } from "../../../../../../src/db/local-worker-jobs.js";
 import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -84,6 +85,17 @@ async function updateWorker(
           tenantId: membership.tenantId,
           workspaceId,
         });
+        if (action === "revoke") {
+          const revoked = await revokeLocalWorker(client, {
+            tenantId: membership.tenantId,
+            workspaceId,
+            workerId,
+            actorSubject: auth.identity.userSubject,
+          });
+          if (revoked.kind === "not-found") return { kind: "not-found" as const };
+          if (revoked.kind === "retryable-conflict") return { kind: "conflict" as const };
+          return { kind: "revoked" as const };
+        }
         const selected = await client.query(
           `SELECT status FROM app.local_workers
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
@@ -92,11 +104,7 @@ async function updateWorker(
         );
         const row = selected.rows[0] as { status?: unknown } | undefined;
         if (!row) return { kind: "not-found" as const };
-        if (row.status === "revoked") {
-          return action === "revoke"
-            ? { kind: "revoked" as const }
-            : { kind: "conflict" as const };
-        }
+        if (row.status === "revoked") return { kind: "conflict" as const };
         if (row.status !== "active" && row.status !== "paused") {
           return { kind: "conflict" as const };
         }
