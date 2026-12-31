@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AxiomTaskRequestSchema,
   AxiomTaskResultSchema,
+  AxiomTaskCompletionRequestSchema,
   parseAxiomTaskRequest,
 } from "./task-protocol.js";
 
@@ -71,6 +72,31 @@ describe("Axiom Nova task protocol", () => {
     expect(AxiomTaskResultSchema.parse({
       ...base, status: "failed", error: "Local model endpoint unavailable.",
     })).toMatchObject({ status: "failed" });
+  });
+
+  it("validates the fenced task completion envelope and rejects NUL text", () => {
+    const result = {
+      protocolVersion: 1,
+      messageType: "task_result",
+      taskId: request.taskId,
+      correlationId: request.correlationId,
+      status: "succeeded",
+      output: "Completed locally.",
+      runtimeVersion: "0.1.0",
+      model: "qwen35-9b-8k:latest",
+      completedAt: 1_800_000_001_000,
+    };
+    expect(AxiomTaskCompletionRequestSchema.parse({
+      grantId: request.grantId,
+      protocolVersion: 1,
+      messageType: "task_completion_request",
+      deliveryId: "50000000-0000-4000-8000-000000000005",
+      leaseToken: "a".repeat(72),
+      fencingGeneration: 1,
+      result,
+    })).toMatchObject({ messageType: "task_completion_request", result: { taskId: request.taskId } });
+    expect(() => AxiomTaskRequestSchema.parse({ ...request, prompt: "bad\\u0000prompt" })).toThrow();
+    expect(() => AxiomTaskResultSchema.parse({ ...result, output: "bad\\u0000output" })).toThrow();
   });
 
   it("bounds task prompts, result output, and model identifiers", () => {
