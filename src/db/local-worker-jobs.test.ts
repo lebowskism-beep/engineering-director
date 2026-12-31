@@ -865,7 +865,7 @@ describe("local worker revocation", () => {
       if (sql.includes("SELECT status FROM app.local_workers")) {
         return { rows: [{ status: "active" }], rowCount: 1 };
       }
-      if (sql.includes("FROM app.local_worker_jobs") && sql.includes("id = ANY") && sql.includes("FOR UPDATE")) {
+      if (sql.includes("FROM app.local_worker_jobs") && sql.includes("ANY($3::uuid[])") && sql.includes("FOR UPDATE")) {
         return { rows: jobs, rowCount: 2 };
       }
       if (sql.includes("FROM app.local_worker_job_attempts") && sql.includes("ANY($3::uuid[])")) {
