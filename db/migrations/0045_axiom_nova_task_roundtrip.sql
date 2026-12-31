@@ -97,7 +97,8 @@ BEGIN
      OR p_payload->>'taskId' <> p_task_id::text
      OR p_payload->>'correlationId' <> p_correlation_id::text
      OR p_payload->>'idempotencyKey' <> p_idempotency_key::text
-     OR length(coalesce(p_payload->>'prompt', '')) NOT BETWEEN 1 AND 6000 THEN
+     OR length(coalesce(p_payload->>'prompt', '')) NOT BETWEEN 1 AND 6000
+     OR coalesce(p_payload->>'prompt', '') ~ U&'\\0000' THEN
     RAISE EXCEPTION 'Nova task payload is invalid' USING ERRCODE = '22023';
   END IF;
   BEGIN
@@ -272,7 +273,161 @@ BEGIN
      OR convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload
      OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256
      OR p_payload->>'messageType' <> 'task_result'
-     OR p_payload->>'protocolVersion' <> '1' THEN
+     OR p_payload->>'protocolVersion' <> '1'
+     OR p_payload->>'status' NOT IN ('succeeded', 'failed')
+     OR length(coalesce(p_payload->>'runtimeVersion', '')) NOT BETWEEN 1 AND 80
+     OR length(coalesce(p_payload->>'model', '')) NOT BETWEEN 1 AND 120
+     OR coalesce(p_payload->>'output', '') ~ U&'\\0000'
+     OR coalesce(p_payload->>'error', '') ~ U&'\\0000'
+     OR (p_payload->>'status' = 'succeeded' AND length(coalesce(p_payload->>'output', '')) NOT BETWEEN 1 AND 10000)
+     OR (p_payload->>'status' = 'failed' AND length(coalesce(p_payload->>'error', '')) NOT BETWEEN 1 AND 1000)
+     OR coalesce(p_payload->>'completedAt', '') !~ '^[0-9]{1,16}
+    RAISE EXCEPTION 'Axiom task completion request is invalid' USING ERRCODE = '22023';
+  END IF;
+
+  BEGIN
+    task_id_value := (p_payload->>'taskId')::uuid;
+    correlation_id_value := (p_payload->>'correlationId')::uuid;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'Axiom task result identity is invalid' USING ERRCODE = '22023';
+  END;
+
+  PERFORM 1
+  FROM axiom_private.deliveries AS delivery
+  JOIN axiom_private.messages AS message ON message.message_id = delivery.message_id
+  WHERE delivery.delivery_id = p_delivery_id
+    AND delivery.grant_id = p_grant_id
+    AND delivery.recipient_kind = 'axiom_runtime'
+    AND delivery.recipient_runtime_id = p_runtime_id
+    AND message.direction = 'to_axiom'
+    AND message.recipient_runtime_id = p_runtime_id
+    AND message.grant_id = p_grant_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Axiom task delivery does not exist' USING ERRCODE = '55000';
+  END IF;
+
+  SELECT runtime.status INTO runtime_state
+  FROM axiom_private.runtime_registry AS runtime
+  WHERE runtime.runtime_id = p_runtime_id FOR SHARE;
+  IF NOT FOUND OR runtime_state <> 'active' THEN
+    RAISE EXCEPTION 'Axiom runtime is not active' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT runtime_key.status INTO key_state
+  FROM axiom_private.runtime_keys AS runtime_key
+  WHERE runtime_key.runtime_id = p_runtime_id AND runtime_key.key_id = p_key_id FOR SHARE;
+  IF NOT FOUND OR key_state <> 'active' THEN
+    RAISE EXCEPTION 'Axiom runtime key is not active' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO grant_row
+  FROM axiom_private.workspace_grants AS workspace_grant
+  WHERE workspace_grant.grant_id = p_grant_id
+    AND workspace_grant.runtime_id = p_runtime_id
+  FOR SHARE;
+  IF NOT FOUND OR grant_row.status <> 'active'
+     OR grant_row.expires_at <= clock_timestamp()
+     OR NOT ('message.receive' = ANY(grant_row.capabilities)) THEN
+    RAISE EXCEPTION 'Axiom receive grant is not active' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO axiom_private.request_nonces(
+    runtime_id, key_id, request_id, nonce, route, body_sha256, expires_at
+  ) VALUES (
+    p_runtime_id, p_key_id, p_request_id, p_nonce,
+    '/api/axiom/v1/result', p_body_sha256, clock_timestamp() + interval '10 minutes'
+  )
+  ON CONFLICT DO NOTHING
+  RETURNING true INTO inserted_nonce;
+
+  IF NOT COALESCE(inserted_nonce, false) THEN
+    SELECT * INTO nonce_row
+    FROM axiom_private.request_nonces AS nonce
+    WHERE nonce.runtime_id = p_runtime_id
+      AND (nonce.nonce = p_nonce OR nonce.request_id = p_request_id)
+    FOR UPDATE;
+    IF NOT FOUND OR nonce_row.key_id <> p_key_id
+       OR nonce_row.request_id <> p_request_id OR nonce_row.nonce <> p_nonce
+       OR nonce_row.route <> '/api/axiom/v1/result'
+       OR nonce_row.body_sha256 <> p_body_sha256
+       OR nonce_row.expires_at <= clock_timestamp()
+       OR nonce_row.message_id IS NULL THEN
+      RAISE EXCEPTION 'Axiom task completion replay or identifier collision' USING ERRCODE = '23505';
+    END IF;
+    RETURN task_id_value;
+  END IF;
+
+  SELECT * INTO message_row
+  FROM axiom_private.messages AS message
+  WHERE message.message_id = (
+    SELECT delivery.message_id FROM axiom_private.deliveries AS delivery
+    WHERE delivery.delivery_id = p_delivery_id
+  )
+  FOR UPDATE;
+  IF NOT FOUND OR message_row.status <> 'claimed'
+     OR message_row.expires_at <= clock_timestamp()
+     OR message_row.payload->>'messageType' <> 'task_request'
+     OR message_row.payload->>'taskId' <> task_id_value::text
+     OR message_row.correlation_id <> correlation_id_value THEN
+    RAISE EXCEPTION 'Axiom task no longer matches its claimed delivery' USING ERRCODE = '55000';
+  END IF;
+
+  SELECT * INTO delivery_row
+  FROM axiom_private.deliveries AS delivery
+  WHERE delivery.delivery_id = p_delivery_id FOR UPDATE;
+  IF NOT FOUND OR delivery_row.status <> 'leased'
+     OR delivery_row.fencing_generation <> p_fencing_generation
+     OR delivery_row.lease_token_sha256 IS DISTINCT FROM encode(
+       pg_catalog.sha256(convert_to(p_lease_token, 'UTF8')), 'hex'
+     )
+     OR delivery_row.lease_expires_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'Axiom task delivery lease was lost' USING ERRCODE = '55000';
+  END IF;
+
+  INSERT INTO axiom_private.task_results (
+    task_id, task_message_id, delivery_id, runtime_id, grant_id,
+    tenant_id, workspace_id, correlation_id, status,
+    payload_bytes, payload, payload_sha256
+  ) VALUES (
+    task_id_value, message_row.message_id, p_delivery_id, p_runtime_id, p_grant_id,
+    message_row.tenant_id, message_row.workspace_id, correlation_id_value,
+    p_payload->>'status', p_payload_bytes, p_payload, p_payload_sha256
+  );
+
+  UPDATE axiom_private.deliveries
+  SET status = 'acked', lease_token_sha256 = NULL, lease_expires_at = NULL,
+      completed_at = clock_timestamp()
+  WHERE delivery_id = p_delivery_id;
+  UPDATE axiom_private.messages
+  SET status = 'completed', updated_at = clock_timestamp()
+  WHERE message_id = message_row.message_id;
+  UPDATE axiom_private.request_nonces
+  SET message_id = message_row.message_id
+  WHERE runtime_id = p_runtime_id AND nonce = p_nonce;
+
+  RETURN task_id_value;
+END;
+$complete_task_for_axiom$;
+
+REVOKE ALL ON FUNCTION axiom_private.operator_enqueue_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, bytea, jsonb, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION axiom_private.operator_get_task_result(uuid, uuid, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION axiom_private.complete_task_for_axiom(uuid, text, uuid, text, text, uuid, uuid, text, bigint, bytea, jsonb, text)
+  FROM PUBLIC, ed_axiom_login, ed_nova_mailbox_runtime, ed_nova_mailbox_login;
+
+GRANT USAGE ON SCHEMA axiom_private TO ed_runtime;
+GRANT EXECUTE ON FUNCTION axiom_private.operator_enqueue_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, bytea, jsonb, text) TO ed_runtime;
+GRANT EXECUTE ON FUNCTION axiom_private.operator_get_task_result(uuid, uuid, uuid, uuid) TO ed_runtime;
+GRANT EXECUTE ON FUNCTION axiom_private.complete_task_for_axiom(uuid, text, uuid, text, text, uuid, uuid, text, bigint, bytea, jsonb, text)
+  TO ed_axiom_runtime;
+
+RESET ROLE;
+
+INSERT INTO app.schema_migrations (migration_id)
+VALUES ('0045_axiom_nova_task_roundtrip')
+ON CONFLICT (migration_id) DO NOTHING;
+
+COMMIT;
+ THEN
     RAISE EXCEPTION 'Axiom task completion request is invalid' USING ERRCODE = '22023';
   END IF;
 
