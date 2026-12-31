@@ -1655,7 +1655,7 @@ export async function cancelLocalWorkerJob(
          AND id = $4::uuid
          AND status = 'running'
          AND execution_target = 'local_worker'
-         AND lease_owner = $7::uuid
+         AND lease_owner = $7::text
          AND lease_token = $5::uuid
          AND attempt_count = $6
          AND lease_expires_at = $8::timestamptz
