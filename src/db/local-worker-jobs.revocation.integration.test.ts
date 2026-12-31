@@ -159,7 +159,7 @@ integration("local worker revocation PostgreSQL integration", () => {
       } catch (error) {
         serializationConflict = typeof error === "object" && error !== null &&
           "code" in error && (error as { code?: unknown }).code === "40001";
-        await client.query("ROLLBACK").catch(() => undefined);
+        await client.query("ROLLBACK");
         if (!serializationConflict) throw error;
       }
       expect(serializationConflict).toBe(true);
@@ -223,22 +223,22 @@ integration("local worker revocation PostgreSQL integration", () => {
       );
       expect(audits.rows[0]?.count).toBe(1);
     } finally {
-      await client.query("ROLLBACK").catch(() => undefined);
-      await client.query("BEGIN").catch(() => undefined);
-      await client.query("SET LOCAL ROLE ed_table_owner").catch(() => undefined);
-      await client.query("DELETE FROM app.local_worker_job_attempts WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.local_worker_jobs WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.local_worker_execution_grants WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.local_workers WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.workspace_snapshots WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.operations WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.agent_tasks WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.agent_orchestrations WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.audit_events WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.workspaces WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.tenant_memberships WHERE tenant_id=$1", [tenantId]).catch(() => undefined);
-      await client.query("DELETE FROM app.tenants WHERE id=$1", [tenantId]).catch(() => undefined);
-      await client.query("COMMIT").catch(() => undefined);
+      await client.query("ROLLBACK");
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE ed_table_owner");
+      await client.query("DELETE FROM app.local_worker_job_attempts WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.local_worker_jobs WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.local_worker_execution_grants WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.local_workers WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.workspace_snapshots WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.operations WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.agent_tasks WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.agent_orchestrations WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.audit_events WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.workspaces WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.tenant_memberships WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.tenants WHERE id=$1", [tenantId]);
+      await client.query("COMMIT");
       client.release();
       await pool.end();
     }
