@@ -478,23 +478,23 @@ describe("local worker job cancellation", () => {
         leaseLive: false, taskLeaseMatches: false,
       },
     });
-    queuedParentRows.splice(6, 1); // queued jobs have no worker row to lock
     const { client, query } = clientWith([
       { rows: [{ workerId: null }], rowCount: 1 },
       ...queuedParentRows,
       { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 }, // actor-kind transaction setting
       { rows: [{ id: taskId }], rowCount: 1 },
-      { rows: [{ status: "queued" }], rowCount: 1 },
-      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rows: [{ status: "queued" }], rowCount: 1 }, // orchestration aggregate read
+      { rows: [], rowCount: 1 }, // orchestration aggregate update
       { rows: [{ id: "audit-event" }], rowCount: 1 },
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(14);
+    expect(query).toHaveBeenCalledTimes(15);
     expect(query.mock.calls[1]?.[0]).toContain("SELECT orchestration_id");
-    expect(query.mock.calls[8]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[9]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
-    expect(query.mock.calls[10]?.[0]).toContain("SET status = 'queued'");
-    expect(query.mock.calls[13]?.[0]).toContain("worker.job_cancelled");
+    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[10]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(query.mock.calls[11]?.[0]).toContain("SET status = 'queued'");
+    expect(query.mock.calls[14]?.[0]).toContain("worker.job_cancelled");
   });
 
   it("fences the matching running task and attempt when cancelling a leased job", async () => {
@@ -504,9 +504,10 @@ describe("local worker job cancellation", () => {
       { rows: [{ attemptId: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
       { rows: [{ id: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
       { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 }, // actor-kind transaction setting
       { rows: [{ id: taskId }], rowCount: 1 },
-      { rows: [{ status: "failed" }], rowCount: 1 },
-      { rows: [{ id: orchestrationId }], rowCount: 1 },
+      { rows: [{ status: "running" }], rowCount: 1 }, // orchestration aggregate read
+      { rows: [], rowCount: 1 }, // orchestration aggregate update
       { rows: [{ id: "audit-event" }], rowCount: 1 },
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
@@ -516,6 +517,8 @@ describe("local worker job cancellation", () => {
     expect(query.mock.calls[11]?.[0]).toContain("SET status = 'cancelled'");
     expect(query.mock.calls[12]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
     expect(query.mock.calls[13]?.[0]).toContain("SET status = 'timed-out'");
+    expect(query.mock.calls[14]?.[0]).toContain("SELECT status FROM app.agent_tasks");
+    expect(query.mock.calls[15]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
 
   it("returns not found or already-terminal without mutating unrelated state", async () => {
