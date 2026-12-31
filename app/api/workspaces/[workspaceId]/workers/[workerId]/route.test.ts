@@ -106,7 +106,7 @@ describe("workspace worker lifecycle API", () => {
       tenantId, workspaceId, workerId, actorSubject: userSubject,
     });
     expect(mocks.withAuthenticatedTenantTransaction).toHaveBeenCalledWith(
-      { userSubject, tenantId },
+      { userSubject, tenantId: null },
       expect.any(Function),
       { isolationLevel: "READ COMMITTED" },
     );
