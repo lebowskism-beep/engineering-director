@@ -18,9 +18,10 @@ const correlationId = "50000000-0000-4000-8000-000000000005";
 const assignmentId = "60000000-0000-4000-8000-000000000006";
 const userSubject = "verified-user";
 const oauthClientId = "approved-chatgpt-client";
-const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
-
 function contract() {
+  // Compute expiry when each fixture is created, not when Vitest imports the file.
+  // A module-level timestamp can become stale if the suite is delayed or the test clock changes.
+  const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
   const content = "Implement the next feature in this workspace.";
   return {
     protocolVersion: 1 as const,
