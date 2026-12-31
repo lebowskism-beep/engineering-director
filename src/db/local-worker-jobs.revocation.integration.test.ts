@@ -74,9 +74,13 @@ integration("local worker revocation PostgreSQL integration", () => {
             snapshotHashes[i], digests[i]],
         );
         await client.query(
-          "INSERT INTO app.local_worker_execution_grants (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,snapshot_sha256,workspace_revision,capability,task_digest,granted_by_subject,expires_at,consumed_at) " +
-          "VALUES ($1,$2,$3,$4,$5,$6,$7,0,'node_builtin_tests',$8,$9,now()+interval '30 minutes',now())",
+          "INSERT INTO app.local_worker_execution_grants (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,snapshot_sha256,workspace_revision,capability,task_digest,granted_by_subject,expires_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,0,'node_builtin_tests',$8,$9,now()+interval '30 minutes')",
           [grantIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], snapshotHashes[i], digests[i], actorSubject],
+        );
+        await client.query(
+          "UPDATE app.local_worker_execution_grants SET consumed_at=now() WHERE id=$1",
+          [grantIds[i]],
         );
         await client.query(
           "INSERT INTO app.local_worker_jobs (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,capability,task_digest,workspace_revision,snapshot_sha256,snapshot_bytes,snapshot_files,max_runtime_ms,execution_grant_id,execution_grant_actor_subject) " +
