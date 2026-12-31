@@ -18,6 +18,7 @@ const correlationId = "50000000-0000-4000-8000-000000000005";
 const assignmentId = "60000000-0000-4000-8000-000000000006";
 const userSubject = "verified-user";
 const oauthClientId = "approved-chatgpt-client";
+const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
 
 function contract() {
   const content = "Implement the next feature in this workspace.";
@@ -39,7 +40,7 @@ function contract() {
     context: [],
     contextPolicy: { includeSecrets: false as const, includeUnrelatedProjects: false as const, maxContextBytes: 64_000 },
     maxResponseChars: 8_000,
-    expiresAt: "2027-12-30T23:59:00.000Z",
+    expiresAt,
   };
 }
 
