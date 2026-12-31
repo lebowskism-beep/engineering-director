@@ -1481,7 +1481,7 @@ export async function revokeLocalWorker(
     cancelledAttempts.push(String(a.attemptId));
 
     const jobUpdate = await client.query(
-      "UPDATE app.local_worker_jobs SET status='cancelled', lease_worker_id=NULL, " +
+      "UPDATE app.local_worker_jobs SET status='cancelled', lease_worker_id=NULL, lease_started_at=NULL, " +
       "lease_expires_at=NULL, completed_at=now(), error_code='local_worker_revoked' " +
       "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND id=$3::uuid AND status='leased' " +
       "AND lease_worker_id=$4::uuid AND fencing_token=$5::bigint AND task_lease_token=$6::uuid " +
