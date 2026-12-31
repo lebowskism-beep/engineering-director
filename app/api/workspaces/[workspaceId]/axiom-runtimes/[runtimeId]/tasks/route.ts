@@ -3,6 +3,7 @@ import { authenticateNeonUser } from "../../../../../../../src/auth/neon-managed
 import { withAuthenticatedWorkspaceTransaction, WorkspaceAccessError } from "../../../../../../../src/db/workspace-transaction.js";
 import { TenantSelectionError } from "../../../../../../../src/web/tenant-context.js";
 import { readBoundedRequestText, RequestBodyTooLargeError } from "../../../../../../../src/security/read-bounded-request-text.js";
+import { parseAxiomMessageBytes } from "../../../../../../../src/axiom/runtime-protocol.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -96,7 +97,7 @@ export async function POST(
     return privateJson({ error: error instanceof RequestBodyTooLargeError ? "The request is too large." : "The request body is invalid." }, { status: error instanceof RequestBodyTooLargeError ? 413 : 400 });
   }
   let parsed: unknown;
-  try { parsed = JSON.parse(bodyText); }
+  try { parsed = parseAxiomMessageBytes(Buffer.from(bodyText, "utf8")); }
   catch { return privateJson({ error: "The Axiom task request is invalid." }, { status: 400 }); }
   const input = parseTaskBody(parsed);
   if (!input) return privateJson({ error: "The task request does not match the supported schema." }, { status: 400 });
