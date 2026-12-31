@@ -637,6 +637,17 @@ export async function claimLocalWorkerJob(
 }
 
 
+export type SubmitLocalWorkerJobResult =
+  | { kind: "accepted"; resultId: string }
+  | { kind: "stale" };
+
+export interface LeasedLocalWorkerSnapshot {
+  snapshotId: string;
+  snapshotSha256: string;
+  snapshotBytes: number;
+  snapshotFiles: number;
+}
+
 export type RenewLocalWorkerJobLeaseResult =
   | { kind: "renewed"; leaseExpiresAt: number }
   | { kind: "runtime-limit"; leaseExpiresAt: number }
@@ -1046,6 +1057,7 @@ export async function submitLocalWorkerJobResult(
     throw new Error("The orchestration task could not be released for acceptance review.");
   }
 
+  if (typeof job.orchestrationId !== "string") throw new Error("Worker job orchestration identity is invalid.");
   await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, job.orchestrationId);
   return { kind: "accepted", resultId };
 }
