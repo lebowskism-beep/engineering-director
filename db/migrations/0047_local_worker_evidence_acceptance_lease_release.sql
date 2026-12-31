@@ -35,7 +35,7 @@ ALTER TABLE app.agent_tasks
     OR
     (
       status = 'running'
-      AND error_code = 'local_worker_evidence_pending_acceptance'
+      AND error_code IS NOT DISTINCT FROM 'local_worker_evidence_pending_acceptance'
       AND lease_owner IS NULL
       AND lease_token IS NULL
       AND lease_expires_at IS NULL
