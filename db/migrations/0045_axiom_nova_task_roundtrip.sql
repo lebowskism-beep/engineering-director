@@ -27,6 +27,10 @@ CREATE UNIQUE INDEX messages_axiom_idempotency_idx
   ON axiom_private.messages(grant_id, recipient_runtime_id, idempotency_key)
   WHERE direction = 'to_axiom';
 
+CREATE UNIQUE INDEX messages_axiom_task_id_idx
+  ON axiom_private.messages((payload->>'taskId'))
+  WHERE direction = 'to_axiom' AND payload->>'messageType' = 'task_request';
+
 CREATE TABLE axiom_private.task_results (
   task_id uuid PRIMARY KEY,
   task_message_id uuid NOT NULL UNIQUE REFERENCES axiom_private.messages(message_id) ON DELETE RESTRICT,
