@@ -105,8 +105,9 @@ export async function POST(
   if ("response" in auth && auth.response) return auth.response;
 
   const issuedAt = Date.now();
-  const taskId = randomUUID();
-  const correlationId = randomUUID();
+  const identitySeed = `${runtimeId}:${input.grantId}:${input.idempotencyKey}`;
+  const taskId = stableUuid("axiom-task", identitySeed);
+  const correlationId = stableUuid("axiom-correlation", identitySeed);
   const payload = {
     grantId: input.grantId,
     protocolVersion: 1,
