@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { cancelLocalWorkerJob, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, claimLocalWorkerJob, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -16,16 +16,16 @@ integration("local worker revocation PostgreSQL integration", () => {
     const orchestrationId = randomUUID();
     const workerId = randomUUID();
     const actorSubject = "revocation-integration-" + randomUUID();
-    const taskIds = [randomUUID(), randomUUID(), randomUUID()];
-    const snapshotIds = [randomUUID(), randomUUID(), randomUUID()];
-    const operationIds = [randomUUID(), randomUUID(), randomUUID()];
-    const grantIds = [randomUUID(), randomUUID(), randomUUID()];
-    const jobIds = [randomUUID(), randomUUID(), randomUUID()];
-    const attemptIds = [randomUUID(), randomUUID(), randomUUID()];
-    const leaseTokens = [randomUUID(), randomUUID(), randomUUID()];
-    const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64)];
-    const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64)];
-    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
+    const taskIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const snapshotIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const operationIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const grantIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const jobIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const attemptIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const leaseTokens = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64), "1".repeat(64)];
+    const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64), "2".repeat(64)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
     const adapter = {
       query: (sql: string, values?: unknown[]) => client.query(sql, values),
       release: () => undefined,
@@ -55,7 +55,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId, tenantId, workspaceId, actorSubject, "revocation-" + randomUUID(), "-----BEGIN PUBLIC KEY-----" + "A".repeat(110) + "-----END PUBLIC KEY-----"],
       );
 
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         await client.query(
           "INSERT INTO app.agent_tasks (id,tenant_id,workspace_id,orchestration_id,role,objective,acceptance_criteria,status,idempotency_key,model_policy,execution_target,max_attempts) " +
           "VALUES ($1,$2,$3,$4,'test-engineer',$5,'[\"all bounded checks pass\"]'::jsonb,'ready',$6,'{}'::jsonb,'local_worker',3)",
@@ -78,15 +78,18 @@ integration("local worker revocation PostgreSQL integration", () => {
           "VALUES ($1,$2,$3,$4,$5,$6,$7,0,'node_builtin_tests',$8,$9,now()+interval '30 minutes')",
           [grantIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], snapshotHashes[i], digests[i], actorSubject],
         );
+        if (i < 3) {
         await client.query(
           "UPDATE app.local_worker_execution_grants SET consumed_at=now() WHERE id=$1",
           [grantIds[i]],
         );
+        }
         await client.query(
           "INSERT INTO app.local_worker_jobs (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,capability,task_digest,workspace_revision,snapshot_sha256,snapshot_bytes,snapshot_files,max_runtime_ms,execution_grant_id,execution_grant_actor_subject) " +
           "VALUES ($1,$2,$3,$4,$5,$6,'node_builtin_tests',$7,0,$8,128,1,60000,$9,$10)",
           [jobIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], digests[i], snapshotHashes[i], grantIds[i], actorSubject],
         );
+        if (i === 3) continue;
         await client.query(
           "UPDATE app.agent_tasks SET status='running',attempt_count=1,lease_owner=$3,lease_token=$4,lease_expires_at=$5,updated_at=now() " +
           "WHERE tenant_id=$1 AND id=$2",
@@ -168,6 +171,12 @@ integration("local worker revocation PostgreSQL integration", () => {
       };
 
       await raceRevocationAgainst(async (other) => {
+        const claimed = await claimLocalWorkerJob(other, { tenantId, workspaceId, workerId });
+        expect(claimed.kind).toBe("claimed");
+        if (claimed.kind === "claimed") expect(claimed.job.jobId).toBe(jobIds[3]);
+      });
+
+      await raceRevocationAgainst(async (other) => {
         const renewed = await renewLocalWorkerJobLease(other, {
           tenantId, workspaceId, workerId, jobId: jobIds[0]!, attemptId: attemptIds[0]!, fencingToken: "1",
         });
@@ -210,14 +219,14 @@ integration("local worker revocation PostgreSQL integration", () => {
       await client.query("SET LOCAL ROLE ed_table_owner");
       await client.query("SAVEPOINT revoke_attempt");
       const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
+      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
       const inside = await client.query(
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs " +
         "FROM app.local_workers worker CROSS JOIN app.local_worker_jobs job " +
         "WHERE worker.id=$1 AND job.tenant_id=$2 GROUP BY worker.status",
         [workerId, tenantId],
       );
-      expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 2 });
+      expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 3 });
       await client.query("ROLLBACK TO SAVEPOINT revoke_attempt");
       await client.query("RELEASE SAVEPOINT revoke_attempt");
 
@@ -233,11 +242,11 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(afterRollback.rows[0]).toEqual({
-        worker_status: "active", leased_jobs: 1, leased_attempts: 1, running_tasks: 2,
+        worker_status: "active", leased_jobs: 2, leased_attempts: 2, running_tasks: 3,
       });
 
       const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
+      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
 
       const final = await client.query(
         "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
@@ -281,7 +290,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(durable.rows[0]).toEqual({
-        worker_status: "revoked", cancelled_jobs: 2, passed_jobs: 1,
+        worker_status: "revoked", cancelled_jobs: 3, passed_jobs: 1,
         timed_out_tasks: 2, pending_acceptance_tasks: 1,
       });
     } finally {
