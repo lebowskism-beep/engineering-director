@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AxiomTaskRequestSchema,
   AxiomTaskResultSchema,
+  parseAxiomTaskRequest,
 } from "./task-protocol.js";
 
 const request = {
@@ -19,6 +20,20 @@ const request = {
 describe("Axiom Nova task protocol", () => {
   it("accepts a valid bounded Nova task", () => {
     expect(AxiomTaskRequestSchema.parse(request)).toEqual(request);
+  });
+
+  it("rejects duplicate JSON keys before validating a task", () => {
+    const duplicate = Buffer.from(
+      '{"grantId":"30000000-0000-4000-8000-000000000003",' +
+      '"protocolVersion":1,"messageType":"task_request",' +
+      '"taskId":"10000000-0000-4000-8000-000000000001",' +
+      '"correlationId":"20000000-0000-4000-8000-000000000002",' +
+      '"idempotencyKey":"40000000-0000-4000-8000-000000000004",' +
+      '"prompt":"first","pro\\u006dpt":"second",' +
+      '"issuedAt":1800000000000,"expiresAt":1800000300000}',
+      "utf8",
+    );
+    expect(() => parseAxiomTaskRequest(duplicate)).toThrow(/duplicate object keys/);
   });
 
   it("rejects malformed identity, unknown fields, and expired tasks", () => {
