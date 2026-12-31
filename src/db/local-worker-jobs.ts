@@ -1438,11 +1438,13 @@ export async function revokeLocalWorker(
   ) : { rows: [], rowCount: 0 };
   const jobs = jobsResult.rows as Array<Record<string, unknown>>;
   if (jobs.length !== jobIds.length || jobs.some((j) =>
-    j.status !== "leased" || j.leaseWorkerId !== input.workerId ||
+    j.status !== "leased" || j.leaseWorkerId !== input.workerId
+  )) return { kind: "retryable-conflict" };
+  if (jobs.some((j) =>
     typeof j.fencingToken !== "string" || typeof j.taskLeaseToken !== "string" ||
     !Number.isSafeInteger(Number(j.taskAttemptNumber)) ||
     (typeof j.leaseExpiresAt !== "string" && !(j.leaseExpiresAt instanceof Date))
-  )) throw new Error("Worker job lease changed during revocation.");
+  )) throw new Error("Worker job lease provenance is invalid.");
 
   const attemptsResult = jobIds.length ? await client.query(
     "SELECT id::text AS \"attemptId\", job_id::text AS \"jobId\", " +
@@ -1457,10 +1459,11 @@ export async function revokeLocalWorker(
     if (typeof a.jobId !== "string" || byJob.has(a.jobId)) throw new Error("Ambiguous active worker attempt.");
     byJob.set(a.jobId, a);
   }
+  if (attempts.length !== jobIds.length) return { kind: "retryable-conflict" };
   for (const j of jobs) {
     const a = byJob.get(String(j.jobId));
     if (!a || a.workerId !== input.workerId || a.fencingToken !== j.fencingToken) {
-      throw new Error("Leased job is missing its exact active attempt.");
+      return { kind: "retryable-conflict" };
     }
   }
 
