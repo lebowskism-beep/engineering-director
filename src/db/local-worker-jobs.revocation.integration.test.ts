@@ -25,7 +25,7 @@ integration("local worker revocation PostgreSQL integration", () => {
     const leaseTokens = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
     const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64), "1".repeat(64)];
     const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64), "2".repeat(64)];
-    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 12_000), new Date(Date.now() + 40_000)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 8_000), new Date(Date.now() + 40_000)];
     const adapter = {
       query: (sql: string, values?: unknown[]) => client.query(sql, values),
       release: () => undefined,
@@ -130,7 +130,7 @@ integration("local worker revocation PostgreSQL integration", () => {
           release: () => undefined,
         } as unknown as DatabaseTransactionClient;
 
-        await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+        await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
         await client.query("SET LOCAL ROLE ed_table_owner");
         const racingRevocation = revokeLocalWorker(barrierAdapter, { tenantId, workspaceId, workerId, actorSubject });
         await discovered;
@@ -155,17 +155,9 @@ integration("local worker revocation PostgreSQL integration", () => {
         }
 
         releaseDiscovery();
-        let serializationConflict = false;
-        try {
-          await racingRevocation;
-          await client.query("COMMIT");
-        } catch (error) {
-          serializationConflict = typeof error === "object" && error !== null &&
-            "code" in error && (error as { code?: unknown }).code === "40001";
-          await client.query("ROLLBACK").catch(() => undefined);
-          if (!serializationConflict) throw error;
-        }
-        expect(serializationConflict).toBe(true);
+        const revocation = await racingRevocation;
+        expect(revocation.kind).toBe("retryable-conflict");
+        await client.query("COMMIT");
       };
 
       let claimedAttemptId: string | undefined;
@@ -180,20 +172,6 @@ integration("local worker revocation PostgreSQL integration", () => {
         }
       });
       if (!claimedAttemptId || !claimedFencingToken) throw new Error("Claim race did not produce a fenced attempt.");
-      await raceRevocationAgainst(async (other) => {
-        const renewed = await renewLocalWorkerJobLease(other, {
-          tenantId, workspaceId, workerId, jobId: jobIds[3]!,
-          attemptId: claimedAttemptId!, fencingToken: claimedFencingToken!,
-        });
-        expect(renewed.kind).toBe("renewed");
-      });
-
-      await raceRevocationAgainst(async (other) => {
-        const renewed = await renewLocalWorkerJobLease(other, {
-          tenantId, workspaceId, workerId, jobId: jobIds[0]!, attemptId: attemptIds[0]!, fencingToken: "1",
-        });
-        expect(renewed.kind).toBe("renewed");
-      });
 
       await raceRevocationAgainst(async (other) => {
         const result = await submitLocalWorkerJobResult(other, {
@@ -228,16 +206,61 @@ integration("local worker revocation PostgreSQL integration", () => {
       });
 
       // Let only the third original lease expire, then race expiry recovery against revocation.
-      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
       await raceRevocationAgainst(async (other) => {
         const recovered = await recoverExpiredLocalWorkerJobs(other, { tenantId, workspaceId, limit: 25 });
         expect(recovered).toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
       });
 
-      await client.query("BEGIN");
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
       await client.query("SET LOCAL ROLE ed_table_owner");
       await client.query("SAVEPOINT revoke_attempt");
-      const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
+
+      let signalRenewalDiscovery!: () => void;
+      let releaseRenewalDiscovery!: () => void;
+      const renewalDiscovered = new Promise<void>((resolve) => { signalRenewalDiscovery = resolve; });
+      const continueRenewalRevocation = new Promise<void>((resolve) => { releaseRenewalDiscovery = resolve; });
+      let pausedRenewalDiscovery = false;
+      const renewalBarrierAdapter = {
+        query: async (sql: string, values?: unknown[]) => {
+          const result = await client.query(sql, values);
+          if (!pausedRenewalDiscovery && sql.includes("FROM app.local_worker_jobs") &&
+              sql.includes("lease_worker_id = $3::uuid") && sql.includes("status = 'leased'")) {
+            pausedRenewalDiscovery = true;
+            signalRenewalDiscovery();
+            await continueRenewalRevocation;
+          }
+          return result;
+        },
+        release: () => undefined,
+      } as unknown as DatabaseTransactionClient;
+      const racingRenewalRevocation = revokeLocalWorker(renewalBarrierAdapter, {
+        tenantId, workspaceId, workerId, actorSubject,
+      });
+      await renewalDiscovered;
+      const renewer = await pool.connect();
+      try {
+        await renewer.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+        await renewer.query("SET LOCAL ROLE ed_table_owner");
+        const renewed = await renewLocalWorkerJobLease({
+          query: (sql: string, values?: unknown[]) => renewer.query(sql, values),
+          release: () => undefined,
+        } as unknown as DatabaseTransactionClient, {
+          tenantId, workspaceId, workerId, jobId: jobIds[3]!,
+          attemptId: claimedAttemptId!, fencingToken: claimedFencingToken!,
+        });
+        expect(renewed.kind).toBe("renewed");
+        await renewer.query("COMMIT");
+      } catch (error) {
+        await renewer.query("ROLLBACK").catch(() => undefined);
+        releaseRenewalDiscovery();
+        await racingRenewalRevocation.catch(() => undefined);
+        throw error;
+      } finally {
+        renewer.release();
+      }
+      releaseRenewalDiscovery();
+      const rolledBack = await racingRenewalRevocation;
       expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
       const inside = await client.query(
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs " +
