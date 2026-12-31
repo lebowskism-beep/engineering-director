@@ -151,7 +151,7 @@ export async function POST(
       },
     );
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can submit Axiom tasks." }, { status: 403 });
-    return privateJson({ accepted: true, taskId: result.row.taskId, correlationId: result.row.correlationId, messageId: result.row.messageId, deliveryId: result.row.deliveryId, created: result.row.created, replayed: result.row.replayed, expiresAt: new Date(result.row.expiresAt).toISOString() }, { status: result.row.created ? 201 : 200 });
+    return privateJson({ accepted: true, taskId: result.row.taskId, correlationId: result.row.correlationId, idempotencyKey: input.idempotencyKey, messageId: result.row.messageId, deliveryId: result.row.deliveryId, created: result.row.created, replayed: result.row.replayed, expiresAt: new Date(result.row.expiresAt).toISOString() }, { status: result.row.created ? 201 : 200 });
   } catch (error) {
     const mapped = tenantError(error);
     if (mapped) return mapped;
