@@ -19,8 +19,17 @@ ALTER TABLE axiom_private.operator_audit_events
   DROP CONSTRAINT operator_audit_events_event_type_check;
 ALTER TABLE axiom_private.operator_audit_events
   ADD CONSTRAINT operator_audit_events_event_type_check CHECK (event_type IN (
-    'runtime.pairing_challenge_created', 'runtime.paired',
-    'workspace_grant.created', 'workspace_grant.revoked', 'runtime.task_enqueued'
+    'runtime.pairing_challenge_created',
+    'runtime.paired',
+    'workspace_grant.created',
+    'workspace_grant.revoked',
+    'runtime.paused',
+    'runtime.resumed',
+    'runtime.revoked',
+    'runtime.key_rotation_challenge_created',
+    'runtime.key_rotated',
+    'runtime.key_retired',
+    'runtime.task_enqueued'
   ));
 
 CREATE UNIQUE INDEX messages_axiom_idempotency_idx
