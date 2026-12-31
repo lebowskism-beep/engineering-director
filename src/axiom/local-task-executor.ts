@@ -73,9 +73,11 @@ export class LocalTaskExecutor {
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     const abortFromCaller = () => controller.abort(signal?.reason);
     signal?.addEventListener("abort", abortFromCaller, { once: true });
+    if (signal?.aborted) controller.abort(signal.reason);
 
     try {
-      const response = await this.fetchImpl(new URL("chat/completions", this.baseUrl), {
+      const apiBase = this.baseUrl.href.endsWith("/") ? this.baseUrl.href : `${this.baseUrl.href}/`;
+      const response = await this.fetchImpl(new URL("chat/completions", apiBase), {
         method: "POST",
         headers: { "content-type": "application/json", "accept": "application/json" },
         body: JSON.stringify({
