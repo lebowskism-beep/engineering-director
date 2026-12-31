@@ -44,7 +44,7 @@ export class AxiomRuntimeWorker {
     );
     if (!delivery) return { kind: "idle" };
 
-    if ("task" in delivery) {
+    if (delivery.task) {
       const result = await this.executeTask(delivery, signal);
       const taskId = await this.options.client.completeTask({
         grantId: delivery.grantId,
