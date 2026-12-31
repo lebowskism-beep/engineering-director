@@ -276,7 +276,13 @@ async function fenceQueuedLocalWorkerJob(
     [input.tenantId, input.workspaceId, job.jobId, errorCode],
   );
 
-  if (task.status === "running") {
+  if (
+    task.status === "running" &&
+    task.executionTarget === "local_worker" &&
+    typeof job.taskLeaseToken === "string" &&
+    task.leaseToken === job.taskLeaseToken &&
+    Number(task.attemptCount) === Number(job.taskAttemptNumber)
+  ) {
     await client.query(
       `UPDATE app.agent_tasks
        SET status = 'timed-out',
@@ -290,8 +296,12 @@ async function fenceQueuedLocalWorkerJob(
          AND workspace_id = $2::uuid
          AND orchestration_id = $3::uuid
          AND id = $4::uuid
-         AND status = 'running'`,
-      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, errorCode],
+         AND status = 'running'
+         AND execution_target = 'local_worker'
+         AND lease_token = $6::uuid
+         AND attempt_count = $7
+       RETURNING id`,
+      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, errorCode, job.taskLeaseToken, job.taskAttemptNumber],
     );
   } else if (task.status === "ready") {
     await client.query(
@@ -1428,6 +1438,8 @@ export async function cancelLocalWorkerJob(
   let taskChanged = false;
   if (
     task.status === "running" &&
+    task.executionTarget === "local_worker" &&
+    job.taskLeaseMatches === true &&
     task.leaseToken === job.taskLeaseToken &&
     Number(task.attemptCount) === Number(job.taskAttemptNumber)
   ) {
@@ -1445,10 +1457,13 @@ export async function cancelLocalWorkerJob(
          AND orchestration_id = $3::uuid
          AND id = $4::uuid
          AND status = 'running'
+         AND execution_target = 'local_worker'
+         AND lease_owner = $7::uuid
          AND lease_token = $5::uuid
          AND attempt_count = $6
+         AND lease_expires_at = $8::timestamptz
        RETURNING id`,
-      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, job.taskLeaseToken, job.taskAttemptNumber],
+      [input.tenantId, input.workspaceId, job.orchestrationId, job.taskId, job.taskLeaseToken, job.taskAttemptNumber, workerId, job.leaseExpiresAt],
     );
     taskChanged = taskUpdate.rowCount === 1;
   } else if (task.status === "ready") {
