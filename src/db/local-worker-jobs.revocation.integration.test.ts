@@ -312,7 +312,9 @@ integration("local worker revocation PostgreSQL integration", () => {
         "count(*) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
         "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks, " +
         "count(*) FILTER (WHERE job.status='queued')::int AS queued_jobs, " +
-        "count(*) FILTER (WHERE attempt.status='expired')::int AS expired_attempts, " +
+        "(SELECT count(*)::int FROM app.local_worker_job_attempts attempt " +
+        "WHERE attempt.tenant_id=worker.tenant_id AND attempt.workspace_id=worker.workspace_id " +
+        "AND attempt.worker_id=worker.id AND attempt.status='expired') AS expired_attempts, " +
         "count(*) FILTER (WHERE task.status='running' AND task.lease_expires_at <= now())::int AS expired_running_tasks " +
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
