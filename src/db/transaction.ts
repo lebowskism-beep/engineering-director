@@ -23,6 +23,7 @@ type PoolFactory = (connectionString: string) => PoolLike;
 export interface DatabaseTransactionOptions {
   statementTimeoutMs?: number;
   lockTimeoutMs?: number;
+  isolationLevel?: DatabaseIsolationLevel;
 }
 
 const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
@@ -141,6 +142,7 @@ export function createDatabaseTransactionRunner(
       "lockTimeoutMs",
       options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS,
     );
+    const transactionIsolationLevel = options.isolationLevel ?? isolationLevel;
 
     const connectionString = connectionStringProvider();
     const pool = poolFactory(connectionString);
@@ -150,7 +152,7 @@ export function createDatabaseTransactionRunner(
 
     try {
       client = await pool.connect();
-      await client.query(`BEGIN ISOLATION LEVEL ${isolationLevel}`);
+      await client.query(`BEGIN ISOLATION LEVEL ${transactionIsolationLevel}`);
       await client.query("SELECT set_config('statement_timeout', $1, true)", [
         `${statementTimeoutMs}ms`,
       ]);
