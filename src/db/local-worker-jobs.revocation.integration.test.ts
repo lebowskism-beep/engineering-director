@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { describe, expect, it } from "vitest";
+import { revokeLocalWorker } from "./local-worker-jobs.js";
+import type { DatabaseTransactionClient } from "./transaction.js";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const integration = describe.skipIf(!databaseUrl);
+
+integration("local worker revocation PostgreSQL integration", () => {
+  it("commits the full multi-job revocation atomically and rolls back cleanly", async () => {
+    const pool = new Pool({ connectionString: databaseUrl, max: 2 });
+    const client = await pool.connect();
+    const tenantId = randomUUID();
+    const workspaceId = randomUUID();
+    const orchestrationId = randomUUID();
+    const workerId = randomUUID();
+    const actorSubject = "revocation-integration-" + randomUUID();
+    const taskIds = [randomUUID(), randomUUID()];
+    const snapshotIds = [randomUUID(), randomUUID()];
+    const operationIds = [randomUUID(), randomUUID()];
+    const grantIds = [randomUUID(), randomUUID()];
+    const jobIds = [randomUUID(), randomUUID()];
+    const attemptIds = [randomUUID(), randomUUID()];
+    const leaseTokens = [randomUUID(), randomUUID()];
+    const digests = ["a".repeat(64), "b".repeat(64)];
+    const snapshotHashes = ["c".repeat(64), "d".repeat(64)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
+    const adapter = {
+      query: (sql: string, values?: unknown[]) => client.query(sql, values),
+      release: () => undefined,
+    } as unknown as DatabaseTransactionClient;
+
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE ed_table_owner");
+      await client.query(
+        "INSERT INTO app.tenants (id,name,status) VALUES ($1,$2,'active')",
+        [tenantId, "Local worker revocation integration"],
+      );
+      await client.query(
+        "INSERT INTO app.tenant_memberships (tenant_id,user_subject,role,status) VALUES ($1,$2,'owner','active')",
+        [tenantId, actorSubject],
+      );
+      await client.query(
+        "INSERT INTO app.workspaces (id,tenant_id,created_by_subject,repository_url,status) VALUES ($1,$2,$3,$4,'active')",
+        [workspaceId, tenantId, actorSubject, "https://example.invalid/axiom-revocation.git"],
+      );
+      await client.query(
+        "INSERT INTO app.agent_orchestrations (id,tenant_id,workspace_id,requested_by_subject,status,plan_version) VALUES ($1,$2,$3,$4,'running','revocation-integration-v1')",
+        [orchestrationId, tenantId, workspaceId, actorSubject],
+      );
+      await client.query(
+        "INSERT INTO app.local_workers (id,tenant_id,workspace_id,paired_by_subject,label,key_id,public_key_pem,capabilities,status) VALUES ($1,$2,$3,$4,'Revocation integration worker',$5,$6,ARRAY['node_builtin_tests'],'active')",
+        [workerId, tenantId, workspaceId, actorSubject, "revocation-" + randomUUID(), "-----BEGIN PUBLIC KEY-----" + "A".repeat(110) + "-----END PUBLIC KEY-----"],
+      );
+
+      for (let i = 0; i < 2; i += 1) {
+        await client.query(
+          "INSERT INTO app.agent_tasks (id,tenant_id,workspace_id,orchestration_id,role,objective,acceptance_criteria,status,idempotency_key,model_policy,execution_target,max_attempts) " +
+          "VALUES ($1,$2,$3,$4,'test-engineer',$5,'[\"all bounded checks pass\"]'::jsonb,'ready',$6,'{}'::jsonb,'local_worker',3)",
+          [taskIds[i], tenantId, workspaceId, orchestrationId, "Revoke integration task " + i, "revocation-task-" + i + "-" + randomUUID()],
+        );
+        await client.query(
+          "INSERT INTO app.operations (id,tenant_id,workspace_id,initiated_by_subject,operation_key,payload_hash,kind,status,started_at,completed_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,'workspace_snapshot','succeeded',now(),now())",
+          [operationIds[i], tenantId, workspaceId, actorSubject, "revocation-snapshot-" + i + "-" + randomUUID(), digests[i]],
+        );
+        await client.query(
+          "INSERT INTO app.workspace_snapshots (id,tenant_id,workspace_id,operation_id,created_by_subject,workspace_revision,source_commit,bucket_name,object_key,archive_sha256,manifest_sha256,byte_count,file_count,status,committed_at) " +
+          "VALUES ($1,$2,$3,$4,$5,0,NULL,'test-bucket',$6,$7,$8,128,1,'committed',now())",
+          [snapshotIds[i], tenantId, workspaceId, operationIds[i], actorSubject,
+            "tenants/" + tenantId + "/workspaces/" + workspaceId + "/snapshots/" + snapshotHashes[i] + ".snapshot.gz",
+            snapshotHashes[i], digests[i]],
+        );
+        await client.query(
+          "INSERT INTO app.local_worker_execution_grants (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,snapshot_sha256,workspace_revision,capability,task_digest,granted_by_subject,expires_at,consumed_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,0,'node_builtin_tests',$8,$9,now()+interval '30 minutes',now())",
+          [grantIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], snapshotHashes[i], digests[i], actorSubject],
+        );
+        await client.query(
+          "INSERT INTO app.local_worker_jobs (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,capability,task_digest,workspace_revision,snapshot_sha256,snapshot_bytes,snapshot_files,max_runtime_ms,execution_grant_id,execution_grant_actor_subject) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,'node_builtin_tests',$7,0,$8,128,1,60000,$9,$10)",
+          [jobIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], digests[i], snapshotHashes[i], grantIds[i], actorSubject],
+        );
+        await client.query(
+          "UPDATE app.agent_tasks SET status='running',attempt_count=1,lease_owner=$3,lease_token=$4,lease_expires_at=$5,updated_at=now() " +
+          "WHERE tenant_id=$1 AND id=$2",
+          [tenantId, taskIds[i], workerId, leaseTokens[i], leaseExpiries[i]],
+        );
+        await client.query(
+          "UPDATE app.local_worker_jobs SET status='leased',attempt_count=1,fencing_token=1,lease_worker_id=$3,lease_expires_at=$4,task_lease_token=$5,task_attempt_number=1 " +
+          "WHERE tenant_id=$1 AND id=$2",
+          [tenantId, jobIds[i], workerId, leaseExpiries[i], leaseTokens[i]],
+        );
+        await client.query(
+          "INSERT INTO app.local_worker_job_attempts (id,tenant_id,workspace_id,job_id,worker_id,attempt_number,fencing_token,lease_expires_at) " +
+          "VALUES ($1,$2,$3,$4,$5,1,1,$6)",
+          [attemptIds[i], tenantId, workspaceId, jobIds[i], workerId, leaseExpiries[i]],
+        );
+      }
+
+      const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
+      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      const inside = await client.query(
+        "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs " +
+        "FROM app.local_workers worker CROSS JOIN app.local_worker_jobs job " +
+        "WHERE worker.id=$1 AND job.tenant_id=$2 GROUP BY worker.status",
+        [workerId, tenantId],
+      );
+      expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 2 });
+      await client.query("ROLLBACK");
+
+      const afterRollback = await pool.query(
+        "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='leased')::int AS leased_jobs, " +
+        "count(*) FILTER (WHERE attempt.status='leased')::int AS leased_attempts, " +
+        "count(*) FILTER (WHERE task.status='running')::int AS running_tasks " +
+        "FROM app.local_workers worker " +
+        "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
+        "JOIN app.local_worker_job_attempts attempt ON attempt.tenant_id=job.tenant_id AND attempt.workspace_id=job.workspace_id AND attempt.job_id=job.id " +
+        "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
+        "WHERE worker.id=$1 GROUP BY worker.status",
+        [workerId],
+      );
+      expect(afterRollback.rows[0]).toEqual({
+        worker_status: "active", leased_jobs: 2, leased_attempts: 2, running_tasks: 2,
+      });
+
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE ed_table_owner");
+      const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
+      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      await client.query("COMMIT");
+
+      const final = await pool.query(
+        "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
+        "count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs, " +
+        "count(*) FILTER (WHERE attempt.status='cancelled')::int AS cancelled_attempts, " +
+        "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks " +
+        "FROM app.local_workers worker " +
+        "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
+        "JOIN app.local_worker_job_attempts attempt ON attempt.tenant_id=job.tenant_id AND attempt.workspace_id=job.workspace_id AND attempt.job_id=job.id " +
+        "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
+        "JOIN app.agent_orchestrations orchestration ON orchestration.tenant_id=worker.tenant_id AND orchestration.workspace_id=worker.workspace_id AND orchestration.id=job.orchestration_id " +
+        "WHERE worker.id=$1 GROUP BY worker.status,orchestration.status",
+        [workerId],
+      );
+      expect(final.rows[0]).toEqual({
+        worker_status: "revoked",
+        orchestration_status: "failed",
+        cancelled_jobs: 2,
+        cancelled_attempts: 2,
+        timed_out_tasks: 2,
+      });
+      const audits = await pool.query(
+        "SELECT count(*)::int AS count FROM app.audit_events WHERE tenant_id=$1 AND workspace_id=$2 AND event_type='worker.revoked'",
+        [tenantId, workspaceId],
+      );
+      expect(audits.rows[0]?.count).toBe(1);
+    } finally {
+      await client.query("ROLLBACK").catch(() => undefined);
+      client.release();
+      await pool.query("DELETE FROM app.tenants WHERE id=$1", [tenantId]).catch(() => undefined);
+      await pool.end();
+    }
+  }, 60_000);
+});
