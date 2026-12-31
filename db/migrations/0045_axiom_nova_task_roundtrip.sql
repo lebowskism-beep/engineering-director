@@ -92,6 +92,10 @@ BEGIN
      OR convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload
      OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256
      OR p_payload->>'messageType' IS DISTINCT FROM 'task_request'
+     OR jsonb_typeof(p_payload->'protocolVersion') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_payload->'issuedAt') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_payload->'expiresAt') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_payload->'prompt') IS DISTINCT FROM 'string'
      OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
      OR p_payload->>'grantId' IS DISTINCT FROM p_grant_id::text
      OR p_payload->>'taskId' IS DISTINCT FROM p_task_id::text
@@ -107,7 +111,9 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     RAISE EXCEPTION 'Nova task timestamps are invalid' USING ERRCODE = '22023';
   END;
-  IF issued_ms < 0 OR issued_ms > 9007199254740991 OR expires_ms > 9007199254740991 OR expires_ms <= now_ms OR expires_ms <= issued_ms
+  IF issued_ms IS NULL OR expires_ms IS NULL OR issued_ms < 0 OR trunc(issued_ms) <> issued_ms
+     OR issued_ms > 9007199254740991 OR trunc(expires_ms) <> expires_ms
+     OR expires_ms > 9007199254740991 OR expires_ms <= now_ms OR expires_ms <= issued_ms
      OR expires_ms > now_ms + 86400000 THEN
     RAISE EXCEPTION 'Nova task expiry must be within 24 hours' USING ERRCODE = '22023';
   END IF;
@@ -273,6 +279,10 @@ BEGIN
      OR convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload
      OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256
      OR p_payload->>'messageType' IS DISTINCT FROM 'task_result'
+     OR jsonb_typeof(p_payload->'protocolVersion') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_payload->'completedAt') IS DISTINCT FROM 'number'
+     OR jsonb_typeof(p_payload->'taskId') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(p_payload->'correlationId') IS DISTINCT FROM 'string'
      OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
      OR p_payload->>'status' IS NULL OR p_payload->>'status' NOT IN ('succeeded', 'failed')
      OR length(coalesce(p_payload->>'runtimeVersion', '')) NOT BETWEEN 1 AND 80
