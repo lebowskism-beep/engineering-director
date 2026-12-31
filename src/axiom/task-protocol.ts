@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseAxiomMessageBytes } from "./runtime-protocol.js";
 
 const uuid = z.string().uuid();
 const boundedText = (max: number) => z.string().min(1).max(max);
@@ -24,6 +25,10 @@ export const AxiomTaskRequestSchema = z.object({
 });
 
 export type AxiomTaskRequest = z.infer<typeof AxiomTaskRequestSchema>;
+
+export function parseAxiomTaskRequest(raw: Uint8Array): AxiomTaskRequest {
+  return AxiomTaskRequestSchema.parse(parseAxiomMessageBytes(raw));
+}
 
 /**
  * Result produced by the local runtime. A failed task must carry an error;
