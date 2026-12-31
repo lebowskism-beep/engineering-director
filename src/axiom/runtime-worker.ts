@@ -1,4 +1,4 @@
-import { AxiomRuntimeClient, type AxiomRuntimeDelivery } from "./runtime-client.js";
+import { AxiomRuntimeClient, type AxiomRuntimeTaskDelivery } from "./runtime-client.js";
 import { LocalTaskExecutor } from "./local-task-executor.js";
 import type { AxiomTaskResult } from "./task-protocol.js";
 
@@ -65,13 +65,13 @@ export class AxiomRuntimeWorker {
   }
 
   private async executeTask(
-    delivery: Extract<AxiomRuntimeDelivery, { task: unknown }>,
+    delivery: AxiomRuntimeTaskDelivery,
     signal?: AbortSignal,
   ): Promise<AxiomTaskResult> {
     try {
       return await this.options.executor.execute(delivery.task, signal);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Local task execution failed.";
+      const message = (error instanceof Error ? error.message : "Local task execution failed.").replaceAll("\\u0000", "");
       return {
         protocolVersion: 1,
         messageType: "task_result",
