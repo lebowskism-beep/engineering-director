@@ -326,6 +326,7 @@ integration("local worker revocation PostgreSQL integration", () => {
       await client.query("ROLLBACK");
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE ed_table_owner");
+      // Task and orchestration activity records are append-only. Preserve their parent tenant/workspace/task history in the disposable test database; remove only mutable worker execution children.
       await client.query("DELETE FROM app.local_worker_job_results WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.local_worker_job_attempts WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.local_worker_jobs WHERE tenant_id=$1", [tenantId]);
@@ -333,14 +334,6 @@ integration("local worker revocation PostgreSQL integration", () => {
       await client.query("DELETE FROM app.local_workers WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.workspace_snapshots WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.operations WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.agent_tasks WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.agent_orchestration_activity_events WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.agent_orchestrations WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.audit_events WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.workspaces WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.tenant_memberships WHERE tenant_id=$1", [tenantId]);
-      await client.query("DELETE FROM app.tenants WHERE id=$1", [tenantId]);
       await client.query("COMMIT");
       client.release();
       await pool.end();
