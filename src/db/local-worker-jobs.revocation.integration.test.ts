@@ -335,6 +335,7 @@ integration("local worker revocation PostgreSQL integration", () => {
       await client.query("DELETE FROM app.operations WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.agent_task_activity_events WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.agent_tasks WHERE tenant_id=$1", [tenantId]);
+      await client.query("DELETE FROM app.agent_orchestration_activity_events WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.agent_orchestrations WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.audit_events WHERE tenant_id=$1", [tenantId]);
       await client.query("DELETE FROM app.workspaces WHERE tenant_id=$1", [tenantId]);
