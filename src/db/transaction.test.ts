@@ -101,6 +101,15 @@ describe("createDatabaseTransactionRunner", () => {
     expect(client.query).toHaveBeenCalledWith("BEGIN ISOLATION LEVEL READ COMMITTED");
   });
 
+  it("allows a narrowly scoped per-transaction isolation override", async () => {
+    const { client, factory } = createHarness();
+    const runner = createDatabaseTransactionRunner(factory);
+    await expect(
+      runner(async () => "revocation-result", { isolationLevel: "READ COMMITTED" }),
+    ).resolves.toBe("revocation-result");
+    expect(client.query).toHaveBeenCalledWith("BEGIN ISOLATION LEVEL READ COMMITTED");
+  });
+
   it("uses a separate read committed transaction for the Nova mailbox service login", async () => {
     const { client, factory } = createHarness();
     const runner = createDatabaseTransactionRunner(

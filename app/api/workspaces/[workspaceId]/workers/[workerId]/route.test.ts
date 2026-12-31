@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticateNeonUser: vi.fn(),
   withAuthenticatedTenantTransaction: vi.fn(),
   setDatabaseTransactionIdentityContext: vi.fn(),
+  revokeLocalWorker: vi.fn(),
   membership: {
     tenantId: "10000000-0000-4000-8000-000000000001",
     userSubject: "neon-user-subject-123",
@@ -21,6 +22,9 @@ vi.mock("../../../../../../src/db/tenant-transaction", () => ({
 }));
 vi.mock("../../../../../../src/db/transaction", () => ({
   setDatabaseTransactionIdentityContext: mocks.setDatabaseTransactionIdentityContext,
+}));
+vi.mock("../../../../../../src/db/local-worker-jobs.js", () => ({
+  revokeLocalWorker: mocks.revokeLocalWorker,
 }));
 vi.mock("../../../../../../src/web/tenant-context", () => ({
   TenantSelectionError: class TenantSelectionError extends Error {
@@ -53,6 +57,7 @@ describe("workspace worker lifecycle API", () => {
     vi.clearAllMocks();
     mocks.membership = { tenantId, userSubject, role: "owner" };
     mocks.currentStatus = "active";
+    mocks.revokeLocalWorker.mockResolvedValue({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
     mocks.authenticateNeonUser.mockResolvedValue({ userSubject });
     mocks.query.mockImplementation(async (sql: string, values?: unknown[]) => {
       if (sql.includes("SELECT status FROM app.local_workers")) {
@@ -86,16 +91,47 @@ describe("workspace worker lifecycle API", () => {
     ]);
   });
 
-  it("irreversibly revokes a worker and makes repeated revocation idempotent", async () => {
+  it("delegates revocation to the atomic transaction and makes retries idempotent", async () => {
+    mocks.revokeLocalWorker
+      .mockResolvedValueOnce({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 })
+      .mockResolvedValueOnce({ kind: "already-revoked" });
     const revoked = await DELETE(request("DELETE"), params);
     expect(revoked.status).toBe(200);
     await expect(revoked.json()).resolves.toEqual({ workerId, status: "revoked" });
     const repeated = await DELETE(request("DELETE"), params);
     expect(repeated.status).toBe(200);
     await expect(repeated.json()).resolves.toEqual({ workerId, status: "revoked" });
-    expect(mocks.query.mock.calls.filter(([sql]) =>
-      String(sql).includes("INSERT INTO app.audit_events"),
-    )).toHaveLength(1);
+    expect(mocks.revokeLocalWorker).toHaveBeenCalledTimes(2);
+    expect(mocks.revokeLocalWorker).toHaveBeenCalledWith(expect.anything(), {
+      tenantId, workspaceId, workerId, actorSubject: userSubject,
+    });
+    expect(mocks.withAuthenticatedTenantTransaction).toHaveBeenCalledWith(
+      { userSubject, tenantId: null },
+      expect.any(Function),
+      { isolationLevel: "READ COMMITTED" },
+    );
+    expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("FOR UPDATE"))).toBe(false);
+  });
+
+  it("returns a retryable conflict if the active lease set changes during revocation", async () => {
+    mocks.revokeLocalWorker.mockResolvedValue({ kind: "retryable-conflict" });
+    const response = await DELETE(request("DELETE"), params);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "The worker changed during revocation. Retry the request.",
+    });
+  });
+
+  it("maps PostgreSQL serialization and deadlock aborts to retryable revocation conflicts", async () => {
+    for (const code of ["40001", "40P01", "55P03"]) {
+      mocks.revokeLocalWorker.mockRejectedValueOnce(Object.assign(new Error("transaction conflict"), { code }));
+      const response = await DELETE(request("DELETE"), params);
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        code: "retryable_transaction_conflict",
+        error: "The worker changed during revocation. Retry the request.",
+      });
+    }
   });
 
   it("does not allow a revoked worker to be reactivated", async () => {

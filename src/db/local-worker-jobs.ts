@@ -1013,22 +1013,22 @@ export async function submitLocalWorkerJobResult(
 
   const jobUpdate = await client.query(
     `UPDATE app.local_worker_jobs
-     SET status = $7,
+     SET status = $6,
          lease_worker_id = NULL,
          lease_expires_at = NULL,
-         completed_at = $8::timestamptz,
-         error_code = CASE WHEN $7 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
+         completed_at = $7::timestamptz,
+         error_code = CASE WHEN $6 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND id = $3::uuid
        AND status = 'leased'
        AND lease_worker_id = $4::uuid
        AND fencing_token = $5::bigint
-       AND task_lease_token = $9::uuid
+       AND task_lease_token = $8::uuid
      RETURNING id`,
     [
       input.tenantId, input.workspaceId, result.jobId, input.workerId,
-      result.fencingToken, result.attemptId, result.status, completedAt, job.taskLeaseToken,
+      result.fencingToken, result.status, completedAt, job.taskLeaseToken,
     ],
   );
   if (jobUpdate.rowCount !== 1) {
@@ -1333,6 +1333,206 @@ export type CancelLocalWorkerJobResult =
   | { kind: "not-found" };
 
 /** Cancels one workspace job and its active attempt with a durable audit event. */
+
+export type RevokeLocalWorkerResult =
+  | { kind: "revoked"; cancelledJobs: number; timedOutTasks: number }
+  | { kind: "already-revoked" }
+  | { kind: "not-found" }
+  | { kind: "retryable-conflict" };
+
+export async function revokeLocalWorker(
+  client: DatabaseTransactionClient,
+  input: { tenantId: string; workspaceId: string; workerId: string; actorSubject: string },
+): Promise<RevokeLocalWorkerResult> {
+  if (!isValidTenantId(input.tenantId) || !isValidTenantId(input.workspaceId) ||
+      !UUID_PATTERN.test(input.workerId) || typeof input.actorSubject !== "string" ||
+      input.actorSubject.length < 1 || input.actorSubject.length > 255 ||
+      /[\u0000-\u001f\u007f]/.test(input.actorSubject)) {
+    throw new Error("Worker revocation identity is invalid.");
+  }
+  type Identity = { jobId: string; orchestrationId: string; taskId: string; snapshotId: string; executionGrantId: string };
+  const discover = async (): Promise<Identity[]> => {
+    const r = await client.query(
+      "SELECT id::text AS \"jobId\", orchestration_id::text AS \"orchestrationId\", " +
+      "task_id::text AS \"taskId\", snapshot_id::text AS \"snapshotId\", " +
+      "execution_grant_id::text AS \"executionGrantId\" FROM app.local_worker_jobs " +
+      "WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid " +
+      "AND lease_worker_id = $3::uuid AND status = 'leased' ORDER BY id",
+      [input.tenantId, input.workspaceId, input.workerId],
+    );
+    return r.rows as Identity[];
+  };
+  const initial = await discover();
+  for (const row of initial) {
+    for (const id of [row.jobId, row.orchestrationId, row.taskId, row.snapshotId, row.executionGrantId]) {
+      if (typeof id !== "string" || !UUID_PATTERN.test(id)) throw new Error("Leased worker job provenance is invalid.");
+    }
+  }
+  const sorted = (xs: string[]) => [...new Set(xs)].sort();
+  const orchestrationIds = sorted(initial.map((x) => x.orchestrationId));
+  const taskIds = sorted(initial.map((x) => x.taskId));
+  const snapshotIds = sorted(initial.map((x) => x.snapshotId));
+  const grantIds = sorted(initial.map((x) => x.executionGrantId));
+  if (orchestrationIds.length) {
+    const r = await client.query(
+      "SELECT id FROM app.agent_orchestrations WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+      "AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE",
+      [input.tenantId, input.workspaceId, orchestrationIds],
+    );
+    if (r.rowCount !== orchestrationIds.length) throw new Error("Worker orchestration parent changed.");
+  }
+  const workspace = await client.query(
+    "SELECT id FROM app.workspaces WHERE tenant_id=$1::uuid AND id=$2::uuid FOR UPDATE",
+    [input.tenantId, input.workspaceId],
+  );
+  if (workspace.rowCount !== 1) return { kind: "not-found" };
+  if (taskIds.length) {
+    const r = await client.query(
+      "SELECT id FROM app.agent_tasks WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+      "AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE",
+      [input.tenantId, input.workspaceId, taskIds],
+    );
+    if (r.rowCount !== taskIds.length) throw new Error("Worker task parent changed.");
+  }
+  if (snapshotIds.length) {
+    const r = await client.query(
+      "SELECT id FROM app.workspace_snapshots WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+      "AND id=ANY($3::uuid[]) ORDER BY id FOR SHARE",
+      [input.tenantId, input.workspaceId, snapshotIds],
+    );
+    if (r.rowCount !== snapshotIds.length) throw new Error("Worker snapshot parent changed.");
+  }
+  if (grantIds.length) {
+    const r = await client.query(
+      "SELECT id FROM app.local_worker_execution_grants WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+      "AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE",
+      [input.tenantId, input.workspaceId, grantIds],
+    );
+    if (r.rowCount !== grantIds.length) throw new Error("Worker execution grant changed.");
+  }
+  const workerResult = await client.query(
+    "SELECT status FROM app.local_workers WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+    "AND id=$3::uuid FOR UPDATE",
+    [input.tenantId, input.workspaceId, input.workerId],
+  );
+  const worker = workerResult.rows[0] as { status?: unknown } | undefined;
+  if (!worker) return { kind: "not-found" };
+  if (worker.status === "revoked" && initial.length === 0) return { kind: "already-revoked" };
+  if (!["active", "paused", "revoked"].includes(String(worker.status))) throw new Error("Worker lifecycle state is invalid.");
+
+  const current = await discover();
+  const key = (x: Identity) => [x.jobId, x.orchestrationId, x.taskId, x.snapshotId, x.executionGrantId].join(":");
+  if (current.length !== initial.length || current.some((x, i) => key(x) !== key(initial[i]!))) {
+    return { kind: "retryable-conflict" };
+  }
+
+  const jobIds = initial.map((x) => x.jobId).sort();
+  const jobsResult = jobIds.length ? await client.query(
+    "SELECT id::text AS \"jobId\", orchestration_id::text AS \"orchestrationId\", " +
+    "task_id::text AS \"taskId\", lease_worker_id::text AS \"leaseWorkerId\", " +
+    "fencing_token::text AS \"fencingToken\", lease_expires_at AS \"leaseExpiresAt\", " +
+    "task_lease_token::text AS \"taskLeaseToken\", task_attempt_number AS \"taskAttemptNumber\", status " +
+    "FROM app.local_worker_jobs WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+    "AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE",
+    [input.tenantId, input.workspaceId, jobIds],
+  ) : { rows: [], rowCount: 0 };
+  const jobs = jobsResult.rows as Array<Record<string, unknown>>;
+  if (jobs.length !== jobIds.length || jobs.some((j) =>
+    j.status !== "leased" || j.leaseWorkerId !== input.workerId
+  )) return { kind: "retryable-conflict" };
+  if (jobs.some((j) =>
+    typeof j.fencingToken !== "string" || typeof j.taskLeaseToken !== "string" ||
+    !Number.isSafeInteger(Number(j.taskAttemptNumber)) ||
+    (typeof j.leaseExpiresAt !== "string" && !(j.leaseExpiresAt instanceof Date))
+  )) throw new Error("Worker job lease provenance is invalid.");
+
+  const attemptsResult = jobIds.length ? await client.query(
+    "SELECT id::text AS \"attemptId\", job_id::text AS \"jobId\", " +
+    "worker_id::text AS \"workerId\", fencing_token::text AS \"fencingToken\" " +
+    "FROM app.local_worker_job_attempts WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid " +
+    "AND job_id=ANY($3::uuid[]) AND status='leased' ORDER BY job_id,id FOR UPDATE",
+    [input.tenantId, input.workspaceId, jobIds],
+  ) : { rows: [], rowCount: 0 };
+  const attempts = attemptsResult.rows as Array<Record<string, unknown>>;
+  const byJob = new Map<string, Record<string, unknown>>();
+  for (const a of attempts) {
+    if (typeof a.jobId !== "string" || byJob.has(a.jobId)) throw new Error("Ambiguous active worker attempt.");
+    byJob.set(a.jobId, a);
+  }
+  if (attempts.length !== jobIds.length) return { kind: "retryable-conflict" };
+  for (const j of jobs) {
+    const a = byJob.get(String(j.jobId));
+    if (!a || a.workerId !== input.workerId || a.fencingToken !== j.fencingToken) {
+      return { kind: "retryable-conflict" };
+    }
+  }
+
+  await client.query("SELECT set_config('app.orchestration_actor_kind', 'user', true)");
+  const cancelledJobs: string[] = [];
+  const cancelledAttempts: string[] = [];
+  const timedOutTasks: string[] = [];
+  const affected = new Set<string>();
+  for (const j of jobs) {
+    const a = byJob.get(String(j.jobId))!;
+    const attemptUpdate = await client.query(
+      "UPDATE app.local_worker_job_attempts SET status='cancelled', completed_at=now() " +
+      "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND id=$3::uuid AND job_id=$4::uuid " +
+      "AND worker_id=$5::uuid AND fencing_token=$6::bigint AND status='leased' RETURNING id",
+      [input.tenantId, input.workspaceId, a.attemptId, j.jobId, input.workerId, j.fencingToken],
+    );
+    if (attemptUpdate.rowCount !== 1) throw new Error("Worker attempt cancellation failed.");
+    cancelledAttempts.push(String(a.attemptId));
+
+    const jobUpdate = await client.query(
+      "UPDATE app.local_worker_jobs SET status='cancelled', lease_worker_id=NULL, lease_started_at=NULL, " +
+      "lease_expires_at=NULL, completed_at=now(), error_code='local_worker_revoked' " +
+      "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND id=$3::uuid AND status='leased' " +
+      "AND lease_worker_id=$4::uuid AND fencing_token=$5::bigint AND task_lease_token=$6::uuid " +
+      "AND task_attempt_number=$7 RETURNING id",
+      [input.tenantId, input.workspaceId, j.jobId, input.workerId, j.fencingToken, j.taskLeaseToken, j.taskAttemptNumber],
+    );
+    if (jobUpdate.rowCount !== 1) throw new Error("Worker job cancellation failed.");
+    cancelledJobs.push(String(j.jobId));
+
+    const taskUpdate = await client.query(
+      "UPDATE app.agent_tasks SET status='timed-out', error_code='local_worker_revoked', " +
+      "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, completed_at=now(), updated_at=now() " +
+      "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND orchestration_id=$3::uuid AND id=$4::uuid " +
+      "AND status='running' AND execution_target='local_worker' AND lease_owner=$5::text " +
+      "AND lease_token=$6::uuid AND attempt_count=$7 AND lease_expires_at=$8::timestamptz RETURNING id",
+      [input.tenantId, input.workspaceId, j.orchestrationId, j.taskId, input.workerId, j.taskLeaseToken, j.taskAttemptNumber, j.leaseExpiresAt],
+    );
+    if (taskUpdate.rowCount === 1) {
+      timedOutTasks.push(String(j.taskId));
+      affected.add(String(j.orchestrationId));
+    }
+  }
+  for (const id of [...affected].sort()) {
+    await refreshOrchestrationStatus(client, input.tenantId, input.workspaceId, id);
+  }
+  if (worker.status !== "revoked") {
+    const updated = await client.query(
+      "UPDATE app.local_workers SET status='revoked', revoked_at=COALESCE(revoked_at,now()) " +
+      "WHERE tenant_id=$1::uuid AND workspace_id=$2::uuid AND id=$3::uuid " +
+      "AND status IN ('active','paused') RETURNING id",
+      [input.tenantId, input.workspaceId, input.workerId],
+    );
+    if (updated.rowCount !== 1) throw new Error("Worker revocation failed.");
+  }
+  await client.query(
+    "INSERT INTO app.audit_events (tenant_id,actor_subject,workspace_id,event_type,details,occurred_at) " +
+    "VALUES ($1::uuid,$2,$3::uuid,$4,$5::jsonb,now())",
+    [
+      input.tenantId, input.actorSubject, input.workspaceId,
+      worker.status === "revoked" ? "worker.revocation_reconciled" : "worker.revoked",
+      JSON.stringify({ workerId: input.workerId, previousStatus: worker.status, cancelledJobs, cancelledAttempts, timedOutTasks }),
+    ],
+  );
+  return { kind: "revoked", cancelledJobs: cancelledJobs.length, timedOutTasks: timedOutTasks.length };
+}
+
+
+
 export async function cancelLocalWorkerJob(
   client: DatabaseTransactionClient,
   input: {
@@ -1458,7 +1658,7 @@ export async function cancelLocalWorkerJob(
          AND id = $4::uuid
          AND status = 'running'
          AND execution_target = 'local_worker'
-         AND lease_owner = $7::uuid
+         AND lease_owner = $7::text
          AND lease_token = $5::uuid
          AND attempt_count = $6
          AND lease_expires_at = $8::timestamptz

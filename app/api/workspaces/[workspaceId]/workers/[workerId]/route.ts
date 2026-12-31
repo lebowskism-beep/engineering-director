@@ -5,6 +5,7 @@ import {
 } from "../../../../../../src/security/read-bounded-request-text.js";
 import { withAuthenticatedTenantTransaction } from "../../../../../../src/db/tenant-transaction";
 import { setDatabaseTransactionIdentityContext } from "../../../../../../src/db/transaction";
+import { revokeLocalWorker } from "../../../../../../src/db/local-worker-jobs.js";
 import { TenantSelectionError } from "../../../../../../src/web/tenant-context";
 
 const TENANT_HEADER = "x-engineering-director-tenant";
@@ -84,6 +85,17 @@ async function updateWorker(
           tenantId: membership.tenantId,
           workspaceId,
         });
+        if (action === "revoke") {
+          const revoked = await revokeLocalWorker(client, {
+            tenantId: membership.tenantId,
+            workspaceId,
+            workerId,
+            actorSubject: auth.identity.userSubject,
+          });
+          if (revoked.kind === "not-found") return { kind: "not-found" as const };
+          if (revoked.kind === "retryable-conflict") return { kind: "retryable-conflict" as const };
+          return { kind: "revoked" as const };
+        }
         const selected = await client.query(
           `SELECT status FROM app.local_workers
            WHERE tenant_id = $1::uuid AND workspace_id = $2::uuid AND id = $3::uuid
@@ -92,17 +104,12 @@ async function updateWorker(
         );
         const row = selected.rows[0] as { status?: unknown } | undefined;
         if (!row) return { kind: "not-found" as const };
-        if (row.status === "revoked") {
-          return action === "revoke"
-            ? { kind: "revoked" as const }
-            : { kind: "conflict" as const };
-        }
+        if (row.status === "revoked") return { kind: "conflict" as const };
         if (row.status !== "active" && row.status !== "paused") {
           return { kind: "conflict" as const };
         }
 
-        const nextStatus = action === "revoke" ? "revoked"
-          : action === "pause" ? "paused" : "active";
+        const nextStatus = action === "pause" ? "paused" : "active";
         if (row.status === nextStatus) return { kind: "updated" as const, status: nextStatus };
         const updated = await client.query(
           `UPDATE app.local_workers
@@ -127,7 +134,7 @@ async function updateWorker(
             membership.tenantId,
             auth.identity.userSubject,
             workspaceId,
-            action === "revoke" ? "worker.revoked" : action === "pause" ? "worker.paused" : "worker.resumed",
+            action === "pause" ? "worker.paused" : "worker.resumed",
             workerId,
             row.status,
             nextStatus,
@@ -135,13 +142,24 @@ async function updateWorker(
         );
         return { kind: "updated" as const, status: nextStatus };
       },
+      action === "revoke" ? { isolationLevel: "READ COMMITTED" } : undefined,
     );
 
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can manage workers." }, { status: 403 });
     if (result.kind === "not-found") return privateJson({ error: "Worker not found in this workspace." }, { status: 404 });
     if (result.kind === "conflict") return privateJson({ error: "A revoked worker cannot be reactivated or changed." }, { status: 409 });
+    if (result.kind === "retryable-conflict") return privateJson({ error: "The worker changed during revocation. Retry the request." }, { status: 409 });
     return privateJson({ workerId, status: result.kind === "revoked" ? "revoked" : result.status });
   } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    if (action === "revoke" && (code === "40001" || code === "40P01" || code === "55P03")) {
+      return privateJson(
+        { error: "The worker changed during revocation. Retry the request.", code: "retryable_transaction_conflict" },
+        { status: 409 },
+      );
+    }
     return tenantError(error) ?? privateJson({ error: "The worker could not be updated." }, { status: 503 });
   }
 }
