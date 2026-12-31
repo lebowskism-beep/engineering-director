@@ -284,6 +284,16 @@ BEGIN
   END IF;
 
   BEGIN
+    IF (p_payload->>'completedAt')::numeric < 0
+       OR (p_payload->>'completedAt')::numeric > 9007199254740991
+       OR trunc((p_payload->>'completedAt')::numeric) <> (p_payload->>'completedAt')::numeric THEN
+      RAISE EXCEPTION 'Task completion timestamp is out of range';
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE EXCEPTION 'Axiom task completion timestamp is invalid' USING ERRCODE = '22023';
+  END;
+
+  BEGIN
     task_id_value := (p_payload->>'taskId')::uuid;
     correlation_id_value := (p_payload->>'correlationId')::uuid;
   EXCEPTION WHEN OTHERS THEN
