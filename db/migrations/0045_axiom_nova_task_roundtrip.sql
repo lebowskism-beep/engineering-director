@@ -98,7 +98,7 @@ BEGIN
      OR p_payload->>'correlationId' <> p_correlation_id::text
      OR p_payload->>'idempotencyKey' <> p_idempotency_key::text
      OR length(coalesce(p_payload->>'prompt', '')) NOT BETWEEN 1 AND 6000
-     OR coalesce(p_payload->>'prompt', '') ~ U&'\\0000' THEN
+ THEN
     RAISE EXCEPTION 'Nova task payload is invalid' USING ERRCODE = '22023';
   END IF;
   BEGIN
@@ -277,8 +277,6 @@ BEGIN
      OR p_payload->>'status' NOT IN ('succeeded', 'failed')
      OR length(coalesce(p_payload->>'runtimeVersion', '')) NOT BETWEEN 1 AND 80
      OR length(coalesce(p_payload->>'model', '')) NOT BETWEEN 1 AND 120
-     OR coalesce(p_payload->>'output', '') ~ U&'\\0000'
-     OR coalesce(p_payload->>'error', '') ~ U&'\\0000'
      OR (p_payload->>'status' = 'succeeded' AND length(coalesce(p_payload->>'output', '')) NOT BETWEEN 1 AND 10000)
      OR (p_payload->>'status' = 'failed' AND length(coalesce(p_payload->>'error', '')) NOT BETWEEN 1 AND 1000)
      OR coalesce(p_payload->>'completedAt', '') !~ '^[0-9]{1,16}
