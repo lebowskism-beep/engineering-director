@@ -13,6 +13,7 @@ import {
   AXIOM_RUNTIME_MAX_MESSAGE_BYTES,
   type AxiomSelfAssessmentRequest,
 } from "./runtime-protocol.js";
+import { AxiomTaskRequestSchema, type AxiomTaskRequest } from "./task-protocol.js";
 
 const UUID = z.string().uuid();
 const LEASE_TOKEN = z.string().length(72).regex(/^[0-9a-f-]{72}$/i);
@@ -26,7 +27,7 @@ const SendResultSchema = z.object({
 
 const timestampText = z.string().refine((value) => Number.isFinite(Date.parse(value)), "Expected a valid timestamp.");
 
-const DeliverySchema = z.object({
+const DeliveryEnvelope = {
   deliveryId: UUID,
   messageId: UUID,
   grantId: UUID,
@@ -35,8 +36,19 @@ const DeliverySchema = z.object({
   fencingGeneration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   messageExpiresAt: timestampText,
   leaseExpiresAt: timestampText,
-  response: AxiomSelfAssessmentResponseSchema,
-}).strict();
+};
+const DeliverySchema = z.union([
+  z.object({
+    ...DeliveryEnvelope,
+    response: AxiomSelfAssessmentResponseSchema,
+    task: z.never().optional(),
+  }).strict(),
+  z.object({
+    ...DeliveryEnvelope,
+    task: AxiomTaskRequestSchema,
+    response: z.never().optional(),
+  }).strict(),
+]);
 
 const PollResultSchema = z.object({
   accepted: z.literal(true),
@@ -54,6 +66,7 @@ const AckResultSchema = z.object({
 }).strict();
 
 export type AxiomRuntimeDelivery = z.infer<typeof DeliverySchema>;
+export type AxiomRuntimeTaskDelivery = AxiomRuntimeDelivery & { task: AxiomTaskRequest };
 export type AxiomRuntimeSendResult = z.infer<typeof SendResultSchema>;
 
 export class AxiomRuntimeHttpError extends Error {
