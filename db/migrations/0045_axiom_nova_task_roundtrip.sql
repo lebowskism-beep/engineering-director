@@ -11,6 +11,7 @@ ALTER TABLE axiom_private.request_nonces
     '/api/axiom/v1/send',
     '/api/axiom/v1/poll',
     '/api/axiom/v1/ack',
+    '/api/axiom/v1/renew',
     '/api/axiom/v1/status',
     '/api/axiom/v1/result'
   ));
