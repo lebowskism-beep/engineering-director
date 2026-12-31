@@ -105,6 +105,11 @@ describe("workspace worker lifecycle API", () => {
     expect(mocks.revokeLocalWorker).toHaveBeenCalledWith(expect.anything(), {
       tenantId, workspaceId, workerId, actorSubject: userSubject,
     });
+    expect(mocks.withAuthenticatedTenantTransaction).toHaveBeenCalledWith(
+      { userSubject, tenantId },
+      expect.any(Function),
+      { isolationLevel: "READ COMMITTED" },
+    );
     expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("FOR UPDATE"))).toBe(false);
   });
 
@@ -118,7 +123,7 @@ describe("workspace worker lifecycle API", () => {
   });
 
   it("maps PostgreSQL serialization and deadlock aborts to retryable revocation conflicts", async () => {
-    for (const code of ["40001", "40P01"]) {
+    for (const code of ["40001", "40P01", "55P03"]) {
       mocks.revokeLocalWorker.mockRejectedValueOnce(Object.assign(new Error("transaction conflict"), { code }));
       const response = await DELETE(request("DELETE"), params);
       expect(response.status).toBe(409);
