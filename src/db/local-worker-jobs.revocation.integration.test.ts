@@ -78,12 +78,10 @@ integration("local worker revocation PostgreSQL integration", () => {
           "VALUES ($1,$2,$3,$4,$5,$6,$7,0,'node_builtin_tests',$8,$9,now()+interval '30 minutes')",
           [grantIds[i], tenantId, workspaceId, orchestrationId, taskIds[i], snapshotIds[i], snapshotHashes[i], digests[i], actorSubject],
         );
-        if (i < 3) {
         await client.query(
           "UPDATE app.local_worker_execution_grants SET consumed_at=now() WHERE id=$1",
           [grantIds[i]],
         );
-        }
         await client.query(
           "INSERT INTO app.local_worker_jobs (id,tenant_id,workspace_id,orchestration_id,task_id,snapshot_id,capability,task_digest,workspace_revision,snapshot_sha256,snapshot_bytes,snapshot_files,max_runtime_ms,execution_grant_id,execution_grant_actor_subject) " +
           "VALUES ($1,$2,$3,$4,$5,$6,'node_builtin_tests',$7,0,$8,128,1,60000,$9,$10)",
@@ -266,9 +264,9 @@ integration("local worker revocation PostgreSQL integration", () => {
       expect(final.rows[0]).toEqual({
         worker_status: "revoked",
         orchestration_status: "running",
-        cancelled_jobs: 2,
-        cancelled_attempts: 2,
-        timed_out_tasks: 2,
+        cancelled_jobs: 3,
+        cancelled_attempts: 3,
+        timed_out_tasks: 3,
         passed_jobs: 1,
         pending_acceptance_tasks: 1,
       });
@@ -291,7 +289,7 @@ integration("local worker revocation PostgreSQL integration", () => {
       );
       expect(durable.rows[0]).toEqual({
         worker_status: "revoked", cancelled_jobs: 3, passed_jobs: 1,
-        timed_out_tasks: 2, pending_acceptance_tasks: 1,
+        timed_out_tasks: 3, pending_acceptance_tasks: 1,
       });
     } finally {
       await client.query("ROLLBACK");
