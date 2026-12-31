@@ -824,11 +824,11 @@ describe("local worker revocation", () => {
       snapshotId: secondSnapshotId, executionGrantId: secondGrantId,
     }];
     const jobs = [{
-      jobId, orchestrationId, taskId, leaseWorkerId: workerId, fencingToken: "9",
+      jobId, orchestrationId, taskId, leaseWorkerId: workerId, fencingToken: "9", leaseExpiresAt: leaseExpiry,
       taskLeaseToken, taskAttemptNumber: 1, status: "leased",
     }, {
       jobId: secondJobId, orchestrationId, taskId: secondTaskId,
-      leaseWorkerId: workerId, fencingToken: "10",
+      leaseWorkerId: workerId, fencingToken: "10", leaseExpiresAt: leaseExpiry,
       taskLeaseToken: secondTaskLeaseToken, taskAttemptNumber: 2, status: "leased",
     }];
     const attempts = [{
@@ -868,7 +868,7 @@ describe("local worker revocation", () => {
       if (sql.includes("FROM app.local_worker_jobs") && sql.includes("id = ANY") && sql.includes("FOR UPDATE")) {
         return { rows: jobs, rowCount: 2 };
       }
-      if (sql.includes("FROM app.local_worker_job_attempts") && sql.includes("status = 'leased'")) {
+      if (sql.includes("FROM app.local_worker_job_attempts") && sql.includes("ANY($3::uuid[])")) {
         return { rows: attempts, rowCount: 2 };
       }
       if (sql.includes("UPDATE app.local_worker_job_attempts")) {
