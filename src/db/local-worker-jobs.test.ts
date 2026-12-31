@@ -145,7 +145,7 @@ describe("local worker job claim", () => {
     const { client } = clientWith([
       { rows: [], rowCount: 0 },
       { rows: [{ jobId }], rowCount: 1 },
-      ...claimParentContextRows({ snapshot: { repositoryCommit: null }, job: { repositoryCommit: null } }),
+      ...claimParentContextRows(),
       {
         rows: [{
           jobId, tenantId, workspaceId, taskDigest, snapshotId,
