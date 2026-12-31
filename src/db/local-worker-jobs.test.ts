@@ -478,6 +478,7 @@ describe("local worker job cancellation", () => {
         leaseLive: false, taskLeaseMatches: false,
       },
     });
+    queuedParentRows.splice(6, 1); // no worker row exists on an unclaimed job
     const { client, query } = clientWith([
       { rows: [{ workerId: null }], rowCount: 1 },
       ...queuedParentRows,
@@ -489,12 +490,12 @@ describe("local worker job cancellation", () => {
       { rows: [{ id: "audit-event" }], rowCount: 1 },
     ]);
     await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
-    expect(query).toHaveBeenCalledTimes(15);
+    expect(query).toHaveBeenCalledTimes(14);
     expect(query.mock.calls[1]?.[0]).toContain("SELECT orchestration_id");
-    expect(query.mock.calls[9]?.[0]).toContain("SET status = 'cancelled'");
-    expect(query.mock.calls[10]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
-    expect(query.mock.calls[11]?.[0]).toContain("SET status = 'queued'");
-    expect(query.mock.calls[14]?.[0]).toContain("worker.job_cancelled");
+    expect(query.mock.calls[8]?.[0]).toContain("SET status = 'cancelled'");
+    expect(query.mock.calls[9]?.[0]).toContain("set_config('app.orchestration_actor_kind', 'user', true)");
+    expect(query.mock.calls[10]?.[0]).toContain("SET status = 'queued'");
+    expect(query.mock.calls[13]?.[0]).toContain("worker.job_cancelled");
   });
 
   it("fences the matching running task and attempt when cancelling a leased job", async () => {
