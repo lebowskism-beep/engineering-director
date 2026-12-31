@@ -2,7 +2,7 @@ import { z } from "zod";
 import { parseAxiomMessageBytes } from "./runtime-protocol.js";
 
 const uuid = z.string().uuid();
-const boundedText = (max: number) => z.string().min(1).max(max);
+const boundedText = (max: number) => z.string().min(1).max(max).refine((value) => !value.includes("\\u0000"), "Text must not contain NUL characters.");
 
 /**
  * A task authored by Nova and delivered to one paired Axiom runtime.
@@ -40,7 +40,7 @@ export const AxiomTaskResultSchema = z.object({
   taskId: uuid,
   correlationId: uuid,
   status: z.enum(["succeeded", "failed"]),
-  output: z.string().max(10_000).optional(),
+  output: z.string().max(10_000).refine((value) => !value.includes("\\u0000"), "Output must not contain NUL characters.").optional(),
   error: boundedText(1_000).optional(),
   runtimeVersion: boundedText(80),
   model: boundedText(120),
