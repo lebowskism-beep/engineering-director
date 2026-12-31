@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cancelLocalWorkerJob, claimLocalWorkerJob, enqueueLocalWorkerJob, getLeasedLocalWorkerSnapshot, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, claimLocalWorkerJob, enqueueLocalWorkerJob, getLeasedLocalWorkerSnapshot, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const workerId = "33000000-0000-4000-8000-000000000003";
@@ -803,5 +803,125 @@ describe("local worker job enqueue", () => {
     await expect(enqueueLocalWorkerJob(client, { ...input, taskId: "invalid" }))
       .rejects.toThrow(/enqueue identity/);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("local worker revocation", () => {
+  const secondJobId = "66000000-0000-4000-8000-000000000016";
+  const secondTaskId = "55000000-0000-4000-8000-000000000015";
+  const secondSnapshotId = "aa000000-0000-4000-8000-00000000001a";
+  const secondGrantId = "77000000-0000-4000-8000-000000000017";
+  const secondTaskLeaseToken = "88000000-0000-4000-8000-000000000018";
+  const attemptId = "99000000-0000-4000-8000-000000000019";
+  const secondAttemptId = "99000000-0000-4000-8000-000000000029";
+
+  function revocationClient(options: { changedLeaseSet?: boolean } = {}) {
+    const firstDiscovery = [{
+      jobId, orchestrationId, taskId, snapshotId, executionGrantId: grantId,
+    }, {
+      jobId: secondJobId, orchestrationId, taskId: secondTaskId,
+      snapshotId: secondSnapshotId, executionGrantId: secondGrantId,
+    }];
+    const jobs = [{
+      jobId, orchestrationId, taskId, leaseWorkerId: workerId, fencingToken: "9",
+      taskLeaseToken, taskAttemptNumber: 1, status: "leased",
+    }, {
+      jobId: secondJobId, orchestrationId, taskId: secondTaskId,
+      leaseWorkerId: workerId, fencingToken: "10",
+      taskLeaseToken: secondTaskLeaseToken, taskAttemptNumber: 2, status: "leased",
+    }];
+    const attempts = [{
+      attemptId, jobId, workerId, fencingToken: "9",
+    }, {
+      attemptId: secondAttemptId, jobId: secondJobId, workerId, fencingToken: "10",
+    }];
+    let discoveryCount = 0;
+    const calls: string[] = [];
+    const query = vi.fn(async (sql: string, values?: unknown[]) => {
+      calls.push(sql);
+      if (sql.includes("FROM app.local_worker_jobs") && sql.includes("lease_worker_id = $3")) {
+        discoveryCount += 1;
+        return {
+          rows: options.changedLeaseSet && discoveryCount === 2 ? firstDiscovery.slice(0, 1) : firstDiscovery,
+          rowCount: options.changedLeaseSet && discoveryCount === 2 ? 1 : 2,
+        };
+      }
+      if (sql.includes("FROM app.agent_orchestrations") && sql.includes("FOR UPDATE")) {
+        return { rows: [{ id: orchestrationId }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.workspaces") && sql.includes("FOR UPDATE")) {
+        return { rows: [{ id: workspaceId }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.agent_tasks") && sql.includes("FOR UPDATE")) {
+        return { rows: [{ id: taskId }, { id: secondTaskId }], rowCount: 2 };
+      }
+      if (sql.includes("FROM app.workspace_snapshots") && sql.includes("FOR SHARE")) {
+        return { rows: [{ id: snapshotId }, { id: secondSnapshotId }], rowCount: 2 };
+      }
+      if (sql.includes("FROM app.local_worker_execution_grants") && sql.includes("FOR UPDATE")) {
+        return { rows: [{ id: grantId }, { id: secondGrantId }], rowCount: 2 };
+      }
+      if (sql.includes("SELECT status FROM app.local_workers")) {
+        return { rows: [{ status: "active" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM app.local_worker_jobs") && sql.includes("id = ANY") && sql.includes("FOR UPDATE")) {
+        return { rows: jobs, rowCount: 2 };
+      }
+      if (sql.includes("FROM app.local_worker_job_attempts") && sql.includes("status = 'leased'")) {
+        return { rows: attempts, rowCount: 2 };
+      }
+      if (sql.includes("UPDATE app.local_worker_job_attempts")) {
+        return { rows: [{ id: values?.[2] }], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE app.local_worker_jobs")) {
+        return { rows: [{ id: values?.[2] }], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE app.agent_tasks")) {
+        return { rows: [{ id: values?.[3] }], rowCount: 1 };
+      }
+      if (sql.includes("SELECT status FROM app.agent_tasks")) {
+        return { rows: [{ status: "timed-out" }, { status: "timed-out" }], rowCount: 2 };
+      }
+      if (sql.includes("UPDATE app.agent_orchestrations")) {
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE app.local_workers")) {
+        return { rows: [{ id: workerId }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO app.audit_events")) {
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes("set_config")) return { rows: [], rowCount: 1 };
+      throw new Error("Unexpected revocation query: " + sql);
+    });
+    return { client: { query, release: vi.fn() } as unknown as DatabaseTransactionClient, query, calls };
+  }
+
+  it("atomically cancels every exact active job and attempt before fencing its task lease", async () => {
+    const { client, calls } = revocationClient();
+    const result = await revokeLocalWorker(client, {
+      tenantId, workspaceId, workerId, actorSubject: "workspace-owner",
+    });
+    expect(result).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+    const attemptUpdates = calls.filter((sql) => sql.includes("UPDATE app.local_worker_job_attempts"));
+    const jobUpdates = calls.filter((sql) => sql.includes("UPDATE app.local_worker_jobs"));
+    const taskUpdates = calls.filter((sql) => sql.includes("UPDATE app.agent_tasks"));
+    expect(attemptUpdates).toHaveLength(2);
+    expect(jobUpdates).toHaveLength(2);
+    expect(taskUpdates).toHaveLength(2);
+    expect(calls.findIndex((sql) => sql.includes("UPDATE app.local_worker_job_attempts")))
+      .toBeLessThan(calls.findIndex((sql) => sql.includes("UPDATE app.local_worker_jobs")));
+    expect(calls.findIndex((sql) => sql.includes("UPDATE app.local_worker_jobs")))
+      .toBeLessThan(calls.findIndex((sql) => sql.includes("UPDATE app.agent_tasks")));
+  });
+
+  it("returns a retryable conflict without mutating state if a claim changes the active lease set", async () => {
+    const { client, calls } = revocationClient({ changedLeaseSet: true });
+    const result = await revokeLocalWorker(client, {
+      tenantId, workspaceId, workerId, actorSubject: "workspace-owner",
+    });
+    expect(result).toEqual({ kind: "retryable-conflict" });
+    expect(calls.some((sql) => sql.startsWith("UPDATE "))).toBe(false);
   });
 });
