@@ -215,7 +215,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT p_task_id, message.correlation_id,
-         coalesce(result.status, message.status),
+         coalesce(result.status, CASE WHEN message.expires_at <= clock_timestamp() THEN 'expired' ELSE message.status END),
          result.payload->>'output', result.payload->>'error',
          result.payload->>'model', result.payload->>'runtimeVersion',
          (result.payload->>'completedAt')::bigint
