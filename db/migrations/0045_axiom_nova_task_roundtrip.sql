@@ -64,7 +64,7 @@ CREATE FUNCTION axiom_private.operator_enqueue_task(
   p_payload jsonb,
   p_payload_sha256 text
 )
-RETURNS TABLE (message_id uuid, delivery_id uuid, created boolean, replayed boolean)
+RETURNS TABLE (message_id uuid, delivery_id uuid, task_id uuid, correlation_id uuid, expires_at timestamptz, created boolean, replayed boolean)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, axiom_private, pg_temp
@@ -163,7 +163,7 @@ BEGIN
        OR existing_row.task_id <> p_task_id::text THEN
       RAISE EXCEPTION 'Nova task idempotency key conflicts with another payload' USING ERRCODE = '23505';
     END IF;
-    RETURN QUERY SELECT existing_row.message_id, existing_row.delivery_id, false, true;
+    RETURN QUERY SELECT existing_row.message_id, existing_row.delivery_id, p_task_id, p_correlation_id, to_timestamp(expires_ms / 1000.0), false, true;
     RETURN;
   END IF;
 
@@ -182,7 +182,7 @@ BEGIN
     jsonb_build_object('taskId', p_task_id, 'correlationId', p_correlation_id)
   );
 
-  RETURN QUERY SELECT message_value, delivery_value, true, false;
+  RETURN QUERY SELECT message_value, delivery_value, p_task_id, p_correlation_id, to_timestamp(expires_ms / 1000.0), true, false;
 END;
 $operator_enqueue_task$;
 
@@ -214,15 +214,19 @@ BEGIN
     RAISE EXCEPTION 'Workspace owner/admin access is required' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
-  SELECT result.task_id, result.correlation_id, result.status,
+  SELECT p_task_id, message.correlation_id,
+         coalesce(result.status, message.status),
          result.payload->>'output', result.payload->>'error',
          result.payload->>'model', result.payload->>'runtimeVersion',
          (result.payload->>'completedAt')::bigint
-  FROM axiom_private.task_results AS result
-  WHERE result.task_id = p_task_id
-    AND result.runtime_id = p_runtime_id
-    AND result.tenant_id = p_tenant_id
-    AND result.workspace_id = p_workspace_id;
+  FROM axiom_private.messages AS message
+  LEFT JOIN axiom_private.task_results AS result
+    ON result.task_message_id = message.message_id
+  WHERE message.direction = 'to_axiom'
+    AND message.recipient_runtime_id = p_runtime_id
+    AND message.tenant_id = p_tenant_id
+    AND message.workspace_id = p_workspace_id
+    AND message.payload->>'taskId' = p_task_id::text;
 END;
 $operator_get_task_result$;
 
