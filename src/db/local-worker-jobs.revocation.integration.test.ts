@@ -100,6 +100,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         );
       }
 
+      await client.query("SAVEPOINT revoke_attempt");
       const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
       expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
       const inside = await client.query(
@@ -109,9 +110,10 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId, tenantId],
       );
       expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 2 });
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK TO SAVEPOINT revoke_attempt");
+      await client.query("RELEASE SAVEPOINT revoke_attempt");
 
-      const afterRollback = await pool.query(
+      const afterRollback = await client.query(
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='leased')::int AS leased_jobs, " +
         "count(*) FILTER (WHERE attempt.status='leased')::int AS leased_attempts, " +
         "count(*) FILTER (WHERE task.status='running')::int AS running_tasks " +
@@ -126,13 +128,10 @@ integration("local worker revocation PostgreSQL integration", () => {
         worker_status: "active", leased_jobs: 2, leased_attempts: 2, running_tasks: 2,
       });
 
-      await client.query("BEGIN");
-      await client.query("SET LOCAL ROLE ed_table_owner");
       const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
       expect(committed).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
-      await client.query("COMMIT");
 
-      const final = await pool.query(
+      const final = await client.query(
         "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
         "count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs, " +
         "count(*) FILTER (WHERE attempt.status='cancelled')::int AS cancelled_attempts, " +
@@ -160,7 +159,6 @@ integration("local worker revocation PostgreSQL integration", () => {
     } finally {
       await client.query("ROLLBACK").catch(() => undefined);
       client.release();
-      await pool.query("DELETE FROM app.tenants WHERE id=$1", [tenantId]).catch(() => undefined);
       await pool.end();
     }
   }, 60_000);
