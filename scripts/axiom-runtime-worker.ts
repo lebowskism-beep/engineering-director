@@ -1,8 +1,8 @@
 import { createPrivateKey } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
-import { AxiomRuntimeClient } from "../src/axiom/runtime-client.ts";
-import { LocalTaskExecutor } from "../src/axiom/local-task-executor.ts";
-import { AxiomRuntimeWorker } from "../src/axiom/runtime-worker.ts";
+import { AxiomRuntimeClient } from "../src/axiom/runtime-client.js";
+import { LocalTaskExecutor } from "../src/axiom/local-task-executor.js";
+import { AxiomRuntimeWorker } from "../src/axiom/runtime-worker.js";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
