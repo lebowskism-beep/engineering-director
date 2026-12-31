@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { cancelLocalWorkerJob, renewLocalWorkerJobLease, revokeLocalWorker } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -16,16 +16,16 @@ integration("local worker revocation PostgreSQL integration", () => {
     const orchestrationId = randomUUID();
     const workerId = randomUUID();
     const actorSubject = "revocation-integration-" + randomUUID();
-    const taskIds = [randomUUID(), randomUUID()];
-    const snapshotIds = [randomUUID(), randomUUID()];
-    const operationIds = [randomUUID(), randomUUID()];
-    const grantIds = [randomUUID(), randomUUID()];
-    const jobIds = [randomUUID(), randomUUID()];
-    const attemptIds = [randomUUID(), randomUUID()];
-    const leaseTokens = [randomUUID(), randomUUID()];
-    const digests = ["a".repeat(64), "b".repeat(64)];
-    const snapshotHashes = ["c".repeat(64), "d".repeat(64)];
-    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
+    const taskIds = [randomUUID(), randomUUID(), randomUUID()];
+    const snapshotIds = [randomUUID(), randomUUID(), randomUUID()];
+    const operationIds = [randomUUID(), randomUUID(), randomUUID()];
+    const grantIds = [randomUUID(), randomUUID(), randomUUID()];
+    const jobIds = [randomUUID(), randomUUID(), randomUUID()];
+    const attemptIds = [randomUUID(), randomUUID(), randomUUID()];
+    const leaseTokens = [randomUUID(), randomUUID(), randomUUID()];
+    const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64)];
+    const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
     const adapter = {
       query: (sql: string, values?: unknown[]) => client.query(sql, values),
       release: () => undefined,
@@ -55,7 +55,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId, tenantId, workspaceId, actorSubject, "revocation-" + randomUUID(), "-----BEGIN PUBLIC KEY-----" + "A".repeat(110) + "-----END PUBLIC KEY-----"],
       );
 
-      for (let i = 0; i < 2; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         await client.query(
           "INSERT INTO app.agent_tasks (id,tenant_id,workspace_id,orchestration_id,role,objective,acceptance_criteria,status,idempotency_key,model_policy,execution_target,max_attempts) " +
           "VALUES ($1,$2,$3,$4,'test-engineer',$5,'[\"all bounded checks pass\"]'::jsonb,'ready',$6,'{}'::jsonb,'local_worker',3)",
@@ -175,6 +175,31 @@ integration("local worker revocation PostgreSQL integration", () => {
       });
 
       await raceRevocationAgainst(async (other) => {
+        const result = await submitLocalWorkerJobResult(other, {
+          workerId,
+          tenantId,
+          workspaceId,
+          result: {
+            protocolVersion: 1,
+            jobId: jobIds[1]!,
+            attemptId: attemptIds[1]!,
+            workerId,
+            fencingToken: "1",
+            capability: "node_builtin_tests",
+            status: "passed",
+            exitCode: 0,
+            snapshotSha256: snapshotHashes[1]!,
+            durationMs: 900,
+            runtimeId: "oci:sha256:revocation-race-runtime",
+            stdout: "bounded checks passed",
+            stderr: "",
+            artifacts: [],
+          },
+        });
+        expect(result.kind).toBe("accepted");
+      });
+
+      await raceRevocationAgainst(async (other) => {
         const cancelled = await cancelLocalWorkerJob(other, {
           tenantId, workspaceId, jobId: jobIds[0]!, actorSubject,
         });
@@ -208,7 +233,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(afterRollback.rows[0]).toEqual({
-        worker_status: "active", leased_jobs: 1, leased_attempts: 1, running_tasks: 1,
+        worker_status: "active", leased_jobs: 1, leased_attempts: 1, running_tasks: 2,
       });
 
       const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
@@ -218,7 +243,9 @@ integration("local worker revocation PostgreSQL integration", () => {
         "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
         "count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs, " +
         "count(*) FILTER (WHERE attempt.status='cancelled')::int AS cancelled_attempts, " +
-        "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks " +
+        "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks, " +
+        "count(*) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
+        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks " +
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
         "JOIN app.local_worker_job_attempts attempt ON attempt.tenant_id=job.tenant_id AND attempt.workspace_id=job.workspace_id AND attempt.job_id=job.id " +
@@ -229,10 +256,12 @@ integration("local worker revocation PostgreSQL integration", () => {
       );
       expect(final.rows[0]).toEqual({
         worker_status: "revoked",
-        orchestration_status: "failed",
+        orchestration_status: "running",
         cancelled_jobs: 2,
         cancelled_attempts: 2,
         timed_out_tasks: 2,
+        passed_jobs: 1,
+        pending_acceptance_tasks: 1,
       });
       const audits = await client.query(
         "SELECT count(*)::int AS count FROM app.audit_events WHERE tenant_id=$1 AND workspace_id=$2 AND event_type='worker.revoked'",
