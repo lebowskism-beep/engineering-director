@@ -141,6 +141,9 @@ export async function POST(
         const row = created.rows[0] as Record<string, unknown> | undefined;
         if (!row || typeof row.messageId !== "string" || !UUID.test(row.messageId) ||
             typeof row.deliveryId !== "string" || !UUID.test(row.deliveryId) ||
+            typeof row.taskId !== "string" || !UUID.test(row.taskId) ||
+            typeof row.correlationId !== "string" || !UUID.test(row.correlationId) ||
+            typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt)) ||
             typeof row.created !== "boolean" || typeof row.replayed !== "boolean") {
           throw new Error("Axiom task enqueue returned an invalid result.");
         }
