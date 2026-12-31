@@ -54,8 +54,11 @@ function dbClient(results: Array<{ rows?: unknown[]; rowCount?: number }>) {
   return { client: { query } as unknown as DatabaseTransactionClient, query };
 }
 
-function storedRow(status: string, extra: Record<string, unknown> = {}) {
-  const requestPayload = contract();
+function storedRow(
+  status: string,
+  extra: Record<string, unknown> = {},
+  requestPayload: ReturnType<typeof contract> = contract(),
+) {
   return {
     assignmentId,
     conversationId,
@@ -73,28 +76,30 @@ function storedRow(status: string, extra: Record<string, unknown> = {}) {
 
 describe("durable Nova chat assignment store", () => {
   it("creates a bounded free-only assignment", async () => {
-    const row = storedRow("pending");
+    const requestPayload = contract();
+    const row = storedRow("pending", {}, requestPayload);
     const { client, query } = dbClient([{ rows: [row], rowCount: 1 }]);
     const result = await createNovaChatAssignment(client, {
       tenantId, workspaceId, conversationId, userSubject, oauthClientId,
-      turnId, correlationId, idempotencyKey: "turn-1", requestPayload: contract(),
+      turnId, correlationId, idempotencyKey: "turn-1", requestPayload,
     });
     expect(result.created).toBe(true);
     expect(result.assignment.assignmentId).toBe(assignmentId);
     expect(query.mock.calls[0]?.[0]).toContain("ON CONFLICT");
-    expect(query.mock.calls[0]?.[1]?.[0]).toBe(contract().assignmentId);
+    expect(query.mock.calls[0]?.[1]?.[0]).toBe(requestPayload.assignmentId);
     expect(query.mock.calls[0]?.[1]?.[9]).toBe(row.requestSha256);
   });
 
   it("returns the original assignment on an identical idempotent retry", async () => {
-    const row = storedRow("claimed");
+    const requestPayload = contract();
+    const row = storedRow("claimed", {}, requestPayload);
     const { client } = dbClient([
       { rowCount: 0 },
       { rows: [row], rowCount: 1 },
     ]);
     const result = await createNovaChatAssignment(client, {
       tenantId, workspaceId, conversationId, userSubject, oauthClientId,
-      turnId, correlationId, idempotencyKey: "turn-1", requestPayload: contract(),
+      turnId, correlationId, idempotencyKey: "turn-1", requestPayload,
     });
     expect(result.created).toBe(false);
     expect(result.assignment.status).toBe("claimed");
