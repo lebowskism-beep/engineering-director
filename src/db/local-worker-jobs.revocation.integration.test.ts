@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { revokeLocalWorker } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, revokeLocalWorker } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -104,9 +104,71 @@ integration("local worker revocation PostgreSQL integration", () => {
         );
       }
 
+      // Commit the fixture so two independent PostgreSQL connections can race.
+      await client.query("COMMIT");
+
+      let signalDiscovered!: () => void;
+      let releaseDiscovery!: () => void;
+      const discovered = new Promise<void>((resolve) => { signalDiscovered = resolve; });
+      const continueRevocation = new Promise<void>((resolve) => { releaseDiscovery = resolve; });
+      let pausedAfterDiscovery = false;
+      const barrierAdapter = {
+        query: async (sql: string, values?: unknown[]) => {
+          const result = await client.query(sql, values);
+          if (!pausedAfterDiscovery && sql.includes("FROM app.local_worker_jobs") &&
+              sql.includes("lease_worker_id = $3::uuid") && sql.includes("status = 'leased'")) {
+            pausedAfterDiscovery = true;
+            signalDiscovered();
+            await continueRevocation;
+          }
+          return result;
+        },
+        release: () => undefined,
+      } as unknown as DatabaseTransactionClient;
+
+      await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      await client.query("SET LOCAL ROLE ed_table_owner");
+      const racingRevocation = revokeLocalWorker(barrierAdapter, { tenantId, workspaceId, workerId, actorSubject });
+      await discovered;
+      const canceller = await pool.connect();
+      try {
+        await canceller.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+        await canceller.query("SET LOCAL ROLE ed_table_owner");
+        const cancellation = await cancelLocalWorkerJob(
+          {
+            query: (sql: string, values?: unknown[]) => canceller.query(sql, values),
+            release: () => undefined,
+          } as unknown as DatabaseTransactionClient,
+          { tenantId, workspaceId, jobId: jobIds[0]!, actorSubject },
+        );
+        expect(cancellation.kind).toBe("cancelled");
+        await canceller.query("COMMIT");
+      } catch (error) {
+        await canceller.query("ROLLBACK").catch(() => undefined);
+        releaseDiscovery();
+        await racingRevocation.catch(() => undefined);
+        throw error;
+      } finally {
+        canceller.release();
+      }
+      releaseDiscovery();
+      let serializationConflict = false;
+      try {
+        await racingRevocation;
+        await client.query("COMMIT");
+      } catch (error) {
+        serializationConflict = typeof error === "object" && error !== null &&
+          "code" in error && (error as { code?: unknown }).code === "40001";
+        await client.query("ROLLBACK").catch(() => undefined);
+        if (!serializationConflict) throw error;
+      }
+      expect(serializationConflict).toBe(true);
+
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE ed_table_owner");
       await client.query("SAVEPOINT revoke_attempt");
       const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
       const inside = await client.query(
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs " +
         "FROM app.local_workers worker CROSS JOIN app.local_worker_jobs job " +
@@ -129,11 +191,11 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(afterRollback.rows[0]).toEqual({
-        worker_status: "active", leased_jobs: 2, leased_attempts: 2, running_tasks: 2,
+        worker_status: "active", leased_jobs: 1, leased_attempts: 1, running_tasks: 1,
       });
 
       const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
 
       const final = await client.query(
         "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
