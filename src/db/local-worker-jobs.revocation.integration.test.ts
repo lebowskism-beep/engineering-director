@@ -197,6 +197,20 @@ integration("local worker revocation PostgreSQL integration", () => {
         });
         expect(result.kind).toBe("accepted");
       });
+      await client.query("BEGIN");
+      await client.query("SET LOCAL ROLE ed_table_owner");
+      const pendingAcceptance = await client.query(
+        "SELECT status, lease_owner, lease_token, lease_expires_at, error_code FROM app.agent_tasks WHERE tenant_id=$1 AND id=$2",
+        [tenantId, taskIds[1]],
+      );
+      expect(pendingAcceptance.rows[0]).toMatchObject({
+        status: "running",
+        lease_owner: null,
+        lease_token: null,
+        lease_expires_at: null,
+        error_code: "local_worker_evidence_pending_acceptance",
+      });
+      await client.query("COMMIT");
 
       await raceRevocationAgainst(async (other) => {
         const cancelled = await cancelLocalWorkerJob(other, {
