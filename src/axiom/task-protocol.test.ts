@@ -95,8 +95,8 @@ describe("Axiom Nova task protocol", () => {
       fencingGeneration: 1,
       result,
     })).toMatchObject({ messageType: "task_completion_request", result: { taskId: request.taskId } });
-    expect(() => AxiomTaskRequestSchema.parse({ ...request, prompt: "bad\\u0000prompt" })).toThrow();
-    expect(() => AxiomTaskResultSchema.parse({ ...result, output: "bad\\u0000output" })).toThrow();
+    expect(() => AxiomTaskRequestSchema.parse({ ...request, prompt: "bad\u0000prompt" })).toThrow();
+    expect(() => AxiomTaskResultSchema.parse({ ...result, output: "bad\u0000output" })).toThrow();
   });
 
   it("bounds task prompts, result output, and model identifiers", () => {
