@@ -158,9 +158,9 @@ BEGIN
       AND message.recipient_runtime_id = p_runtime_id
       AND message.idempotency_key = p_idempotency_key
     FOR UPDATE OF message, delivery;
-    IF NOT FOUND OR existing_row.payload_sha256 <> p_payload_sha256
-       OR existing_row.correlation_id <> p_correlation_id
-       OR existing_row.task_id <> p_task_id::text THEN
+    IF NOT FOUND OR existing_row.correlation_id <> p_correlation_id
+       OR existing_row.task_id <> p_task_id::text
+       OR (SELECT message.payload->>'prompt' FROM axiom_private.messages AS message WHERE message.message_id = existing_row.message_id) <> p_payload->>'prompt' THEN
       RAISE EXCEPTION 'Nova task idempotency key conflicts with another payload' USING ERRCODE = '23505';
     END IF;
     RETURN QUERY SELECT existing_row.message_id, existing_row.delivery_id, existing_row.task_id::uuid, existing_row.correlation_id, existing_row.expires_at, false, true;
