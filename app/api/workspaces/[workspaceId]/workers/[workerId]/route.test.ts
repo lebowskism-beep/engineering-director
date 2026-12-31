@@ -117,6 +117,18 @@ describe("workspace worker lifecycle API", () => {
     });
   });
 
+  it("maps PostgreSQL serialization and deadlock aborts to retryable revocation conflicts", async () => {
+    for (const code of ["40001", "40P01"]) {
+      mocks.revokeLocalWorker.mockRejectedValueOnce(Object.assign(new Error("transaction conflict"), { code }));
+      const response = await DELETE(request("DELETE"), params);
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        code: "retryable_transaction_conflict",
+        error: "The worker changed during revocation. Retry the request.",
+      });
+    }
+  });
+
   it("does not allow a revoked worker to be reactivated", async () => {
     mocks.currentStatus = "revoked";
     const response = await PATCH(request("PATCH", JSON.stringify({ status: "active" })), params);
