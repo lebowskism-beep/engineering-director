@@ -65,6 +65,11 @@ const AckResultSchema = z.object({
   messageId: UUID,
 }).strict();
 
+const TaskCompletionResultSchema = z.object({
+  completed: z.literal(true),
+  taskId: UUID,
+}).strict();
+
 export type AxiomRuntimeDelivery = z.infer<typeof DeliverySchema>;
 export type AxiomRuntimeTaskDelivery = AxiomRuntimeDelivery & { task: AxiomTaskRequest };
 export type AxiomRuntimeSendResult = z.infer<typeof SendResultSchema>;
