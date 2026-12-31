@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
-import { cancelLocalWorkerJob, claimLocalWorkerJob, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
+import { cancelLocalWorkerJob, claimLocalWorkerJob, recoverExpiredLocalWorkerJobs, renewLocalWorkerJobLease, revokeLocalWorker, submitLocalWorkerJobResult } from "./local-worker-jobs.js";
 import type { DatabaseTransactionClient } from "./transaction.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -25,7 +25,7 @@ integration("local worker revocation PostgreSQL integration", () => {
     const leaseTokens = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
     const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64), "1".repeat(64)];
     const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64), "2".repeat(64)];
-    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 40_000)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 5_000), new Date(Date.now() + 40_000)];
     const adapter = {
       query: (sql: string, values?: unknown[]) => client.query(sql, values),
       release: () => undefined,
@@ -213,18 +213,25 @@ integration("local worker revocation PostgreSQL integration", () => {
         expect(cancelled.kind).toBe("cancelled");
       });
 
+      // Let only the third original lease expire, then race expiry recovery against revocation.
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      await raceRevocationAgainst(async (other) => {
+        const recovered = await recoverExpiredLocalWorkerJobs(other, { tenantId, workspaceId, limit: 25 });
+        expect(recovered).toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
+      });
+
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE ed_table_owner");
       await client.query("SAVEPOINT revoke_attempt");
       const rolledBack = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      expect(rolledBack).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
       const inside = await client.query(
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs " +
         "FROM app.local_workers worker CROSS JOIN app.local_worker_jobs job " +
         "WHERE worker.id=$1 AND job.tenant_id=$2 GROUP BY worker.status",
         [workerId, tenantId],
       );
-      expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 3 });
+      expect(inside.rows[0]).toMatchObject({ worker_status: "revoked", cancelled_jobs: 2 });
       await client.query("ROLLBACK TO SAVEPOINT revoke_attempt");
       await client.query("RELEASE SAVEPOINT revoke_attempt");
 
@@ -240,11 +247,11 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(afterRollback.rows[0]).toEqual({
-        worker_status: "active", leased_jobs: 2, leased_attempts: 2, running_tasks: 3,
+        worker_status: "active", leased_jobs: 1, leased_attempts: 1, running_tasks: 3,
       });
 
       const committed = await revokeLocalWorker(adapter, { tenantId, workspaceId, workerId, actorSubject });
-      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 2, timedOutTasks: 2 });
+      expect(committed).toEqual({ kind: "revoked", cancelledJobs: 1, timedOutTasks: 1 });
 
       const final = await client.query(
         "SELECT worker.status AS worker_status, orchestration.status AS orchestration_status, " +
@@ -252,7 +259,10 @@ integration("local worker revocation PostgreSQL integration", () => {
         "count(*) FILTER (WHERE attempt.status='cancelled')::int AS cancelled_attempts, " +
         "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks, " +
         "count(*) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
-        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks " +
+        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks, " +
+        "count(*) FILTER (WHERE job.status='queued')::int AS queued_jobs, " +
+        "count(*) FILTER (WHERE attempt.status='expired')::int AS expired_attempts, " +
+        "count(*) FILTER (WHERE task.status='running' AND task.lease_expires_at <= now())::int AS expired_running_tasks " +
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
         "JOIN app.local_worker_job_attempts attempt ON attempt.tenant_id=job.tenant_id AND attempt.workspace_id=job.workspace_id AND attempt.job_id=job.id " +
@@ -264,11 +274,14 @@ integration("local worker revocation PostgreSQL integration", () => {
       expect(final.rows[0]).toEqual({
         worker_status: "revoked",
         orchestration_status: "running",
-        cancelled_jobs: 3,
-        cancelled_attempts: 3,
-        timed_out_tasks: 3,
+        cancelled_jobs: 2,
+        cancelled_attempts: 2,
+        timed_out_tasks: 2,
         passed_jobs: 1,
         pending_acceptance_tasks: 1,
+        queued_jobs: 1,
+        expired_attempts: 1,
+        expired_running_tasks: 1,
       });
       const audits = await client.query(
         "SELECT count(*)::int AS count FROM app.audit_events WHERE tenant_id=$1 AND workspace_id=$2 AND event_type='worker.revoked'",
@@ -280,7 +293,10 @@ integration("local worker revocation PostgreSQL integration", () => {
         "SELECT worker.status AS worker_status, count(*) FILTER (WHERE job.status='cancelled')::int AS cancelled_jobs, " +
         "count(*) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
         "count(*) FILTER (WHERE task.status='timed-out')::int AS timed_out_tasks, " +
-        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks " +
+        "count(*) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks, " +
+        "count(*) FILTER (WHERE job.status='queued')::int AS queued_jobs, " +
+        "count(*) FILTER (WHERE attempt.status='expired')::int AS expired_attempts, " +
+        "count(*) FILTER (WHERE task.status='running' AND task.lease_expires_at <= now())::int AS expired_running_tasks " +
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
         "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
@@ -288,8 +304,9 @@ integration("local worker revocation PostgreSQL integration", () => {
         [workerId],
       );
       expect(durable.rows[0]).toEqual({
-        worker_status: "revoked", cancelled_jobs: 3, passed_jobs: 1,
-        timed_out_tasks: 3, pending_acceptance_tasks: 1,
+        worker_status: "revoked", cancelled_jobs: 2, passed_jobs: 1,
+        timed_out_tasks: 2, pending_acceptance_tasks: 1,
+        queued_jobs: 1, expired_attempts: 1, expired_running_tasks: 1,
       });
     } finally {
       await client.query("ROLLBACK");
