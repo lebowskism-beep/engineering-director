@@ -95,6 +95,7 @@ describe("Axiom Nova task protocol", () => {
       fencingGeneration: 1,
       result,
     })).toMatchObject({ messageType: "task_completion_request", result: { taskId: request.taskId } });
+    expect(() => AxiomTaskResultSchema.parse({ ...result, output: "漢".repeat(2_500) })).toThrow(/UTF-8 byte limit/);
     expect(() => AxiomTaskRequestSchema.parse({ ...request, prompt: "bad\u0000prompt" })).toThrow();
     expect(() => AxiomTaskResultSchema.parse({ ...result, output: "bad\u0000output" })).toThrow();
   });
