@@ -279,7 +279,7 @@ BEGIN
      OR length(coalesce(p_payload->>'model', '')) NOT BETWEEN 1 AND 120
      OR (p_payload->>'status' = 'succeeded' AND length(coalesce(p_payload->>'output', '')) NOT BETWEEN 1 AND 10000)
      OR (p_payload->>'status' = 'failed' AND length(coalesce(p_payload->>'error', '')) NOT BETWEEN 1 AND 1000)
-     OR coalesce(p_payload->>'completedAt', '') !~ '^[0-9]{1,16}
+     OR p_payload->>'completedAt' IS NULL THEN
     RAISE EXCEPTION 'Axiom task completion request is invalid' USING ERRCODE = '22023';
   END IF;
 
