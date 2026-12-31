@@ -522,6 +522,21 @@ describe("local worker job cancellation", () => {
     expect(query.mock.calls[15]?.[0]).toContain("UPDATE app.agent_orchestrations");
   });
 
+  it("does not time out a running task when its lease no longer matches the leased job", async () => {
+    const { client, query } = clientWith([
+      { rows: [{ workerId }], rowCount: 1 },
+      ...parentContextRows({ job: { taskLeaseMatches: false } }),
+      { rows: [{ attemptId: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
+      { rows: [{ id: "99000000-0000-4000-8000-000000000009" }], rowCount: 1 },
+      { rows: [{ id: jobId }], rowCount: 1 },
+      { rows: [], rowCount: 0 }, // actor-kind transaction setting
+      { rows: [{ id: "audit-event" }], rowCount: 1 },
+    ]);
+    await expect(cancelLocalWorkerJob(client, cancellation)).resolves.toEqual({ kind: "cancelled" });
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("SET status = 'timed-out'"))).toBe(false);
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("lease_owner = $7::uuid"))).toBe(false);
+  });
+
   it("returns not found or already-terminal without mutating unrelated state", async () => {
     const missing = clientWith([{ rows: [], rowCount: 0 }]);
     await expect(cancelLocalWorkerJob(missing.client, cancellation)).resolves.toEqual({ kind: "not-found" });
