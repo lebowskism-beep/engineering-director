@@ -189,7 +189,7 @@ export async function GET(
     );
     if (result.kind === "forbidden") return privateJson({ error: "Only workspace owners and admins can retrieve Axiom task results." }, { status: 403 });
     if (!result.row) return privateJson({ error: "The Axiom task was not found." }, { status: 404 });
-    return privateJson({ task: result.row }, { status: result.row.status === "succeeded" || result.row.status === "failed" ? 200 : 202 });
+    return privateJson({ task: result.row }, { status: result.row.status === "succeeded" || result.row.status === "failed" ? 200 : result.row.status === "expired" ? 410 : 202 });
   } catch (error) {
     const mapped = tenantError(error);
     if (mapped) return mapped;
