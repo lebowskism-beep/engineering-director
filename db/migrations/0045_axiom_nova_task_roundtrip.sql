@@ -91,12 +91,12 @@ BEGIN
      OR p_payload_sha256 IS NULL OR p_payload_sha256 !~ '^[0-9a-f]{64}$'
      OR convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload
      OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256
-     OR p_payload->>'messageType' <> 'task_request'
-     OR p_payload->>'protocolVersion' <> '1'
-     OR p_payload->>'grantId' <> p_grant_id::text
-     OR p_payload->>'taskId' <> p_task_id::text
-     OR p_payload->>'correlationId' <> p_correlation_id::text
-     OR p_payload->>'idempotencyKey' <> p_idempotency_key::text
+     OR p_payload->>'messageType' IS DISTINCT FROM 'task_request'
+     OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
+     OR p_payload->>'grantId' IS DISTINCT FROM p_grant_id::text
+     OR p_payload->>'taskId' IS DISTINCT FROM p_task_id::text
+     OR p_payload->>'correlationId' IS DISTINCT FROM p_correlation_id::text
+     OR p_payload->>'idempotencyKey' IS DISTINCT FROM p_idempotency_key::text
      OR length(coalesce(p_payload->>'prompt', '')) NOT BETWEEN 1 AND 6000
  THEN
     RAISE EXCEPTION 'Nova task payload is invalid' USING ERRCODE = '22023';
@@ -272,9 +272,9 @@ BEGIN
      OR p_payload_sha256 IS NULL OR p_payload_sha256 !~ '^[0-9a-f]{64}$'
      OR convert_from(p_payload_bytes, 'UTF8')::jsonb <> p_payload
      OR encode(pg_catalog.sha256(p_payload_bytes), 'hex') <> p_payload_sha256
-     OR p_payload->>'messageType' <> 'task_result'
-     OR p_payload->>'protocolVersion' <> '1'
-     OR p_payload->>'status' NOT IN ('succeeded', 'failed')
+     OR p_payload->>'messageType' IS DISTINCT FROM 'task_result'
+     OR p_payload->>'protocolVersion' IS DISTINCT FROM '1'
+     OR p_payload->>'status' IS NULL OR p_payload->>'status' NOT IN ('succeeded', 'failed')
      OR length(coalesce(p_payload->>'runtimeVersion', '')) NOT BETWEEN 1 AND 80
      OR length(coalesce(p_payload->>'model', '')) NOT BETWEEN 1 AND 120
      OR (p_payload->>'status' = 'succeeded' AND length(coalesce(p_payload->>'output', '')) NOT BETWEEN 1 AND 10000)
