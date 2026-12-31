@@ -150,6 +150,15 @@ async function updateWorker(
     if (result.kind === "retryable-conflict") return privateJson({ error: "The worker changed during revocation. Retry the request." }, { status: 409 });
     return privateJson({ workerId, status: result.kind === "revoked" ? "revoked" : result.status });
   } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    if (action === "revoke" && (code === "40001" || code === "40P01")) {
+      return privateJson(
+        { error: "The worker changed during revocation. Retry the request.", code: "retryable_transaction_conflict" },
+        { status: 409 },
+      );
+    }
     return tenantError(error) ?? privateJson({ error: "The worker could not be updated." }, { status: 503 });
   }
 }
