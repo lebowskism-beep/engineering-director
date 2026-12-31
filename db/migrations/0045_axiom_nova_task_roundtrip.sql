@@ -149,7 +149,7 @@ BEGIN
 
   IF NOT FOUND THEN
     SELECT message.message_id, delivery.delivery_id, message.payload_sha256,
-           message.correlation_id, message.payload->>'taskId' AS task_id
+           message.correlation_id, message.payload->>'taskId' AS task_id, message.expires_at
     INTO existing_row
     FROM axiom_private.messages AS message
     JOIN axiom_private.deliveries AS delivery ON delivery.message_id = message.message_id
@@ -163,7 +163,7 @@ BEGIN
        OR existing_row.task_id <> p_task_id::text THEN
       RAISE EXCEPTION 'Nova task idempotency key conflicts with another payload' USING ERRCODE = '23505';
     END IF;
-    RETURN QUERY SELECT existing_row.message_id, existing_row.delivery_id, p_task_id, p_correlation_id, to_timestamp(expires_ms / 1000.0), false, true;
+    RETURN QUERY SELECT existing_row.message_id, existing_row.delivery_id, existing_row.task_id::uuid, existing_row.correlation_id, existing_row.expires_at, false, true;
     RETURN;
   END IF;
 
