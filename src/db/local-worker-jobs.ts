@@ -1013,22 +1013,22 @@ export async function submitLocalWorkerJobResult(
 
   const jobUpdate = await client.query(
     `UPDATE app.local_worker_jobs
-     SET status = $7,
+     SET status = $6,
          lease_worker_id = NULL,
          lease_expires_at = NULL,
-         completed_at = $8::timestamptz,
-         error_code = CASE WHEN $7 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
+         completed_at = $7::timestamptz,
+         error_code = CASE WHEN $6 = 'failed' THEN 'worker_execution_failed' ELSE NULL END
      WHERE tenant_id = $1::uuid
        AND workspace_id = $2::uuid
        AND id = $3::uuid
        AND status = 'leased'
        AND lease_worker_id = $4::uuid
        AND fencing_token = $5::bigint
-       AND task_lease_token = $9::uuid
+       AND task_lease_token = $8::uuid
      RETURNING id`,
     [
       input.tenantId, input.workspaceId, result.jobId, input.workerId,
-      result.fencingToken, result.attemptId, result.status, completedAt, job.taskLeaseToken,
+      result.fencingToken, result.status, completedAt, job.taskLeaseToken,
     ],
   );
   if (jobUpdate.rowCount !== 1) {
