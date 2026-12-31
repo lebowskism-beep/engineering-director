@@ -312,16 +312,14 @@ integration("local worker revocation PostgreSQL integration", () => {
         "count(DISTINCT job.id) FILTER (WHERE job.status='passed')::int AS passed_jobs, " +
         "count(DISTINCT task.id) FILTER (WHERE task.error_code='local_worker_evidence_pending_acceptance')::int AS pending_acceptance_tasks, " +
         "count(DISTINCT job.id) FILTER (WHERE job.status='queued')::int AS queued_jobs, " +
-        "(SELECT count(*)::int FROM app.local_worker_job_attempts attempt " +
-        "WHERE attempt.tenant_id=worker.tenant_id AND attempt.workspace_id=worker.workspace_id " +
-        "AND attempt.worker_id=worker.id AND attempt.status='expired') AS expired_attempts, " +
+        "count(DISTINCT attempt.id) FILTER (WHERE attempt.status='expired')::int AS expired_attempts, " +
         "count(DISTINCT task.id) FILTER (WHERE task.status='running' AND task.lease_expires_at <= now())::int AS expired_running_tasks " +
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
         "JOIN app.local_worker_job_attempts attempt ON attempt.tenant_id=job.tenant_id AND attempt.workspace_id=job.workspace_id AND attempt.job_id=job.id " +
         "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
         "JOIN app.agent_orchestrations orchestration ON orchestration.tenant_id=worker.tenant_id AND orchestration.workspace_id=worker.workspace_id AND orchestration.id=job.orchestration_id " +
-        "WHERE worker.id=$1 GROUP BY worker.status,orchestration.status",
+        "WHERE worker.id=$1 GROUP BY worker.id,worker.status,orchestration.status",
         [workerId],
       );
       expect(final.rows[0]).toEqual({
@@ -355,7 +353,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         "FROM app.local_workers worker " +
         "JOIN app.local_worker_jobs job ON job.tenant_id=worker.tenant_id AND job.workspace_id=worker.workspace_id " +
         "JOIN app.agent_tasks task ON task.tenant_id=job.tenant_id AND task.workspace_id=job.workspace_id AND task.orchestration_id=job.orchestration_id AND task.id=job.task_id " +
-        "WHERE worker.id=$1 GROUP BY worker.status",
+        "WHERE worker.id=$1 GROUP BY worker.id,worker.status",
         [workerId],
       );
       expect(durable.rows[0]).toEqual({
