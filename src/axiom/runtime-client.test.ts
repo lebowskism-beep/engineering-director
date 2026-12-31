@@ -123,6 +123,64 @@ describe("AxiomRuntimeClient", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("polls and validates a Nova-originated task delivery", async () => {
+    const { client, fetch } = fixture();
+    const task = {
+      grantId,
+      protocolVersion: 1,
+      messageType: "task_request",
+      taskId: "95000000-0000-4000-8000-000000000001",
+      correlationId,
+      idempotencyKey: "96000000-0000-4000-8000-000000000001",
+      prompt: "Summarize the local runtime status.",
+      issuedAt: fixedNow - 1_000,
+      expiresAt: fixedNow + 300_000,
+    };
+    fetch.mockImplementationOnce(async () => Response.json({
+      accepted: true,
+      delivery: {
+        deliveryId, messageId, grantId, correlationId,
+        leaseToken: "a".repeat(72),
+        fencingGeneration: 4,
+        messageExpiresAt: "2026-12-31 23:00:00+00",
+        leaseExpiresAt: "2026-12-31 22:30:00+00",
+        task,
+      },
+    }));
+    await expect(client.pollInbox(grantId, 90)).resolves.toMatchObject({
+      deliveryId,
+      grantId,
+      fencingGeneration: 4,
+      task: { messageType: "task_request", taskId: task.taskId, prompt: task.prompt },
+    });
+  });
+
+  it("submits a correlated task result through the signed completion endpoint", async () => {
+    const { client, fetch } = fixture();
+    const taskResult = {
+      protocolVersion: 1 as const,
+      messageType: "task_result" as const,
+      taskId: "95000000-0000-4000-8000-000000000001",
+      correlationId,
+      status: "succeeded" as const,
+      output: "Qwen completed the task.",
+      runtimeVersion: "axiom-runtime-test",
+      model: "qwen35-9b-8k:latest",
+      completedAt: fixedNow,
+    };
+    fetch.mockImplementationOnce(async () => Response.json({ completed: true, taskId: taskResult.taskId }));
+    await expect(client.completeTask({
+      grantId, deliveryId, leaseToken: "a".repeat(72), fencingGeneration: 4,
+    }, taskResult)).resolves.toBe(taskResult.taskId);
+    expect(String(fetch.mock.calls[0]![0])).toBe("https://engineering.example.test/api/axiom/v1/result");
+    expect(JSON.parse(Buffer.from(fetch.mock.calls[0]![1]?.body as Uint8Array).toString("utf8"))).toMatchObject({
+      messageType: "task_completion_request",
+      grantId,
+      deliveryId,
+      result: taskResult,
+    });
+  });
+
   it("requires a private Ed25519 key and validates poll/lease inputs locally", async () => {
     const { privateKey: rsaPrivateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const { publicKey } = generateKeyPairSync("ed25519");

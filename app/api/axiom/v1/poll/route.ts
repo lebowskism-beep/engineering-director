@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseAxiomPollRequest, parseAxiomSelfAssessmentResponse } from "../../../../../src/axiom/runtime-protocol.js";
+import { parseAxiomTaskRequest } from "../../../../../src/axiom/task-protocol.js";
 import { authenticateAxiomRuntimeHttpRequest } from "../../../../../src/axiom/runtime-http-auth.js";
 import { withAxiomDatabaseTransaction } from "../../../../../src/db/transaction.js";
 import {
@@ -86,7 +87,12 @@ export async function POST(request: Request): Promise<Response> {
         createHash("sha256").update(payloadBytes).digest("hex") !== payloadSha256) {
       throw new Error("Axiom inbox payload digest is invalid.");
     }
-    const response = parseAxiomSelfAssessmentResponse(payloadBytes);
+    let payload: ReturnType<typeof parseAxiomSelfAssessmentResponse> | ReturnType<typeof parseAxiomTaskRequest>;
+    try {
+      payload = parseAxiomTaskRequest(payloadBytes);
+    } catch {
+      payload = parseAxiomSelfAssessmentResponse(payloadBytes);
+    }
     const fencingGeneration = Number(row.fencingGeneration);
     const messageExpiresAt = typeof row.messageExpiresAt === "string" ? row.messageExpiresAt : "";
     const leaseExpiresAt = typeof row.leaseExpiresAt === "string" ? row.leaseExpiresAt : "";
@@ -99,7 +105,7 @@ export async function POST(request: Request): Promise<Response> {
       !Number.isSafeInteger(fencingGeneration) || fencingGeneration < 1 ||
       !Number.isFinite(Date.parse(messageExpiresAt)) || Date.parse(messageExpiresAt) <= Date.now() ||
       !Number.isFinite(Date.parse(leaseExpiresAt)) || Date.parse(leaseExpiresAt) <= Date.now() ||
-      response.correlationId !== row.correlationId ||
+      payload.correlationId !== row.correlationId ||
       row.grantId !== message.grantId
     ) {
       throw new Error("Axiom inbox delivery envelope is inconsistent.");
@@ -116,7 +122,7 @@ export async function POST(request: Request): Promise<Response> {
         fencingGeneration,
         messageExpiresAt: row.messageExpiresAt,
         leaseExpiresAt: row.leaseExpiresAt,
-        response,
+        ...(payload.messageType === "task_request" ? { task: payload } : { response: payload }),
       },
     });
   } catch (error) {
