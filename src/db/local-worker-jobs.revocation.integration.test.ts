@@ -25,7 +25,7 @@ integration("local worker revocation PostgreSQL integration", () => {
     const leaseTokens = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
     const digests = ["a".repeat(64), "b".repeat(64), "e".repeat(64), "1".repeat(64)];
     const snapshotHashes = ["c".repeat(64), "d".repeat(64), "f".repeat(64), "2".repeat(64)];
-    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 5_000), new Date(Date.now() + 40_000)];
+    const leaseExpiries = [new Date(Date.now() + 40_000), new Date(Date.now() + 40_000), new Date(Date.now() + 8_000), new Date(Date.now() + 40_000)];
     const adapter = {
       query: (sql: string, values?: unknown[]) => client.query(sql, values),
       release: () => undefined,
@@ -214,7 +214,7 @@ integration("local worker revocation PostgreSQL integration", () => {
       });
 
       // Let only the third original lease expire, then race expiry recovery against revocation.
-      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
       await raceRevocationAgainst(async (other) => {
         const recovered = await recoverExpiredLocalWorkerJobs(other, { tenantId, workspaceId, limit: 25 });
         expect(recovered).toEqual({ recovered: 1, requeued: 1, exhausted: 0 });
