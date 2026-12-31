@@ -151,7 +151,7 @@ integration("local worker revocation PostgreSQL integration", () => {
         cancelled_attempts: 2,
         timed_out_tasks: 2,
       });
-      const audits = await pool.query(
+      const audits = await client.query(
         "SELECT count(*)::int AS count FROM app.audit_events WHERE tenant_id=$1 AND workspace_id=$2 AND event_type='worker.revoked'",
         [tenantId, workspaceId],
       );
