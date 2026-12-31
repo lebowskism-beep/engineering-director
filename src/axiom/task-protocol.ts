@@ -1,0 +1,60 @@
+import { z } from "zod";
+
+const uuid = z.string().uuid();
+const boundedText = (max: number) => z.string().min(1).max(max);
+
+/**
+ * A task authored by Nova and delivered to one paired Axiom runtime.
+ * Authorization and runtime selection are enforced by the mailbox service;
+ * these fields are correlation data, not authority claims.
+ */
+export const AxiomTaskRequestSchema = z.object({
+  grantId: uuid,
+  protocolVersion: z.literal(1),
+  messageType: z.literal("task_request"),
+  taskId: uuid,
+  correlationId: uuid,
+  idempotencyKey: uuid,
+  prompt: boundedText(6_000),
+  issuedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  expiresAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+}).strict().refine((value) => value.expiresAt > value.issuedAt, {
+  message: "Task expiry must be later than its issue time.",
+  path: ["expiresAt"],
+});
+
+export type AxiomTaskRequest = z.infer<typeof AxiomTaskRequestSchema>;
+
+/**
+ * Result produced by the local runtime. A failed task must carry an error;
+ * a successful task must carry output. Both remain bounded for mailbox safety.
+ */
+export const AxiomTaskResultSchema = z.object({
+  protocolVersion: z.literal(1),
+  messageType: z.literal("task_result"),
+  taskId: uuid,
+  correlationId: uuid,
+  status: z.enum(["succeeded", "failed"]),
+  output: z.string().max(10_000).optional(),
+  error: boundedText(1_000).optional(),
+  runtimeVersion: boundedText(80),
+  model: boundedText(120),
+  completedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+}).strict().superRefine((value, context) => {
+  if (value.status === "succeeded" && !value.output) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["output"],
+      message: "Successful tasks require output.",
+    });
+  }
+  if (value.status === "failed" && !value.error) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["error"],
+      message: "Failed tasks require an error.",
+    });
+  }
+});
+
+export type AxiomTaskResult = z.infer<typeof AxiomTaskResultSchema>;
