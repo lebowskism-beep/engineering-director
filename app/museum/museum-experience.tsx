@@ -57,7 +57,17 @@ export function MuseumExperience(){
  useEffect(()=>{if(!mapOpen)return;const dialog=mapDialog.current;if(!dialog)return;const selector='button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])';const focusable=()=>Array.from(dialog.querySelectorAll<HTMLElement>(selector));const first=focusable()[0];first?.focus();const onKeyDown=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();setMapOpen(false);return;}if(event.key!=="Tab")return;const items=focusable();if(!items.length){event.preventDefault();return;}const current=items.indexOf(document.activeElement as HTMLElement);if(event.shiftKey&&(current<=0)){event.preventDefault();items[items.length-1].focus();}else if(!event.shiftKey&&(current===items.length-1||current<0)){event.preventDefault();items[0].focus();}};dialog.addEventListener("keydown",onKeyDown);return()=>dialog.removeEventListener("keydown",onKeyDown);},[mapOpen]);
  useEffect(()=>{const el=canvas.current;if(!el)return;const gl=el.getContext("webgl",{antialias:true});if(!gl){setInfo("This device does not support WebGL.");return;}let program:WebGLProgram;try{program=gl.createProgram()!;gl.attachShader(program,compile(gl,gl.VERTEX_SHADER,VSH));gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,FSH));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||"3D renderer link failed");}catch(e){setInfo(e instanceof Error?e.message:"3D renderer unavailable");return;}
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(.008,.018,.05,1);
- const parts=scene().map(q=>{const b=(data:number[],target:number)=>{const v=gl.createBuffer()!;gl.bindBuffer(target,v);gl.bufferData(target,new Float32Array(data),gl.STATIC_DRAW);return v;};return {...q,pb:b(q.p,gl.ARRAY_BUFFER),nb:b(q.n,gl.ARRAY_BUFFER),cb:b(q.c,gl.ARRAY_BUFFER),ib:b(q.i,gl.ELEMENT_ARRAY_BUFFER)};});
+ const parts=scene().map(q=>{
+  const b=(data:number[],target:number)=>{
+   const v=gl.createBuffer()!;
+   gl.bindBuffer(target,v);
+   // drawElements reads UNSIGNED_SHORT indices. Attribute buffers use FLOAT.
+   const buffer=target===gl.ELEMENT_ARRAY_BUFFER?new Uint16Array(data):new Float32Array(data);
+   gl.bufferData(target,buffer,gl.STATIC_DRAW);
+   return v;
+  };
+  return {...q,pb:b(q.p,gl.ARRAY_BUFFER),nb:b(q.n,gl.ARRAY_BUFFER),cb:b(q.c,gl.ARRAY_BUFFER),ib:b(q.i,gl.ELEMENT_ARRAY_BUFFER)};
+ });
  const attr=(s:string)=>gl.getAttribLocation(program,s),uni=(s:string)=>gl.getUniformLocation(program,s);let yaw=0,pitch=-.12,distance=24,target:Vec=[0,3,0],drag=false,lx=0,ly=0,raf=0;
  const resize=()=>{const d=Math.min(devicePixelRatio||1,1.6),w=Math.max(1,Math.floor(el.clientWidth*d)),h=Math.max(1,Math.floor(el.clientHeight*d));if(el.width!==w||el.height!==h){el.width=w;el.height=h;gl.viewport(0,0,w,h);}};
  const draw=()=>{resize();gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(camera.current){target=camera.current.target;yaw=camera.current.yaw;pitch=camera.current.pitch;distance=camera.current.distance;camera.current=null;}const eye:Vec=[target[0]+Math.sin(yaw)*distance,target[1]+5+Math.sin(pitch)*distance*.35,target[2]+Math.cos(yaw)*distance],v=view(eye,target),pr=perspective(Math.PI/3,el.width/el.height,.1,100);for(const q of parts){gl.uniformMatrix4fv(uni("mvp"),false,new Float32Array(mul(pr,mul(v,q.m))));gl.uniformMatrix4fv(uni("model"),false,new Float32Array(q.m));for(const [name,key] of [["p","pb"],["n","nb"],["c","cb"]] as const){gl.bindBuffer(gl.ARRAY_BUFFER,(q as any)[key]);const at=attr(name);gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,3,gl.FLOAT,false,0,0);}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,q.ib);gl.drawElements(gl.TRIANGLES,q.i.length,gl.UNSIGNED_SHORT,0);}};
